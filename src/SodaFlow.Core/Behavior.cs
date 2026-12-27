@@ -322,6 +322,15 @@ public class Behavior<T> : ISampleSource<T>, ILastAction, IStreamAction<T>, ISam
     }
 
     /// <summary>
+    ///     The derivation of this behavior unlinked, and computed a value of a newer
+    ///     version. The stored value is from the unlink, and no read gives it after
+    ///     this. <see cref="EnterLinked" /> stores a new value.
+    /// </summary>
+    internal void ForgetTheValueOfTheUnlink() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - No read gives this value again.
+        this.valueProperty = default!;
+
+    /// <summary>
     ///     The derivation links again. The stored value is stale, thus it comes
     ///     from the inputs, and the links give each change after this.
     /// </summary>

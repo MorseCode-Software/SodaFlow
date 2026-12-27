@@ -647,26 +647,6 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     }
 
     /// <summary>
-    ///     Runs one asynchronous action when there is a value, and a different one
-    ///     when there is none.
-    /// </summary>
-    /// <param name="onSome">Run with the contained value when there is one.</param>
-    /// <param name="onNone">Run when there is no value.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onSome" /> or <paramref name="onNone" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T, Task> onSome,
-        [InstantHandle] Func<Task> onNone) =>
-        this.MatchVoidAsync(onSome: onSome, onNone: onNone);
-
-    /// <summary>
     ///     Runs an asynchronous action with the contained value when there is one, and
     ///     otherwise does nothing.
     /// </summary>
@@ -811,14 +791,6 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
     }
 
     Task IMaybe.MatchVoidAsync(Func<object?, Task> onSome, Func<Task> onNone)
-    {
-        ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
-        ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));
-
-        return this.hasValue ? AsyncActions.Run(action: onSome, value: this.value) : AsyncActions.Run(onNone);
-    }
-
-    Task IMaybe.MatchAsyncVoid(Func<object?, Task> onSome, Func<Task> onNone)
     {
         ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));
         ThrowHelper.ThrowIfNull(argument: onNone, paramName: nameof(onNone));

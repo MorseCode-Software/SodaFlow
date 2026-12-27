@@ -88,23 +88,6 @@ public interface IMaybe
         [InstantHandle] Func<Task> onNone);
 
     /// <summary>
-    ///     Runs one asynchronous action when there is a value, and a different one
-    ///     when there is none.
-    /// </summary>
-    /// <param name="onSome">Run with the contained value when there is one.</param>
-    /// <param name="onNone">Run when there is no value.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
-        [InstantHandle] Func<object?, Task> onSome,
-        [InstantHandle] Func<Task> onNone);
-
-    /// <summary>
     ///     Runs an asynchronous action with the contained value when there is one, and
     ///     otherwise does nothing.
     /// </summary>

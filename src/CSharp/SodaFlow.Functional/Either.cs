@@ -910,25 +910,6 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     }
 
     /// <summary>
-    ///     Runs one of the two asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond);
-
-    /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
     ///     case through unchanged.
     /// </summary>
@@ -1166,19 +1147,6 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     }
 
     Task IEitherOfTwo.MatchVoidAsync(Func<object?, Task> onFirst, Func<object?, Task> onSecond)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfTwo.MatchAsyncVoid(Func<object?, Task> onFirst, Func<object?, Task> onSecond)
     {
         ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
         ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
@@ -1678,28 +1646,6 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     }
 
     /// <summary>
-    ///     Runs one of the three asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />, or
-    ///     <paramref name="onThird" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird);
-
-    /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
     ///     case through unchanged.
     /// </summary>
@@ -2031,24 +1977,6 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     }
 
     Task IEitherOfThree.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfThree.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird)
@@ -2632,30 +2560,6 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     }
 
     /// <summary>
-    ///     Runs one of the four asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
-    ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird,
-        [InstantHandle] Func<T4, Task> onFourth) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth);
-
-    /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
     ///     case through unchanged.
     /// </summary>
@@ -3137,27 +3041,6 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     }
 
     Task IEitherOfFour.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird,
-        Func<object?, Task> onFourth)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            4 => AsyncActions.Run(action: onFourth, value: this.value4),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfFour.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
@@ -3854,33 +3737,6 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     }
 
     /// <summary>
-    ///     Runs one of the five asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
-    ///     <paramref name="onThird" />, <paramref name="onFourth" />, or
-    ///     <paramref name="onFifth" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird,
-        [InstantHandle] Func<T4, Task> onFourth,
-        [InstantHandle] Func<T5, Task> onFifth) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth, onFifth: onFifth);
-
-    /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
     ///     case through unchanged.
     /// </summary>
@@ -4498,30 +4354,6 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     }
 
     Task IEitherOfFive.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird,
-        Func<object?, Task> onFourth,
-        Func<object?, Task> onFifth)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
-        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            4 => AsyncActions.Run(action: onFourth, value: this.value4),
-            5 => AsyncActions.Run(action: onFifth, value: this.value5),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfFive.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
@@ -5313,35 +5145,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     }
 
     /// <summary>
-    ///     Runs one of the six asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
-    ///     <paramref name="onThird" />, <paramref name="onFourth" />,
-    ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird,
-        [InstantHandle] Func<T4, Task> onFourth,
-        [InstantHandle] Func<T5, Task> onFifth,
-        [InstantHandle] Func<T6, Task> onSixth) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth, onFifth: onFifth, onSixth: onSixth);
-
-    /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
     ///     case through unchanged.
     /// </summary>
@@ -6109,33 +5912,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     }
 
     Task IEitherOfSix.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird,
-        Func<object?, Task> onFourth,
-        Func<object?, Task> onFifth,
-        Func<object?, Task> onSixth)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
-        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
-        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            4 => AsyncActions.Run(action: onFourth, value: this.value4),
-            5 => AsyncActions.Run(action: onFifth, value: this.value5),
-            6 => AsyncActions.Run(action: onSixth, value: this.value6),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfSix.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
@@ -7026,38 +6802,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
             _ => throw Either.NoCase()
         };
     }
-
-    /// <summary>
-    ///     Runs one of the seven asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
-    ///     <paramref name="onThird" />, <paramref name="onFourth" />,
-    ///     <paramref name="onFifth" />, <paramref name="onSixth" />, or
-    ///     <paramref name="onSeventh" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird,
-        [InstantHandle] Func<T4, Task> onFourth,
-        [InstantHandle] Func<T5, Task> onFifth,
-        [InstantHandle] Func<T6, Task> onSixth,
-        [InstantHandle] Func<T7, Task> onSeventh) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth, onFifth: onFifth, onSixth: onSixth, onSeventh: onSeventh);
 
     /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
@@ -7980,36 +7724,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     }
 
     Task IEitherOfSeven.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird,
-        Func<object?, Task> onFourth,
-        Func<object?, Task> onFifth,
-        Func<object?, Task> onSixth,
-        Func<object?, Task> onSeventh)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
-        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
-        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
-        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            4 => AsyncActions.Run(action: onFourth, value: this.value4),
-            5 => AsyncActions.Run(action: onFifth, value: this.value5),
-            6 => AsyncActions.Run(action: onSixth, value: this.value6),
-            7 => AsyncActions.Run(action: onSeventh, value: this.value7),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfSeven.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
@@ -9010,40 +8724,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
             _ => throw Either.NoCase()
         };
     }
-
-    /// <summary>
-    ///     Runs one of the eight asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
-    /// <param name="onEighth">Run with the value when the eighth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
-    ///     <paramref name="onThird" />, <paramref name="onFourth" />,
-    ///     <paramref name="onFifth" />, <paramref name="onSixth" />,
-    ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
-    /// </exception>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
-    ///     that method. The next major version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    public Task MatchAsyncVoid(
-        [InstantHandle] Func<T1, Task> onFirst,
-        [InstantHandle] Func<T2, Task> onSecond,
-        [InstantHandle] Func<T3, Task> onThird,
-        [InstantHandle] Func<T4, Task> onFourth,
-        [InstantHandle] Func<T5, Task> onFifth,
-        [InstantHandle] Func<T6, Task> onSixth,
-        [InstantHandle] Func<T7, Task> onSeventh,
-        [InstantHandle] Func<T8, Task> onEighth) =>
-        this.MatchVoidAsync(onFirst: onFirst, onSecond: onSecond, onThird: onThird, onFourth: onFourth, onFifth: onFifth, onSixth: onSixth, onSeventh: onSeventh, onEighth: onEighth);
 
     /// <summary>
     ///     Transforms the value if this holds the first case, and passes each other
@@ -10127,39 +9807,6 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     }
 
     Task IEitherOfEight.MatchVoidAsync(
-        Func<object?, Task> onFirst,
-        Func<object?, Task> onSecond,
-        Func<object?, Task> onThird,
-        Func<object?, Task> onFourth,
-        Func<object?, Task> onFifth,
-        Func<object?, Task> onSixth,
-        Func<object?, Task> onSeventh,
-        Func<object?, Task> onEighth)
-    {
-        ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
-        ThrowHelper.ThrowIfNull(argument: onSecond, paramName: nameof(onSecond));
-        ThrowHelper.ThrowIfNull(argument: onThird, paramName: nameof(onThird));
-        ThrowHelper.ThrowIfNull(argument: onFourth, paramName: nameof(onFourth));
-        ThrowHelper.ThrowIfNull(argument: onFifth, paramName: nameof(onFifth));
-        ThrowHelper.ThrowIfNull(argument: onSixth, paramName: nameof(onSixth));
-        ThrowHelper.ThrowIfNull(argument: onSeventh, paramName: nameof(onSeventh));
-        ThrowHelper.ThrowIfNull(argument: onEighth, paramName: nameof(onEighth));
-
-        return this.valueType switch
-        {
-            1 => AsyncActions.Run(action: onFirst, value: this.value1),
-            2 => AsyncActions.Run(action: onSecond, value: this.value2),
-            3 => AsyncActions.Run(action: onThird, value: this.value3),
-            4 => AsyncActions.Run(action: onFourth, value: this.value4),
-            5 => AsyncActions.Run(action: onFifth, value: this.value5),
-            6 => AsyncActions.Run(action: onSixth, value: this.value6),
-            7 => AsyncActions.Run(action: onSeventh, value: this.value7),
-            8 => AsyncActions.Run(action: onEighth, value: this.value8),
-            _ => throw Either.NoCase()
-        };
-    }
-
-    Task IEitherOfEight.MatchAsyncVoid(
         Func<object?, Task> onFirst,
         Func<object?, Task> onSecond,
         Func<object?, Task> onThird,
