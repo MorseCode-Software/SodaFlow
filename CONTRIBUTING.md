@@ -373,15 +373,19 @@ A read of a loop with no definition always throws the same exception, and there 
 - **The block ended.** The loop is dead. `SwitchFailure.LoopNotDefined` records the exception, and
   `SwitchFailure.IsLoopNotDefined` recognizes it. `SendEntry.Execute` and `ReplayEntry.Execute` in `Stream.cs` catch
   only that exception, and the link stops listening. For each other entry of the drain, such as the function of a
-  `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry. A switch whose outer cell
-  reads such a loop does the same (see `SwitchFailure.SampleOuter`).
+  `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry, and tells the entry that
+  threw to stop (`Entry.StopAfterALoopNotDefined`). An operator with more than one input then stops the links of its
+  inputs, so it does not throw again at each firing. The sample phase takes such a read as no value too (see
+  `TransactionInternal.RunSamples`). A switch whose outer cell reads such a loop does the same (see
+  `SwitchFailure.SampleOuter`).
 
 The block forms call `EndBlock` in a `finally`, so a block that returns null, whose close then throws, also ends. A
 wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` therefore also compares the transaction:
 once the transaction that made the loop is over, its block is too.
 
-A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
-transaction that built it, and that read fails the transaction.
+A cell that reads a dead loop makes its first value in the sample phase, which gives it no value, and each later read of
+that cell throws the same exception. Such a cell comes from a failed block in the transaction that built it, or from a
+function that the block left, such as the selector of a switch, in a later transaction.
 
 ## Listener lifetimes inside the library
 
