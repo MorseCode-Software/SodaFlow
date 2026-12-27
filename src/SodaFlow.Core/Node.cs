@@ -176,7 +176,7 @@ internal abstract class Node
             return;
         }
 
-        lock (ListenersLock)
+        using (InnerLock.Enter(ListenersLock))
         {
             try
             {
@@ -482,7 +482,7 @@ internal class Node<T> : Node
 
         bool first;
 
-        lock (ListenersLock)
+        using (InnerLock.Enter(ListenersLock))
         {
             first = !this.HasListeners;
 
@@ -569,7 +569,15 @@ internal class Node<T> : Node
             return new TargetSnapshot<Target>(snapshot);
         }
 
-        lock (ListenersLock)
+        return this.GetListenersCopyInTheLock();
+    }
+
+    // This is apart from GetListenersCopy, thus a read of a current snapshot sets up no scope of a lock.
+    // Each firing does that read.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private TargetSnapshot<Target> GetListenersCopyInTheLock()
+    {
+        using (InnerLock.Enter(ListenersLock))
         {
             return this.GetListenersSnapshotUnsafe();
         }
@@ -602,7 +610,7 @@ internal class Node<T> : Node
     // True when this removal took the last listener.
     private bool RemoveListenerCore(Target target)
     {
-        lock (ListenersLock)
+        using (InnerLock.Enter(ListenersLock))
         {
             if (this.listeners == null)
             {

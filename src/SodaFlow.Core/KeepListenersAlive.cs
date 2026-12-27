@@ -358,7 +358,7 @@ internal class KeepListenersAliveImplementation : IKeepListenersAlive
 
     public void KeepAlive(object target)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             this.Add(target);
             KeepListenersAliveInternal.GivePendingLoops();
@@ -367,7 +367,7 @@ internal class KeepListenersAliveImplementation : IKeepListenersAlive
 
     public void StopKeepingAlive(object target)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             this.Remove(target);
         }
@@ -439,7 +439,7 @@ internal sealed class LoopKeepListenersAlive : KeepListenersAliveImplementation
     /// </summary>
     internal void Close(IKeepListenersAlive closingSet)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             this.closing = closingSet;
 
@@ -477,7 +477,7 @@ internal abstract class CompositeKeepListenersAlive : IKeepListenersAlive
 
     public void KeepAlive(object target)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             Registration? found = this.Find(target);
 
@@ -524,7 +524,7 @@ internal abstract class CompositeKeepListenersAlive : IKeepListenersAlive
 
     public void StopKeepingAlive(object target)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             Registration? found = this.Find(target);
 
@@ -608,7 +608,7 @@ internal sealed class SwitchKeepListenersAlive(in IKeepListenersAlive outer) : C
     /// </remarks>
     internal void SetInner(IKeepListenersAlive next)
     {
-        lock (KeepListenersAliveInternal.Lock)
+        using (InnerLock.Enter(KeepListenersAliveInternal.Lock))
         {
             IKeepListenersAlive? previous = this.Inner;
 

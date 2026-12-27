@@ -146,7 +146,7 @@ public class Stream<T> : ILastAction, IStream<T>
 
     internal Stream<T> AttachListenerInternal(IListenerInternal listener)
     {
-        lock (this.AttachListenerLock)
+        using (InnerLock.Enter(this.AttachListenerLock))
         {
             return this.UnsafeAttachListener(listener);
         }
@@ -1838,7 +1838,7 @@ public class Stream<T> : ILastAction, IStream<T>
 
         public void Root()
         {
-            lock (this)
+            using (InnerLock.Enter(this))
             {
                 if (this.rooted || this.stopped)
                 {
@@ -1854,7 +1854,7 @@ public class Stream<T> : ILastAction, IStream<T>
         {
             this.listener.Dispose();
 
-            lock (this)
+            using (InnerLock.Enter(this))
             {
                 this.stopped = true;
 
