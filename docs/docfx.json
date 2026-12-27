@@ -5,11 +5,11 @@
     {
       "//": [
         "Only the C# packages are listed. SodaFlow.FSharp, SodaFlow.FSharp.Async,",
-        "SodaFlow.FSharp.Bindable.ObjectModel and SodaFlow.FSharp.Collections are deliberately",
-        "absent: DocFX reads compiled metadata, so an F# assembly renders in its",
-        "compiled shape (modules as static classes, FSharpFunc in every signature), which",
-        "misleads an F# reader. Their /// comments reach an editor through the XML documentation",
-        "files instead. See docs/fsharp-api.md.",
+        "SodaFlow.FSharp.Bindable.ObjectModel, SodaFlow.FSharp.Collections and",
+        "SodaFlow.FSharp.Testing are deliberately absent: DocFX reads compiled metadata, so an",
+        "F# assembly renders in its compiled shape (modules as static classes, FSharpFunc in",
+        "every signature), which misleads an F# reader. Their /// comments reach an editor",
+        "through the XML documentation files instead. See docs/fsharp-api.md.",
         "",
         "TargetFramework is pinned because every project here multi-targets net472, net6.0,",
         "net8.0, and netstandard2.0. Without pinning, DocFX builds each of them and emits",
@@ -27,7 +27,8 @@
             "Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/SodaFlow.Core.Bindable.ObjectModel.csproj",
             "Bindable/ObjectModel/CSharp/SodaFlow.Bindable.ObjectModel/SodaFlow.Bindable.ObjectModel.csproj",
             "Collections/SodaFlow.Core.Collections/SodaFlow.Core.Collections.csproj",
-            "Collections/CSharp/SodaFlow.Collections/SodaFlow.Collections.csproj"
+            "Collections/CSharp/SodaFlow.Collections/SodaFlow.Collections.csproj",
+            "Testing/CSharp/SodaFlow.Testing/SodaFlow.Testing.csproj"
           ]
         }
       ],
