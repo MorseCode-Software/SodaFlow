@@ -277,4 +277,5 @@ imperative code might send twice within one transaction, that overload says how 
 StreamSink<int> s = Stream.CreateSink<int>((older, newer) => newer);
 ```
 
-Without it, sending twice in one transaction is an error.
+Without it, sending twice in one transaction is an error. The second send throws
+`InvalidOperationException` at its call, so the stack names the line that sends again.
