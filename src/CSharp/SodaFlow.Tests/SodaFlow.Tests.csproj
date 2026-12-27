@@ -70,6 +70,7 @@
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="NullElementTests.cs"/>
         <Compile Include="OrElseStreamsAndMergeStreamsTests.cs"/>
+        <Compile Include="PartitionTests.cs"/>
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
         <Compile Include="StreamNowTests.cs"/>

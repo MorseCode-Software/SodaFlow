@@ -47,6 +47,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Filter(pred)` | `filterS pred s` | Drop firings failing the predicate. |
 | `s.FilterSome()` | `filterSomeS s` | Unwrap `Maybe<T>` / `option`, dropping empties. |
 | `s.Choose(f)` | `chooseS f s` | Map and filter in one step: fire only the values `f` produced. |
+| `s.Partition()` | — | One stream for each case of a stream of `Either`, as a tuple. Two to eight cases. F# uses `chooseS` with a `function` for each case. |
 | `s.Merge(s2, f)` | `mergeS f (s, s2)` | Combine two streams; `f` resolves simultaneous firings. |
 | `s.OrElse(s2)` | `orElseS (s, s2)` | Combine two streams; on simultaneity the left wins. |
 | `s.Merge(s2)` | `mergeOptions2S (s, s2)` | Combine streams of different types into a tuple of `Maybe<T>` / `option`, one element per stream, set for each stream that fired. Up to eight streams. |

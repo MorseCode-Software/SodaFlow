@@ -300,6 +300,9 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // One stream for each case of a stream, in a tuple. No stream is pending. The walk gives the
+            // tuple no state, thus a loop that closes through one of the streams gets no report.
+            "Partition",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
