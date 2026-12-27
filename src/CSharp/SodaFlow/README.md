@@ -8,7 +8,7 @@ order.
 This is the package to install from C#. It holds the extension methods and static factories
 of the C# API, over the types of SodaFlow.Core, and it pulls in SodaFlow.Core and
 SodaFlow.Functional. It also carries an analyzer that reports the shapes of a loop that throw at run
-time.
+time, and a listener or an async status that nothing holds.
 
 ```bash
 dotnet add package SodaFlow
