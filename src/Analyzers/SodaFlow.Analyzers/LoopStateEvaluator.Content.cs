@@ -306,6 +306,40 @@ internal sealed partial class LoopStateEvaluator
             : this.ContentOfANamedFunction(invocation: invocation, given: given);
     }
 
+    // What the selector of a merge or of a switch returns. The operator listens to that stream or
+    // cell. Thus, the walk reads the selector also where the values of it can hold no state.
+    private LoopState SelectedBy(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        LoopState parameterState) =>
+        invocation.ArgumentList.Arguments.Any(static argument =>
+            argument.Expression is AnonymousFunctionExpressionSyntax)
+            ? this.LambdaContent(invocation: invocation, parameterState: parameterState)
+            : this.ResultOfANamedFunction(
+                invocation: invocation,
+                method: method,
+                given: ImmutableArray.Create(parameterState));
+
+    // The input of a switch. With a selector, it is the map of the receiver with that selector.
+    private LoopState SwitchedInput(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        LoopState receiverState) =>
+        method.Parameters.Any(static parameter => parameter.Name == "selector")
+            ? new LoopState(
+                    pending: receiverState.Pending,
+                    linked: receiverState.Linked,
+                    contentPending: false,
+                    contentLinked: false)
+                .WithContent(
+                    this.SelectedBy(
+                        invocation: invocation,
+                        method: method,
+                        parameterState: receiverState.Content))
+                .ReadingBack(receiverState.ReadBack)
+                .Computing(receiverState.Computed)
+            : receiverState;
+
     /// <summary>
     ///     The state of a merge of one stream from each item of the collection
     ///     that a cell holds. It is the state of a switch of a merge of what the
@@ -321,18 +355,11 @@ internal sealed partial class LoopStateEvaluator
         IMethodSymbol method,
         LoopState receiverState)
     {
-        LoopState item = receiverState.Content.AsOneOfItsElements;
-
-        // The merge listens to the stream that the selector returns. Thus, the walk reads the
-        // selector also where the values of that stream can hold no state.
         LoopState selected =
-            invocation.ArgumentList.Arguments.Any(static argument =>
-                argument.Expression is AnonymousFunctionExpressionSyntax)
-                ? this.LambdaContent(invocation: invocation, parameterState: item)
-                : this.ResultOfANamedFunction(
-                    invocation: invocation,
-                    method: method,
-                    given: ImmutableArray.Create(item));
+            this.SelectedBy(
+                invocation: invocation,
+                method: method,
+                parameterState: receiverState.Content.AsOneOfItsElements);
 
         return new LoopState(
                 pending: false,

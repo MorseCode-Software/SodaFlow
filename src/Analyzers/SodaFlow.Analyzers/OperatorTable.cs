@@ -603,6 +603,9 @@ internal static class OperatorTable
             "SortByIdentity",
             "SortByIdentityDescending",
             "Start",
+            "SwitchB",
+            "SwitchC",
+            "SwitchS",
             "ThenBy",
             "ThenByDescending",
             "ThenByIdentity",
@@ -616,6 +619,7 @@ internal static class OperatorTable
     /// <remarks>
     ///     <c>Map</c>, <c>Lift</c>, and <c>Defer</c> are for a cell, a behavior,
     ///     and a lazy sample. <c>Apply</c> runs the function that its cell holds.
+    ///     <c>SwitchB</c> and <c>SwitchC</c> run a selector as <c>Map</c> does.
     ///     The filters and the sorts are the views of a collection. A fold of a
     ///     collection runs <c>select</c> and <c>add</c> over its items in a lazy
     ///     sample, for its first value. It keeps <c>subtract</c> for a change. The
@@ -632,6 +636,8 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
+            .Add(key: "SwitchB", value: ImmutableHashSet.Create("selector"))
+            .Add(key: "SwitchC", value: ImmutableHashSet.Create("selector"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
@@ -811,6 +817,8 @@ internal static class OperatorTable
             "Calm" or "AsCell" or "AsBehavior" or "AsStream" or "Widen" => OperatorRule.SameValues,
             "AsStreamSink" => OperatorRule.Receiver,
             "Apply" => OperatorRule.Combine,
+            // A switch with a selector is a map with the selector and then the switch. The evaluator
+            // makes the map from the arguments of the call.
             "SwitchC" or "SwitchB" => OperatorRule.SwitchValue,
             "SwitchS" => OperatorRule.SwitchStream,
             "Hold" when ofStreams => OperatorRule.Hold,

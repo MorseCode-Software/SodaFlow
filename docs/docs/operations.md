@@ -112,6 +112,9 @@ is already the new one.
 | `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
 | `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
+| `c.SwitchC(f)` | `switchWithC f c` | `c.Map(f).SwitchC()`: follow the cell that `f` selects from the current value. |
+| `c.SwitchS(f)` | `switchWithS f c` | `c.Map(f).SwitchS()`: fire what the stream that `f` selects fires. |
+| `c.SwitchB(f)` | `switchWithB f c` | `c.Map(f).SwitchB()`: follow the behavior that `f` selects. |
 
 The function you give `Map` or `Lift` does not run on every update: where nothing listens, it runs
 when the cell is read instead. Keep those functions free of side effects.
@@ -145,6 +148,7 @@ that and needs none of the ceremony.
 | `b.Lift(b2, f)` | `lift2B f (b, b2)` | Combine behaviors. |
 | `b.Apply(bf)` | `applyB bf b` | Apply a function held in a behavior. |
 | `bb.SwitchB()` | `switchBB bb` | Flatten `Behavior<Behavior<T>>`. |
+| `b.SwitchB(f)` | `switchWithBB f b` | `b.Map(f).SwitchB()`. `SwitchC(f)` and `SwitchS(f)` do the same for a cell and a stream. |
 
 Note what is **missing**: a behavior has no `Listen`, no `Updates`, and no `Values`. A behavior
 is defined at every point in time, and in the model its steps are invisible.
