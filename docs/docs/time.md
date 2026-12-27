@@ -131,7 +131,7 @@ alarm.Send(Maybe.None);
 open SodaFlow.FSharp
 open SodaFlow.FSharp.Time
 
-let timers = new SecondsTimerSystem(fun ex -> Log.Error ex) :> ITimerSystem<float>
+let timers = new SecondsTimerSystem(fun ex -> Log.Error ex)
 
 // Fire five seconds from now.
 let target = (timers.Time |> sampleB) + 5.0
