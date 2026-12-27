@@ -283,8 +283,13 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
 /// <typeparam name="T">The type of the value of the map.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 internal sealed class MapDerivation<TSource, T>
-    : IDerivation<T>, IStreamAction<TSource>, IListenerInternal, IRelinkable, IDemandOwner
+    : IDerivation<T>, IStreamAction<TSource>, IListenerInternal, IRelinkable, IDemandOwner, INamedOperator
 {
+    // The name of the operator in a cycle. See CycleDescription.
+    string INamedOperator.OperatorName => "Map";
+
+    Delegate INamedOperator.Function => this.f;
+
     // The map holds its source, thus the stream of the source lives while the map does. See the
     // remarks on StreamAction.
     private readonly Behavior<TSource> sourceBehavior;

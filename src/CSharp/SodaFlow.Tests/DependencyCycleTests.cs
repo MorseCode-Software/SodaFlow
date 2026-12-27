@@ -19,6 +19,30 @@ public sealed class DependencyCycleTests
     // that stays live stops the test and does not hang it.
     private const int TooManyValues = 100;
 
+    // The message names each operator of the cycle, and the method of the function of the user
+    // where the operator has one (G97). Before, it said only that a cycle was detected.
+    [Test]
+    public async Task TheMessageOfACycleNamesItsOperators()
+    {
+        string? message = null;
+
+        try
+        {
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+            _ = Cell.Loop<int>().WithoutCaptures(static loopCell => loopCell.Map(AddOne));
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+        }
+        catch (DependencyCycleException e)
+        {
+            message = e.Message;
+        }
+
+        await Assert.That(message).StartsWith("A dependency cycle was detected. The cycle goes through these operators:");
+        await Assert.That(message).Contains("Map of Int32 in SodaFlow.Tests.DependencyCycleTests.AddOne");
+    }
+
+    private static int AddOne(int value) => value + 1;
+
     [Test]
     public async Task ASwitchSThatSelectsAStreamOfItsOwnOutputThrowsAndLeavesNoLink()
     {

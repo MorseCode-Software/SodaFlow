@@ -91,6 +91,11 @@ internal abstract class Node
     private static Target[] cyclePath = [];
     private static int cyclePathCount;
 
+    // The links of a cycle that no link breaks. The link that fails takes them, and names them in
+    // the message of its exception. See AddLink. Only the transaction that holds the lock writes and
+    // reads this, and the take sets it to null, thus it keeps no node alive.
+    private static Target[]? unbrokenCycle;
+
     // The nodes whose rank a walk increased, each with its rank before the walk. A cycle puts each
     // rank back. Only code that holds ListenersLock walks, thus one array serves each walk, as
     // walkFrames does. Each walk clears the entries that it used, and keeps the array only up to
@@ -364,7 +369,35 @@ internal abstract class Node
             }
         }
 
+        unbrokenCycle = path;
+
         return false;
+    }
+
+    // The message names each link of the cycle, from the node of the walk back to that node: the
+    // operator, the type of its values, and the method of the function of the user, where the
+    // operator has one (G97). The text is made only for the exception that leaves AddLink, thus a
+    // cycle that a break solves costs nothing here.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private protected static DependencyCycleException NamedCycle()
+    {
+        Target[]? cycle = unbrokenCycle;
+        unbrokenCycle = null;
+
+        if (cycle == null)
+        {
+            return new DependencyCycleException();
+        }
+
+        System.Text.StringBuilder message = new(DependencyCycleException.DefaultMessage);
+        message.Append(" The cycle goes through these operators:");
+
+        foreach (Target link in cycle)
+        {
+            message.AppendLine().Append("  ").Append(link.Describe());
+        }
+
+        return new DependencyCycleException(message.ToString());
     }
 
     // This gives the targets and does not select their nodes. Thus, a read of them does not
@@ -405,6 +438,9 @@ internal abstract class Node
         // attached link of a stream, and not a weak handle to the stream. See
         // StreamNode<T>.Attach.
         internal abstract bool IsAlive { get; }
+
+        // The operator of this link, for the message of a cycle. See CycleDescription.
+        internal abstract string Describe();
 
         /// <summary>The action of this link, or null when the collector removed it.</summary>
         internal abstract object? ReachableAction { get; }
@@ -532,6 +568,12 @@ internal class Node<T> : Node
                 else
                 {
                     this.RemoveListener(t);
+                }
+
+                // The caller gets the same type of exception, with the operators of the cycle.
+                if (e is DependencyCycleException)
+                {
+                    throw NamedCycle();
                 }
 
                 throw;
@@ -698,6 +740,8 @@ internal class Node<T> : Node
         private volatile bool stopped;
 
         internal override bool IsAlive => this.Action.TryGetTarget(out _);
+
+        internal override string Describe() => CycleDescription.Of(action: this.ReachableAction, valueType: typeof(T));
 
         internal override object? ReachableAction => this.Action.TryGetTarget(out object? action) ? action : null;
 

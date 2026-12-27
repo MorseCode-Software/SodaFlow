@@ -73,7 +73,7 @@ public sealed class IssueTests
         }
 
         await Assert.That(actual).IsTypeOf<DependencyCycleException>();
-        await Assert.That(actual?.Message).IsEqualTo("A dependency cycle was detected.");
+        await Assert.That(actual?.Message).StartsWith("A dependency cycle was detected.");
     }
 
     [Test]
