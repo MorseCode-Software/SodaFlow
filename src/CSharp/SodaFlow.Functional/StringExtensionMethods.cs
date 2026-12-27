@@ -991,8 +991,9 @@ public static class StringExtensionMethods
     /// <remarks>
     ///     <see cref="TryParseEnum{TEnum}(string)" /> with one more check: the result
     ///     must be a member that the enumeration declares. That is what keeps
-    ///     <c>"37"</c> from a parse to a value that no code handles. Use this one when
-    ///     the string came from out of the process.
+    ///     <c>"37"</c> from a parse to a value that no code handles. A list of members,
+    ///     such as <c>"Monday,Tuesday"</c>, also gives no value. Use this one when the
+    ///     string came from out of the process.
     ///     Not for an enumeration marked <see cref="FlagsAttribute" />. A combination
     ///     of declared flags is a good value, but the enumeration does not declare it.
     ///     Thus, it gives no value here.
@@ -1001,7 +1002,7 @@ public static class StringExtensionMethods
     [Pure]
     public static Maybe<TEnum> TryParseDefinedEnum<TEnum>(this string? value)
         where TEnum : struct, Enum =>
-        value.TryParseEnum<TEnum>().Where(static v => IsDeclared(v));
+        IsAList(value) ? Maybe.None : value.TryParseEnum<TEnum>().Where(static v => IsDeclared(v));
 
     /// <summary>
     ///     Parses a declared member of the given enumeration type from this string, if
@@ -1021,13 +1022,19 @@ public static class StringExtensionMethods
     ///     declares it, and one containing no value otherwise.
     /// </returns>
     /// <remarks>
+    ///     A list of members, such as <c>"Monday,Tuesday"</c>, gives no value.
     ///     Not for an enumeration marked <see cref="FlagsAttribute" />. See
     ///     <see cref="TryParseDefinedEnum{TEnum}(string)" />.
     /// </remarks>
     [Pure]
     public static Maybe<TEnum> TryParseDefinedEnum<TEnum>(this string? value, bool ignoreCase)
         where TEnum : struct, Enum =>
-        value.TryParseEnum<TEnum>(ignoreCase).Where(static v => IsDeclared(v));
+        IsAList(value) ? Maybe.None : value.TryParseEnum<TEnum>(ignoreCase).Where(static v => IsDeclared(v));
+
+    // Enum.TryParse reads a comma as a separator, and combines the values of the names, also for an
+    // enumeration with no FlagsAttribute. The combination can be the value of a different member:
+    // "Monday,Tuesday" gives Wednesday. The check on the value cannot find that.
+    private static bool IsAList(string? value) => value?.IndexOf(',') >= 0;
 
     // Only .NET 5 and higher have the generic Enum.IsDefined, which does not box the value. The
     // other targets use the overload that takes an object, and box the value for each call.

@@ -214,6 +214,22 @@ public sealed class StringExtensionMethodsTests
         await Assert.That("green".TryParseDefinedEnum<Color>(true)).IsEqualTo(Maybe.Some(Color.Green));
     }
 
+    // Enum.TryParse combines the values of a list, and 1 | 2 is 3, which is Wednesday.
+    [Test]
+    public async Task TestTryParseDefinedEnumGivesNoValueForAList()
+    {
+        await Assert.That("Monday,Tuesday".TryParseEnum<DayOfWeek>()).IsEqualTo(Maybe.Some(DayOfWeek.Wednesday));
+
+        await Assert.That("Monday,Tuesday".TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That("Monday, Friday".TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That("Monday,Monday".TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That("1,2".TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That("monday,tuesday".TryParseDefinedEnum<DayOfWeek>(true)).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That(" Wednesday ".TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe.Some(DayOfWeek.Wednesday));
+        await Assert.That(((string?)null).TryParseDefinedEnum<DayOfWeek>()).IsEqualTo(Maybe<DayOfWeek>.None);
+        await Assert.That(((string?)null).TryParseDefinedEnum<DayOfWeek>(true)).IsEqualTo(Maybe<DayOfWeek>.None);
+    }
+
 #if NET
     // The reference assemblies of net472 do not have the read of the bytes that a thread allocated.
     // Thus, this test is for the newer targets only. The other targets do not have the generic
