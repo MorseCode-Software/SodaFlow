@@ -39,24 +39,4 @@ public static class CellSinkExtensionMethods
 
         cellSink.SendImpl(value);
     }
-
-    /// <summary>
-    ///     Return a reference to this <see cref="CellSink{T}" /> as a
-    ///     <see cref="Cell{T}" />.
-    /// </summary>
-    /// <typeparam name="T">The type of the cell sink.</typeparam>
-    /// <param name="cellSink">The cell sink.</param>
-    /// <returns>
-    ///     A reference to this <see cref="CellSink{T}" /> as a
-    ///     <see cref="Cell{T}" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cellSink" /> is null.
-    /// </exception>
-    public static Cell<T> AsCell<T>(this CellSink<T> cellSink)
-    {
-        ThrowHelper.ThrowIfNull(argument: cellSink, paramName: nameof(cellSink));
-
-        return cellSink;
-    }
 }

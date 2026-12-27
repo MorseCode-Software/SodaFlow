@@ -376,18 +376,6 @@ internal static partial class BehaviorExtensionMethodsInternal
         return LiftBehaviorsImpl(inputs: inputs, f: f);
     }
 
-    internal static Behavior<TResult> LiftBehaviorsImpl<T, T2, TResult>(
-        this IReadOnlyCollection<T2> b,
-        Func<IReadOnlyList<T>, TResult> f,
-        string paramName)
-        where T2 : Behavior<T>
-    {
-        T2[] inputs = [.. b];
-        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
-
-        return LiftBehaviorsImpl(inputs: inputs, f: f);
-    }
-
     // The array is the lift's own copy. A caller gives it through one of the overloads above,
     // which copy one time. Before, the enumerable overload copied to an array, and this method
     // copied that array again. This is not an extension method. Thus, a caller can give a

@@ -348,10 +348,6 @@ let lift8 f (behavior: Behavior<_>, behavior2, behavior3, behavior4, behavior5, 
     )
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private liftAllCollection f (behaviors: IReadOnlyCollection<'Behavior>) =
-    BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (behaviors: seq<'Behavior>) =
     BehaviorExtensionMethodsInternal.LiftBehaviorsImpl(behaviors, (Func<_, _> f), nameof behaviors)
 
@@ -375,10 +371,7 @@ let private liftAllSeq f (behaviors: seq<'Behavior>) =
 ///         Give the function a result for each input.
 ///     </para>
 /// </remarks>
-let liftAll f (behaviors: seq<'Behavior>) =
-    match behaviors with
-    | :? IReadOnlyCollection<'Behavior> as behaviors -> liftAllCollection f behaviors
-    | behaviors -> liftAllSeq f behaviors
+let liftAll f (behaviors: seq<'Behavior>) = liftAllSeq f behaviors
 
 /// <summary>
 ///     Unwraps a behavior of behaviors into a behavior which follows whichever one is current.

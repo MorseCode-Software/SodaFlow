@@ -1020,6 +1020,6 @@ public enum LoopBlockCaller
 
 file static class TestExtensions
 {
-    public static Stream<T> SwitchCWithDeferredValues<T>(this Cell<Cell<T>> ccaCell) =>
-        Operational.Defer(ccaCell.SwitchC().Values());
+    public static Stream<T> SwitchCWithDeferredValues<T>(this Behavior<Cell<T>> ccaBehavior) =>
+        Operational.Defer(ccaBehavior.SwitchC().Values());
 }

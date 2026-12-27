@@ -786,41 +786,6 @@ public static class BehaviorExtensionMethods
     }
 
     /// <summary>
-    ///     Lift a function into a collection of behaviors, so the returned behavior
-    ///     always reflects the specified function applied to the input behaviors'
-    ///     values.
-    /// </summary>
-    /// <typeparam name="T">The type of the behaviors.</typeparam>
-    /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="behaviors">The collection of behaviors.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
-    /// <returns>
-    ///     A behavior containing values resulting from the function applied to the
-    ///     input behaviors' values.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="behaviors" /> or <paramref name="f" /> is null.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="behaviors" /> contains null.
-    /// </exception>
-    /// <remarks>
-    ///     When nothing listens to the result, the function runs only when a read
-    ///     or a listen needs the value. Thus, a throw from the function comes from
-    ///     that read or that listen, and the send that changed the input commits.
-    ///     Give the function a result for each input.
-    /// </remarks>
-    public static Behavior<TResult> Lift<T, TResult>(
-        this IReadOnlyCollection<Behavior<T>> behaviors,
-        Func<IReadOnlyList<T>, TResult> f)
-    {
-        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
-        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
-
-        return behaviors.LiftBehaviorsImpl(f: f, paramName: nameof(behaviors));
-    }
-
-    /// <summary>
     ///     Lift into a collection of behaviors, so the returned behavior always
     ///     reflects a list of the input behaviors' values.
     /// </summary>
@@ -840,34 +805,6 @@ public static class BehaviorExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Behavior<IReadOnlyList<T>> Lift<T>(this IEnumerable<Behavior<T>> behaviors)
-    {
-        ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
-
-        return behaviors.LiftBehaviorsImpl<T, Behavior<T>, IReadOnlyList<T>>(
-            f: static v => v,
-            paramName: nameof(behaviors));
-    }
-
-    /// <summary>
-    ///     Lift into a collection of behaviors, so the returned behavior always
-    ///     reflects a list of the input behaviors' values.
-    /// </summary>
-    /// <typeparam name="T">The type of the behaviors.</typeparam>
-    /// <param name="behaviors">The collection of behaviors.</param>
-    /// <returns>A behavior containing a list of the input behaviors' values.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="behaviors" /> is null.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="behaviors" /> contains null.
-    /// </exception>
-    /// <remarks>
-    ///     When nothing listens to the result, the function runs only when a read
-    ///     or a listen needs the value. Thus, a throw from the function comes from
-    ///     that read or that listen, and the send that changed the input commits.
-    ///     Give the function a result for each input.
-    /// </remarks>
-    public static Behavior<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Behavior<T>> behaviors)
     {
         ThrowHelper.ThrowIfNull(argument: behaviors, paramName: nameof(behaviors));
 

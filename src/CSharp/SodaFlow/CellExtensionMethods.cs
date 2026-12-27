@@ -136,26 +136,6 @@ public static class CellExtensionMethods
 
     /// <summary>
     ///     Return a reference to this <see cref="Cell{T}" /> as a
-    ///     <see cref="Behavior{T}" />.
-    /// </summary>
-    /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="cell">The cell.</param>
-    /// <returns>
-    ///     A reference to this <see cref="Cell{T}" /> as a
-    ///     <see cref="Behavior{T}" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cell" /> is null.
-    /// </exception>
-    public static Behavior<T> AsBehavior<T>(this Cell<T> cell)
-    {
-        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
-
-        return cell;
-    }
-
-    /// <summary>
-    ///     Return a reference to this <see cref="Cell{T}" /> as a
     ///     <see cref="Cell{T}" />.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
@@ -798,57 +778,6 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
-    ///     Unwrap a behavior in a cell to give a time-varying behavior implementation.
-    /// </summary>
-    /// <typeparam name="T">The type of the behavior.</typeparam>
-    /// <param name="cell">The cell containing a behavior.</param>
-    /// <returns>The unwrapped behavior.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cell" /> is null.
-    /// </exception>
-    public static Behavior<T> SwitchB<T>(this Cell<Behavior<T>> cell)
-    {
-        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
-
-        return cell.SwitchBImpl<T, Behavior<T>>();
-    }
-
-    /// <summary>
-    ///     Unwrap a cell in a second cell to give a time-varying cell implementation.
-    /// </summary>
-    /// <typeparam name="T">The type of the cell.</typeparam>
-    /// <param name="cell">The cell that holds a second cell.</param>
-    /// <returns>The unwrapped cell.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cell" /> is null.
-    /// </exception>
-    public static Cell<T> SwitchC<T>(this Cell<Cell<T>> cell)
-    {
-        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
-
-        return cell.SwitchCImpl<T, Cell<T>>();
-    }
-
-    /// <summary>
-    ///     Unwrap a stream in a cell to give a time-varying stream implementation. At
-    ///     a change to the cell, the output stream fires the simultaneous firing, if
-    ///     there is one. That firing comes from the stream that the cell held at the
-    ///     start of the transaction.
-    /// </summary>
-    /// <typeparam name="T">The type of the stream.</typeparam>
-    /// <param name="cell">The cell containing the stream.</param>
-    /// <returns>The unwrapped stream.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cell" /> is null.
-    /// </exception>
-    public static Stream<T> SwitchS<T>(this Cell<Stream<T>> cell)
-    {
-        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
-
-        return cell.SwitchSImpl<T, Stream<T>>();
-    }
-
-    /// <summary>
     ///     Merges one stream from each object of the list that a cell holds. Where
     ///     two or more streams fire in one transaction, the stream of the object
     ///     earlier in the list wins.
@@ -989,40 +918,6 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
-    ///     Lift a function into a collection of cells, so the returned cell always
-    ///     reflects the specified function applied to the input cells' values.
-    /// </summary>
-    /// <typeparam name="T">The type of the cells.</typeparam>
-    /// <typeparam name="TResult">The type of the result.</typeparam>
-    /// <param name="cells">The collection of cells.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
-    /// <returns>
-    ///     A cell containing values resulting from the function applied to the
-    ///     input cells' values.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cells" /> or <paramref name="f" /> is null.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="cells" /> contains null.
-    /// </exception>
-    /// <remarks>
-    ///     When nothing listens to the result, the function runs only when a read
-    ///     or a listen needs the value. Thus, a throw from the function comes from
-    ///     that read or that listen, and the send that changed the input commits.
-    ///     Give the function a result for each input.
-    /// </remarks>
-    public static Cell<TResult> Lift<T, TResult>(
-        this IReadOnlyCollection<Cell<T>> cells,
-        Func<IReadOnlyList<T>, TResult> f)
-    {
-        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
-        ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
-
-        return cells.LiftCellsImpl(f: f, paramName: nameof(cells));
-    }
-
-    /// <summary>
     ///     Lift into a collection of cells, so the returned cell always reflects a
     ///     list of the input cells' values.
     /// </summary>
@@ -1042,32 +937,6 @@ public static class CellExtensionMethods
     ///     Give the function a result for each input.
     /// </remarks>
     public static Cell<IReadOnlyList<T>> Lift<T>(this IEnumerable<Cell<T>> cells)
-    {
-        ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
-
-        return cells.LiftCellsImpl<T, Cell<T>, IReadOnlyList<T>>(f: static v => v, paramName: nameof(cells));
-    }
-
-    /// <summary>
-    ///     Lift into a collection of cells, so the returned cell always reflects a
-    ///     list of the input cells' values.
-    /// </summary>
-    /// <typeparam name="T">The type of the cells.</typeparam>
-    /// <param name="cells">The collection of cells.</param>
-    /// <returns>A cell containing a list of the input cells' values.</returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="cells" /> is null.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="cells" /> contains null.
-    /// </exception>
-    /// <remarks>
-    ///     When nothing listens to the result, the function runs only when a read
-    ///     or a listen needs the value. Thus, a throw from the function comes from
-    ///     that read or that listen, and the send that changed the input commits.
-    ///     Give the function a result for each input.
-    /// </remarks>
-    public static Cell<IReadOnlyList<T>> Lift<T>(this IReadOnlyCollection<Cell<T>> cells)
     {
         ThrowHelper.ThrowIfNull(argument: cells, paramName: nameof(cells));
 

@@ -466,10 +466,6 @@ let inline calm (cell: Cell<'a>) =
     calmWithCompare (fun (x: 'a) y -> x = y) cell
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private liftAllCollection f (cells: IReadOnlyCollection<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (cells: seq<'Cell>) =
     CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
@@ -493,10 +489,7 @@ let private liftAllSeq f (cells: seq<'Cell>) =
 ///         Give the function a result for each input.
 ///     </para>
 /// </remarks>
-let liftAll f (cells: seq<'Cell>) =
-    match cells with
-    | :? IReadOnlyCollection<'Cell> as cells -> liftAllCollection f cells
-    | cells -> liftAllSeq f cells
+let liftAll f (cells: seq<'Cell>) = liftAllSeq f cells
 
 /// <summary>
 ///     Unwraps a cell of behaviors into a behavior which follows whichever one is current.
