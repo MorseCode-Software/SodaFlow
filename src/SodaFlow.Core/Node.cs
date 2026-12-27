@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace SodaFlow;
@@ -717,13 +716,13 @@ internal class Node<T> : Node
     }
 }
 
-// The node of a stream. It holds the registry entry of that stream: a weak handle to the
-// stream and the weak views of the listeners attached to the stream. The registry holds the
-// node, and the sweep reads the handle from it. A node outlives its stream, because the
-// targets of the nodes above it hold it. Thus, it can hold the entry. Before, an object of its
-// own held the handle and the views, one for each stream. A node that no stream owns, such as
-// the node of a gate, is a plain Node<T> and does not pay for the entry. The handle is weak,
-// thus the registry does not keep a stream alive. Release frees it.
+// The node of a stream. It holds the registry entry of that stream: the weak views of the
+// listeners attached to the stream. The registry holds the node, and the sweep reads the first
+// view from it. A node outlives its stream, because the targets of the nodes above it hold it.
+// Thus, it can hold the entry. Before, an object of its own held a handle and the views, one for
+// each stream. A node that no stream owns, such as the node of a gate, is a plain Node<T> and
+// does not pay for the entry. The views are weak, thus the registry does not keep a stream
+// alive.
 //
 // The node registers on the first attach, and not when the stream is built. The registry
 // exists to stop the attached listeners of a dead stream, which unlinks its node from the
@@ -736,8 +735,8 @@ internal class Node<T> : Node
 // 371 to 521 microseconds per thousand, and a sink 392 to 416. The lazy registration takes
 // that back and more, because a sink then allocates no handle at all.
 //
-// The entry allocates no handle at all when the first attached listener is the target of a link,
-// which is the case for each operator. The action of that link is an object that holds the
+// The first attached listener is the target of a link, as it is for each operator, and Attach
+// throws for each other first listener. The action of that link is an object that holds the
 // stream, and the stream holds the action. Thus, the action is
 // reachable when and only when the stream is, and the weak reference in the target answers for
 // the stream. This is an invariant that no compiler checks: an operator's output and its first
@@ -746,12 +745,10 @@ internal class Node<T> : Node
 // not hold the output, and other code keeps the action, the links of a dead stream stay. Each
 // action in StreamAction.cs and beside the operators holds its output, and an attach makes the
 // output hold the action. The memory test AliveOperatorStreamsSurviveTheSweep holds each shape.
-// A first listener that is not a target, such as the composite listener of a lift of a list, keeps
-// the handle.
+// Before, a first listener that was not a target kept a weak handle to the stream. No caller gave
+// one, and the field cost 8 bytes in each stream node (O71).
 internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedListeners
 {
-    private GCHandle streamHandle;
-
     // The first attached listener sits in a field, because a stream in a chain has exactly one.
     // The list is for the second and later. A demand node links them again and changes them.
     //
@@ -771,10 +768,7 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedL
     private protected IListenerWithWeakReference? FirstAttached;
     private protected List<IListenerWithWeakReference>? MoreAttached;
 
-    public bool IsStreamAlive =>
-        this.FirstAttached is Node.Target target
-            ? target.IsAlive
-            : this.streamHandle is { IsAllocated: true, Target: not null };
+    public bool IsStreamAlive => this.FirstAttached is Node.Target { IsAlive: true };
 
     /// <summary>
     ///     The stream of this node sends a value. A demand node with no listener
@@ -789,8 +783,8 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedL
     }
 
     // The stream is complete when this runs, because a caller attaches a listener to a stream
-    // that exists. Thus, the registry cannot find an incomplete stream through the handle.
-    internal void Attach(object stream, IListenerWithWeakReference listener)
+    // that exists. Thus, the registry cannot find an incomplete stream through the first listener.
+    internal void Attach(IListenerWithWeakReference listener)
     {
         // The unlink of a demand node reads these fields on the thread of a send. Only the
         // transaction lock puts that read after this write. Each node keeps the same rule, thus the
@@ -802,18 +796,21 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedL
 
         if (this.FirstAttached == null)
         {
-            // The listener and the handle go in before the registration, and not after it. The
-            // sweep reads them out of any lock after it finds the node in the registry. Before,
-            // a sweep between the registration and the store found no listener and no handle,
-            // and read the stream as dead. Its release then stopped the listener that the store
-            // put there after that: the link of a live stream. The registration takes the
-            // registry lock, which the sweep holds, thus the sweep sees the two stores.
-            this.FirstAttached = listener;
-
+            // The sweep reads the weak reference of the first listener to find if the stream
+            // lives. Only the target of a link has one. See the comment on this class.
             if (listener is not Node.Target)
             {
-                this.streamHandle = GCHandle.Alloc(value: stream, type: GCHandleType.Weak);
+                throw new InvalidOperationException(
+                    "The first listener that a stream attaches must be the target of a link.");
             }
+
+            // The listener goes in before the registration, and not after it. The sweep reads it
+            // out of any lock after it finds the node in the registry. Before, a sweep between the
+            // registration and the store found no listener, and read the stream as dead. Its
+            // release then stopped the listener that the store put there after that: the link of
+            // a live stream. The registration takes the registry lock, which the sweep holds, thus
+            // the sweep sees the store.
+            this.FirstAttached = listener;
 
             StreamListenerManager.Register(this);
         }
@@ -848,15 +845,7 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedL
     //
     // The fields keep the listeners. The registry no longer holds this node, and the stops remove
     // the links from the nodes above it. Thus, the node and its listeners become garbage together.
-    public void Release()
-    {
-        this.UnlistenAttached();
-
-        if (this.streamHandle.IsAllocated)
-        {
-            this.streamHandle.Free();
-        }
-    }
+    public void Release() => this.UnlistenAttached();
 }
 
 // The listeners that a stream attached to its node. An operator whose step reads a loop with no

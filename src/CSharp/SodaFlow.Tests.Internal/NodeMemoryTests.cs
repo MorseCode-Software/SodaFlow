@@ -39,5 +39,30 @@ public sealed class NodeMemoryTests
         await Assert.That(Node<OnlyForTheNullNodeTest>.Null.Entries?.Capacity ?? 0).IsEqualTo(0);
     }
 
+    // The registry reads the weak reference of the first attached listener of a stream, which must
+    // be the target of a link. Before, a different first listener made the node keep a weak handle
+    // to the stream, in a field that each stream node paid for (O71).
+    [Test]
+    public async Task AFirstAttachedListenerThatIsNotATargetThrows()
+    {
+        Stream<int> stream = TransactionInternal.Apply(code: static (_, _) => new Stream<int>());
+
+        await Assert.That(() => TransactionInternal.Apply(code: (_, _) =>
+            {
+                stream.Node.Attach(new NotATarget());
+
+                return 0;
+            }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The first listener that a stream attaches must be the target of a link.");
+    }
+
     private sealed class OnlyForTheNullNodeTest;
+
+    private sealed class NotATarget : IListenerWithWeakReference
+    {
+        public void Unlisten()
+        {
+        }
+    }
 }
