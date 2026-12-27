@@ -38,6 +38,10 @@
 // assemblies with the same name do not collide.
 #addin nuget:?package=Mono.Cecil&version=0.11.6
 
+// Verify-Doc-Snippets compiles the code blocks of the documentation. Its functions are in a file beside the stubs
+// and the manifest that they read.
+#load "docs/snippets/snippets.cake"
+
 using Mono.Cecil;
 using System.Globalization;
 using System.IO.Compression;
@@ -404,6 +408,16 @@ Task("Verify-Native-Aot")
         throw new CakeException($"The native AOT check app failed {exitCode} of its checks. Its output is above.");
     }
 });
+
+// Compiles each C# and F# code block of docs/docs/*.md and docs/index.md against the projects under src, and runs
+// the blocks that the manifest gives an output for. docs/snippets/snippets.cake does the work, and
+// "Code blocks of the documentation" in CONTRIBUTING.md tells how to add a stub.
+//
+// Not a dependency of Build. The docs workflow runs it, beside the build of the site. A rename in src that breaks
+// a page thus fails the pull request that makes it.
+Task("Verify-Doc-Snippets")
+    .Description("Compiles the C# and F# code blocks of the documentation, and runs those that state an output.")
+    .Does(() => VerifyDocSnippets(MakeAbsolute(Directory(".")), configuration));
 
 // The time of the loop analyzer of this tree against the time of the analyzer of another commit,
 // over the same code. The app src/Analyzers/SodaFlow.Analyzers.Timing does the measurement. These

@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The C# code blocks of the documentation. The target Verify-Doc-Snippets of build.cake writes a file for
+        each block into obj/snippets, and names those files in obj/snippets/Snippets.props, which this project
+        imports. "Code blocks of the documentation" in CONTRIBUTING.md tells how it works.
+
+        The project is not a package, and src/SodaFlow.slnx does not list it. It references the projects under
+        src, and not the packages. Thus, a pull request that renames a member fails this check by itself.
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <!-- net10.0, as the tests, thus the docs workflow needs no other SDK. -->
+        <TargetFramework>net10.0</TargetFramework>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AssemblyName>SodaFlow.DocSnippets</AssemblyName>
+        <RootNamespace>DocSnippets</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsPublishable>false</IsPublishable>
+        <EnableDefaultItems>false</EnableDefaultItems>
+    </PropertyGroup>
+
+    <!--
+        The check compares each warning with the manifest, thus a warning is not an error here. These ids are
+        off: a block is a part of a program, and a local or a local function that the part does not use is not a
+        fault of the page. CS1998 is for a Run that awaits only in a lambda.
+    -->
+    <PropertyGroup>
+        <NoWarn>$(NoWarn);CS0168;CS0219;CS8321;CS1998</NoWarn>
+    </PropertyGroup>
+
+    <!-- As in src/Directory.Build.props: a committed lock file, and a locked restore on CI. -->
+    <PropertyGroup>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+        <RestoreLockedMode Condition="'$(CI)' != ''">true</RestoreLockedMode>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\CSharp\SodaFlow\SodaFlow.csproj"/>
+        <ProjectReference Include="..\..\..\src\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
+        <ProjectReference Include="..\..\..\src\Async\CSharp\SodaFlow.Async\SodaFlow.Async.csproj"/>
+        <ProjectReference Include="..\..\..\src\Bindable\ObjectModel\CSharp\SodaFlow.Bindable.ObjectModel\SodaFlow.Bindable.ObjectModel.csproj"/>
+        <ProjectReference Include="..\..\..\src\Collections\CSharp\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
+    </ItemGroup>
+
+    <!--
+        The loop analyzer, as a package gives it to a consumer. The spelling is the one of src/Directory.Build.targets,
+        which tells the reason for each attribute.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\Analyzers\SodaFlow.Analyzers\SodaFlow.Analyzers.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false"
+                          PrivateAssets="all"/>
+    </ItemGroup>
+
+    <Import Project="obj\snippets\Snippets.props" Condition="Exists('obj\snippets\Snippets.props')"/>
+
+</Project>
