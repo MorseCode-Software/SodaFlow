@@ -108,17 +108,13 @@ the start:
 ```csharp
 Cell<IReadOnlyList<Item>> items = Transaction.Run(() =>
 {
-    // build the graph, close any loops, attach listeners
+    // build the graph, attach listeners
     ...
 });
 ```
 
 Transactions are globally serialized, so doing it this way also closes the window between
 construction and subscription in which another thread could send something you would never see.
-
-Loops are the other case that requires an explicit transaction: one must be created and closed
-inside a single transaction, which is exactly what the functional form (`Stream.Loop`,
-`Cell.Loop`, `Behavior.Loop`) handles for you.
 
 If all you need is "the current value, then every change", `Listen` on a cell already delivers
 the current value first and needs none of this.

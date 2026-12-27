@@ -136,7 +136,7 @@ operations, construct it — and attach its listeners — inside a single `Trans
 ```csharp
 Cell<Report> report = Transaction.Run(() =>
 {
-    // build the graph, close any loops, attach listeners
+    // build the graph, attach listeners
     ...
 });
 ```
