@@ -1267,8 +1267,8 @@ Before a release that follows such a change, a prerelease tag of `SodaFlow.Funct
 that depend on it pack at their stable versions in the same build. A tag build checks only the tagged package for a
 dependency on a prerelease, so they do not stop it. Before the push, put the tag on the commit and run
 `dotnet cake --target=Pack --tag=<tag>`, which makes the check of the tag build. Without `--tag`, Pack checks every
-package and refuses the stable ones that now depend on the prerelease. The cost is a prerelease version that stays on
-nuget.org, where it can be unlisted but not deleted.
+package and lists, as a warning, the stable ones that now depend on the prerelease. The cost is a prerelease version
+that stays on nuget.org, where it can be unlisted but not deleted.
 
 #### The settings that guard a release
 
