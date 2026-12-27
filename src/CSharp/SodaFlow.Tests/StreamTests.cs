@@ -83,7 +83,9 @@ public sealed class StreamTests
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         StreamSink<int> secondStreamSink = Stream.CreateSink<int>();
 
+#pragma warning disable SF2002 // This test sends in a callback on purpose.
         using (streamSink.Listen(secondStreamSink.Send))
+#pragma warning restore SF2002
         {
             try
             {
@@ -109,7 +111,9 @@ public sealed class StreamTests
 
         using (streamSink.Map(v =>
                    {
+#pragma warning disable SF2002 // This test sends in a callback on purpose.
                        secondStreamSink.Send(v);
+#pragma warning restore SF2002
                        return Unit.Value;
                    })
                    .Listen(static _ =>
@@ -142,7 +146,9 @@ public sealed class StreamTests
         {
             using (cellSink.Map(v =>
                        {
+#pragma warning disable SF2002 // This test sends in a callback on purpose.
                            secondStreamSink.Send(v);
+#pragma warning restore SF2002
                            return Unit.Value;
                        })
                        .Listen(static _ =>
@@ -175,7 +181,9 @@ public sealed class StreamTests
                            cell2: secondCell,
                            f: (_, _) =>
                            {
+#pragma warning disable SF2002 // This test sends in a callback on purpose.
                                secondStreamSink.Send(5);
+#pragma warning restore SF2002
                                return Unit.Value;
                            })
                        .Listen(static _ =>
