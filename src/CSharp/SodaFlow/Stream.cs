@@ -21,7 +21,8 @@ public static class Stream
 
     /// <summary>
     ///     Creates a StreamSink that throws an exception if
-    ///     <see cref="StreamSinkExtensionMethods.Send{T}" /> gets more than one time per transaction.
+    ///     <see cref="StreamSinkExtensionMethods.Send{T}" /> gets more than one call
+    ///     per transaction.
     /// </summary>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
     public static StreamSink<T> CreateSink<T>() => StreamInternal.CreateSinkImpl<T>();

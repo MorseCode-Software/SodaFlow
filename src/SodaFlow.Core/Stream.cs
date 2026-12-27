@@ -61,10 +61,9 @@ public class Stream<T> : ILastAction, IStream<T>
     internal readonly StreamNode<T> Node;
 
     // SodaFlow allocates the fields below on first use. It creates streams in large
-    // numbers. A stream that is only a
-    // middle step in a chain does not send, does not receive a listener, and does not
-    // receive a call to AttachListenerInternal. Thus, eager allocation of all three fields was
-    // most of the cost to construct a stream.
+    // numbers. A stream that is only a middle step in a chain does not send, does not receive a
+    // listener, and does not receive a call to AttachListenerInternal. Thus, eager allocation of
+    // all three fields was most of the cost to construct a stream.
 
     // The first attached listener sits in a field, because a stream in a chain has exactly one.
     // The list is for the second and later.
