@@ -1386,29 +1386,12 @@ internal static class CollectionViewUtility
                     return refilingCostsWork;
                 }
 
-                if (Exclude(key))
-                {
-                    movesKeys = true;
-                    changesMembership = true;
-
-                    return true;
-                }
-
-                return false;
+                // The stage holds the key, thus Exclude removes it, sets the two flags, and returns true.
+                return Exclude(key);
             }
 
-            if (now)
-            {
-                if (Include(key: key, alreadyPassed: true)) // now being true means alreadyPassed can be true
-                {
-                    movesKeys = true;
-                    changesMembership = true;
-
-                    return true;
-                }
-            }
-
-            return false;
+            // The predicate passed, thus Include adds the key, sets the two flags, and returns true.
+            return now && Include(key: key, alreadyPassed: true);
         }
     }
 
@@ -1635,35 +1618,6 @@ internal static class CollectionViewUtility
         List<ViewOperation<TKey>> operations = [];
         bool movesKeys = false;
         bool changesMembership = false;
-
-        if (!state.Order.DependsOnState && change is { MovesKeys: false, ChangesMembership: false })
-        {
-            foreach (ViewOperation<TKey> operation in change.Operations)
-            {
-                if (operation is not ViewUpdate<TKey> update)
-                {
-                    throw new InvalidOperationException("Only updates should be handled here.");
-                }
-
-                int index = keys.IndexOfInternal(update.Key);
-
-                // A sort holds each key of its upstream, thus an update for a key that it cannot
-                // find is a defect above it, and not a key that the sort removed.
-                if (index < 0)
-                {
-                    throw new InvalidOperationException("A sort can only hear an update for a key it holds.");
-                }
-
-                operations.Add(new ViewUpdate<TKey>(key: update.Key, index: index));
-            }
-
-            return MaybeInternal.Some(
-                new StageOutcome<TKey, TIdentity, TState>(
-                    keys: keys,
-                    operations: operations,
-                    movesKeys: movesKeys,
-                    changesMembership: changesMembership));
-        }
 
         int maxNumberOfOperations = GetMaxNumberOfOperations(state.Count);
         int numberOfOperations = 0;

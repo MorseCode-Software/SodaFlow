@@ -92,6 +92,12 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public IReadOnlyCollection<TKey> Removed => this.removed;
 
     /// <summary>
+    ///     The same keys as <see cref="Removed" />, as the set itself. A foreach on
+    ///     the set does not box an enumerator.
+    /// </summary>
+    internal HashSet<TKey> RemovedSet => this.removed;
+
+    /// <summary>
     ///     True when a view stage built its keys again and did not report each
     ///     operation. The change then names each key of the view in
     ///     <see cref="NewStates" />.
