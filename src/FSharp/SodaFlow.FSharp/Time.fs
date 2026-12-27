@@ -33,7 +33,9 @@ type ITimerHandle =
     /// </summary>
     /// <remarks>
     ///     This does nothing when the timer fired, and when a call canceled it, so it is safe to
-    ///     call more than one time.
+    ///     call more than one time. The timer system can call this on a thread of its own, with no
+    ///     transaction open. It does that after the garbage collector took the alarm of the timer.
+    ///     Thus, an implementation must make it safe on any thread.
     /// </remarks>
     abstract member Cancel: unit -> unit
 

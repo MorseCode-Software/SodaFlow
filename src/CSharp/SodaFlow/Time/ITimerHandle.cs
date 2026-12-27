@@ -24,6 +24,9 @@ public interface ITimerHandle : IDisposable
     ///     This does nothing when the timer fired, and when a call canceled it, thus
     ///     it is safe to call more than one time. Disposing the timer does the same
     ///     thing.
+    ///     The timer system can call this method on a thread of its own, with no
+    ///     transaction open. It does that after the garbage collector took the alarm
+    ///     of the timer. Thus, an implementation must make it safe on any thread.
     /// </remarks>
     void Cancel();
 }

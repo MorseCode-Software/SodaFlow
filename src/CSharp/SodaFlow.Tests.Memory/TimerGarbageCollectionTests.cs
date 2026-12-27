@@ -139,6 +139,73 @@ public sealed class TimerGarbageCollectionTests
         GC.KeepAlive(cellSink);
     }
 
+    // The caller drops an alarm whose deadline is far ahead. The sweep after the collection releases the
+    // node of the alarm sink, and that release revokes the timer. Before, the implementation held the
+    // timer, its callback, and the reference of the alarm until the deadline.
+    [Test]
+    public async Task TheSweepRevokesTheTimerOfAnAlarmThatTheCallerDropped()
+    {
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(1_000_000));
+
+        WeakReference alarm = this.CreateAlarmAndDropIt(cellSink);
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(alarm.IsAlive).IsFalse();
+
+        await Assert.That(this.implementation.LiveTimerCount)
+            .IsEqualTo(0)
+            .Because("the release of a dropped alarm revokes its timer");
+
+        GC.KeepAlive(cellSink);
+    }
+
+    // The same for a debounce, whose stream set a timer before the caller dropped it.
+    [Test]
+    public async Task TheSweepRevokesTheTimerOfADebounceThatTheCallerDropped()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+
+        WeakReference debounced = CreateDebounceAndDropIt(stream: streamSink, timers: this.timers);
+
+        streamSink.Send(1);
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(debounced.IsAlive).IsFalse();
+
+        await Assert.That(this.implementation.LiveTimerCount)
+            .IsEqualTo(0)
+            .Because("the release of a dropped debounce revokes its timer");
+
+        GC.KeepAlive(streamSink);
+    }
+
+    // An alarm that the caller keeps keeps its timer through the sweep.
+    [Test]
+    public async Task TheSweepKeepsTheTimerOfAnAlarmThatTheCallerKeeps()
+    {
+        List<int> fired = [];
+        Stream<int> alarmStream = this.CreateAlarmAndDropTheCell(10);
+
+        using IListener listener = alarmStream.Listen(fired.Add);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        this.GoTo(10);
+
+        await Assert.That(fired).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+    }
+
     // A debounce whose stream fires before each quiet time ends moves its deadline at each firing.
     // Before, the timer of the deadline held the alarm, and the alarm held the graph that moves the
     // deadline. Thus, a debounce that the caller dropped set a timer at each firing for good.
@@ -362,6 +429,9 @@ public sealed class TimerGarbageCollectionTests
         private readonly List<ManualTimer> timers = [];
 
         public int SetTimerCount { get; private set; }
+
+        // The timers that the implementation holds and that no cancel stopped.
+        public int LiveTimerCount => this.timers.Count(static timer => !timer.Canceled);
 
         public int Now { get; private set; }
 
