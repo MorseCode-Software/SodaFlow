@@ -1027,15 +1027,16 @@ internal sealed class TransactionInternal
         AfterReleaseImpl(() => onFailure(cause));
 
     /// <summary>
-    ///     Add an action to run after all last actions.
+    ///     Adds one item of a split, to run in a child transaction after all last
+    ///     actions.
     /// </summary>
-    /// <param name="index">The order index in which to run the action.</param>
-    /// <param name="action">The action to run after all last actions.</param>
-    internal void Split(int index, Action<TransactionInternal> action)
+    /// <param name="index">The position of the item in its split.</param>
+    /// <param name="items">The items of the split, which send the item at that position.</param>
+    internal void Split(int index, ISplitItems items)
     {
         List<SplitEntry> queue = this.splitQueue ??= [];
 
-        queue.Add(new SplitEntry(index: index, sequence: queue.Count, action: action));
+        queue.Add(new SplitEntry(index: index, sequence: queue.Count, items: items));
     }
 
     /// <summary>
@@ -1364,7 +1365,9 @@ internal sealed class TransactionInternal
                                 // as it did when one delegate joined them.
                                 for (int i = first; i < end; i++)
                                 {
-                                    splits[i].Action(transaction);
+                                    SplitEntry entry = splits[i];
+
+                                    entry.Items.Send(transaction: transaction, index: entry.Index);
                                 }
                             }
                         }
@@ -2329,10 +2332,10 @@ internal sealed class TransactionInternal
         }
     }
 
-    // One split: the position of its item, its number in the sequence of arrival, and the action
-    // that sends the item. A readonly struct of sixteen bytes, because a transaction makes one for
-    // each item of each split.
-    private readonly struct SplitEntry(in int index, in int sequence, in Action<TransactionInternal> action)
+    // One split: the position of its item, its number in the sequence of arrival, and the items that
+    // send the item. A readonly struct of sixteen bytes, because a transaction makes one for each
+    // item of each split.
+    private readonly struct SplitEntry(in int index, in int sequence, in ISplitItems items)
     {
         // The sort of the list is not stable, thus the sequence of arrival is part of the key.
         // One delegate for the process: a sort then allocates no delegate.
@@ -2343,7 +2346,7 @@ internal sealed class TransactionInternal
 
         public int Index { get; } = index;
 
-        public Action<TransactionInternal> Action { get; } = action;
+        public ISplitItems Items { get; } = items;
     }
 
     // Removes the actions of the rounds that are open, at the limit of the depth. The rounds are
