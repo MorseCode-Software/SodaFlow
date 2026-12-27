@@ -870,8 +870,8 @@ public sealed class MapAsyncDepthTests
     }
 
     // The report of a fault of ListenAsync runs after the release of the transaction that ends the
-    // item. A send in a release at these depths puts that report at the depth limit. See
-    // AHandleExceptionOfListenAsyncCanSendAtEachDepth.
+    // item. With a send in a release at these depths, the handler starts on the thread pool, and its
+    // report is not at the depth limit. See AHandleExceptionOfListenAsyncCanSendAtEachDepth.
     [Test]
     [Arguments(28)]
     [Arguments(29)]
@@ -912,6 +912,59 @@ public sealed class MapAsyncDepthTests
         await Assert.That(sendFailures)
             .IsEmpty()
             .Because($"handleException must send after a send in a release at depth {depth}");
+
+        await Assert.That(reports).IsEquivalentTo(expected: new Exception[] { failure });
+    }
+
+    // The handler of ListenAsync waits, and its fault comes in a release at these depths. The end of
+    // the item runs on that thread, thus the report comes one level deeper. At 31, that is the depth
+    // limit, and the report goes to the thread pool. Without that, the send of handleException throws.
+    [Test]
+    [Arguments(28)]
+    [Arguments(29)]
+    [Arguments(30)]
+    [Arguments(31)]
+    public async Task AHandleExceptionOfListenAsyncCanSendAfterAFaultInAReleaseAtEachDepth(int depth)
+    {
+        ConcurrentQueue<Exception> sendFailures = [];
+        ConcurrentQueue<Exception> reports = [];
+        InvalidOperationException failure = new("The handler fails.");
+        TaskCompletionSource<bool> handled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The continuations run on the thread that ends this task, thus the end of the item is at the
+        // depth of the release.
+        TaskCompletionSource<bool> fault = new();
+        StreamSink<int> workStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> reportsStreamSink = Stream.CreateSink<Exception>();
+        using IListener reportsListener = reportsStreamSink.Listen(reports.Enqueue);
+
+        using AsyncListenStatus<int> listening =
+            workStreamSink.ListenAsync(
+                handleException: e =>
+                {
+                    try
+                    {
+                        reportsStreamSink.Send(e);
+                    }
+                    catch (Exception sendFailure)
+                    {
+                        sendFailures.Enqueue(sendFailure);
+                    }
+
+                    handled.TrySetResult(true);
+                },
+                handler: (_, _) => fault.Task,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        workStreamSink.Send(1);
+
+        RunInAReleaseAtDepth(depth: depth, action: () => fault.SetException(failure));
+
+        await Assert.That(await EndsInTime(handled.Task)).IsTrue();
+
+        await Assert.That(sendFailures)
+            .IsEmpty()
+            .Because($"handleException must send after a fault in a release at depth {depth}");
 
         await Assert.That(reports).IsEquivalentTo(expected: new Exception[] { failure });
     }
