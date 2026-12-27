@@ -131,6 +131,79 @@ internal sealed class LoopStateTests
         await Assert.That(found).IsNull();
     }
 
+    /// <summary>
+    ///     A state that gets an origin and loses it again is the state that it
+    ///     was. An object that goes into a callee and comes back is thus not a
+    ///     copy, and two arguments that share an object still share it.
+    /// </summary>
+    [Test]
+    public async Task AStateThatLosesItsOriginsIsTheStateThatItWas()
+    {
+        INamedTypeSymbol part = PartType();
+        ISymbol origin = part.GetMembers("C").Single();
+        LoopState shared = Shared(part: part, levels: 4);
+        LoopState changed = shared.From(origin);
+
+        await Assert.That(changed.AnyOrigin).IsNotNull();
+        await Assert.That(ReferenceEquals(objA: shared.From(origin), objB: changed)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: changed.WithOrigins(static _ => null), objB: shared)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: shared.WithOrigins(static known => known), objB: shared)).IsTrue();
+    }
+
+    /// <summary>
+    ///     A state with no more than an origin keeps that origin, and so does a
+    ///     state with such a part.
+    /// </summary>
+    [Test]
+    public async Task APartWithOnlyAnOriginKeepsItsOrigin()
+    {
+        INamedTypeSymbol part = PartType();
+        ISymbol a = part.GetMembers("A").Single();
+        ISymbol c = part.GetMembers("C").Single();
+        LoopState onlyAnOrigin = LoopState.PendingPlaceholder.From(c).WithPending(false).WithLinked(false);
+
+        LoopState owner =
+            LoopState.PendingPlaceholder.WithMembers(
+                Construction.Of(
+                    members: ImmutableDictionary.Create<ISymbol, LoopState>(SymbolEqualityComparer.Default)
+                        .Add(key: a, value: onlyAnOrigin),
+                    type: part));
+
+        LoopState changed = owner.From(a);
+
+        await Assert.That(SymbolEqualityComparer.Default.Equals(x: changed.Origin, y: a)).IsTrue();
+        await Assert.That(SymbolEqualityComparer.Default.Equals(x: changed.Members?.StateOf(a).Origin, y: c)).IsTrue();
+        await Assert.That(ReferenceEquals(objA: changed.WithOrigins(static _ => null), objB: owner)).IsTrue();
+    }
+
+    /// <summary>
+    ///     The state of a placeholder is static, thus it lives as long as the
+    ///     compiler. It must not keep a symbol, which holds its compilation.
+    /// </summary>
+    [Test]
+    public async Task AStaticStateKeepsNoOrigin()
+    {
+        ISymbol origin = PartType().GetMembers("C").Single();
+
+        LoopState first = LoopState.PendingPlaceholder.From(origin);
+        LoopState second = LoopState.PendingPlaceholder.From(origin);
+
+        await Assert.That(ReferenceEquals(objA: first, objB: second)).IsFalse();
+    }
+
+    /// <summary>
+    ///     The shape of a state reads each part one time, also when many paths go
+    ///     to a part, as in <see cref="TheOriginOfAStateWithManyPathsToEachPartIsReadSoon" />.
+    /// </summary>
+    [Test]
+    public async Task TheShapeOfAStateWithManyPathsToEachPartIsReadSoon()
+    {
+        LoopState shared = Shared(part: PartType(), levels: 8);
+
+        await Assert.That(await Task.Run(() => shared.Shape).WaitAsync(TimeSpan.FromSeconds(10)))
+            .IsEqualTo(Shared(part: PartType(), levels: 8).Shape);
+    }
+
     // A type with 16 members for the object below, A to P with no C, and the member C for a value.
     private static INamedTypeSymbol PartType() =>
         CSharpCompilation.Create(

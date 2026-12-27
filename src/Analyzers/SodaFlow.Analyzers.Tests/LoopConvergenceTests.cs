@@ -421,6 +421,78 @@ internal sealed class LoopConvergenceTests
             .IsEquivalentTo(rules.Split(separator: ',', options: StringSplitOptions.RemoveEmptyEntries));
     }
 
+    // The most bytes that the analysis of a block of ObjectsThatTakeEachOtherCostFewBytes allocates. Each of the two
+    // blocks allocates less than a third of this. When two objects that take one object do not share its state, the
+    // first block allocates 785 MB and the second one more than 13 GB.
+    private const long MostBytesOfObjects = 150L * 1024 * 1024;
+
+    /// <summary>
+    ///     A block that makes objects, each from the looped cell and the objects
+    ///     before it, costs in proportion to the objects. Code that composes
+    ///     view models by hand has this form.
+    /// </summary>
+    /// <remarks>
+    ///     A count of the bytes does not change with the load of the computer, as
+    ///     a time does. The token only stops an analysis that does not end soon.
+    /// </remarks>
+    /// <param name="objects">The number of objects, each of a class of its own.</param>
+    /// <param name="taken">The number of objects before it that each object takes.</param>
+    [Test]
+    [Arguments(13, 2)]
+    [Arguments(16, 3)]
+    public async Task ObjectsThatTakeEachOtherCostFewBytes(int objects, int taken)
+    {
+        CSharpCompilation compilation =
+            AnalyzerHarness.Compile(
+                source: Composed(objects: objects, taken: taken),
+                libraries: [typeof(Cell<>).Assembly, typeof(CellExtensionMethods).Assembly],
+                assemblyName: "Composed");
+
+        using CancellationTokenSource stop = new(TimeSpan.FromMinutes(1));
+        long bytes = 0;
+
+        IReadOnlyList<Diagnostic> diagnostics =
+            AnalyzeOnASmallStack(
+                compilation: compilation,
+                readsALoopAgain: null,
+                cancellation: stop.Token,
+                allocates: allocated => bytes = allocated);
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(bytes).IsGreaterThan(0).And.IsLessThan(MostBytesOfObjects);
+    }
+
+    // The classes C0, C1, and so on, and a loop block that makes one object of each.
+    private static string Composed(int objects, int taken)
+    {
+        string classes = string.Empty;
+        string body = string.Empty;
+
+        for (int index = 0; index < objects; index++)
+        {
+            int[] before = [.. Enumerable.Range(start: Math.Max(val1: 0, val2: index - taken), count: Math.Min(val1: index, val2: taken))];
+            string parameters = string.Concat(before.Select(static one => $", C{one} d{one}"));
+            string members = string.Concat(before.Select(static one => $" public C{one} D{one} {{ get; }} = d{one};"));
+
+            classes += $"public sealed class C{index}(Cell<int> c{parameters}) {{ public Cell<int> V {{ get; }} = c.Map(x => x + 1);{members} }}\n";
+            body += $"var o{index} = new C{index}(l{string.Concat(before.Select(static one => $", o{one}"))}); ";
+        }
+
+        return
+            $$"""
+              using SodaFlow;
+
+              {{classes}}
+              public static class Objects
+              {
+                  private static readonly StreamSink<int> S = Stream.CreateSink<int>();
+
+                  public static Cell<int> Build() =>
+                      Cell.Loop<int>().WithoutCaptures(l => { {{body}}return S.Snapshot(o{{objects - 1}}.V, (a, b) => a + b).Hold(0); });
+              }
+              """;
+    }
+
     // An action for the walk that keeps the measure of each read again of a loop. It cancels the
     // token when a measure goes over a limit of LoopRegion, or after MostReads reads.
     private static Action<(int Size, int Height)> KeepsAndCancelsOverTheLimits(
@@ -448,7 +520,8 @@ internal sealed class LoopConvergenceTests
     private static List<Diagnostic> AnalyzeOnASmallStack(
         CSharpCompilation compilation,
         Action<(int Size, int Height)>? readsALoopAgain,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        Action<long>? allocates = null)
     {
         SodaFlowSymbols symbols = new(compilation);
         List<Diagnostic> found = [];
@@ -458,6 +531,8 @@ internal sealed class LoopConvergenceTests
             new(
                 start: () =>
                 {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+
                     try
                     {
                         foreach (SyntaxTree tree in compilation.SyntaxTrees)
@@ -481,6 +556,8 @@ internal sealed class LoopConvergenceTests
                     {
                         failure = ExceptionDispatchInfo.Capture(exception);
                     }
+
+                    allocates?.Invoke(GC.GetAllocatedBytesForCurrentThread() - before);
                 },
                 maxStackSize: SmallStack);
 

@@ -68,6 +68,21 @@ internal sealed class LoopState
 
     private readonly ImmutableArray<(ITypeSymbol? Type, LoopState State)> faults;
 
+    // A state does not change, thus it keeps each result below after the first read. Two parts of a state can be one
+    // state, as two objects that take one object are. Without these, each read walks that part one time for each path to
+    // it, or makes a copy of it for each path. The cost of objects that take each other then grows as a power of their
+    // number. The walk of one block has its states for itself, but for the three static ones. Two threads can each make
+    // a result of a static state, and each writes an equal one.
+    private LoopState? bare;
+    private LoopState? summary;
+    private LoopState? afterTheClose;
+    private LoopState? forASecondRead;
+    private LoopState?[]? within;
+
+    // The states of From, by origin. A state with no parts does not keep them. Thus, a static state holds no symbol of a
+    // compilation.
+    private Dictionary<ISymbol, LoopState>? fromOrigin;
+
     public LoopState(bool pending, bool linked, bool contentPending, bool contentLinked)
         : this(
             pending: pending,
@@ -129,7 +144,27 @@ internal sealed class LoopState
         this.Functions = functions;
         this.Queries = queries;
         this.IsContainer = isContainer && members != null;
+
+        this.HasOrigin =
+            !(this.IsNone && objects.IsEmpty)
+            && (origin != null
+                || content is { HasOrigin: true }
+                || members is { HasOrigin: true }
+                || (!this.faults.IsEmpty && this.faults.Any(static fault => fault.State.HasOrigin)));
     }
+
+    /// <summary>
+    ///     True when <see cref="WithOrigins(Func{ISymbol?, ISymbol?})" /> can
+    ///     change an origin of this state or of a part of it. A state with no more
+    ///     than an origin keeps that origin in each change, thus it counts as a
+    ///     state with none.
+    /// </summary>
+    public bool HasOrigin { get; }
+
+    // This state with no origin in it. All the states that differ only in their origins share it.
+    private LoopState Bare => this.HasOrigin ? this.bare ??= this.WithOrigins(static _ => null) : this;
+
+    private bool HasNoParts => this.Members == null && this.content == null && this.faults.IsEmpty;
 
     /// <summary>
     ///     The initial value of the expression reads the placeholder's current
@@ -304,44 +339,44 @@ internal sealed class LoopState
     ///     the same number. The walk of a loop reads the loop again while a read
     ///     changes this number for a location.
     /// </summary>
-    public int Shape
+    // Zero is for a shape that no code read. A shape of zero makes the number again at each read.
+    public int Shape => field != 0 ? field : field = this.MakeShape();
+
+    private int MakeShape()
     {
-        get
+        unchecked
         {
-            unchecked
-            {
-                int shape = (this.Pending ? 1 : 0) | (this.Linked ? 2 : 0) | (this.IsContainer ? 4 : 0);
+            int shape = (this.Pending ? 1 : 0) | (this.Linked ? 2 : 0) | (this.IsContainer ? 4 : 0);
 
-                shape = (shape * 397) ^ (this.content?.Shape ?? 0);
-                shape = (shape * 397) ^ (this.Members?.Shape ?? 0);
+            shape = (shape * 397) ^ (this.content?.Shape ?? 0);
+            shape = (shape * 397) ^ (this.Members?.Shape ?? 0);
 
-                // Sum of the platform throws when a sum is too large for its type. These sums must not.
-                // Each read of a loop adds the object of its turn to a location that is older than
-                // the turn. Those objects have one number, and the sum has each number one time.
-                shape = this.Objects.Select(static made => made.Shape)
-                    .Distinct()
-                    .Aggregate(seed: shape, func: static (sum, made) => sum + made * 31);
+            // Sum of the platform throws when a sum is too large for its type. These sums must not.
+            // Each read of a loop adds the object of its turn to a location that is older than
+            // the turn. Those objects have one number, and the sum has each number one time.
+            shape = this.Objects.Select(static made => made.Shape)
+                .Distinct()
+                .Aggregate(seed: shape, func: static (sum, made) => sum + made * 31);
 
-                shape = this.Held.Select(static made => made.Shape)
-                    .Distinct()
-                    .Aggregate(seed: shape, func: static (sum, made) => sum + made * 37);
+            shape = this.Held.Select(static made => made.Shape)
+                .Distinct()
+                .Aggregate(seed: shape, func: static (sum, made) => sum + made * 37);
 
-                // Each read of a loop makes the function of each lambda again, and the query of
-                // each call. The sum has each declaration and each call one time, as for the objects.
-                shape = this.Functions.Select(static function => function.Declaration.SpanStart)
-                    .Distinct()
-                    .Aggregate(seed: shape, func: static (sum, start) => sum + start * 41);
+            // Each read of a loop makes the function of each lambda again, and the query of
+            // each call. The sum has each declaration and each call one time, as for the objects.
+            shape = this.Functions.Select(static function => function.Declaration.SpanStart)
+                .Distinct()
+                .Aggregate(seed: shape, func: static (sum, start) => sum + start * 41);
 
-                shape += this.Queries.Select(static query => query.Call.SpanStart).Distinct().Count() * 43;
+            shape += this.Queries.Select(static query => query.Call.SpanStart).Distinct().Count() * 43;
 
-                // Each read of a loop makes a new cell at each build in the loop. The sum has each
-                // build one time, as for the objects.
-                shape = this.computed.Select(static cell => cell.Build.SpanStart)
-                    .Distinct()
-                    .Aggregate(seed: shape, func: static (sum, build) => sum + build * 53);
+            // Each read of a loop makes a new cell at each build in the loop. The sum has each
+            // build one time, as for the objects.
+            shape = this.computed.Select(static cell => cell.Build.SpanStart)
+                .Distinct()
+                .Aggregate(seed: shape, func: static (sum, build) => sum + build * 53);
 
-                return shape + this.readBack.Length * 47 + this.faults.Length * 59;
-            }
+            return shape + this.readBack.Length * 47 + this.faults.Length * 59;
         }
     }
 
@@ -595,7 +630,7 @@ internal sealed class LoopState
     ///     Its links stay.
     /// </summary>
     public LoopState AfterTheClose =>
-        this.IsNone
+        this.afterTheClose ??= this.IsNone
             ? this
             : new LoopState(
                 pending: false,
@@ -622,7 +657,7 @@ internal sealed class LoopState
     ///     at the end of the first read.
     /// </remarks>
     public LoopState ForASecondRead =>
-        new(
+        this.forASecondRead ??= new LoopState(
             pending: this.Pending,
             linked: this.Linked,
             members: this.Members?.Select(static state => state.ForASecondRead),
@@ -806,7 +841,20 @@ internal sealed class LoopState
             ? this
             : levels == 0
                 ? this.Summary
-                : this.WithMembers(this.Members?.Select(state => state.Within(levels - 1)));
+                : (this.within ??= new LoopState?[MaxObjectDepth])[levels] ??= this.MakeWithin(levels);
+
+    // Two states with one bare state give two results with one bare state also.
+    private LoopState MakeWithin(int levels)
+    {
+        LoopState made = this.WithMembers(this.Members?.Select(state => state.Within(levels - 1)));
+
+        if (made.HasOrigin)
+        {
+            made.bare = this.Bare.Within(levels);
+        }
+
+        return made;
+    }
 
     /// <summary>
     ///     The state of a value with no members, which has what each of its
@@ -815,7 +863,7 @@ internal sealed class LoopState
     ///     the member had, and also what the other members had.
     /// </summary>
     private LoopState Summary =>
-        (this.Members?.Members ?? [])
+        this.summary ??= (this.Members?.Members ?? [])
         .Aggregate(
             seed: this.WithMembers(null),
             func: static (all, member) => all.Join(member.Value.Summary));
@@ -916,11 +964,14 @@ internal sealed class LoopState
     ///     for each such state, and not one for each path to it. Thus, the new
     ///     state has the same parts in common as this state. Without that, each
     ///     object that the code makes from objects before it doubles the work.
+    ///     States that differ only in their origins share one state with no
+    ///     origin. Thus, an object that goes into a callee and comes back is the
+    ///     state that went in, and it is not a copy.
     /// </remarks>
     public LoopState WithOrigins(Func<ISymbol?, ISymbol?> map) =>
         this.WithOrigins(
             map: map,
-            done: this.Members == null && this.content == null && this.faults.IsEmpty
+            done: this.HasNoParts
                 ? null
                 : new Dictionary<LoopState, LoopState>(ByReference.Instance));
 
@@ -958,6 +1009,15 @@ internal sealed class LoopState
                     ? this.faults
                     : this.faults.Select(fault => (fault.Type, fault.State.WithOrigins(map: map, done: done)))
                         .ToImmutableArray());
+
+        if (changed.HasOrigin)
+        {
+            changed.bare = this.Bare;
+        }
+        else
+        {
+            changed = this.HasOrigin ? this.bare ??= changed : this;
+        }
 
         done?[this] = changed;
 
@@ -1006,11 +1066,32 @@ internal sealed class LoopState
     }
 
     /// <summary>The same state, with the one origin for each of its parts.</summary>
-    public LoopState From(ISymbol origin) => this.WithOrigins(_ => origin);
+    public LoopState From(ISymbol origin)
+    {
+        if (this.HasNoParts)
+        {
+            return this.WithOrigins(_ => origin);
+        }
+
+        LoopState of = this.Bare;
+        of.fromOrigin ??= new Dictionary<ISymbol, LoopState>(SymbolEqualityComparer.Default);
+
+        if (!of.fromOrigin.TryGetValue(key: origin, value: out LoopState? made))
+        {
+            made = of.WithOrigins(_ => origin);
+            of.fromOrigin[origin] = made;
+        }
+
+        return made;
+    }
 
     /// <summary>The same state, with the origin for each part that has none.</summary>
     public LoopState FromIfUnknown(ISymbol? origin) =>
-        origin == null ? this : this.WithOrigins(known => known ?? origin);
+        origin == null
+            ? this
+            : this.HasOrigin
+                ? this.WithOrigins(known => known ?? origin)
+                : this.From(origin);
 
     // Compares two states by reference. Two states that say the same are still two parts for
     // WithOrigins, and a state does not change after the code makes it.
