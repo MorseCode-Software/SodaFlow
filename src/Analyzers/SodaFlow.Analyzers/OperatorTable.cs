@@ -595,6 +595,7 @@ internal static class OperatorTable
             "OnStart",
             "OrElseStreams",
             "Post",
+            "QueuePerGroup",
             "SetTimer",
             "Snapshot",
             "SnapshotLatest",

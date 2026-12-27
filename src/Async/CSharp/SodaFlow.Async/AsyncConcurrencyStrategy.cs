@@ -43,6 +43,10 @@ public abstract class AsyncConcurrencyStrategy<TState>
 public abstract class AsyncConcurrencyStrategy
     : AsyncConcurrencyStrategy<Unit, Unit>
 {
+    private const string ObsoleteHelperMessage =
+        "Use QueuePerGroup(getGroup, groupComparer), with the type of the parameter of the lambda. "
+        + "The next major version removes QueuePerGroupHelper.";
+
     private static readonly AsyncConcurrencyStrategyBase<Unit> ParallelInstance =
         AsyncConcurrencyStrategyFactory.Parallel(Unit.Value);
 
@@ -65,6 +69,39 @@ public abstract class AsyncConcurrencyStrategy
     public static AsyncConcurrencyStrategyBase<Unit> Queue() => QueueInstance;
 
     /// <summary>
+    ///     One queue for each group. <paramref name="getGroup" /> puts each input in
+    ///     a group. In one group, a subsequent send goes behind the sends before it,
+    ///     as <see cref="Queue" /> does. Two different groups do not wait for each
+    ///     other.
+    /// </summary>
+    /// <typeparam name="TInput">The type of the input.</typeparam>
+    /// <typeparam name="TGroup">The type of the group key.</typeparam>
+    /// <param name="getGroup">
+    ///     Calculates the group key of an input value. It must give the same key
+    ///     each time for the same input value. Give the type of the parameter of a
+    ///     lambda, as in <c>(SaveRequest request) => request.DocumentId</c>, and the
+    ///     compiler infers the two types.
+    /// </param>
+    /// <param name="groupComparer">
+    ///     An optional equality comparer for the group keys. The default is
+    ///     <see cref="EqualityComparer{TGroup}.Default" />.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="getGroup" /> is null.
+    /// </exception>
+    public static AsyncConcurrencyStrategyBase<TInput> QueuePerGroup<TInput, TGroup>(
+        Func<TInput, TGroup> getGroup,
+        IEqualityComparer<TGroup>? groupComparer = null)
+        where TGroup : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: getGroup, paramName: nameof(getGroup));
+
+        return AsyncConcurrencyStrategyFactory.QueuePerGroup<Unit, TInput, TGroup>(
+            getGroup: getGroup,
+            groupComparer: groupComparer);
+    }
+
+    /// <summary>
     ///     The entry point for a queue for each group. In one group, one operation or
     ///     no operation runs at a time, and two different groups run at the same time.
     ///     Call <see cref="QueuePerGroupHelper{TInput}.Create{TGroup}" /> on the
@@ -73,6 +110,7 @@ public abstract class AsyncConcurrencyStrategy
     ///     <see cref="QueuePerGroupHelper{TInput}.Create{TGroup}" /> makes the
     ///     strategy.
     /// </summary>
+    [Obsolete(ObsoleteHelperMessage)]
     public static QueuePerGroupHelper<TInput> QueuePerGroup<TInput>() => QueuePerGroupHelper<TInput>.Instance;
 
     /// <summary>A new send cancels the operation that runs and replaces it.</summary>
@@ -84,6 +122,7 @@ public abstract class AsyncConcurrencyStrategy
     ///     infer <c>TGroup</c>.
     /// </summary>
     // Without this type, C# cannot infer two type parameters from two different calls.
+    [Obsolete(ObsoleteHelperMessage)]
     [PublicAPI]
     public sealed class QueuePerGroupHelper<TInput>
     {
@@ -117,9 +156,7 @@ public abstract class AsyncConcurrencyStrategy
         {
             ThrowHelper.ThrowIfNull(argument: getGroup, paramName: nameof(getGroup));
 
-            return AsyncConcurrencyStrategyFactory.QueuePerGroup<Unit, TInput, TGroup>(
-                getGroup: getGroup,
-                groupComparer: groupComparer);
+            return QueuePerGroup(getGroup: getGroup, groupComparer: groupComparer);
         }
     }
 }
