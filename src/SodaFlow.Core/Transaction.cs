@@ -116,7 +116,7 @@ internal sealed class TransactionInternal
     // discard of the failure then gives each sample in the list to its action, also the samples that
     // ran. Each action uses its own state to find if it ran. See ISampleAction.Discard. Only the
     // thread that holds TransactionLock reads or writes this, as with afterFailureQueue.
-    private static SpillList<SampleEntry>? samplesInRun;
+    private static SpillList<ISampleAction>? samplesInRun;
 
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
@@ -155,7 +155,7 @@ internal sealed class TransactionInternal
     private static List<SendEntry>? spareSendQueue;
     private static SpillQueue<LastEntry>? spareLastQueue;
     private static SpillQueue<LastEntry>? spareAfterLastQueue;
-    private static SpillList<SampleEntry>? spareSampleQueue;
+    private static SpillList<ISampleAction>? spareSampleQueue;
     private static SpillList<Node.Target>? spareTargets;
 
     // The link actions of the transaction that closes, in the sequence that the transaction queued
@@ -225,7 +225,7 @@ internal sealed class TransactionInternal
     // The nodes whose rank changed while they had entries in the queue. See CheckRegen.
     private List<Node>? rerankNodes;
 
-    private SpillList<SampleEntry>? sampleQueue;
+    private SpillList<ISampleAction>? sampleQueue;
 
     // SodaFlow allocates all of these on first use and not in the constructor. It creates a
     // transaction for each send that is not already in one, and most transactions use only two
@@ -710,9 +710,6 @@ internal sealed class TransactionInternal
     // must move the entries in its own drain.
     internal void AddRerankNode(Node node) => (this.rerankNodes ??= []).Add(node);
 
-    internal void Prioritized(Node node, Action<TransactionInternal> action) =>
-        this.Prioritized(new ActionEntry(node: node, action: action));
-
     /// <summary>
     ///     Queues an action on a node, and an alternative action for a
     ///     transaction that fails before the first action runs.
@@ -734,39 +731,24 @@ internal sealed class TransactionInternal
         // transaction lock does not guard.
         PrioritizedQueue.Enqueue(e);
 
-    internal void Sample(Action action)
-    {
-        this.ThrowIfInLastPhase();
-
-        SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
-
-        if (samples.Count < LargestQueue)
-        {
-            samples.Add(new SampleEntry(action: action, sampler: null));
-        }
-        else
-        {
-            Spill(samples: samples, action: action, sampler: null);
-        }
-    }
-
     /// <summary>
-    ///     The same for an object that reads for itself. This allocates no delegate,
-    ///     as <see cref="Last(ILastAction)" /> does not.
+    ///     Queues an object that reads for itself in the sample phase. The list holds
+    ///     the object, and allocates no delegate. Before 7.0.0, an overload took a
+    ///     delegate, and each entry of the list was 16 bytes.
     /// </summary>
     internal void Sample(ISampleAction sampler)
     {
         this.ThrowIfInLastPhase();
 
-        SpillList<SampleEntry> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
+        SpillList<ISampleAction> samples = this.sampleQueue ??= TakeSpare(ref spareSampleQueue);
 
         if (samples.Count < LargestQueue)
         {
-            samples.Add(new SampleEntry(action: null, sampler: sampler));
+            samples.Add(sampler);
         }
         else
         {
-            Spill(samples: samples, action: null, sampler: sampler);
+            Spill(samples: samples, sampler: sampler);
         }
     }
 
@@ -1180,7 +1162,7 @@ internal sealed class TransactionInternal
                     running.Execute(this);
                 }
 
-                SpillList<SampleEntry>? sq = this.sampleQueue;
+                SpillList<ISampleAction>? sq = this.sampleQueue;
                 this.sampleQueue = null;
 
                 if (sq != null)
@@ -1902,14 +1884,11 @@ internal sealed class TransactionInternal
     // full. The list does not get entries during the run of its samples, thus the overflow cannot
     // get a sample before the list is full.
     //
-    // Each add calls this only from the branch that a small transaction does not use, and gives
-    // the fields and not an entry. The constructor of SampleEntry takes its parameters by
-    // reference. A second call to it in the add gives the JIT a call that it does not inline. The
-    // parameters then have addresses, and the JIT cannot use their constant values. On .NET 10,
-    // the same shape in the add of a last entry cost a send to a fan-out of eight maps about 7%.
+    // Each add calls this only from the branch that a small transaction does not use. Not inlined,
+    // thus the add stays small.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Spill(SpillList<SampleEntry> samples, Action? action, ISampleAction? sampler) =>
-        (samples.More ??= new BlockQueue<SampleEntry>()).Add(new SampleEntry(action: action, sampler: sampler));
+    private static void Spill(SpillList<ISampleAction> samples, ISampleAction sampler) =>
+        (samples.More ??= new BlockQueue<ISampleAction>()).Add(sampler);
 
     // Activates the targets of an overflow. The sequence of the targets has no effect here.
     private static void ActivateOverflow(BlockQueue<Node.Target> targets)
@@ -1922,16 +1901,16 @@ internal sealed class TransactionInternal
 
     // Discards each sample action of a list and of its overflow. An entry that ran discards too, and
     // a sample that has a value does nothing there.
-    private static void DiscardSamples(SpillList<SampleEntry> samples, bool samplePhaseThrew)
+    private static void DiscardSamples(SpillList<ISampleAction> samples, bool samplePhaseThrew)
     {
-        foreach (SampleEntry s in samples)
+        foreach (ISampleAction s in samples)
         {
             s.Discard(samplePhaseThrew);
         }
 
         if (samples.More is { } overflow)
         {
-            foreach (SampleEntry s in overflow)
+            foreach (ISampleAction s in overflow)
             {
                 s.Discard(samplePhaseThrew);
             }
@@ -2074,7 +2053,7 @@ internal sealed class TransactionInternal
     // (B189). Each later read of that value throws the same exception. Each other throw stops the
     // run and fails the transaction. The catch is around the loop and not in each sample, as in the
     // drain. A sample that does not throw runs as before.
-    private void RunSamples(SpillList<SampleEntry> samples)
+    private void RunSamples(SpillList<ISampleAction> samples)
     {
         int next = 0;
 
@@ -2085,7 +2064,7 @@ internal sealed class TransactionInternal
                 // ReSharper disable once ForCanBeConvertedToForeach - The catch reads the position.
                 for (; next < samples.Count; next++)
                 {
-                    samples[next].Run(this);
+                    samples[next].Sample(this);
                 }
 
                 break;
@@ -2106,7 +2085,7 @@ internal sealed class TransactionInternal
     // definition gives no value here too. The overflow has no index, thus the run starts again after
     // each such throw and goes past the samples that ran. Only a list above LargestQueue has an
     // overflow.
-    private void RunOverflow(BlockQueue<SampleEntry> samples)
+    private void RunOverflow(BlockQueue<ISampleAction> samples)
     {
         int ran = 0;
 
@@ -2116,14 +2095,14 @@ internal sealed class TransactionInternal
             {
                 int position = 0;
 
-                foreach (SampleEntry s in samples)
+                foreach (ISampleAction s in samples)
                 {
                     if (position++ < ran)
                     {
                         continue;
                     }
 
-                    s.Run(this);
+                    s.Sample(this);
                     ran++;
                 }
 
@@ -2409,22 +2388,6 @@ internal sealed class TransactionInternal
         }
     }
 
-    // One sample action: a delegate, or an object that reads for itself.
-    private readonly struct SampleEntry(in Action? action, in ISampleAction? sampler)
-    {
-        private readonly Action? action = action;
-        private readonly ISampleAction? sampler = sampler;
-
-        public void Run(TransactionInternal transaction)
-        {
-            this.action?.Invoke();
-            this.sampler?.Sample(transaction);
-        }
-
-        // A delegate has no discard.
-        public void Discard(bool samplePhaseThrew) => this.sampler?.Discard(samplePhaseThrew);
-    }
-
     internal abstract class Entry : IDisposable
     {
         public readonly Node Node;
@@ -2521,16 +2484,6 @@ internal sealed class TransactionInternal
         public virtual void StopAfterALoopNotDefined()
         {
         }
-    }
-
-    // The general entry. Use it at a call site that runs one time for each construction, or
-    // one time for each transaction, because such a site gets no benefit from the removal of the
-    // delegate.
-    private sealed class ActionEntry(in Node node, in Action<TransactionInternal> action) : Entry(node)
-    {
-        private readonly Action<TransactionInternal> action = action;
-
-        public override void Execute(TransactionInternal transaction) => this.action(transaction);
     }
 
     private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
