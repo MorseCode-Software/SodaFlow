@@ -150,7 +150,9 @@ it is not the place to wait for the UI thread: see [Running work outside the
 lock](#running-work-outside-the-lock). The action runs in a transaction of its own.
 
 Posted actions run one after another, each in its own transaction, once the transaction that posted
-them has committed.
+them has committed. They also wait for the deferred work of that transaction: each item of an
+`Operational.Split`, each `Operational.Defer`, and the splits and defers below those, which run
+depth first. An item of a split runs before the next item, together with all the work below it.
 
 An action that a failed transaction drops never runs, which matters when something waits for it:
 a `TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a
@@ -169,15 +171,16 @@ finish, and the call that started it would never return. SodaFlow stops such a c
 deep and throws `DeferredChainLimitException` from that call. It cannot tell a chain with no end
 from one that ends later, so a very long chain that does end is stopped as well. The limit counts
 how deep the chain goes, not how much work there is: splitting a single list, however long, is one
-lap. If you meet the exception, give the feedback an end, with a `Calm` so that an unchanged value
+lap, and the chains below two items of a split are counted apart. If you meet the exception, give the feedback an end, with a `Calm` so that an unchanged value
 stops, or a filter for the case that is finished.
 
 A release that posts again every time its action fails makes such a chain too. Give a retry a bound,
 and where you can, retry after a delay, which starts again from a timer.
 
-Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
-it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may
-be called from inside a handler. If you need that, `Post` it.
+Sending into a sink from inside a listener, or from the function of an operator such as `Map` or
+`Lift`, is the classic mistake. The XML docs on `Send` say it directly: neither
+`StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may be called from either
+place. If you need that, `Post` it.
 
 ```csharp
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));

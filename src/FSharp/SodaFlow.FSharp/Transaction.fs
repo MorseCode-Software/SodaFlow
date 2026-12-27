@@ -85,7 +85,8 @@ let onStart a : IDisposable =
 ///     </para>
 ///     <para>
 ///         Each posted action runs in a transaction of its own, after the transaction that posts it
-///         commits.
+///         commits. It also runs after each element of a split and each defer that the transaction
+///         started, and after the splits and defers below them.
 ///     </para>
 ///     <para>
 ///         A posted action that posts again makes a chain of deferred work. That chain must have an
@@ -136,7 +137,8 @@ let post a =
 ///     </para>
 ///     <para>
 ///         Each posted action runs in a transaction of its own, after the transaction that posts it
-///         commits.
+///         commits. It also runs after each element of a split and each defer that the transaction
+///         started, and after the splits and defers below them.
 ///     </para>
 ///     <para>
 ///         A posted action that posts again makes a chain of deferred work. That chain must have an

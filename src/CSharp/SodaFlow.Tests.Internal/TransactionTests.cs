@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -120,9 +121,9 @@ public sealed class TransactionTests
                     PostAChain(actions: TransactionInternal.DeferredChainLimit + 1, onRun: static () => { })))
             .ThrowsExactly<DeferredChainLimitException>();
 
-    // Each step of a chain of defers posts a chain of actions. The count of generations starts
-    // again after each round. One count for the two kinds is the product of the two depths, and
-    // here that product is more than the limit.
+    // Each step of a chain of defers posts a chain of actions. The posts run after the last step,
+    // and the chains of posts run side by side, one generation for each action. One count for the
+    // two kinds is the product of the two depths, and here that product is more than the limit.
     [Test]
     public async Task AChainOfPostsInEachStepOfAChainOfDefersIsNotTheProduct()
     {
@@ -154,6 +155,58 @@ public sealed class TransactionTests
         int seen = 0;
 
         using IListener listener = Operational.Split<int, int[]>(streamSink).Listen(_ => seen++);
+
+        streamSink.Send(new int[count]);
+
+        await Assert.That(seen).IsEqualTo(count);
+    }
+
+    // A chain below an item of a split is counted by its depth. The items are at the depth one, and
+    // a chain of n steps below an item ends at the depth n + 1. Thus, this chain ends at the last
+    // depth that can run, and the next item runs after it.
+    [Test]
+    public async Task AChainBelowAnItemOfASplitEndsAtTheLastDepthThatCanRun()
+    {
+        const int steps = TransactionInternal.DeferredChainLimit - 1;
+
+        List<int> seen = RunChainsBelowASplit(steps, -1);
+
+        await Assert.That(seen.Count).IsEqualTo(steps + 2);
+        await Assert.That(seen.Last()).IsEqualTo(-1);
+    }
+
+    // The same chain with one more step goes one more depth than the limit.
+    [Test]
+    public async Task AChainBelowAnItemOfASplitThatNeedsOneMoreDepthThrows() =>
+        await Assert.That(static () =>
+            {
+                RunChainsBelowASplit(TransactionInternal.DeferredChainLimit, -1);
+            })
+            .ThrowsExactly<DeferredChainLimitException>();
+
+    // The chains below two items of one split run one after the other, and each one has its own
+    // depth. Their sum is more than the limit, and the two chains end.
+    [Test]
+    public async Task TheChainsBelowTwoItemsOfASplitAreCountedApart()
+    {
+        const int steps = TransactionInternal.DeferredChainLimit * 3 / 5;
+
+        List<int> seen = RunChainsBelowASplit(steps, steps);
+
+        await Assert.That(seen.Count).IsEqualTo(2 * (steps + 1));
+    }
+
+    // A defer of each item of a split makes one round below each item. The rounds are more than
+    // the limit, but each one is at the depth two.
+    [Test]
+    public async Task ADeferOfASplitOfMoreItemsThanTheLimitReturns()
+    {
+        const int count = TransactionInternal.DeferredChainLimit + 1;
+        StreamSink<int[]> streamSink = Stream.CreateSink<int[]>();
+        int seen = 0;
+
+        using IListener listener =
+            Operational.Defer(Operational.Split<int, int[]>(streamSink)).Listen(_ => seen++);
 
         streamSink.Send(new int[count]);
 
@@ -444,6 +497,26 @@ public sealed class TransactionTests
                 Transaction.Post(() => Next(more - 1));
             }
         }
+    }
+
+    // Splits the given starts. Each start above zero comes back one less, in a transaction of its
+    // own, until it is zero. Gives the items and the steps in the sequence that they fired.
+    private static List<int> RunChainsBelowASplit(params int[] starts)
+    {
+        StreamSink<int[]> startsStreamSink = Stream.CreateSink<int[]>();
+        Stream<int> itemsStream = Operational.Split<int, int[]>(startsStreamSink);
+        List<int> seen = [];
+
+        Stream<int> stepsStream =
+            Stream.Loop<int>()
+                .WithoutCaptures(back =>
+                    Operational.Defer(itemsStream.OrElse(back).Filter(static v => v > 0).Map(static v => v - 1)));
+
+        using IListener listener = itemsStream.OrElse(stepsStream).Listen(seen.Add);
+
+        startsStreamSink.Send(starts);
+
+        return seen;
     }
 
     private static Cell<int> CountThroughADeferTo(int last) =>

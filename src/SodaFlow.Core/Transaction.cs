@@ -22,14 +22,15 @@ internal sealed class TransactionInternal
 
     /// <summary>
     ///     The largest number of steps of one chain of deferred work that a
-    ///     transaction runs when it closes. The drain counts the rounds of splits.
-    ///     It also counts the generations of posts after the last round. The posts
-    ///     that one generation makes are the next generation.
+    ///     transaction runs when it closes. The drain counts the depth of the
+    ///     splits, and the generations of the posts. The items of one split are at
+    ///     a depth one more than the transaction that split them. The posts that
+    ///     one generation makes are the next generation.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A value that goes back to its own source through a split makes one
-    ///         more round each time. A posted action that posts makes one more
+    ///         A value that goes back to its own source through a split goes one
+    ///         depth more each time. A posted action that posts makes one more
     ///         generation each time. With nothing to stop it, the drain in
     ///         <see cref="Close" /> does not end. The thread that closed the
     ///         transaction stays in it, and nothing throws. When one of the two
@@ -39,12 +40,14 @@ internal sealed class TransactionInternal
     ///     <para>
     ///         The limit is on the depth of the chain and not on the number of
     ///         deferred transactions. A split of one list of a million items is a
-    ///         million transactions in one round.
+    ///         million transactions at one depth. The chains below two items of a
+    ///         split each have their own depth.
     ///     </para>
     ///     <para>
-    ///         The count of generations starts again after each round. Each step of
-    ///         a chain of splits can make a chain of posts. One count for the two
-    ///         kinds is then the product of the two depths.
+    ///         The depth starts again at each post, because a post runs only after
+    ///         each split of the transaction that made it. The posts wait for the
+    ///         chain of splits, thus one count for the two kinds is not the product
+    ///         of the two depths.
     ///     </para>
     ///     <para>
     ///         The number is a decision and not a measurement. A chain with no end
@@ -121,6 +124,11 @@ internal sealed class TransactionInternal
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
 
+    // An empty stack of open rounds for the next drain on this thread. A drain that nests its
+    // splits takes it, and gives it back at its end. Thus, only the first such drain on a thread
+    // allocates a stack. A drain that takes it leaves null here, thus two drains never share one.
+    [ThreadStatic] private static Stack<OpenRound>? spareOpenRounds;
+
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
     // field and no TLS, which costs more on .NET Framework. A thread in a run counts itself before
@@ -168,6 +176,12 @@ internal sealed class TransactionInternal
     private static long lastId;
 
     private static readonly EntryPriorityQueue PrioritizedQueue = new();
+
+    // The message of a send that the transaction refuses before its last phase. See RefusesSend.
+    private const string SendInACallback =
+        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, "
+        + "call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value "
+        + "in the graph.";
 
     // The message of the throw in the last phase. See Phase.LastPhase.
     internal const string LastPhaseReadsNoValue =
@@ -670,9 +684,19 @@ internal sealed class TransactionInternal
 
     internal void Send(SendEntry entry)
     {
-        this.ThrowIfInLastPhase();
+        if (this.RefusesSend)
+        {
+            this.ThrowRefusedSend();
+        }
+
         (this.sendQueue ??= TakeSpare(ref spareSendQueue)).Add(entry);
     }
+
+    // Not inlined, thus the test in Send stays small. A send in the last phase, or after it, gets
+    // the message of the last phase. That includes a send in Discard.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowRefusedSend() =>
+        throw new InvalidOperationException(this.phase >= Phase.LastPhase ? LastPhaseReadsNoValue : SendInACallback);
 
     internal void AddTargetToActivate(Node.Target target)
     {
@@ -767,10 +791,16 @@ internal sealed class TransactionInternal
     internal bool HasAfterLastActions => this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More != null);
 
     /// <summary>
-    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
-    ///     transaction links after that point.
+    ///     True in the drain, and only there.
     /// </summary>
     internal bool InDrain => this.phase == Phase.TargetsActivated;
+
+    /// <summary>
+    ///     True where a send throws: in a callback, and from the drain on. Close runs the sends of
+    ///     the body before the drain, thus a send in the drain has no step that runs it. Code that
+    ///     sends where this is true posts the send. See <see cref="Phase.Sending" />.
+    /// </summary>
+    internal bool RefusesSend => this.InCallback > 0 || this.phase >= Phase.TargetsActivated;
 
     /// <summary>
     ///     True in the last phase. The link actions run in this phase, before the other
@@ -779,15 +809,17 @@ internal sealed class TransactionInternal
     internal bool InLastPhase => this.phase == Phase.LastPhase;
 
     /// <summary>
-    ///     Throws when this transaction is in its last phase. A send, a sample action,
-    ///     and the force of a first value call this.
+    ///     Throws when this transaction is in its last phase. A sample action and the
+    ///     force of a first value call this. A send tests RefusesSend.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
     internal void ThrowIfInLastPhase()
     {
-        if (this.phase >= Phase.LastPhase)
+        // Not after the last phase. A discard can read a cell for the first time there. See
+        // Phase.AfterTheLastPhase.
+        if (this.phase is Phase.LastPhase or Phase.CommittingLast)
         {
             ThrowInLastPhase();
         }
@@ -1093,6 +1125,9 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
+        // The entry of the drain that runs now. The catch reads it. See CanContinueAfter.
+        Entry? running = null;
+
     // The catch goes back to this point after a last action throws. The try then goes to the
     // drain of the last queue. The phases before the drain ran already. A second run executes the
     // work that a last action queued, where the check below must fail the transaction.
@@ -1120,10 +1155,10 @@ internal sealed class TransactionInternal
                 }
             }
 
-            this.phase = Phase.TargetsActivated;
-
             if (this.sendQueue != null)
             {
+                this.phase = Phase.Sending;
+
                 // ReSharper disable once ForCanBeConvertedToForeach
                 for (int i = 0; i < this.sendQueue.Count; i++)
                 {
@@ -1133,6 +1168,8 @@ internal sealed class TransactionInternal
                 this.sendQueue.Clear();
             }
 
+            this.phase = Phase.TargetsActivated;
+
             while (!PrioritizedQueue.IsEmpty() || this.sampleQueue?.Count > 0)
             {
                 while (!PrioritizedQueue.IsEmpty())
@@ -1141,14 +1178,14 @@ internal sealed class TransactionInternal
 
                     // ReSharper disable once NullableWarningSuppressionIsUsed - PrioritizedQueue.Dequeue() will not
                     // return null if PrioritizedQueue.IsEmpty() is false.
-                    Entry e = PrioritizedQueue.Dequeue()!;
+                    running = PrioritizedQueue.Dequeue()!;
 
                     // Remove the entry from its node before it runs. An action can increase the rank
                     // of its own node, and a change of rank puts each entry of the node in the queue
                     // again. An action can also throw. The node then holds an entry that did not
                     // complete, and the next change of rank runs it in a subsequent transaction.
-                    e.Dispose();
-                    e.Execute(this);
+                    running.Dispose();
+                    running.Execute(this);
                 }
 
                 SpillList<SampleEntry>? sq = this.sampleQueue;
@@ -1158,19 +1195,10 @@ internal sealed class TransactionInternal
                 {
                     // A sample that throws fails the transaction, and the samples after it in the list
                     // do not run. The discard reads the full list here, also the samples that ran. See
-                    // Discard.
+                    // Discard. A sample that reads a loop with no definition does not throw. See
+                    // RunSamples.
                     samplesInRun = sq;
-
-                    foreach (SampleEntry s in sq)
-                    {
-                        s.Run(this);
-                    }
-
-                    if (sq.More != null)
-                    {
-                        this.RunOverflow(sq.More);
-                    }
-
+                    this.RunSamples(sq);
                     samplesInRun = null;
 
                     // A sample that this list ran can queue a sample. That sample goes to a
@@ -1265,7 +1293,7 @@ internal sealed class TransactionInternal
             }
 
             // The last phase stops here.
-            this.phase = Phase.TargetsActivated;
+            this.phase = Phase.AfterTheLastPhase;
 
             // A last action and an after-last action run after the drain, thus work that they queue
             // on this transaction has no drain to run in. A prioritized entry stayed in the static
@@ -1384,108 +1412,175 @@ internal sealed class TransactionInternal
                     this.TakeQueuesOf(transaction);
                 }
 
-                // The list of the round before, empty, for the splits of the next round. The
-                // drain uses two lists in turn, thus a chain of rounds allocates no more.
-                List<SplitEntry>? spareSplits = null;
+                // The splits run depth first. A round is the items of the splits of one
+                // transaction, in the sequence of their positions, and the items of one position
+                // run in one child. The splits of that child are a round of their own. It runs
+                // before the next position of the round that made it. A posted action runs only
+                // when no round is open. Thus, each item of a transaction comes before each post
+                // of that transaction, and each post is a time of its own, as in the specification.
+                //
+                // Before, a round held the splits of each child of the round before, and the drain
+                // grouped them by their positions alone. Thus, the items of different parents
+                // shared a transaction, and a stream fired more than one time in it. The posts ran
+                // before each round.
+                //
+                // The round that runs now, the start of its next position, and its depth. The
+                // depth of a round of the transaction or of a post is one. The rounds below it
+                // that have positions left are on the stack. A split of one level, the usual
+                // case, needs no stack, and allocates nothing more than before.
+                List<SplitEntry>? round = null;
+                int next = 0;
+                int depth = 0;
+                Stack<OpenRound>? open = null;
 
-                // The rounds of splits that this drain started, and the generations of posts that
-                // it started after the last round. The third count is the posts of the current
-                // generation that stay in the queue. A post that one of those makes goes to the
-                // end of the queue, and is in the next generation. The counts are locals, thus a
-                // post and a split are the same size as before.
-                int rounds = 0;
+                // The generations of posts that this drain started. The second count is the posts
+                // of the current generation that stay in the queue. A post that one of those makes
+                // goes to the end of the queue, and is in the next generation. The counts are
+                // locals, thus a post and a split are the same size as before.
                 int generations = 0;
                 int postsLeft = 0;
 
-                while (this.postQueue?.Count > 0 || this.splitQueue?.Count > 0)
+                while (true)
                 {
-                    while (this.postQueue?.Count > 0)
+                    if (round == null)
                     {
-                        if (postsLeft == 0)
+                        if (this.splitQueue is { Count: > 0 } queued)
                         {
-                            if (!this.CountStep(count: ref generations, failures: ref this.deferredFailures))
+                            // The splits of the transaction, or of the post that ran last. Their
+                            // children put their splits in a new list.
+                            round = queued;
+                            next = 0;
+                            depth = 1;
+                            this.splitQueue = null;
+                            SortByPosition(round);
+                        }
+                        else if (this.postQueue?.Count > 0)
+                        {
+                            if (postsLeft == 0)
                             {
-                                break;
+                                // At the limit, CountStep removes the posts, and the loop ends.
+                                if (!this.CountStep(count: ref generations, failures: ref this.deferredFailures))
+                                {
+                                    continue;
+                                }
+
+                                postsLeft = this.postQueue.Count;
                             }
 
-                            postsLeft = this.postQueue.Count;
-                        }
+                            postsLeft--;
 
-                        postsLeft--;
+                            PostEntry entry = this.postQueue.Dequeue();
 
-                        PostEntry entry = this.postQueue.Dequeue();
-
-                        try
-                        {
-                            ExecuteInNewTransaction(
-                                action: entry.Action,
-                                splits: null,
-                                first: 0,
-                                end: 0,
-                                runStartHooks: true);
-                        }
-                        catch (Exception e)
-                        {
-                            // A child that failed kept no promise, thus the release of its entry
-                            // runs, after the lock is free. A throw from the release comes after
-                            // the throws of the drain.
-                            if (this.DeferFailure(e) && entry.OnFailure != null)
+                            try
                             {
-                                ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
+                                ExecuteInNewTransaction(
+                                    action: entry.Action,
+                                    splits: null,
+                                    first: 0,
+                                    end: 0,
+                                    runStartHooks: true);
                             }
+                            catch (Exception e)
+                            {
+                                // A child that failed kept no promise, thus the release of its
+                                // entry runs, after the lock is free. A throw from the release
+                                // comes after the throws of the drain.
+                                if (this.DeferFailure(e) && entry.OnFailure != null)
+                                {
+                                    ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
+                                }
+                            }
+
+                            continue;
+                        }
+                        else
+                        {
+                            break;
                         }
                     }
 
-                    List<SplitEntry>? round = this.splitQueue;
+                    int groupStart = next;
 
-                    // At the limit, CountStep removes the splits, and the loop ends.
-                    if (round == null
-                        || round.Count == 0
-                        || !this.CountStep(count: ref rounds, failures: ref this.deferredFailures))
+                    for (next++; next < round.Count && round[next].Index == round[groupStart].Index; next++)
                     {
-                        continue;
                     }
 
-                    // The posts that this round makes are a chain of their own, thus their count
-                    // starts again. See DeferredChainLimit.
-                    generations = 0;
-
-                    // The children of this round put their splits in the other list, and the
-                    // next round runs those.
-                    this.splitQueue = spareSplits;
-
-                    SortByPosition(round);
-
-                    for (int groupStart = 0; groupStart < round.Count;)
+                    try
                     {
-                        int groupEnd = groupStart + 1;
-
-                        while (groupEnd < round.Count && round[groupEnd].Index == round[groupStart].Index)
-                        {
-                            groupEnd++;
-                        }
-
-                        try
-                        {
-                            ExecuteInNewTransaction(
-                                action: null,
-                                splits: round,
-                                first: groupStart,
-                                end: groupEnd,
-                                runStartHooks: false);
-                        }
-                        catch (Exception e)
-                        {
-                            this.DeferFailure(e);
-                        }
-
-                        groupStart = groupEnd;
+                        ExecuteInNewTransaction(
+                            action: null,
+                            splits: round,
+                            first: groupStart,
+                            end: next,
+                            runStartHooks: false);
+                    }
+                    catch (Exception e)
+                    {
+                        this.DeferFailure(e);
                     }
 
-                    // Clear and not null. The list holds the actions of the round, and the next
-                    // round uses it again.
-                    round.Clear();
-                    spareSplits = round;
+                    if (this.splitQueue is { Count: > 0 } childSplits)
+                    {
+                        // The splits of that child come before the next position of this round.
+                        // The limit is on the depth, and not on the number of rounds. At the
+                        // limit, CountStep removes the posts and the splits of the queues, and the
+                        // rounds that are open go too.
+                        int childDepth = depth;
+
+                        if (!this.CountStep(count: ref childDepth, failures: ref this.deferredFailures))
+                        {
+                            round.Clear();
+                            round = null;
+                            DropOpenRounds(open);
+
+                            continue;
+                        }
+
+                        if (next < round.Count)
+                        {
+                            (open ??= TakeOpenRounds()).Push(new OpenRound(round: round, next: next, depth: depth));
+                            this.splitQueue = null;
+                        }
+                        else
+                        {
+                            // This round is done. Its list, empty, takes the splits of the next
+                            // child. Thus, a chain of defers uses two lists in turn, and the stack
+                            // stays empty.
+                            round.Clear();
+                            this.splitQueue = round;
+                        }
+
+                        round = childSplits;
+                        next = 0;
+                        depth = childDepth;
+                        SortByPosition(round);
+                    }
+                    else if (next == round.Count)
+                    {
+                        // This round is done. Its list, empty, takes the splits of the next child,
+                        // if no list does. The round below it continues.
+                        round.Clear();
+                        this.splitQueue ??= round;
+
+                        if (open?.Count > 0)
+                        {
+                            OpenRound below = open.Pop();
+
+                            round = below.Round;
+                            next = below.Next;
+                            depth = below.Depth;
+                        }
+                        else
+                        {
+                            round = null;
+                        }
+                    }
+                }
+
+                // The stack is empty here. The next drain on this thread uses it.
+                if (open != null)
+                {
+                    spareOpenRounds = open;
                 }
             }
         }
@@ -1503,6 +1598,11 @@ internal sealed class TransactionInternal
 
             if (this.CanContinueAfter(transactionException))
             {
+                // The entry that threw reads the same loop at each later firing. It stops here, as a
+                // link of one input stops in SendEntry (O82). Only the drain continues, thus the
+                // entry is the one that threw.
+                running?.StopAfterALoopNotDefined();
+
                 goto Start;
             }
 
@@ -1722,7 +1822,8 @@ internal sealed class TransactionInternal
         // This also stops the last phase, because the discard is not part of that phase. A throw in
         // the last phase comes here. The code above in Discard does not read the phase. It only
         // writes the outcome and the IsActivated field of each link. Thus, one write here is enough.
-        this.phase = Phase.TargetsActivated;
+        // The discard is not the drain, thus InDrain is false from here.
+        this.phase = Phase.AfterTheLastPhase;
 
         // The releases come first. Each entry that remains here kept no promise, because this
         // transaction stops before it runs, and the queues below hold that deferred work. An
@@ -2043,12 +2144,70 @@ internal sealed class TransactionInternal
         }
     }
 
-    // Runs the samples of an overflow, in sequence, after the samples of its list.
+    // Runs the samples of a list, and then of its overflow, in sequence. A sample that reads a loop
+    // with no definition gives no value, as an entry of the drain does, and the next sample runs
+    // (B189). Each later read of that value throws the same exception. Each other throw stops the
+    // run and fails the transaction. The catch is around the loop and not in each sample, as in the
+    // drain. A sample that does not throw runs as before.
+    private void RunSamples(SpillList<SampleEntry> samples)
+    {
+        int next = 0;
+
+        while (true)
+        {
+            try
+            {
+                // ReSharper disable once ForCanBeConvertedToForeach - The catch reads the position.
+                for (; next < samples.Count; next++)
+                {
+                    samples[next].Run(this);
+                }
+
+                break;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                next++;
+            }
+        }
+
+        if (samples.More != null)
+        {
+            this.RunOverflow(samples.More);
+        }
+    }
+
+    // Runs the samples of an overflow, in sequence, after the samples of its list. A loop with no
+    // definition gives no value here too. The overflow has no index, thus the run starts again after
+    // each such throw and goes past the samples that ran. Only a list above LargestQueue has an
+    // overflow.
     private void RunOverflow(BlockQueue<SampleEntry> samples)
     {
-        foreach (SampleEntry s in samples)
+        int ran = 0;
+
+        while (true)
         {
-            s.Run(this);
+            try
+            {
+                int position = 0;
+
+                foreach (SampleEntry s in samples)
+                {
+                    if (position++ < ran)
+                    {
+                        continue;
+                    }
+
+                    s.Run(this);
+                    ran++;
+                }
+
+                return;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                ran++;
+            }
         }
     }
 
@@ -2187,6 +2346,38 @@ internal sealed class TransactionInternal
         public Action<TransactionInternal> Action { get; } = action;
     }
 
+    // Removes the actions of the rounds that are open, at the limit of the depth. The rounds are
+    // locals of the drain, thus nothing keeps them after it. This removes their actions now, because
+    // the posts and the releases after the limit run while the drain is on the stack.
+    private static void DropOpenRounds(Stack<OpenRound>? open)
+    {
+        while (open?.Count > 0)
+        {
+            open.Pop().Round.Clear();
+        }
+    }
+
+    // Gives the spare stack of this thread, or a new one, and leaves no spare. See spareOpenRounds.
+    private static Stack<OpenRound> TakeOpenRounds()
+    {
+        Stack<OpenRound> open = spareOpenRounds ?? new Stack<OpenRound>();
+
+        spareOpenRounds = null;
+
+        return open;
+    }
+
+    // A round of splits that has positions left, below the round that runs now. Next is the start
+    // of its next position, and Depth is its depth in the tree of the splits.
+    private readonly struct OpenRound(List<SplitEntry> round, int next, int depth)
+    {
+        public List<SplitEntry> Round { get; } = round;
+
+        public int Next { get; } = next;
+
+        public int Depth { get; } = depth;
+    }
+
     // One posted action, with the action to run where the posted one keeps no promise. A readonly
     // struct, because a transaction makes one for each posted action, and the type is private.
     private readonly struct PostEntry(Action<TransactionInternal> action, Action<Exception>? onFailure)
@@ -2205,8 +2396,16 @@ internal sealed class TransactionInternal
         // The body runs. A link that the body makes is inactive until Close or Discard activates it.
         Body,
 
-        // The links that the body made are active, and a new link is active immediately. Close sets
-        // this before the drain, and again at the end of the last phase. Discard also sets it.
+        // Close runs the sends of the body. The links that the body made are active. The function
+        // that combines two sends to one sink runs here, and a send from that function joins the
+        // queue. A transaction with no send skips this phase.
+        Sending,
+
+        // The drain. The links that the body made are active, and a new link is active
+        // immediately. Close sets this after the sends of the body. A send throws in this phase,
+        // because no step runs it. See RefusesSend. Before, a send from the function of a lift or
+        // a merge got into the queue. The late-work check then failed the transaction after its
+        // last actions committed (B160).
         TargetsActivated,
 
         // From the end of the drain through the after-last loop. The last phase reads no value. It
@@ -2221,7 +2420,13 @@ internal sealed class TransactionInternal
         // not fail the transaction. The catch of Close adds the throw to the deferred failures, and
         // starts the try again at the drain. See Close. This is a phase and not a flag, because a
         // fifth field of one byte made each transaction 8 bytes larger.
-        CommittingLast
+        CommittingLast,
+
+        // After the last phase: the late-work check, the posted actions, and the splits. Discard also
+        // sets this. A send throws in it, because no drain follows. A sample action and the force
+        // of a first value do not throw in it. The work of a discard can read a cell for the first
+        // time. Before, the phase went back to TargetsActivated here.
+        AfterTheLastPhase
     }
 
     // The throws of a posted child that committed, and that child. The child throws this from its
@@ -2341,11 +2546,15 @@ internal sealed class TransactionInternal
         // position.
         private int nodeEntryIndex;
 
+        // An entry on a node of the null rank goes into no list, as an entry on the rank-zero node
+        // does not. The rank of such a node does not change, and a rerank is the only reader of the
+        // list. Before, the list of the shared null node of each type grew to the largest transaction
+        // and kept its size (O61).
         protected Entry(Node node)
         {
             this.Node = node;
             this.PqRank = node.Rank;
-            this.nodeEntryIndex = node.AddEntry(this);
+            this.nodeEntryIndex = node.Rank == Node.NullRank ? -1 : node.AddEntry(this);
         }
 
         // An entry on the shared rank-zero node. It goes into no list, because the rank of the
@@ -2410,6 +2619,13 @@ internal sealed class TransactionInternal
         // A transaction that fails calls this, and not Execute, for each entry that did not run. The
         // cause is the exception that failed the transaction.
         public virtual void Discard(Exception cause)
+        {
+        }
+
+        // Execute read a loop with no definition, and the drain continues. No code can define that
+        // loop, thus each later run throws the same exception. An entry whose operator has more
+        // than one input stops that operator here. See OnceGate.
+        public virtual void StopAfterALoopNotDefined()
         {
         }
     }

@@ -82,6 +82,11 @@ public static class Operational
     ///     end. A chain with no end throws
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
+    ///     <para>
+    ///         A split or a defer of an item runs before the next item, and before
+    ///         the next firing of the defer. A posted action runs after each of
+    ///         them.
+    ///     </para>
     /// </remarks>
     public static Stream<T> Defer<T>(Stream<T> stream)
     {
@@ -93,9 +98,10 @@ public static class Operational
     /// <summary>
     ///     Push each stream event in the list of streams onto a new transaction, which
     ///     always comes before the next transaction from other code. Two calls to this
-    ///     method can put stream events into the same new transaction. Thus, the
-    ///     events of the stream from this call can be simultaneous with the events
-    ///     from a <see cref="Split{T, TCollection}(Stream{TCollection})" /> or a
+    ///     method in one transaction put the items at one position into the same new
+    ///     transaction. Thus, the events of the stream from this call can be
+    ///     simultaneous with the events from a
+    ///     <see cref="Split{T, TCollection}(Stream{TCollection})" /> or a
     ///     <see cref="Defer{T}(Stream{T})" /> elsewhere.
     /// </summary>
     /// <typeparam name="T">The collection item type of the stream to split.</typeparam>
@@ -111,6 +117,11 @@ public static class Operational
     ///     end. A chain with no end throws
     ///     <see cref="DeferredChainLimitException" /> from the call that started the
     ///     first transaction.
+    ///     <para>
+    ///         A split or a defer of an item runs before the next item, and before
+    ///         the next firing of the defer. A posted action runs after each of
+    ///         them.
+    ///     </para>
     /// </remarks>
     public static Stream<T> Split<T, TCollection>(Stream<TCollection> stream)
         where TCollection : IEnumerable<T>

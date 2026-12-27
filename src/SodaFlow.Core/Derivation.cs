@@ -175,20 +175,28 @@ internal struct DerivedCore<T>(in IKeepListenersAlive keepListenersAlive, in Dem
             return MaybeInternal.Some(this.cachedValue!);
         }
 
-        // The first read after an unlink. An input that changed after the unlink has a version that
-        // is larger than the id of that transaction. Otherwise, the committed value of the behavior
-        // is the value for this version, and the function does not run again. Thus, a function that
+        // A read after an unlink. An input that changed after the unlink has a version that is
+        // larger than the id of that transaction. Otherwise, the committed value of the behavior is
+        // the value for this version, and the function does not run again. Thus, a function that
         // makes a cell does not make a second cell.
+        //
+        // The first read of a newer version runs the function. The behavior and the slot of the
+        // arrival then let the value of the unlink go, because no read gives it after this, and a
+        // link again pulls a new value. An unlinked node gets no arrival, and this read runs after
+        // the transaction of the unlink, thus the slot holds nothing for a read. Before, the two
+        // kept that value for the life of the cell, beside the cache (O79).
         if (this.keepsCommitted)
         {
-            this.keepsCommitted = false;
-
             if (version <= this.cachedVersion && this.Behavior is { } behavior &&
                 behavior.Committed.TryGetValue(out T value))
             {
                 this.SetCached(version: version, value: value);
                 return MaybeInternal.Some(value);
             }
+
+            this.keepsCommitted = false;
+            this.arrival.Clear();
+            this.Behavior?.ForgetTheValueOfTheUnlink();
         }
 
         return MaybeInternal<T>.None;
@@ -305,7 +313,7 @@ internal sealed class MapDerivation<TSource, T>
 
         // The registry stops the link when no behavior and no stream holds this map. The target
         // is the weak view, thus the registry needs no handle.
-        this.core.Node.Attach(stream: this, listener: this.target);
+        this.core.Node.Attach(this.target);
     }
 
     /// <inheritdoc />

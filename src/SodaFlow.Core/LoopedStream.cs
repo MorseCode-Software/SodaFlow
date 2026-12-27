@@ -39,6 +39,15 @@ public class LoopedStream<T> : Stream<T>
 
     internal void Loop(TransactionInternal transaction, Stream<T> stream)
     {
+        // The block is a function of the user, and it can return null. A null here names that
+        // mistake, and not a NullReferenceException inside SodaFlow (G118).
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract - A block can return null.
+        if (stream is null)
+        {
+            throw new InvalidOperationException(
+                "The block of the loop returned null. It must return the stream that defines the loop.");
+        }
+
         if (this.isAssigned)
         {
             throw new InvalidOperationException("Loop was looped more than once.");
