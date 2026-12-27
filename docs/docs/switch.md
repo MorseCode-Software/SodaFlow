@@ -24,6 +24,21 @@ The same three exist on `Behavior<...>` as the outer container. In F# the aliase
 `switchC` / `switchS` / `switchB` for a cell outer, and `switchCB` / `switchSB` / `switchBB`
 for a behavior outer.
 
+The inner value can also be a sink: a `Cell<StreamSink<T>>` takes `SwitchS()` and gives a
+`Stream<T>`, and `SwitchB()` takes a `Cell<Cell<T>>`.
+
+Usually the inner value is a member of the object that the outer cell holds. Then give the switch
+a selector for that member:
+
+| You have | C# | F# |
+| --- | --- | --- |
+| An object with a cell | `cell.SwitchC(selector)` | `switchWithC selector cell` |
+| An object with a stream | `cell.SwitchS(selector)` | `switchWithS selector cell` |
+| An object with a behavior | `cell.SwitchB(selector)` | `switchWithB selector cell` |
+
+For a behavior outer, the C# calls are the same, and the F# aliases are `switchWithCB`,
+`switchWithSB`, and `switchWithBB`.
+
 ## A worked example
 
 Say the user picks which of several sensors to display:
@@ -33,11 +48,9 @@ Say the user picks which of several sensors to display:
 ```csharp
 Cell<Sensor> selected = selection.Hold(defaultSensor);
 
-// Each sensor exposes its own Cell<double> of readings.
-Cell<Cell<double>> nested = selected.Map(sensor => sensor.Reading);
-
-// Flatten: always the reading of whichever sensor is selected right now.
-Cell<double> reading = nested.SwitchC();
+// Each sensor exposes its own Cell<double> of readings. This is always the
+// reading of whichever sensor is selected right now.
+Cell<double> reading = selected.SwitchC(static sensor => sensor.Reading);
 ```
 
 # [F#](#tab/fsharp)
@@ -45,18 +58,16 @@ Cell<double> reading = nested.SwitchC();
 ```fsharp
 let selected = selection |> holdS defaultSensor
 
-// Each sensor exposes its own Cell<double> of readings.
-let nested = selected |> mapC (fun sensor -> sensor.Reading)
-
-// Flatten: always the reading of whichever sensor is selected right now.
-let reading = nested |> switchC
+// Each sensor exposes its own Cell<double> of readings. This is always the
+// reading of whichever sensor is selected right now.
+let reading = selected |> switchWithC (fun sensor -> sensor.Reading)
 ```
 
 ---
 
-The `Map` producing a nested cell followed by a `Switch` to flatten it is the standard shape.
-If you find yourself with a `Cell<Cell<T>>` and no idea how you got there, this is usually the
-answer to what you meant.
+The selector form is a `Map` and then a switch: `selected.Map(sensor => sensor.Reading)` gives a
+`Cell<Cell<double>>`, and `SwitchC()` flattens it. If you find yourself with a `Cell<Cell<T>>` and
+no idea how you got there, a switch is usually the answer to what you meant.
 
 ## The subtlety in `SwitchS`
 
