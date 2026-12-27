@@ -249,7 +249,8 @@ The published pages say that a block that throws sends nothing, and stop there, 
   the transaction in the same way as a throw from its body. In a nested `Run`, the throw reaches the code that opened
   the transaction, with the same result. The state of a `Collect` does not change either.
 - **What the block built.** A stream, a cell, or a listener that the block made works in the next transaction. Only its
-  sends are undone.
+  sends are undone. The first call of a cell's listener, with the current value, is such a send, and so is the first
+  firing of `Values`. Thus, when the block listened to a cell, the listener gets only the later updates.
 - **A switch that the block built.** It selects from the committed value of its outer cell or behavior before another
   transaction runs, so it follows that selection in the next transaction. When that selection throws, its exception
   comes after the one that failed the transaction, in one `AggregateException`. When the outer cell reads a loop that
