@@ -1,4 +1,4 @@
-# Upgrading to 6.0
+# Upgrading from 5.x to 6.0
 
 This page is for a project that uses the 5.x packages of SodaFlow. It lists each change that
 stops your code from compiling, with what to write in its place, and each change that lets your
