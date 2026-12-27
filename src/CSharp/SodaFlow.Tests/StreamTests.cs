@@ -2485,6 +2485,36 @@ public sealed class StreamTests
         await Assert.That(t.IsCanceled).IsTrue();
     }
 
+    // A caller tells its own cancellation from a different one by the token of the exception. Thus,
+    // the exception of a canceled task must carry the token of the caller.
+    [Test]
+    public async Task ListenOnceAsync_CanceledWhileItWaits_ThrowsWithTheTokenOfTheCaller()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        using CancellationTokenSource cts = new();
+        Task<int> task = streamSink.ListenOnceAsync(cts.Token);
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        cts.Cancel();
+
+        OperationCanceledException? exception = await Assert.That(() => task).Throws<OperationCanceledException>();
+        await Assert.That(exception?.CancellationToken).IsEqualTo(cts.Token);
+    }
+
+    [Test]
+    public async Task ListenOnceAsync_CanceledBeforeTheCall_ThrowsWithTheTokenOfTheCaller()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        using CancellationTokenSource cts = new();
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        cts.Cancel();
+        Task<int> task = streamSink.ListenOnceAsync(cts.Token);
+
+        OperationCanceledException? exception = await Assert.That(() => task).Throws<OperationCanceledException>();
+        await Assert.That(exception?.CancellationToken).IsEqualTo(cts.Token);
+    }
+
     // The task gives the value of the stream, thus only a transaction that committed can give that
     // value. Here a second listener throws after the listener of the task ran, and the
     // transaction fails. The task must fail with the exception of that transaction. Before, the
