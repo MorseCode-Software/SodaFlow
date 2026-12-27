@@ -474,9 +474,11 @@ each, case for case, and asserts that SodaFlow produces the specified occurrence
 | C# | `src/CSharp/SodaFlow.Tests/DenotationalSemanticsTests.cs` |
 | F# | `src/FSharp/SodaFlow.FSharp.Tests/DenotationalSemanticsTests.fs` |
 
-They cover `Never`, `MapS`, `Snapshot`, `Merge`, `Filter`, `SwitchS`, `Updates`, `Split`, `Constant`, `Hold`, `MapC`,
-`Apply`, and `Sample`, the primitives the paper defines, plus the .NET additions `Value`, `ListenC`, `ConstantLazy`,
-`SwitchC`, and `SampleLazy`.
+They cover `Never`, `MapS`, `Snapshot`, `Merge`, `Filter`, `SwitchS`, `SwitchC`, `Updates`, `Value`, `Split`,
+`Constant`, `Hold`, `MapC`, `Apply`, and `Sample`, primitives that the paper defines, plus the .NET additions
+`ListenC`, `ConstantLazy`, and `SampleLazy`. `Execute` is also a primitive of the paper, and `sodium.hs` has a case for
+it. Neither test file has that case yet. The one difference from the specification that the tests allow is the first
+value of a new `SwitchC`: see the [Denotational semantics](docs/docs/semantics.md) page.
 
 Each test drives a simulated timeline: streams are given fixed occurrences at integer times, the transaction at each
 time is run, and the observed output list is compared against the value the specification requires.

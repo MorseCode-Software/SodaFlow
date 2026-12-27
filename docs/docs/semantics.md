@@ -4,7 +4,10 @@ title: Denotational semantics
 
 # Denotational semantics
 
-SodaFlow implements the **denotational semantics of Sodium**, unchanged.
+SodaFlow implements the **denotational semantics of Sodium**, with one exception. The updates of
+a new `SwitchC` do not fire for its first value, in the transaction that builds the switch. The
+specification gives a step there. This is a decision of SodaFlow 6.0.0, and `Values()` still gives
+that value. See the [upgrade guide](upgrading.md).
 
 That is a stronger claim than "it behaves similarly." Sodium is one of the few
 FRP libraries with a written formal specification: every primitive has a precise
