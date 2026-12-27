@@ -63,6 +63,7 @@
         <Compile Include="ReactiveCollection.cs"/>
         <Compile Include="RootCollection.cs"/>
         <Compile Include="SameInstanceComparer.cs"/>
+        <Compile Include="SetItems.cs"/>
     </ItemGroup>
 
     <ItemGroup>

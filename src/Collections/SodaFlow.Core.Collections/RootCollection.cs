@@ -395,6 +395,24 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             newStates[key] = update.Value(current);
         }
 
+        // The items that arrive at the end of the collection, in their sequence. An edit with no
+        // sets has only its adds.
+        IReadOnlyCollection<Item<TIdentity, TState>> arrivingItems = edit.Adds;
+
+        // Only an edit with sets has adds of this type. Thus, an edit with no sets costs one test of
+        // a type here.
+        if (edit.Adds is SetItems<TIdentity, TState> setItems)
+        {
+            arrivingItems = ResolveSets(
+                keyEqualityComparer: keyEqualityComparer,
+                keySelector: keySelector,
+                setItems: setItems,
+                before: before,
+                newStates: newStates,
+                added: added,
+                removed: removed);
+        }
+
         if (newStates.Count == 0 && removed.Count == 0)
         {
             return MaybeInternal<ItemChange<TKey, TIdentity, TState>>.None;
@@ -406,7 +424,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         ImmutableDictionary<TKey, TIdentity> identities =
             added.Count > 0 || removed.Count > 0
                 ? before.WithIdentities(
-                    added: edit.Adds.Select(item =>
+                    added: arrivingItems.Select(item =>
                         new KeyValuePair<TKey, TIdentity>(key: keySelector(item.Identity), value: item.Identity)),
                     removed: removed)
                 : before.IdentitiesImpl;
@@ -417,7 +435,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         // sequence of the streams, and their adds come together in that sequence also.
         (ImmutableDictionary<TKey, long> arrivals, long nextArrival) =
             added.Count > 0 || removed.Count > 0
-                ? before.WithArrivals(added: edit.Adds.Select(item => keySelector(item.Identity)), removed: removed)
+                ? before.WithArrivals(added: arrivingItems.Select(item => keySelector(item.Identity)), removed: removed)
                 : (before.ArrivalsImpl, before.NextArrival);
 
         CollectionSnapshot<TKey, TIdentity, TState> after =
@@ -437,6 +455,164 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                 added: added,
                 removed: removed,
                 isReset: false));
+    }
+
+    /// <summary>
+    ///     Resolves the sets of an edit against the store, after its removes, its
+    ///     adds, and its updates.
+    /// </summary>
+    /// <remarks>
+    ///     A set names its key, as an add or an update does. Thus, a key that a set
+    ///     names and that a different part of the transaction names throws. The
+    ///     result then depends on the sequence of the merge, and SodaFlow gives no
+    ///     sequence to that merge. A SetAll names each key in the store.
+    /// </remarks>
+    /// <returns>
+    ///     The adds of the edit and each item that a set adds or replaces, in the
+    ///     sequence of the edits.
+    /// </returns>
+    private static List<Item<TIdentity, TState>> ResolveSets(
+        IEqualityComparer<TKey> keyEqualityComparer,
+        Func<TIdentity, TKey> keySelector,
+        SetItems<TIdentity, TState> setItems,
+        CollectionSnapshot<TKey, TIdentity, TState> before,
+        Dictionary<TKey, TState> newStates,
+        HashSet<TKey> added,
+        HashSet<TKey> removed)
+    {
+        HashSet<TKey> named = new(keyEqualityComparer);
+
+        if (setItems.Snapshot != null)
+        {
+            foreach (Item<TIdentity, TState> item in setItems.Snapshot)
+            {
+                ResolveSet(
+                    keySelector: keySelector,
+                    item: item,
+                    before: before,
+                    named: named,
+                    newStates: newStates,
+                    added: added,
+                    removed: removed);
+            }
+
+            // A SetAll removes each key in the store that it does not name. A removal of such a key
+            // in a different edit agrees with it. An add or an update of such a key does not. This
+            // comes before the other sets, thus a set of such a key finds the removal.
+            foreach (KeyValuePair<TKey, TIdentity> pair in before.IdentitiesImpl)
+            {
+                if (named.Contains(pair.Key))
+                {
+                    continue;
+                }
+
+                if (newStates.ContainsKey(pair.Key))
+                {
+                    throw new InvalidOperationException(
+                        $"Key '{pair.Key}' is added or updated in the transaction of a SetAll that does not "
+                        + "name it, and the SetAll removes it. Merge order is arbitrary, so the result has no "
+                        + "defined value. Put the item in the SetAll.");
+                }
+
+                removed.Add(pair.Key);
+            }
+        }
+
+        foreach (SetPart<TIdentity, TState> part in setItems.Parts)
+        {
+            if (part.Kind != SetKind.Set)
+            {
+                continue;
+            }
+
+            foreach (Item<TIdentity, TState> item in part.Items)
+            {
+                ResolveSet(
+                    keySelector: keySelector,
+                    item: item,
+                    before: before,
+                    named: named,
+                    newStates: newStates,
+                    added: added,
+                    removed: removed);
+            }
+        }
+
+        // The items that arrive, in the sequence of the parts. An add always arrives. A set arrives
+        // when it put its key in the added keys. No add has the key of a set, because that throws.
+        List<Item<TIdentity, TState>> arrivingItems = new(added.Count);
+
+        foreach (SetPart<TIdentity, TState> part in setItems.Parts)
+        {
+            foreach (Item<TIdentity, TState> item in part.Items)
+            {
+                if (part.Kind == SetKind.Add || added.Contains(keySelector(item.Identity)))
+                {
+                    arrivingItems.Add(item);
+                }
+            }
+        }
+
+        return arrivingItems;
+    }
+
+    /// <summary>Resolves one set against the store.</summary>
+    /// <remarks>
+    ///     <para>
+    ///         The comparer of the store finds the same identity and the same state.
+    ///         Two values of a class are the same only when they are one instance.
+    ///         Thus, a state whose Equals compares only an id does not lose its
+    ///         update. See SameInstanceComparer.
+    ///     </para>
+    ///     <para>
+    ///         A state that this code sets takes the spelling of the key in the
+    ///         store, as an update does. A new identity replaces the item, as a
+    ///         removal and an add of its key in one edit do. The replacement is a
+    ///         new arrival, and it keeps the spelling of its own key.
+    ///     </para>
+    /// </remarks>
+    private static void ResolveSet(
+        Func<TIdentity, TKey> keySelector,
+        Item<TIdentity, TState> item,
+        CollectionSnapshot<TKey, TIdentity, TState> before,
+        HashSet<TKey> named,
+        Dictionary<TKey, TState> newStates,
+        HashSet<TKey> added,
+        HashSet<TKey> removed)
+    {
+        TKey key = keySelector(item.Identity);
+
+        if (!named.Add(key))
+        {
+            throw new InvalidOperationException(
+                $"Key '{key}' is set twice in one transaction. Merge order is arbitrary, so the result has "
+                + "no defined value. Set each key once.");
+        }
+
+        // A key in newStates has an add or an update in this transaction. A key in the removals has a
+        // removal, from a Remove or from a SetAll that does not name it.
+        if (newStates.ContainsKey(key) || removed.Contains(key))
+        {
+            throw new InvalidOperationException(
+                $"Key '{key}' is set and also added, updated, or removed in one transaction. Merge order is "
+                + "arbitrary, so the result has no defined value. Name each key in one edit.");
+        }
+
+        if (before.IdentitiesImpl.TryGetKey(equalKey: key, actualKey: out TKey storeKey)
+            && before.TryGetHalves(key: storeKey, identity: out TIdentity? identity, state: out TState? state)
+            && SameInstanceComparer<TIdentity>.Instance.Equals(x: identity, y: item.Identity))
+        {
+            if (!SameInstanceComparer<TState>.Instance.Equals(x: state, y: item.State))
+            {
+                newStates[storeKey] = item.State;
+            }
+
+            return;
+        }
+
+        // A new key, or a new identity of a key in the store. Each is an arrival.
+        added.Add(key);
+        newStates[key] = item.State;
     }
 
     /// <inheritdoc />

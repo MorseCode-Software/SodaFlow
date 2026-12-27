@@ -1,0 +1,643 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using SodaFlow.Functional;
+using TUnit.Assertions;
+using TUnit.Assertions.Enums;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace SodaFlow.Collections.Tests;
+
+/// <summary>A state whose Equals compares only its id, as an entity from a server does.</summary>
+// ReSharper disable once InheritdocConsiderUsage - the summary says what this state is for.
+file sealed class Account : IEquatable<Account>
+{
+    public Account(int id, int credit)
+    {
+        this.Id = id;
+        this.Credit = credit;
+    }
+
+    public int Id { get; }
+
+    public int Credit { get; }
+
+    public bool Equals(Account? other) => other != null && other.Id == this.Id;
+
+    public override bool Equals(object? obj) => obj is Account other && this.Equals(other);
+
+    public override int GetHashCode() => this.Id;
+}
+
+/// <summary>
+///     The edits that set items whether or not their keys are there, and the edit
+///     that replaces the content. The collection resolves each one against its
+///     store, as it resolves an update.
+/// </summary>
+public sealed class SetEditTests
+{
+    private static (ReactiveCollection<int, ItemIdentity, ItemState> Collection,
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> FirstStreamSink,
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> SecondStreamSink) Create(
+            params Item<ItemIdentity, ItemState>[] initialItems)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: initialItems,
+                firstStreamSink,
+                secondStreamSink);
+
+        return (collection, firstStreamSink, secondStreamSink);
+    }
+
+    private static (ReactiveCollection<int, ItemIdentity, ItemState> Collection,
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> FirstStreamSink,
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> SecondStreamSink) CreateOneTwoThree() =>
+        Create(
+            TestUtil.Item(number: 1, name: "one", score: 10),
+            TestUtil.Item(number: 2, name: "two", score: 20),
+            TestUtil.Item(number: 3, name: "three", score: 30));
+
+    private static CollectionEdit<int, ItemIdentity, ItemState> Set(params Item<ItemIdentity, ItemState>[] items) =>
+        CollectionEdit<int, ItemIdentity, ItemState>.Set(items);
+
+    private static CollectionEdit<int, ItemIdentity, ItemState> SetAll(params Item<ItemIdentity, ItemState>[] items) =>
+        CollectionEdit<int, ItemIdentity, ItemState>.SetAll(items);
+
+    private static Item<ItemIdentity, ItemState> ItemOf(CollectionSnapshot<int, ItemIdentity, ItemState> snapshot, int key) =>
+        snapshot.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? item)
+            ? item
+            : throw new KeyNotFoundException($"No key {key}.");
+
+    private static List<int> KeysOf(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
+        TestUtil.Keys(collection.KeysCell.Sample());
+
+    [Test]
+    public async Task ASetOfANewKeyAddsIt()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        Item<ItemIdentity, ItemState> four = TestUtil.Item(number: 4, name: "four", score: 40);
+        List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
+
+        editsStreamSink.Send(Set(four));
+        listener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+            await Assert.That(ItemOf(snapshot: snapshot, key: 4).Identity).IsSameReferenceAs(four.Identity);
+            await Assert.That(ItemOf(snapshot: snapshot, key: 4).State).IsSameReferenceAs(four.State);
+            await Assert.That(changes).Count().IsEqualTo(1);
+            await Assert.That(changes[0].Added).IsEquivalentTo(expected: [4], ordering: CollectionOrdering.Any);
+        }
+    }
+
+    /// <summary>
+    ///     An item with the identity instance that the store has sets the state. It
+    ///     is not structural, and the key keeps its position.
+    /// </summary>
+    [Test]
+    public async Task ASetWithTheSameIdentityInstanceSetsTheState()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        ItemIdentity identity = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1).Identity;
+        ItemState state = new(Name: "uno", Score: 11);
+        List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
+        int shapes = 0;
+        IListener changesListener = collection.ItemChangesStream.Listen(changes.Add);
+        IListener shapeListener = collection.ShapeCell.Updates().Listen(_ => shapes++);
+
+        editsStreamSink.Send(Set(new Item<ItemIdentity, ItemState>(identity: identity, state: state)));
+        changesListener.Dispose();
+        shapeListener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ItemOf(snapshot: snapshot, key: 1).Identity).IsSameReferenceAs(identity);
+            await Assert.That(ItemOf(snapshot: snapshot, key: 1).State).IsSameReferenceAs(state);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+            await Assert.That(changes).Count().IsEqualTo(1);
+            await Assert.That(changes[0].IsStructural).IsFalse();
+            await Assert.That(changes[0].NewStates.Keys).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Any);
+            await Assert.That(shapes).IsEqualTo(0);
+        }
+    }
+
+    /// <summary>
+    ///     An identity that is equal by Equals but is a new instance replaces the
+    ///     item. The identity map and the state map agree, and the replacement is a
+    ///     new arrival.
+    /// </summary>
+    [Test]
+    public async Task ASetWithAnEqualIdentityThatIsANewInstanceReplacesTheItem()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        ItemIdentity old = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1).Identity;
+        Item<ItemIdentity, ItemState> replacement = TestUtil.Item(number: 1, name: "uno", score: 11);
+        List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
+
+        editsStreamSink.Send(Set(replacement));
+        listener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> snapshot = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(replacement.Identity).IsEqualTo(old);
+            await Assert.That(ReferenceEquals(objA: replacement.Identity, objB: old)).IsFalse();
+            await Assert.That(snapshot.Identities[1]).IsSameReferenceAs(replacement.Identity);
+            await Assert.That(collection.ShapeCell.Sample()[1]).IsSameReferenceAs(replacement.Identity);
+            await Assert.That(ItemOf(snapshot: snapshot, key: 1).State).IsSameReferenceAs(replacement.State);
+            await Assert.That(snapshot.States.Keys).IsEquivalentTo(expected: snapshot.Identities.Keys, ordering: CollectionOrdering.Any);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
+            await Assert.That(changes).Count().IsEqualTo(1);
+            await Assert.That(changes[0].Added).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Any);
+        }
+    }
+
+    /// <summary>
+    ///     A state that is equal by Equals but is a new instance is written. A
+    ///     state whose Equals compares only an id thus keeps each new credit.
+    /// </summary>
+    [Test]
+    public async Task ASetWritesAStateThatIsEqualButANewInstance()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        Item<ItemIdentity, ItemState> before = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 2);
+        ItemState equal = before.State with { };
+        Cell<Maybe<ItemState>> stateCell = collection.StateCell(2);
+        List<ItemState> states = [];
+        IListener listener = stateCell.Updates().Listen(state => states.Add(state.Match(onSome: static s => s, onNone: static () => throw new InvalidOperationException())));
+
+        editsStreamSink.Send(Set(new Item<ItemIdentity, ItemState>(identity: before.Identity, state: equal)));
+        listener.Dispose();
+
+        StreamSink<CollectionEdit<int, ItemIdentity, Account>> accountsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, Account>>();
+
+        ItemIdentity accountIdentity = new(Number: 7, Code: "C7");
+
+        ReactiveCollection<int, ItemIdentity, Account> accounts =
+            ReactiveCollection<int, ItemIdentity, Account>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: [new Item<ItemIdentity, Account>(identity: accountIdentity, state: new Account(id: 7, credit: 10))],
+                accountsStreamSink);
+
+        Cell<int> creditCell = accounts.Fold(select: static (_, account) => account.Credit, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+        IListener creditListener = creditCell.Listen(static _ => { });
+
+        accountsStreamSink.Send(
+            CollectionEdit<int, ItemIdentity, Account>.Set(
+                new Item<ItemIdentity, Account>(identity: accountIdentity, state: new Account(id: 7, credit: 25))));
+
+        creditListener.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(equal).IsEqualTo(before.State);
+            await Assert.That(ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 2).State).IsSameReferenceAs(equal);
+            await Assert.That(states).Count().IsEqualTo(1);
+            await Assert.That(states[0]).IsSameReferenceAs(equal);
+            await Assert.That(accounts.SnapshotCell.Sample().States.TryGetState(key: 7, state: out Account? account) ? account.Credit : -1).IsEqualTo(25);
+            await Assert.That(creditCell.Sample()).IsEqualTo(25);
+        }
+    }
+
+    /// <summary>The same identity and the same state instance change nothing.</summary>
+    [Test]
+    public async Task ASetOfTheSameStateInstanceChangesNothing()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        int changes = 0;
+        IListener listener = collection.ItemChangesStream.Listen(_ => changes++);
+
+        editsStreamSink.Send(Set(ItemOf(snapshot: before, key: 1), ItemOf(snapshot: before, key: 3)));
+        listener.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(changes).IsEqualTo(0);
+            await Assert.That(collection.SnapshotCell.Sample()).IsSameReferenceAs(before);
+        }
+    }
+
+    /// <summary>
+    ///     A SetAll adds the new keys, sets the states of the keys that it has, and
+    ///     removes each key that it does not name.
+    /// </summary>
+    [Test]
+    public async Task ASetAllAddsSetsAndRemoves()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        Item<ItemIdentity, ItemState> one = new(identity: ItemOf(snapshot: before, key: 1).Identity, state: new ItemState(Name: "uno", Score: 11));
+        Item<ItemIdentity, ItemState> four = TestUtil.Item(number: 4, name: "four", score: 40);
+        List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
+        IListener listener = collection.ItemChangesStream.Listen(changes.Add);
+
+        editsStreamSink.Send(SetAll(four, ItemOf(snapshot: before, key: 3), one));
+        listener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> after = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 3, 4], ordering: CollectionOrdering.Matching);
+            await Assert.That(ItemOf(snapshot: after, key: 1).State).IsSameReferenceAs(one.State);
+            await Assert.That(ItemOf(snapshot: after, key: 3)).IsEqualTo(ItemOf(snapshot: before, key: 3));
+            await Assert.That(ItemOf(snapshot: after, key: 4).Identity).IsSameReferenceAs(four.Identity);
+            await Assert.That(after.States.Keys).IsEquivalentTo(expected: [1, 3, 4], ordering: CollectionOrdering.Any);
+            await Assert.That(changes).Count().IsEqualTo(1);
+            await Assert.That(changes[0].Added).IsEquivalentTo(expected: [4], ordering: CollectionOrdering.Any);
+            await Assert.That(changes[0].Removed).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Any);
+            await Assert.That(changes[0].NewStates.Keys).IsEquivalentTo(expected: [1, 4], ordering: CollectionOrdering.Any);
+        }
+    }
+
+    /// <summary>A SetAll of the items that the store has changes nothing.</summary>
+    [Test]
+    public async Task ASetAllOfTheItemsThatAreThereChangesNothing()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        int changes = 0;
+        IListener listener = collection.ItemChangesStream.Listen(_ => changes++);
+
+        // New items with the same two parts, in a different sequence.
+        editsStreamSink.Send(
+            SetAll(
+                [
+                    .. new[] { 3, 1, 2 }.Select(key =>
+                        new Item<ItemIdentity, ItemState>(
+                            identity: before.Identities[key],
+                            state: ItemOf(snapshot: before, key: key).State))
+                ]));
+
+        listener.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(changes).IsEqualTo(0);
+            await Assert.That(collection.SnapshotCell.Sample()).IsSameReferenceAs(before);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    /// <summary>An empty SetAll removes each key.</summary>
+    [Test]
+    public async Task AnEmptySetAllRemovesEachKey()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        editsStreamSink.Send(SetAll());
+
+        await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(0);
+    }
+
+    /// <summary>
+    ///     A pair of edits that name one key in one transaction. The first edit goes
+    ///     to the first stream, and the second edit to the second stream.
+    /// </summary>
+    private static (CollectionEdit<int, ItemIdentity, ItemState> First, CollectionEdit<int, ItemIdentity, ItemState> Second)
+        ConflictOf(string name, CollectionSnapshot<int, ItemIdentity, ItemState> before)
+    {
+        Item<ItemIdentity, ItemState> one = ItemOf(snapshot: before, key: 1);
+        Item<ItemIdentity, ItemState> two = ItemOf(snapshot: before, key: 2);
+        Item<ItemIdentity, ItemState> newOne = new(identity: one.Identity, state: new ItemState(Name: "uno", Score: 11));
+        Item<ItemIdentity, ItemState> four = TestUtil.Item(number: 4, name: "four", score: 40);
+
+        return name switch
+        {
+            "Set and Set" => (Set(newOne), Set(one)),
+            "Set and Add" => (Set(four), TestUtil.Add(four)),
+            "Set and Update" => (Set(one), TestUtil.Score(key: 1, score: 12)),
+            "Set and Remove" => (Set(newOne), TestUtil.Remove(1)),
+            "SetAll and Set of a named key" => (SetAll(one, two), Set(newOne)),
+            "SetAll and Set of a key that it removes" => (SetAll(two), Set(one)),
+            "SetAll and Update of a named key" => (SetAll(one, two), TestUtil.Score(key: 1, score: 12)),
+            "SetAll and Update of a key that it removes" => (SetAll(two), TestUtil.Score(key: 1, score: 12)),
+            "SetAll and a replacement of a key that it removes" =>
+                (SetAll(two), TestUtil.Remove(1).CombineWith(TestUtil.Add(TestUtil.Item(number: 1, name: "uno", score: 11)))),
+            "SetAll and SetAll" => (SetAll(one), SetAll(two)),
+            "Set and Set in one edit" => (Set(newOne, one), CollectionEdit<int, ItemIdentity, ItemState>.Empty),
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(name), actualValue: name, message: null)
+        };
+    }
+
+    /// <summary>
+    ///     Two edits that name one key in one transaction throw, from one stream or
+    ///     from two. The transaction then changes nothing.
+    /// </summary>
+    [Test]
+    [Arguments("Set and Set")]
+    [Arguments("Set and Add")]
+    [Arguments("Set and Update")]
+    [Arguments("Set and Remove")]
+    [Arguments("SetAll and Set of a named key")]
+    [Arguments("SetAll and Set of a key that it removes")]
+    [Arguments("SetAll and Update of a named key")]
+    [Arguments("SetAll and Update of a key that it removes")]
+    [Arguments("SetAll and a replacement of a key that it removes")]
+    [Arguments("SetAll and SetAll")]
+    [Arguments("Set and Set in one edit")]
+    public async Task TwoEditsThatNameOneKeyInOneTransactionThrow(string name)
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        (CollectionEdit<int, ItemIdentity, ItemState> first, CollectionEdit<int, ItemIdentity, ItemState> second) =
+            ConflictOf(name: name, before: before);
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstStreamSink.Send(first);
+                    secondStreamSink.Send(second);
+                }))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(() => firstStreamSink.Send(first.CombineWith(second))).Throws<InvalidOperationException>();
+
+        await Assert.That(collection.SnapshotCell.Sample()).IsSameReferenceAs(before);
+    }
+
+    /// <summary>
+    ///     A removal of a key that a SetAll does not name agrees with the SetAll, and
+    ///     an add of a new key does not name a key of the store. Each new key arrives
+    ///     in the sequence of the streams.
+    /// </summary>
+    [Test]
+    public async Task ASetAllWithARemovalAndAnAddInOneTransactionKeepsEach()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+
+        Transaction.RunVoid(() =>
+        {
+            firstStreamSink.Send(SetAll(TestUtil.Item(number: 5, name: "five", score: 50), ItemOf(snapshot: before, key: 3)));
+            secondStreamSink.Send(TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40))));
+        });
+
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [3, 5, 4], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     A Set and an add in one transaction arrive in the sequence of the streams,
+    ///     as two adds do.
+    /// </summary>
+    [Test]
+    public async Task ASetAndAnAddInOneTransactionArriveInTheSequenceOfTheStreams()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink) = CreateOneTwoThree();
+
+        Transaction.RunVoid(() =>
+        {
+            firstStreamSink.Send(Set(TestUtil.Item(number: 5, name: "five", score: 50), TestUtil.Item(number: 1, name: "uno", score: 11)));
+            secondStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40)));
+        });
+
+        await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [2, 3, 5, 1, 4], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    ///     A transaction that fails after a Set and a SetAll keeps the committed
+    ///     collection, and a later Set works.
+    /// </summary>
+    [Test]
+    public async Task AFailedTransactionKeepsTheCommittedCollection()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink) = CreateOneTwoThree();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => -state.Score);
+        IListener listener = sorted.KeysCell.Listen(static _ => { });
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    firstStreamSink.Send(Set(TestUtil.Item(number: 4, name: "four", score: 40)));
+                    secondStreamSink.Send(SetAll(TestUtil.Item(number: 1, name: "uno", score: 11)));
+                    throw new InvalidOperationException("body");
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("body");
+
+        List<int> keysAfterTheFailure = KeysOf(collection);
+        List<int> sortedAfterTheFailure = KeysOf(sorted);
+        firstStreamSink.Send(Set(TestUtil.Item(number: 4, name: "four", score: 40)));
+        listener.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(keysAfterTheFailure).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+            await Assert.That(sortedAfterTheFailure).IsEquivalentTo(expected: [3, 2, 1], ordering: CollectionOrdering.Matching);
+            await Assert.That(ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1).State).IsSameReferenceAs(ItemOf(snapshot: before, key: 1).State);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+            await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 3, 2, 1], ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    /// <summary>A stream of items and a stream of full contents, through their lifts.</summary>
+    [Test]
+    public async Task FromSetsAndFromSnapshotsLiftTheirStreams()
+    {
+        StreamSink<Item<ItemIdentity, ItemState>> itemsStreamSink = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
+
+        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> snapshotsStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
+                CollectionEdit<int, ItemIdentity, ItemState>.FromSets(itemsStreamSink),
+                CollectionEdit<int, ItemIdentity, ItemState>.FromSnapshots(snapshotsStreamSink));
+
+        Item<ItemIdentity, ItemState> one = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1);
+        Item<ItemIdentity, ItemState> newOne = new(identity: one.Identity, state: new ItemState(Name: "uno", Score: 11));
+
+        itemsStreamSink.Send(TestUtil.Item(number: 2, name: "two", score: 20));
+        itemsStreamSink.Send(newOne);
+        List<int> keysAfterTheSets = KeysOf(collection);
+        ItemState stateAfterTheSets = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1).State;
+
+        snapshotsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), newOne]);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(keysAfterTheSets).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+            await Assert.That(stateAfterTheSets).IsSameReferenceAs(newOne.State);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 3], ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    /// <summary>
+    ///     A filter and a sort below the root follow each Set and SetAll, those that
+    ///     exist before the edits and those that come after them.
+    /// </summary>
+    [Test]
+    public async Task AFilterAndASortBelowFollow()
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> filtered = collection.Filter(static (_, state) => state.Score >= 20);
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = filtered.SortBy(static (_, state) => -state.Score);
+        Cell<Maybe<ItemState>> sortedStateCell = sorted.StateCell(1);
+        IListener listener = sorted.KeysCell.Listen(static _ => { });
+        IListener stateListener = sortedStateCell.Listen(static _ => { });
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+
+        // Key 1 enters the filter, and key 4 arrives.
+        editsStreamSink.Send(
+            Set(
+                new Item<ItemIdentity, ItemState>(identity: before.Identities[1], state: new ItemState(Name: "uno", Score: 35)),
+                TestUtil.Item(number: 4, name: "four", score: 25)));
+
+        List<int> sortedAfterTheSet = KeysOf(sorted);
+        int scoreAfterTheSet = sortedStateCell.Sample().Match(onSome: static s => s.Score, onNone: static () => -1);
+
+        // Key 3 leaves, key 2 gets a new identity, and key 1 leaves the filter.
+        editsStreamSink.Send(
+            SetAll(
+                TestUtil.Item(number: 2, name: "dos", score: 20),
+                new Item<ItemIdentity, ItemState>(identity: before.Identities[1], state: new ItemState(Name: "uno", Score: 5)),
+                ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 4)));
+
+        listener.Dispose();
+        stateListener.Dispose();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> newSorted =
+            collection.Filter(static (_, state) => state.Score >= 20).SortBy(static (_, state) => -state.Score);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(sortedAfterTheSet).IsEquivalentTo(expected: [1, 3, 4, 2], ordering: CollectionOrdering.Matching);
+            await Assert.That(scoreAfterTheSet).IsEqualTo(35);
+            await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [4, 2], ordering: CollectionOrdering.Matching);
+            await Assert.That(KeysOf(newSorted)).IsEquivalentTo(expected: [4, 2], ordering: CollectionOrdering.Matching);
+            await Assert.That(sortedStateCell.Sample().Match(onSome: static _ => true, onNone: static () => false)).IsFalse();
+            await Assert.That(sorted.SnapshotCell.Sample().Identities[2].Code).IsEqualTo("C2");
+            await Assert.That(ItemOf(snapshot: sorted.SnapshotCell.Sample(), key: 2).State.Name).IsEqualTo("dos");
+        }
+    }
+
+    /// <summary>
+    ///     Under a key comparer that ignores case, a set of a state in a different
+    ///     spelling keeps the spelling of the store, as an update does. A new
+    ///     identity in a different spelling replaces the item, as a removal and an
+    ///     add do, and the new item keeps its own spelling.
+    /// </summary>
+    [Test]
+    public async Task ASetInAnotherSpellingKeepsTheSpellingRulesOfTheStore()
+    {
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
+
+        NamedIdentity abc = new("ABC");
+
+        ReactiveCollection<string, NamedIdentity, NamedState> collection =
+            ReactiveCollection<string, NamedIdentity, NamedState>.Create(
+                keySelector: static identity => identity.Name,
+                keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
+                initialItems:
+                [
+                    new Item<NamedIdentity, NamedState>(identity: abc, state: new NamedState(1)),
+                    new Item<NamedIdentity, NamedState>(identity: new NamedIdentity("DEF"), state: new NamedState(2))
+                ],
+                editsStreamSink);
+
+        List<string> changedKeys = [];
+        IListener listener = collection.ItemChangesStream.Listen(change => changedKeys.AddRange(change.ChangedKeys));
+
+        // The same identity instance: a state.
+        editsStreamSink.Send(
+            CollectionEdit<string, NamedIdentity, NamedState>.Set(
+                new Item<NamedIdentity, NamedState>(identity: abc, state: new NamedState(3))));
+
+        // A new identity in another spelling: a replacement.
+        editsStreamSink.Send(
+            CollectionEdit<string, NamedIdentity, NamedState>.Set(
+                new Item<NamedIdentity, NamedState>(identity: new NamedIdentity("def"), state: new NamedState(4))));
+
+        listener.Dispose();
+
+        CollectionSnapshot<string, NamedIdentity, NamedState> snapshot = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(changedKeys)
+                .IsEquivalentTo(expected: ["ABC", "def"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+
+            await Assert.That(snapshot.States.Keys.OrderBy(keySelector: static key => key, comparer: StringComparer.Ordinal))
+                .IsEquivalentTo(expected: ["ABC", "def"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+
+            await Assert.That(snapshot.Identities.Keys.OrderBy(keySelector: static key => key, comparer: StringComparer.Ordinal))
+                .IsEquivalentTo(expected: ["ABC", "def"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+
+            await Assert.That(collection.KeysCell.Sample())
+                .IsEquivalentTo(expected: ["ABC", "def"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    /// <summary>
+    ///     The parts of an edit with sets. A reader of the adds of the edit sees only
+    ///     its adds.
+    /// </summary>
+    [Test]
+    public async Task TheAddsOfAnEditWithSetsAreItsAddsAlone()
+    {
+        Item<ItemIdentity, ItemState> four = TestUtil.Item(number: 4, name: "four", score: 40);
+
+        CollectionEdit<int, ItemIdentity, ItemState> edit =
+            Set(TestUtil.Item(number: 1, name: "one", score: 10)).CombineWith(TestUtil.Add(four));
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(Set(four).Adds).IsEmpty();
+            await Assert.That(SetAll(four).Adds).IsEmpty();
+            await Assert.That(edit.Adds).IsEquivalentTo(expected: [four], ordering: CollectionOrdering.Matching);
+            await Assert.That(edit.Adds.Count).IsEqualTo(1);
+        }
+    }
+}

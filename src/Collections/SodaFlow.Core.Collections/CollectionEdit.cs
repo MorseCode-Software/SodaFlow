@@ -104,6 +104,81 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>
+    ///     An edit that sets one or more items, whether or not their keys are in
+    ///     the collection.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The collection resolves each item against its content in the
+    ///         transaction, as it resolves an update. An item with a new key is an
+    ///         add. An item with the identity that the collection has sets the
+    ///         state. An item with a different identity replaces the item, and the
+    ///         replacement is a new arrival.
+    ///     </para>
+    ///     <para>
+    ///         The collection compares as its store does. Two values of a class are
+    ///         the same only when they are one instance. Two values of a value type
+    ///         with no references are the same only when their bytes are the same.
+    ///         Thus, a state that is the same changes nothing, and a new instance is
+    ///         always written. The collection does not call Equals, and a state
+    ///         whose Equals compares only an id does not lose its update.
+    ///     </para>
+    ///     <para>
+    ///         A key that this edit sets and that a different edit of the same
+    ///         transaction names causes an <see cref="InvalidOperationException" />
+    ///         in that transaction. <see cref="Updates" />, <see cref="Adds" />, and
+    ///         <see cref="Removes" /> of this edit do not show the items.
+    ///     </para>
+    /// </remarks>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(params Item<TIdentity, TState>[] items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that replaces the content of the collection with the items.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each item has the result that it has in
+    ///         <see cref="Set(Item{TIdentity,TState}[])" />. Each key in the
+    ///         collection that no item names goes out of the collection. Thus, a
+    ///         set of the items that the collection has changes nothing.
+    ///     </para>
+    ///     <para>
+    ///         A different edit of the same transaction can remove a key that this
+    ///         edit does not name, and it can add a new key. A different edit that
+    ///         names a key in a different way causes an
+    ///         <see cref="InvalidOperationException" /> in that transaction. Two
+    ///         such edits in one transaction also cause it.
+    ///     </para>
+    /// </remarks>
+    /// <param name="items">The full content of the collection.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> SetAll(IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetAll),
+            removes: []);
+    }
+
+    /// <summary>
     ///     Lifts a stream of keyed transforms into edits, for wiring at collection
     ///     construction.
     /// </summary>
@@ -183,6 +258,41 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>
+    ///     Lifts a stream of items into edits which set them, for a source that
+    ///     sends whole items.
+    /// </summary>
+    /// <param name="itemsStream">The stream of items to set.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsStream" /> is null.
+    /// </exception>
+    /// <seealso cref="Set(Item{TIdentity,TState}[])" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSets(Stream<Item<TIdentity, TState>> itemsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+
+        return itemsStream.MapImpl(static item => Set(item));
+    }
+
+    /// <summary>
+    ///     Lifts a stream of full contents into edits which replace the content of
+    ///     the collection, for a source that sends the full list at each refresh.
+    /// </summary>
+    /// <param name="itemsStream">The stream of full contents.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsStream" /> is null.
+    /// </exception>
+    /// <seealso cref="SetAll" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSnapshots(
+        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> itemsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+
+        return itemsStream.MapImpl(static items => SetAll(items));
+    }
+
+    /// <summary>
     ///     Puts two edits from one transaction together. SodaFlow gives no sequence
     ///     between them, thus this method refuses an operation that uses a sequence
     ///     and does not resolve it with no message. Two transforms for one key in one
@@ -192,6 +302,10 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <returns>The edit with the two edits in it.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="other" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The two edits update one key, or each edit is a
+    ///     <see cref="SetAll" />.
     /// </exception>
     public CollectionEdit<TKey, TIdentity, TState> CombineWith(CollectionEdit<TKey, TIdentity, TState> other)
     {
@@ -227,6 +341,13 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
         removes.AddRange(this.Removes);
         removes.AddRange(other.Removes);
 
-        return new CollectionEdit<TKey, TIdentity, TState>(updates: updates, adds: adds, removes: removes);
+        // Only an edit with sets has adds of this type. The sets of the two edits then go with their
+        // adds, in the sequence of the two edits.
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: updates,
+            adds: this.Adds is SetItems<TIdentity, TState> || other.Adds is SetItems<TIdentity, TState>
+                ? SetItems<TIdentity, TState>.Combine(first: this.Adds, second: other.Adds)
+                : adds,
+            removes: removes);
     }
 }

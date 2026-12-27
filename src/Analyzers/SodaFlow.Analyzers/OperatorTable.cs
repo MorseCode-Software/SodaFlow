@@ -302,6 +302,8 @@ internal static class OperatorTable
             // not a placeholder.
             "FromAdds",
             "FromRemoves",
+            "FromSets",
+            "FromSnapshots",
             "FromStates",
             "IdentityCell",
             "ItemCell",
@@ -358,6 +360,8 @@ internal static class OperatorTable
             "Remove",
             "Removed",
             "Removes",
+            "Set",
+            "SetAll",
             "State",
             "States",
             "ToIndex",

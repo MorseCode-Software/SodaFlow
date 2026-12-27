@@ -69,6 +69,8 @@
         <Compile Include="OrElseStreamsTests.cs"/>
         <Compile Include="PerItemCellTests.cs"/>
         <Compile Include="PerKeyRoutingTests.cs"/>
+        <Compile Include="SetEditModelTests.cs"/>
+        <Compile Include="SetEditTests.cs"/>
         <Compile Include="SortOrderChangeTests.cs"/>
         <Compile Include="SortTieTests.cs"/>
         <Compile Include="TestUtil.cs"/>
