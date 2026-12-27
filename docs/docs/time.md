@@ -253,7 +253,7 @@ Three things are worth knowing:
 - **The result is in the alarm's transaction**, never in the transaction of a firing. A graph that
   reads both sees two instants, which is correct — they happen at two times.
 - **It does not cancel work already started.** Debouncing and `SwitchLatest` solve different halves
-  of the same problem: debouncing stops requests that should never have been made, and a cancelling
+  of the same problem: debouncing stops requests that should never have been made, and a canceling
   `MapAsync` strategy stops the ones already in flight whose results nobody wants. A search box
   usually wants both. See [Asynchronous work](async.md).
 - **A firing that lands in the alarm's own transaction re-arms it** rather than being swallowed,
