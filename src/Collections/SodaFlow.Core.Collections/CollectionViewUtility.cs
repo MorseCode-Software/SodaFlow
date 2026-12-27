@@ -662,20 +662,28 @@ internal static class CollectionViewUtility
                     return (Cell: keysCell, Captures: resultsStream);
                 });
 
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> changesStream = ToChangesStream(resultsStream);
+
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
             keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
             currentKeysCell: keysCell,
-            // The cell above it is behind the keys of this stage, and this code builds it
-            // only when other code reads it.
+            // The snapshot of a view changes only at a change of the view. Thus, it holds the side
+            // after each change that this stage sends, and an edit out of the view sends nothing.
+            // The first value is the store, scoped to the keys of this stage. This reads the store
+            // of the root and not the snapshot of the stage above, thus the stages above make no
+            // cell. This code builds the cell only when other code reads it.
             snapshotCell: () =>
                 TransactionInternal.Apply(
                     code: static (_, _, state) =>
-                        state.Upstream.SnapshotCell.LiftImpl(
-                            secondCell: state.KeysCell,
-                            f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
-                    state: (Upstream: upstream, KeysCell: keysCell)),
-            keyChangesStream: ToChangesStream(resultsStream));
+                        state.ChangesStream.MapImpl(static change => change.After)
+                            .HoldLazyImpl(
+                                LazySampleInternal.LiftImpl(
+                                    sample1: state.StoreSnapshotCell.SampleLazyImpl(),
+                                    sample2: state.KeysCell.SampleLazyImpl(),
+                                    f: static (snapshot, keys) => snapshot.ScopedTo(keys))),
+                    state: (ChangesStream: changesStream, StoreSnapshotCell: upstream.Root.SnapshotCell, KeysCell: keysCell)),
+            keyChangesStream: changesStream);
     }
 
     private static Stream<CollectionViewChange<TKey, TIdentity, TState>> ToChangesStream<TKey, TIdentity, TState>(
