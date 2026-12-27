@@ -49,12 +49,17 @@ Cell<Maybe<double>> nextBounce = flight.Map(f => NextBounceTime(f, min, max));
 Stream<Flight> bounced = timers.At(nextBounce)
     .Snapshot(flight, restitution, (time, f, e) => Reflect(f, time, min, max, e));
 
-return restarts.OrElse(bounced).Hold(initial);
+return restarts
+    .Snapshot(restitution, (f, e) => KeptInside(f, min, max, e))
+    .OrElse(bounced)
+    .Hold(initial);
 ```
 
 So a bounce cannot be missed by a frame arriving late, or skipped by one that never arrives. The
 `restitution` it reads is the damping, and `restarts`, which wins over a bounce in the same
-instant, is a flight imposed from outside; both come up below.
+instant, is a flight imposed from outside; both come up below. Such a flight can start at an edge and
+head straight out of the box, where no later root is waiting to bring it back, so `KeptInside`
+reflects that one as it arrives.
 
 **The graph feeds itself.** The next bounce is a function of the current flight, and the bounce
 produces the next flight. `Cell.Loop` is what lets that be written as the circle it is — with no
@@ -73,6 +78,10 @@ position *is* the pointer's:
 ```csharp
 isHeld.Map(h => h ? pointerX : freeX).SwitchB()
 ```
+
+Letting go hands the ball a new flight, from where the pointer is and at the speed it was moving. That
+speed comes from the last two positions of this grab, which an `Accum` keeps. A click, or a pointer
+that was held still before the release, has no speed, so the ball falls.
 
 ## Drawing it
 
