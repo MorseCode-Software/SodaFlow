@@ -114,7 +114,7 @@ public sealed class CancellationArgumentTests
         IDisposable status =
             Start(
                 overload: overload,
-                sourceStreamSink: sourceStreamSink,
+                sourceStream: sourceStreamSink,
                 recorder: recorder,
                 cancelAll: argument == Argument.CancelAll ? cancelAllStreamSink : null,
                 cancelMatching: argument is Argument.CancelMatching or Argument.CancelMatchingComparer
@@ -151,7 +151,7 @@ public sealed class CancellationArgumentTests
 
                 break;
             default:
-                throw new ArgumentOutOfRangeException(nameof(argument), argument, message: null);
+                throw new ArgumentOutOfRangeException(paramName: nameof(argument), actualValue: argument, message: null);
         }
 
         string[] expected =
@@ -176,7 +176,7 @@ public sealed class CancellationArgumentTests
     // two different groups.
     private static IDisposable Start(
         Overload overload,
-        StreamSink<string> sourceStreamSink,
+        Stream<string> sourceStream,
         TokenRecorder recorder,
         Stream<Unit>? cancelAll,
         Stream<IReadOnlyCollection<string>>? cancelMatching,
@@ -185,7 +185,7 @@ public sealed class CancellationArgumentTests
         overload switch
         {
             Overload.MapAsyncWithAUnitStrategy =>
-                sourceStreamSink.MapAsync(
+                sourceStream.MapAsync(
                     results: Stream.CreateSink<string>(),
                     errors: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
@@ -196,7 +196,7 @@ public sealed class CancellationArgumentTests
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
             Overload.MapAsyncWithAStrategyOfTheInputType =>
-                sourceStreamSink.MapAsync(
+                sourceStream.MapAsync(
                     results: Stream.CreateSink<string>(),
                     errors: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
@@ -207,7 +207,7 @@ public sealed class CancellationArgumentTests
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
             Overload.MapAsyncWithAnInputConverter =>
-                sourceStreamSink.MapAsync(
+                sourceStream.MapAsync(
                     results: Stream.CreateSink<string>(),
                     errors: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
@@ -219,7 +219,7 @@ public sealed class CancellationArgumentTests
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
             Overload.ListenAsyncWithAUnitStrategy =>
-                sourceStreamSink.ListenAsync(
+                sourceStream.ListenAsync(
                     handleException: TestUtil.Unexpected,
                     handler: recorder.Handler,
                     strategy: AsyncConcurrencyStrategy.Parallel(),
@@ -228,7 +228,7 @@ public sealed class CancellationArgumentTests
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
             Overload.ListenAsyncWithAStrategyOfTheInputType =>
-                sourceStreamSink.ListenAsync(
+                sourceStream.ListenAsync(
                     handleException: TestUtil.Unexpected,
                     handler: recorder.Handler,
                     strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v),
@@ -237,7 +237,7 @@ public sealed class CancellationArgumentTests
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
             Overload.ListenAsyncWithAnInputConverter =>
-                sourceStreamSink.ListenAsync(
+                sourceStream.ListenAsync(
                     handleException: TestUtil.Unexpected,
                     handler: recorder.Handler,
                     strategy: AsyncConcurrencyStrategy.QueuePerGroup<char>().Create(static v => v),
@@ -246,7 +246,7 @@ public sealed class CancellationArgumentTests
                     cancelMatching: cancelMatching,
                     cancelOnDispose: cancelOnDispose,
                     cancelMatchingComparer: cancelMatchingComparer),
-            _ => throw new ArgumentOutOfRangeException(nameof(overload), overload, message: null)
+            _ => throw new ArgumentOutOfRangeException(paramName: nameof(overload), actualValue: overload, message: null)
         };
 
     /// <summary>

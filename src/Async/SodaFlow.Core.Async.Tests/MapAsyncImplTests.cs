@@ -2600,6 +2600,7 @@ public sealed class MapAsyncImplTests
                     // The operation does not obey its token, thus it returns after the cancel.
                     // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8,
                     // and this compiles for net472 as well.
+                    // ReSharper disable once AccessToDisposedClosure - The operation runs before the test disposes the source.
                     strategySource.Cancel();
 
                     return Task.FromResult(factory.Construct(() => throw new OperationCanceledException(token)));
