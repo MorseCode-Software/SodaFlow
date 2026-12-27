@@ -917,46 +917,4 @@ public sealed class MaybeTests
                 expected: ["void some 2", "void none", "some 2", "none"],
                 ordering: CollectionOrdering.Matching);
     }
-
-    // MatchAsyncVoid is the old name of MatchVoidAsync, and it stays until the next major version.
-    // The test calls it on a value and on no value, on Maybe and on IMaybe, and expects what
-    // MatchVoidAsync does.
-    [Test]
-    public async Task MatchAsyncVoidDoesWhatMatchVoidAsyncDoes()
-    {
-        List<string> ran = [];
-        Maybe<int>[] values = [Maybe.Some(2), Maybe<int>.None];
-
-#pragma warning disable CS0618 // The test calls the obsolete name on purpose.
-        foreach (Maybe<int> m in values)
-        {
-            await m.MatchAsyncVoid(onSome: Record<int>("some"), onNone: RecordNone);
-        }
-
-        foreach (IMaybe m in values)
-        {
-            await m.MatchAsyncVoid(onSome: Record<object?>("some"), onNone: RecordNone);
-        }
-#pragma warning restore CS0618
-
-        await Assert.That(ran)
-            .IsEquivalentTo(expected: ["some 2", "none", "some 2", "none"], ordering: CollectionOrdering.Matching);
-
-        return;
-
-        Func<T, Task> Record<T>(string name) =>
-            v =>
-            {
-                ran.Add($"{name} {v}");
-
-                return Task.CompletedTask;
-            };
-
-        Task RecordNone()
-        {
-            ran.Add("none");
-
-            return Task.CompletedTask;
-        }
-    }
 }

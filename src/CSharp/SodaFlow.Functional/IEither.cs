@@ -93,22 +93,6 @@ public interface IEitherOfTwo : IEither
     Task MatchVoidAsync(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond);
-
-    /// <summary>
-    ///     Runs one of the two asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond);
 }
 
 /// <summary>
@@ -181,24 +165,6 @@ public interface IEitherOfThree : IEither
     /// <param name="onThird">Run with the value when the third case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird);
-
-    /// <summary>
-    ///     Runs one of the three asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird);
@@ -281,26 +247,6 @@ public interface IEitherOfFour : IEither
     /// <param name="onFourth">Run with the value when the fourth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird,
-        [InstantHandle] Func<object?, Task> onFourth);
-
-    /// <summary>
-    ///     Runs one of the four asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird,
@@ -391,28 +337,6 @@ public interface IEitherOfFive : IEither
     /// <param name="onFifth">Run with the value when the fifth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird,
-        [InstantHandle] Func<object?, Task> onFourth,
-        [InstantHandle] Func<object?, Task> onFifth);
-
-    /// <summary>
-    ///     Runs one of the five asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird,
@@ -511,30 +435,6 @@ public interface IEitherOfSix : IEither
     /// <param name="onSixth">Run with the value when the sixth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird,
-        [InstantHandle] Func<object?, Task> onFourth,
-        [InstantHandle] Func<object?, Task> onFifth,
-        [InstantHandle] Func<object?, Task> onSixth);
-
-    /// <summary>
-    ///     Runs one of the six asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird,
@@ -641,32 +541,6 @@ public interface IEitherOfSeven : IEither
     /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird,
-        [InstantHandle] Func<object?, Task> onFourth,
-        [InstantHandle] Func<object?, Task> onFifth,
-        [InstantHandle] Func<object?, Task> onSixth,
-        [InstantHandle] Func<object?, Task> onSeventh);
-
-    /// <summary>
-    ///     Runs one of the seven asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird,
@@ -781,34 +655,6 @@ public interface IEitherOfEight : IEither
     /// <param name="onEighth">Run with the value when the eighth case is held.</param>
     /// <returns>A task that completes at the end of the selected action.</returns>
     Task MatchVoidAsync(
-        [InstantHandle] Func<object?, Task> onFirst,
-        [InstantHandle] Func<object?, Task> onSecond,
-        [InstantHandle] Func<object?, Task> onThird,
-        [InstantHandle] Func<object?, Task> onFourth,
-        [InstantHandle] Func<object?, Task> onFifth,
-        [InstantHandle] Func<object?, Task> onSixth,
-        [InstantHandle] Func<object?, Task> onSeventh,
-        [InstantHandle] Func<object?, Task> onEighth);
-
-    /// <summary>
-    ///     Runs one of the eight asynchronous actions depending on which case is held.
-    /// </summary>
-    /// <param name="onFirst">Run with the value when the first case is held.</param>
-    /// <param name="onSecond">Run with the value when the second case is held.</param>
-    /// <param name="onThird">Run with the value when the third case is held.</param>
-    /// <param name="onFourth">Run with the value when the fourth case is held.</param>
-    /// <param name="onFifth">Run with the value when the fifth case is held.</param>
-    /// <param name="onSixth">Run with the value when the sixth case is held.</param>
-    /// <param name="onSeventh">Run with the value when the seventh case is held.</param>
-    /// <param name="onEighth">Run with the value when the eighth case is held.</param>
-    /// <returns>A task that completes at the end of the selected action.</returns>
-    /// <remarks>
-    ///     This is an obsolete name for <see cref="MatchVoidAsync" />. Each
-    ///     implementation in this package does the same in the two. The next major
-    ///     version removes it.
-    /// </remarks>
-    [Obsolete("Use MatchVoidAsync. The next major version removes MatchAsyncVoid.")]
-    Task MatchAsyncVoid(
         [InstantHandle] Func<object?, Task> onFirst,
         [InstantHandle] Func<object?, Task> onSecond,
         [InstantHandle] Func<object?, Task> onThird,
