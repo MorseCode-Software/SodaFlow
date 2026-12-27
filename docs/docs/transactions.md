@@ -183,6 +183,23 @@ be called from inside a handler. If you need that, `Post` it.
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
 ```
 
+A transaction ends when its function returns, and an `async` function returns at its first `await`.
+So do not give an `async` function to `Transaction.Run`, `RunVoid`, `Post`, or `OnStart`: what
+follows the first `await` runs outside the transaction. Do the waiting first, and open the
+transaction when you have the values.
+
+### What the analyzer reports in a function
+
+In C#, the analyzer in the `SodaFlow` package reports these mistakes. It looks at the function that
+you give to the call, and does not follow a method that the function calls. `SF2003` and `SF2004`
+are infos: you see them in the editor, and the build stays quiet.
+
+| Rule | Severity | Reports | What to do |
+| --- | --- | --- | --- |
+| `SF2002` | Warning | A `Send` in a function that runs inside a transaction: the handler of `Listen` or `ListenOnce`, or the function of an operator such as `Map`, `Snapshot`, or `Lift`. | Put the `Send` in `Transaction.Post`, or compute the value in the graph. The IDE offers the first as a fix. |
+| `SF2003` | Info | An `async` handler of `Listen`, `ListenOnce`, or `ListenOn`. Nothing waits for it, and an exception after its first `await` stops the process. | Use [`ListenAsync`](async.md), which gives the exception to a handler of yours. |
+| `SF2004` | Info | An `async` function for `Transaction.Run`, `RunVoid`, `Post`, or `OnStart`. | Wait before the transaction, and not in it. |
+
 `Transaction.OnStart(action)` runs an action whenever any transaction begins, and returns a
 registration; dispose it to remove the action again, from the next transaction on. It is for
 implementing a time or alarm system: the hook is where a clock advances itself in step with

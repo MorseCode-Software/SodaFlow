@@ -3,8 +3,9 @@ using Microsoft.CodeAnalysis;
 namespace SodaFlow.Analyzers;
 
 /// <summary>
-///     The diagnostics that <see cref="LoopReadAnalyzer" /> and
-///     <see cref="ListenerAnalyzer" /> report.
+///     The diagnostics that <see cref="LoopReadAnalyzer" />,
+///     <see cref="ListenerAnalyzer" />, and <see cref="CallbackAnalyzer" />
+///     report.
 /// </summary>
 internal static class Diagnostics
 {
@@ -12,11 +13,16 @@ internal static class Diagnostics
 
     private const string ListenersCategory = "SodaFlow.Listeners";
 
+    private const string CallbacksCategory = "SodaFlow.Callbacks";
+
     // The sections of the published pages that describe the rules. An IDE opens the page from the id of a report.
     private const string LoopRulesPage = "https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-rules";
 
     private const string ListenersPage =
         "https://morsecode-software.github.io/SodaFlow/docs/lifetimes.html#the-mistake-that-fails-silently";
+
+    private const string CallbacksPage =
+        "https://morsecode-software.github.io/SodaFlow/docs/transactions.html#what-the-analyzer-reports-in-a-function";
 
     public static readonly DiagnosticDescriptor ReadBeforeClose =
         new(
@@ -101,6 +107,44 @@ internal static class Diagnostics
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             helpLinkUri: LoopRulesPage);
+
+    public static readonly DiagnosticDescriptor SendInACallback =
+        new(
+            id: "SF2002",
+            title: "Send is in a function that runs inside a transaction",
+            messageFormat:
+            "The function of '{0}' runs inside a transaction, and Send throws there at run time. Put the Send in "
+            + "Transaction.Post, or compute the value in the graph.",
+            category: CallbacksCategory,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true,
+            helpLinkUri: CallbacksPage);
+
+    // Infos, and not warnings as SF2002 is. Code with one of these can be correct: a handler can catch each exception,
+    // and a function can send only before its first await.
+    public static readonly DiagnosticDescriptor AsyncListener =
+        new(
+            id: "SF2003",
+            title: "The handler of a listener is an async function",
+            messageFormat:
+            "Nothing waits for the async handler of '{0}'. An exception after its first await stops the process. Use "
+            + "ListenAsync of SodaFlow.Async.",
+            category: CallbacksCategory,
+            defaultSeverity: DiagnosticSeverity.Info,
+            isEnabledByDefault: true,
+            helpLinkUri: CallbacksPage);
+
+    public static readonly DiagnosticDescriptor AsyncTransaction =
+        new(
+            id: "SF2004",
+            title: "The function of a transaction is an async function",
+            messageFormat:
+            "The transaction of '{0}' ends at the first await of this async function. The code after that await runs "
+            + "outside the transaction.",
+            category: CallbacksCategory,
+            defaultSeverity: DiagnosticSeverity.Info,
+            isEnabledByDefault: true,
+            helpLinkUri: CallbacksPage);
 
     public static readonly DiagnosticDescriptor DroppedListener =
         new(

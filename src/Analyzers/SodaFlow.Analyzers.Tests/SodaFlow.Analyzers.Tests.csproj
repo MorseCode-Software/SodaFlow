@@ -37,6 +37,8 @@
 
     <ItemGroup>
         <Compile Include="AnalyzerHarness.cs"/>
+        <Compile Include="CallbackAnalyzerTests.cs"/>
+        <Compile Include="CallbackCodeFixTests.cs"/>
         <Compile Include="CodeFixHarness.cs"/>
         <Compile Include="CovariantInterfaceTests.cs"/>
         <Compile Include="DeclaredCodeTests.cs"/>
@@ -67,6 +69,7 @@
         no source for it.
     -->
     <ItemGroup>
+        <None Include="CallbackShapes.cs" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="ListenerShapes.cs" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="Shapes.cs" CopyToOutputDirectory="PreserveNewest"/>
         <None Include="ShapesNoBody.cs" CopyToOutputDirectory="PreserveNewest"/>

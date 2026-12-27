@@ -44,6 +44,7 @@
     <ItemGroup>
         <Compile Include="DroppedListenerCodeFixProvider.cs"/>
         <Compile Include="DroppedListener.cs"/>
+        <Compile Include="SendInACallbackCodeFixProvider.cs"/>
     </ItemGroup>
 
 </Project>

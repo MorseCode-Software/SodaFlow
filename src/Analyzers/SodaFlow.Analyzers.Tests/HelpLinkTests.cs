@@ -25,7 +25,8 @@ internal sealed partial class HelpLinkTests
         IReadOnlyList<DiagnosticDescriptor> rules =
         [
             .. new LoopReadAnalyzer().SupportedDiagnostics,
-            .. new ListenerAnalyzer().SupportedDiagnostics
+            .. new ListenerAnalyzer().SupportedDiagnostics,
+            .. new CallbackAnalyzer().SupportedDiagnostics
         ];
 
         await Assert.That(rules).IsNotEmpty();
