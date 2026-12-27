@@ -324,6 +324,7 @@ internal static class Program
                 });
 
         IReadOnlyList<Row> firstPage = rowItems.Items.Sample();
+
         bool isFirstPageCorrect =
             Numbers(rows: firstPage).SequenceEqual(second: [0, 2, 4]) && weightCell.Sample() == 12;
 
@@ -360,7 +361,7 @@ internal static class Program
 
         return isFirstPageCorrect && isEditCorrect && isTurnCorrect && isRemoveCorrect;
 
-        static IEnumerable<int> Numbers(IReadOnlyList<Row> rows) =>
+        static IEnumerable<int> Numbers(IEnumerable<Row> rows) =>
             rows.Select(
                 static row =>
                     row.IdentityCell.Sample().Map(static identity => identity.Number).ValueOr(defaultValue: -1));
@@ -727,12 +728,12 @@ internal static class Program
     }
 
     [MethodImpl(methodImplOptions: MethodImplOptions.NoInlining)]
-    private static IListener ListenToDoubles(Stream<int> numbersStream, List<int> seen) =>
+    private static IListener ListenToDoubles(Stream<int> numbersStream, ICollection<int> seen) =>
         numbersStream.Map(static number => number * 2).Listen(handler: seen.Add);
 
     // A method of its own, thus no local of the caller holds the listener.
     [MethodImpl(methodImplOptions: MethodImplOptions.NoInlining)]
-    private static WeakReference ListenAndDrop(Stream<int> numbersStream, List<int> seen) =>
+    private static WeakReference ListenAndDrop(Stream<int> numbersStream, ICollection<int> seen) =>
         new(target: ListenToDoubles(numbersStream: numbersStream, seen: seen));
 
     private static KeyOrder<int, Id, State> ThreeLevels(bool isReversed) =>
