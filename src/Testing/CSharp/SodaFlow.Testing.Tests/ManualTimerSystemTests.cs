@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
-using SodaFlow.Time;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -64,6 +63,7 @@ public sealed class ManualTimerSystemTests
         using ManualTimerSystem<int> timers = new(start: 0);
         Stream<string> laterStream = timers.At(Cell.Constant(Maybe.Some(8))).Map(static t => $"later {t}");
         Stream<string> earlierStream = timers.At(Cell.Constant(Maybe.Some(3))).Map(static t => $"earlier {t}");
+
         using Recording<(string Alarm, int Time)> alarms =
             laterStream.OrElse(earlierStream).Snapshot(behavior: timers.Time, f: static (a, t) => (a, t)).Record();
 
@@ -81,6 +81,7 @@ public sealed class ManualTimerSystemTests
         using ManualTimerSystem<double> timers = new(start: 0);
         Stream<string> ticksStream = RepeatingTimer(timers).Map(static t => $"tick {t}");
         Stream<string> alarmStream = timers.At(Cell.Constant(Maybe.Some(12.0))).Map(static t => $"alarm {t}");
+
         using Recording<(string Alarm, double Time)> alarms =
             ticksStream.OrElse(alarmStream).Snapshot(behavior: timers.Time, f: static (a, t) => (a, t)).Record();
 
@@ -110,6 +111,7 @@ public sealed class ManualTimerSystemTests
     {
         using ManualTimerSystem<int> timers = new(start: 0);
         StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+
         using Recording<string> searches =
             keysStreamSink.Debounce(timers: timers, deadline: static now => now + 10).Record();
 
@@ -173,13 +175,16 @@ public sealed class ManualTimerSystemTests
     public async Task AThrowOfAListenerOfAnAlarmComesOutOfAdvanceTo()
     {
         using ManualTimerSystem<int> timers = new(start: 0);
+
         using IListener listener =
             timers.At(Cell.Constant(Maybe.Some(5)))
                 .Listen(static _ => throw new FormatException("The listener of the alarm failed."));
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion runs the lambda before the disposal.
         await Assert.That(() => timers.AdvanceTo(10))
             .ThrowsExactly<FormatException>()
             .WithMessage("The listener of the alarm failed.");
+
         await Assert.That(timers.Time.Sample()).IsEqualTo(5);
 
         timers.AdvanceTo(10);
@@ -191,9 +196,11 @@ public sealed class ManualTimerSystemTests
     public async Task AThrowOfAListenerOfTimeComesOutOfAdvanceTo()
     {
         using ManualTimerSystem<int> timers = new(start: 0);
+
         using IListener listener =
             Operational.Updates(timers.Time).Listen(static _ => throw new FormatException("The listener of Time failed."));
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion runs the lambda before the disposal.
         await Assert.That(() => timers.AdvanceTo(10))
             .ThrowsExactly<FormatException>()
             .WithMessage("The listener of Time failed.");
@@ -204,8 +211,10 @@ public sealed class ManualTimerSystemTests
     {
         using ManualTimerSystem<int> timers = new(start: 0);
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion runs the lambda before the disposal.
         await Assert.That(() => Transaction.RunVoid(() => timers.AdvanceTo(5)))
             .ThrowsExactly<InvalidOperationException>();
+
         await Assert.That(timers.Time.Sample()).IsEqualTo(0);
     }
 
@@ -215,6 +224,7 @@ public sealed class ManualTimerSystemTests
         using ManualTimerSystem<int> timers = new(start: 10);
 
         ArgumentOutOfRangeException? e =
+            // ReSharper disable once AccessToDisposedClosure - The assertion runs the lambda before the disposal.
             await Assert.That(() => timers.AdvanceTo(9)).ThrowsExactly<ArgumentOutOfRangeException>();
 
         await Assert.That(e?.ParamName).IsEqualTo("time");
@@ -245,11 +255,11 @@ public sealed class ManualTimerSystemTests
     }
 
     // The repeating timer of the Time page, with a period of 5, and the time that each tick reads.
-    private static Stream<(double Tick, double Time)> TicksWithTime(ITimerSystem<double> timers) =>
+    private static Stream<(double Tick, double Time)> TicksWithTime(ManualTimerSystem<double> timers) =>
         RepeatingTimer(timers).Snapshot(behavior: timers.Time, f: static (tick, time) => (tick, time));
 
     // The repeating timer of the Time page, with a period of 5.
-    private static Stream<double> RepeatingTimer(ITimerSystem<double> timers) =>
+    private static Stream<double> RepeatingTimer(ManualTimerSystem<double> timers) =>
         Transaction.Run(() =>
         {
             double first = timers.Time.Sample() + 5.0;

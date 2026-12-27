@@ -97,10 +97,7 @@ public sealed class ManualTimerSystem<T> : ITimerSystem<T>
     /// </exception>
     public void AdvanceTo(T time)
     {
-        if (this.isDisposed)
-        {
-            throw new ObjectDisposedException(this.GetType().FullName);
-        }
+        ThrowHelper.ThrowIfDisposed(condition: this.isDisposed, instance: this);
 
         if (Transaction.IsActive())
         {
@@ -248,10 +245,7 @@ public sealed class ManualTimerSystem<T> : ITimerSystem<T>
             {
                 // A timer after the stop never fires. The contract of the interface asks for this
                 // exception.
-                if (this.isStopped)
-                {
-                    throw new ObjectDisposedException(typeof(ManualTimerSystem<T>).FullName);
-                }
+                ThrowHelper.ThrowIfDisposed(condition: this.isStopped, instance: this);
 
                 ManualTimer timer = new(clock: this, time: time, seq: this.nextSeq++, callback: callback);
                 this.timers.Add(timer);
