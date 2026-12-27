@@ -22,14 +22,15 @@ internal sealed class TransactionInternal
 
     /// <summary>
     ///     The largest number of steps of one chain of deferred work that a
-    ///     transaction runs when it closes. The drain counts the rounds of splits.
-    ///     It also counts the generations of posts after the last round. The posts
-    ///     that one generation makes are the next generation.
+    ///     transaction runs when it closes. The drain counts the depth of the
+    ///     splits, and the generations of the posts. The items of one split are at
+    ///     a depth one more than the transaction that split them. The posts that
+    ///     one generation makes are the next generation.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         A value that goes back to its own source through a split makes one
-    ///         more round each time. A posted action that posts makes one more
+    ///         A value that goes back to its own source through a split goes one
+    ///         depth more each time. A posted action that posts makes one more
     ///         generation each time. With nothing to stop it, the drain in
     ///         <see cref="Close" /> does not end. The thread that closed the
     ///         transaction stays in it, and nothing throws. When one of the two
@@ -39,12 +40,14 @@ internal sealed class TransactionInternal
     ///     <para>
     ///         The limit is on the depth of the chain and not on the number of
     ///         deferred transactions. A split of one list of a million items is a
-    ///         million transactions in one round.
+    ///         million transactions at one depth. The chains below two items of a
+    ///         split each have their own depth.
     ///     </para>
     ///     <para>
-    ///         The count of generations starts again after each round. Each step of
-    ///         a chain of splits can make a chain of posts. One count for the two
-    ///         kinds is then the product of the two depths.
+    ///         The depth starts again at each post, because a post runs only after
+    ///         each split of the transaction that made it. The posts wait for the
+    ///         chain of splits, thus one count for the two kinds is not the product
+    ///         of the two depths.
     ///     </para>
     ///     <para>
     ///         The number is a decision and not a measurement. A chain with no end
@@ -120,6 +123,11 @@ internal sealed class TransactionInternal
 
     // The depth of the after-release runs on this thread. See AfterReleaseDepthLimit.
     [ThreadStatic] private static int afterReleaseDepth;
+
+    // An empty stack of open rounds for the next drain on this thread. A drain that nests its
+    // splits takes it, and gives it back at its end. Thus, only the first such drain on a thread
+    // allocates a stack. A drain that takes it leaves null here, thus two drains never share one.
+    [ThreadStatic] private static Stack<OpenRound>? spareOpenRounds;
 
     // The number of threads that are in an after-release run. A new root transaction reads the
     // thread-static depth only where this is not zero. Thus, the usual transaction reads one static
@@ -1404,108 +1412,175 @@ internal sealed class TransactionInternal
                     this.TakeQueuesOf(transaction);
                 }
 
-                // The list of the round before, empty, for the splits of the next round. The
-                // drain uses two lists in turn, thus a chain of rounds allocates no more.
-                List<SplitEntry>? spareSplits = null;
+                // The splits run depth first. A round is the items of the splits of one
+                // transaction, in the sequence of their positions, and the items of one position
+                // run in one child. The splits of that child are a round of their own. It runs
+                // before the next position of the round that made it. A posted action runs only
+                // when no round is open. Thus, each item of a transaction comes before each post
+                // of that transaction, and each post is a time of its own, as in the specification.
+                //
+                // Before, a round held the splits of each child of the round before, and the drain
+                // grouped them by their positions alone. Thus, the items of different parents
+                // shared a transaction, and a stream fired more than one time in it. The posts ran
+                // before each round.
+                //
+                // The round that runs now, the start of its next position, and its depth. The
+                // depth of a round of the transaction or of a post is one. The rounds below it
+                // that have positions left are on the stack. A split of one level, the usual
+                // case, needs no stack, and allocates nothing more than before.
+                List<SplitEntry>? round = null;
+                int next = 0;
+                int depth = 0;
+                Stack<OpenRound>? open = null;
 
-                // The rounds of splits that this drain started, and the generations of posts that
-                // it started after the last round. The third count is the posts of the current
-                // generation that stay in the queue. A post that one of those makes goes to the
-                // end of the queue, and is in the next generation. The counts are locals, thus a
-                // post and a split are the same size as before.
-                int rounds = 0;
+                // The generations of posts that this drain started. The second count is the posts
+                // of the current generation that stay in the queue. A post that one of those makes
+                // goes to the end of the queue, and is in the next generation. The counts are
+                // locals, thus a post and a split are the same size as before.
                 int generations = 0;
                 int postsLeft = 0;
 
-                while (this.postQueue?.Count > 0 || this.splitQueue?.Count > 0)
+                while (true)
                 {
-                    while (this.postQueue?.Count > 0)
+                    if (round == null)
                     {
-                        if (postsLeft == 0)
+                        if (this.splitQueue is { Count: > 0 } queued)
                         {
-                            if (!this.CountStep(count: ref generations, failures: ref this.deferredFailures))
+                            // The splits of the transaction, or of the post that ran last. Their
+                            // children put their splits in a new list.
+                            round = queued;
+                            next = 0;
+                            depth = 1;
+                            this.splitQueue = null;
+                            SortByPosition(round);
+                        }
+                        else if (this.postQueue?.Count > 0)
+                        {
+                            if (postsLeft == 0)
                             {
-                                break;
+                                // At the limit, CountStep removes the posts, and the loop ends.
+                                if (!this.CountStep(count: ref generations, failures: ref this.deferredFailures))
+                                {
+                                    continue;
+                                }
+
+                                postsLeft = this.postQueue.Count;
                             }
 
-                            postsLeft = this.postQueue.Count;
-                        }
+                            postsLeft--;
 
-                        postsLeft--;
+                            PostEntry entry = this.postQueue.Dequeue();
 
-                        PostEntry entry = this.postQueue.Dequeue();
-
-                        try
-                        {
-                            ExecuteInNewTransaction(
-                                action: entry.Action,
-                                splits: null,
-                                first: 0,
-                                end: 0,
-                                runStartHooks: true);
-                        }
-                        catch (Exception e)
-                        {
-                            // A child that failed kept no promise, thus the release of its entry
-                            // runs, after the lock is free. A throw from the release comes after
-                            // the throws of the drain.
-                            if (this.DeferFailure(e) && entry.OnFailure != null)
+                            try
                             {
-                                ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
+                                ExecuteInNewTransaction(
+                                    action: entry.Action,
+                                    splits: null,
+                                    first: 0,
+                                    end: 0,
+                                    runStartHooks: true);
                             }
+                            catch (Exception e)
+                            {
+                                // A child that failed kept no promise, thus the release of its
+                                // entry runs, after the lock is free. A throw from the release
+                                // comes after the throws of the drain.
+                                if (this.DeferFailure(e) && entry.OnFailure != null)
+                                {
+                                    ReleaseAfterTheLock(onFailure: entry.OnFailure, cause: e);
+                                }
+                            }
+
+                            continue;
+                        }
+                        else
+                        {
+                            break;
                         }
                     }
 
-                    List<SplitEntry>? round = this.splitQueue;
+                    int groupStart = next;
 
-                    // At the limit, CountStep removes the splits, and the loop ends.
-                    if (round == null
-                        || round.Count == 0
-                        || !this.CountStep(count: ref rounds, failures: ref this.deferredFailures))
+                    for (next++; next < round.Count && round[next].Index == round[groupStart].Index; next++)
                     {
-                        continue;
                     }
 
-                    // The posts that this round makes are a chain of their own, thus their count
-                    // starts again. See DeferredChainLimit.
-                    generations = 0;
-
-                    // The children of this round put their splits in the other list, and the
-                    // next round runs those.
-                    this.splitQueue = spareSplits;
-
-                    SortByPosition(round);
-
-                    for (int groupStart = 0; groupStart < round.Count;)
+                    try
                     {
-                        int groupEnd = groupStart + 1;
-
-                        while (groupEnd < round.Count && round[groupEnd].Index == round[groupStart].Index)
-                        {
-                            groupEnd++;
-                        }
-
-                        try
-                        {
-                            ExecuteInNewTransaction(
-                                action: null,
-                                splits: round,
-                                first: groupStart,
-                                end: groupEnd,
-                                runStartHooks: false);
-                        }
-                        catch (Exception e)
-                        {
-                            this.DeferFailure(e);
-                        }
-
-                        groupStart = groupEnd;
+                        ExecuteInNewTransaction(
+                            action: null,
+                            splits: round,
+                            first: groupStart,
+                            end: next,
+                            runStartHooks: false);
+                    }
+                    catch (Exception e)
+                    {
+                        this.DeferFailure(e);
                     }
 
-                    // Clear and not null. The list holds the actions of the round, and the next
-                    // round uses it again.
-                    round.Clear();
-                    spareSplits = round;
+                    if (this.splitQueue is { Count: > 0 } childSplits)
+                    {
+                        // The splits of that child come before the next position of this round.
+                        // The limit is on the depth, and not on the number of rounds. At the
+                        // limit, CountStep removes the posts and the splits of the queues, and the
+                        // rounds that are open go too.
+                        int childDepth = depth;
+
+                        if (!this.CountStep(count: ref childDepth, failures: ref this.deferredFailures))
+                        {
+                            round.Clear();
+                            round = null;
+                            DropOpenRounds(open);
+
+                            continue;
+                        }
+
+                        if (next < round.Count)
+                        {
+                            (open ??= TakeOpenRounds()).Push(new OpenRound(round: round, next: next, depth: depth));
+                            this.splitQueue = null;
+                        }
+                        else
+                        {
+                            // This round is done. Its list, empty, takes the splits of the next
+                            // child. Thus, a chain of defers uses two lists in turn, and the stack
+                            // stays empty.
+                            round.Clear();
+                            this.splitQueue = round;
+                        }
+
+                        round = childSplits;
+                        next = 0;
+                        depth = childDepth;
+                        SortByPosition(round);
+                    }
+                    else if (next == round.Count)
+                    {
+                        // This round is done. Its list, empty, takes the splits of the next child,
+                        // if no list does. The round below it continues.
+                        round.Clear();
+                        this.splitQueue ??= round;
+
+                        if (open?.Count > 0)
+                        {
+                            OpenRound below = open.Pop();
+
+                            round = below.Round;
+                            next = below.Next;
+                            depth = below.Depth;
+                        }
+                        else
+                        {
+                            round = null;
+                        }
+                    }
+                }
+
+                // The stack is empty here. The next drain on this thread uses it.
+                if (open != null)
+                {
+                    spareOpenRounds = open;
                 }
             }
         }
@@ -2269,6 +2344,38 @@ internal sealed class TransactionInternal
         public int Index { get; } = index;
 
         public Action<TransactionInternal> Action { get; } = action;
+    }
+
+    // Removes the actions of the rounds that are open, at the limit of the depth. The rounds are
+    // locals of the drain, thus nothing keeps them after it. This removes their actions now, because
+    // the posts and the releases after the limit run while the drain is on the stack.
+    private static void DropOpenRounds(Stack<OpenRound>? open)
+    {
+        while (open?.Count > 0)
+        {
+            open.Pop().Round.Clear();
+        }
+    }
+
+    // Gives the spare stack of this thread, or a new one, and leaves no spare. See spareOpenRounds.
+    private static Stack<OpenRound> TakeOpenRounds()
+    {
+        Stack<OpenRound> open = spareOpenRounds ?? new Stack<OpenRound>();
+
+        spareOpenRounds = null;
+
+        return open;
+    }
+
+    // A round of splits that has positions left, below the round that runs now. Next is the start
+    // of its next position, and Depth is its depth in the tree of the splits.
+    private readonly struct OpenRound(List<SplitEntry> round, int next, int depth)
+    {
+        public List<SplitEntry> Round { get; } = round;
+
+        public int Next { get; } = next;
+
+        public int Depth { get; } = depth;
     }
 
     // One posted action, with the action to run where the posted one keeps no promise. A readonly

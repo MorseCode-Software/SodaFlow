@@ -50,6 +50,7 @@
         <Compile Include="CommonTests.cs"/>
         <Compile Include="DebounceTests.cs"/>
         <Compile Include="DependencyCycleTests.cs"/>
+        <Compile Include="DeferredWorkOrderTests.cs"/>
         <Compile Include="DenotationalSemanticsTests.cs"/>
         <Compile Include="EitherTests.cs"/>
         <Compile Include="LazyExtensionMethodsTests.cs"/>

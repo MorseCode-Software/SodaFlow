@@ -731,8 +731,8 @@ public sealed class TransactionTests
         await Assert.That(seen).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
-    // Each item of the split defers its value, and the deferred values of one round share a
-    // transaction. The listener gets them in the sequence of the items.
+    // Each item of the split defers its value, and each deferred value has a transaction of its own,
+    // after its item. The listener gets them in the sequence of the items.
     [Test]
     public async Task ADeferFromEachSplitItemDeliversTheValuesInTheSequenceOfTheItems()
     {
@@ -763,12 +763,11 @@ public sealed class TransactionTests
         await Assert.That(seen).IsEquivalentTo(expected: [7, 8], ordering: CollectionOrdering.Matching);
     }
 
-    // This sends two lists into a split, then a defer, then a second split. The defer puts the
-    // two lists in one transaction. Thus, the second split gets each position two times, and the
-    // drain must put them in sequence. The two items at one position fire in one transaction, in
-    // the sequence that the lists had. A sort that does not keep that sequence shows here.
+    // This sends two lists into a split, then a defer, then a second split. Each list is a child of
+    // its item, and its items come before the next list. Before, the defer put the two lists in one
+    // transaction, and the items at one position of the two lists fired in one transaction.
     [Test]
-    public async Task ItemsAtOnePositionKeepTheSequenceInWhichTheyWereSplit()
+    public async Task EachListBelowADeferIsSplitBeforeTheNextList()
     {
         const int count = 200;
         StreamSink<List<List<int>>> streamSink = Stream.CreateSink<List<List<int>>>();
@@ -784,7 +783,8 @@ public sealed class TransactionTests
 
         List<int> expected =
         [
-            .. Enumerable.Range(start: 0, count: count).SelectMany(static i => new[] { i, 1000 + i })
+            .. Enumerable.Range(start: 0, count: count),
+            .. Enumerable.Range(start: 1000, count: count)
         ];
 
         await Assert.That(seen).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);

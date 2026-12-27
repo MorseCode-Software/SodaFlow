@@ -54,6 +54,10 @@ let value behavior = OperationalInternal.ValueImpl behavior
 ///         deferred transaction, and that chain must have an end. A chain with no end throws
 ///         <c>DeferredChainLimitException</c> from the call that started the first transaction.
 ///     </para>
+///     <para>
+///         A split or a defer of an element runs before the next element, and before the next
+///         firing of the defer. A posted action runs after each of them.
+///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let split (stream: Stream<#seq<_>>) = OperationalInternal.SplitImpl stream
@@ -69,6 +73,10 @@ let split (stream: Stream<#seq<_>>) = OperationalInternal.SplitImpl stream
 ///         The result can go back to the source of the stream. Then, each firing makes one more
 ///         deferred transaction, and that chain must have an end. A chain with no end throws
 ///         <c>DeferredChainLimitException</c> from the call that started the first transaction.
+///     </para>
+///     <para>
+///         A split or a defer of an element runs before the next element, and before the next
+///         firing of the defer. A posted action runs after each of them.
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
