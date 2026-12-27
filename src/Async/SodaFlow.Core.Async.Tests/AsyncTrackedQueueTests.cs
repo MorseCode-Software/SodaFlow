@@ -702,6 +702,7 @@ public sealed class AsyncTrackedQueueTests
 
             long before = GC.GetAllocatedBytesForCurrentThread();
 
+            // ReSharper disable once LoopCanBeConvertedToQuery - Aggregate allocates an enumerator, and this test counts only the bytes of the admissions.
             foreach (Entry entry in next)
             {
                 queue = queue.Add(entry);

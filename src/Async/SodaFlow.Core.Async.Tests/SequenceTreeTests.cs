@@ -137,7 +137,7 @@ public sealed class SequenceTreeTests
 
             // The keys and the size of each node give the full shape of a search tree.
             if (!built.ToArray().SequenceEqual(added.ToArray())
-                || !values.All(v => built.Find(v)?.Size == added.Find(v)?.Size)
+                || values.Any(v => built.Find(v)?.Size != added.Find(v)?.Size)
                 || built.Height != leastHeight
                 || !Agrees(tree: built, model: model, random: random))
             {
