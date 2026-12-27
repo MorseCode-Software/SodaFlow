@@ -24,15 +24,15 @@ For full signatures and parameter contracts, follow through to the
 | --- | --- | --- |
 | `Stream.Never<T>()` | `neverS ()` | A stream that never fires. |
 | `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
-| `Stream.CreateSink<T>()` | `sinkS ()` | A stream you can `Send` into. |
-| `Stream.CreateSink<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `StreamSink.Create<T>()` | `sinkS ()` | A stream you can `Send` into. |
+| `StreamSink.Create<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
 | `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read when the cell is first sampled. |
-| `Cell.CreateSink(initial)` | `sinkC initial` | A cell you can `Send` into. |
+| `CellSink.Create(initial)` | `sinkC initial` | A cell you can `Send` into. |
 | `Cell.CreateStreamSink<T>()` | `sinkCS ()` | A stream sink whose firings are treated as cell updates. |
 | `cs.AsStreamSink()` | — | The same object seen as the `StreamSink<T>` it already is, where one is wanted. |
 | `Behavior.Constant(v)` | `constantB v` | A behavior that never changes. |
-| `Behavior.CreateSink(initial)` | `sinkB initial` | A behavior you can `Send` into. |
+| `BehaviorSink.Create(initial)` | `sinkB initial` | A behavior you can `Send` into. |
 
 Sinks are the boundary between imperative code and the FRP graph. Send into them from event
 handlers, timers, and network callbacks; everything downstream stays pure.

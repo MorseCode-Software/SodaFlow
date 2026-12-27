@@ -16,7 +16,7 @@ The failure mode this eliminates is called a *glitch*. Consider a value derived 
 that always move together:
 
 ```csharp
-CellSink<int> x = Cell.CreateSink(1);
+CellSink<int> x = CellSink.Create(1);
 Cell<int> doubled = x.Map(v => v * 2);
 Cell<string> label = x.Lift(doubled, (a, b) => $"{a} -> {b}");
 ```
@@ -269,11 +269,11 @@ Stream<int> either = a.OrElse(b);
 
 There is no version that fires twice: a stream fires at most once in a transaction.
 
-For the same reason, `Stream.CreateSink` has an overload that takes a `coalesce` argument. If your
+For the same reason, `StreamSink.Create` has an overload that takes a `coalesce` argument. If your
 imperative code might send twice within one transaction, that overload says how to combine them:
 
 ```csharp
-StreamSink<int> s = Stream.CreateSink<int>((older, newer) => newer);
+StreamSink<int> s = StreamSink.Create<int>((older, newer) => newer);
 ```
 
 Without it, sending twice in one transaction is an error.

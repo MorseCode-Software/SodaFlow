@@ -27,8 +27,8 @@ using SodaFlow;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
 
-StreamSink<Unit> increment = Stream.CreateSink<Unit>();
-StreamSink<Unit> reset = Stream.CreateSink<Unit>();
+StreamSink<Unit> increment = StreamSink.Create<Unit>();
+StreamSink<Unit> reset = StreamSink.Create<Unit>();
 
 Stream<Func<int, int>> edits = new[]
 {
