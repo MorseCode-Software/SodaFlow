@@ -105,6 +105,16 @@ buttons merge into one stream of columns, and a fold over that stream is the who
 their key leaves and the bound is exceeded, and the ones that never leave are released when the
 projection is — so the view model adds it to the same `DisposableGroup` as everything else it owns.
 
+## Testing it
+
+[`SodaFlow.Samples.Accounts.ViewModels.Tests`](SodaFlow.Samples.Accounts.ViewModels.Tests) runs each
+test on both view models, with `BindingScheduler.Immediate` in place of a UI thread, so it also checks
+that the two behave the same:
+
+```bash
+dotnet run --project samples/Accounts/SodaFlow.Samples.Accounts.ViewModels.Tests
+```
+
 ## A note on how this sample is built
 
 Like the others here, this one takes its libraries from nuget.org at a pinned version, exactly as
