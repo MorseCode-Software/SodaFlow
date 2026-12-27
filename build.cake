@@ -280,9 +280,9 @@ Task("Test-Coverage")
 // of SodaFlow.Core and in CollectionViewChange of SodaFlow.Collections.Core. They cost too much for a release. Each other
 // target here builds Release, thus without this one no CI job runs them (G80).
 //
-// The three projects are the ones whose tests go through these checks the most. The other test projects are not here,
-// because the checks add nothing for them, and because some of their tests count allocations or look for dead objects.
-// Such a test needs optimized code, and fails in Debug. net10.0 only: the checks are the same code on each target.
+// The three projects are the ones whose tests go through these checks the most. Some tests in
+// the other projects count allocations or look for dead objects. Such a test needs optimized code, and fails in Debug.
+// Thus, this is a list of projects and not the solution. net10.0 only: the checks are the same code on each target.
 //
 // The restore is that of Restore, because a lock file does not depend on the configuration.
 Task("Test-Debug-Checks")
