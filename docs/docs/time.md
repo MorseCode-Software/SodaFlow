@@ -45,8 +45,8 @@ work is done. For performance, a test that makes one per test should dispose it.
 
 A timer system moves `Time` only when the reading differs from the last one. A clock that has not
 moved leaves `Time` as it is, so `Operational.Updates(timers.Time)` fires once per change of the
-clock, not once per transaction. With a clock that a test moves by hand, `Time` updates when the
-test advances the clock and at no other transaction.
+clock, not once per transaction. With a clock that a test moves by hand, `Time` updates in the
+first transaction after the clock moves, and in no other.
 
 A real clock moves between any two transactions. Each timer system has a constructor that takes a
 `TimeSpan` resolution, and the clock then rounds every reading down to a multiple of it:
@@ -295,21 +295,32 @@ internal sealed class ManualClock : ITimerSystemImplementation<double>
 
     public void RunTimersTo(double now)
     {
-        // A copy, because a callback that runs here can set a timer of its own.
-        ManualTimer[] due = [.. this.timers.Where(t => !t.Canceled && t.Time <= now)];
-
-        foreach (ManualTimer timer in due)
+        // One at a time, and removed before it fires: a callback opens a transaction, which calls
+        // this method again, and each timer must fire once.
+        while (this.FirstDue(now) is { } timer)
         {
             this.timers.Remove(timer);
             timer.Fire();
         }
     }
 
-    public void AdvanceTo(double now)
+    public void AdvanceTo(double time)
     {
-        this.Now = now;
-        this.RunTimersTo(now);
+        // Stop at each alarm on the way, so that it fires at its own time and can set the next one.
+        while (this.FirstDue(time) is { } timer)
+        {
+            this.Now = Math.Max(this.Now, timer.Time);
+            this.RunTimersTo(this.Now);
+        }
+
+        this.Now = time;
+
+        // The timer system reads the clock when a transaction starts.
+        Transaction.RunVoid(static () => { });
     }
+
+    private ManualTimer? FirstDue(double time) =>
+        this.timers.Where(t => !t.Canceled && t.Time <= time).OrderBy(static t => t.Time).FirstOrDefault();
 
     // ITimerHandle is an IDisposable, and disposing one cancels it.
     private sealed class ManualTimer(double time, Action callback) : ITimerHandle
@@ -347,6 +358,10 @@ using (timers.At(alarm).Listen(fired.Add))
 ```
 
 Nothing in that test depends on wall-clock timing, so it cannot be flaky.
+
+A clock of your own must fire each timer once. The callback of a timer opens a transaction, and the
+timer system calls `RunTimersTo` at the start of every transaction, so that call comes again from
+inside the callback.
 
 The F# package has all of this in `SodaFlow.FSharp.Time` — `TimerSystem<'T>`,
 `SecondsTimerSystem`, `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces.
