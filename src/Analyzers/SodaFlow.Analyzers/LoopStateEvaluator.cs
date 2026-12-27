@@ -2660,6 +2660,14 @@ internal sealed partial class LoopStateEvaluator
         OperatorRule rule =
             OperatorTable.Rule(symbols: this.region.Symbols, method: method, receiverType: receiverType);
 
+        if (rule is OperatorRule.SwitchValue or OperatorRule.SwitchStream)
+        {
+            receiverState = this.SwitchedInput(
+                invocation: invocation,
+                method: method,
+                receiverState: receiverState);
+        }
+
         LoopState state =
             rule switch
             {
