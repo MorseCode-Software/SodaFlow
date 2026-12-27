@@ -9,8 +9,8 @@ namespace SodaFlow.Time;
 /// <remarks>
 ///     UTC does not move at a change of daylight saving time, thus a timer set five
 ///     minutes ahead waits five minutes at each date. Use this type for a wait or a
-///     deadline. Use <see cref="SystemClockTimerSystem" /> for a time that a screen
-///     shows, or convert a value from <c>Time</c> with <c>ToLocalTime</c>.
+///     deadline. For a time that a screen shows, convert a value from <c>Time</c>
+///     with <c>ToLocalTime</c>.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
