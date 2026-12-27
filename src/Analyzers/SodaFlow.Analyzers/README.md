@@ -7,6 +7,28 @@ follows a value made from the placeholder, and where it reports on the careful s
 read. A fix that changes what the analyzer reports updates this page in the same commit, and
 `SodaFlow.Analyzers.Tests/Shapes.cs` holds the shapes that show each case at run time.
 
+## What counts as a bug
+
+The rules for loops, `SF1001` to `SF1007`, are frozen: they follow the shapes of code that this page
+records, and new shapes are not added. An early read throws when it runs, with a message that says
+how to fix it, so a read that the analyzer misses normally shows in the first run of the code.
+
+These are bugs, and they are fixed:
+
+- **A crash of the analyzer**, which gives a build `AD0001`.
+- **A build that a loop block makes slow**, or that takes much memory for it.
+- **A false warning in the code of a real project.** The cases under [Its limits](#its-limits) are
+  known. One of them is a bug when real code meets it.
+
+**An early read that the analyzer misses is not a bug.** A report of one is closed without a change.
+Two known misses are the accessors of a partial event and of a partial indexer: the analyzer does
+not read the part that has their code. A run does not always show a miss at once. The read can be in
+a branch that the run does not take, or in an `async` method whose task keeps the exception. The
+analyzer reports many reads of both kinds, and a change must not lose those reports.
+
+`SF2001` is not a loop rule, and the freeze does not cover it. It finds a listener or an async
+status that nothing holds, which fails with no exception.
+
 ## Which code a block runs
 
 The analyzer reads the code that runs while a loop is open: the function that you give a loop
