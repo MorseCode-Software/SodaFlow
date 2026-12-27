@@ -60,10 +60,13 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 30),
-                TestUtil.Item(number: 3, name: "c", score: 20));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 30),
+                    TestUtil.Item(number: 3, name: "c", score: 20)
+                ]);
 
         Cell<int?> bestCell =
             collection.OrderedFold<int, ItemIdentity, ItemState, int?>(
@@ -100,10 +103,13 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 20),
-                TestUtil.Item(number: 3, name: "c", score: 30));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 20),
+                    TestUtil.Item(number: 3, name: "c", score: 30)
+                ]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
         Cell<string> namesCell = Names(sorted);
@@ -130,7 +136,7 @@ public sealed class CollectionOrderedFoldTests
         editsStreamSink.Send(
             CollectionEdit<int, ItemIdentity, ItemState>.Update(
                 key: 1,
-                transform: static state => state with { Name = "A", Score = 0 }));
+                transform: static _ => new ItemState(Name: "A", Score: 0)));
 
         await Assert.That(namesCell.Sample()).IsEqualTo("AbD");
         await Assert.That(namesCell.Sample()).IsEqualTo(NamesOf(sorted));
@@ -144,11 +150,14 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 30),
-                TestUtil.Item(number: 3, name: "c", score: 20),
-                TestUtil.Item(number: 4, name: "d", score: 40));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 30),
+                    TestUtil.Item(number: 3, name: "c", score: 20),
+                    TestUtil.Item(number: 4, name: "d", score: 40)
+                ]);
 
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
@@ -203,18 +212,22 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 20),
-                TestUtil.Item(number: 3, name: "c", score: 30),
-                TestUtil.Item(number: 4, name: "d", score: 40),
-                TestUtil.Item(number: 5, name: "e", score: 50));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 20),
+                    TestUtil.Item(number: 3, name: "c", score: 30),
+                    TestUtil.Item(number: 4, name: "d", score: 40),
+                    TestUtil.Item(number: 5, name: "e", score: 50)
+                ]);
 
         CellSink<int> limitCellSink = Cell.CreateSink(3);
         CellSink<int> offsetCellSink = Cell.CreateSink(1);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
         ReactiveCollection<int, ItemIdentity, ItemState> top = sorted.Take(limitCellSink);
+
         ReactiveCollection<int, ItemIdentity, ItemState> page =
             sorted.Slice(offsetCell: offsetCellSink, limitCell: limitCellSink);
 
@@ -256,10 +269,13 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 20),
-                TestUtil.Item(number: 3, name: "c", score: 30));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 20),
+                    TestUtil.Item(number: 3, name: "c", score: 30)
+                ]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
         int selects = 0;
@@ -271,7 +287,7 @@ public sealed class CollectionOrderedFoldTests
                     selects++;
                     return identity.Code;
                 },
-                zero: "",
+                zero: string.Empty,
                 combine: static (a, b) => a + b);
 
         List<string> seen = [];
@@ -303,9 +319,12 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 20));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 20)
+                ]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
         Cell<string> namesCell = Names(sorted);
@@ -344,9 +363,12 @@ public sealed class CollectionOrderedFoldTests
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             Create(
-                editsStreamSink,
-                TestUtil.Item(number: 1, name: "a", score: 10),
-                TestUtil.Item(number: 2, name: "b", score: 20));
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10),
+                    TestUtil.Item(number: 2, name: "b", score: 20)
+                ]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
 
@@ -374,7 +396,7 @@ public sealed class CollectionOrderedFoldTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(editsStreamSink, TestUtil.Item(number: 1, name: "a", score: 10));
+            Create(editsStream: editsStreamSink, initial: [TestUtil.Item(number: 1, name: "a", score: 10)]);
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
         Cell<string> namesCell = Names(sorted);
@@ -427,7 +449,7 @@ public sealed class CollectionOrderedFoldTests
 
         for (int index = 0; index < count; index++)
         {
-            int key = random.Next(1, 120);
+            int key = random.Next(minValue: 1, maxValue: 120);
 
             if (present.Add(key))
             {
@@ -435,7 +457,7 @@ public sealed class CollectionOrderedFoldTests
             }
         }
 
-        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink, [.. initial]);
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, initial: [.. initial]);
 
         KeyOrder<int, ItemIdentity, ItemState>[] orders =
         [
@@ -531,6 +553,7 @@ public sealed class CollectionOrderedFoldTests
     ///     One random edit: adds, removals, new scores, new names, and
     ///     replacements of an identity. Some edits name many keys.
     /// </summary>
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
     private static CollectionEdit<int, ItemIdentity, ItemState>? Edit(Random random, HashSet<int> present, int step)
     {
         List<CollectionEdit<int, ItemIdentity, ItemState>> parts = [];
@@ -592,13 +615,13 @@ public sealed class CollectionOrderedFoldTests
 
     /// <summary>The names of the items of a view, in its order.</summary>
     private static Cell<string> Names(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
-        view.OrderedFold(select: static (_, state) => state.Name, zero: "", combine: static (a, b) => a + b);
+        view.OrderedFold(select: static (_, state) => state.Name, zero: string.Empty, combine: static (a, b) => a + b);
 
     /// <summary>The codes of the identities of a view, in its order.</summary>
     private static Cell<string> Codes(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
         view.OrderedFoldByIdentity(
             select: static identity => identity.Code,
-            zero: "",
+            zero: string.Empty,
             combine: static (a, b) => a + b);
 
     /// <summary>The names from the keys and the snapshot of a view, with no fold.</summary>

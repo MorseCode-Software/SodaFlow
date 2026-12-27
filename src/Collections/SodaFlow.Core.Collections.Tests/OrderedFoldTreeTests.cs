@@ -81,7 +81,7 @@ public sealed class OrderedFoldTreeTests
                 await Assert.That(Combined(before)).IsEqualTo(valueBefore).Because(because);
                 await Assert.That(Combined(node)).IsEqualTo(string.Concat(list)).Because(because);
                 await Assert.That(OrderedFoldNode<string>.CountOf(node)).IsEqualTo(list.Count).Because(because);
-                await Assert.That(Check(node)).IsEqualTo("").Because(because);
+                await Assert.That(Check(node)).IsEqualTo(string.Empty).Because(because);
 
                 checks++;
             }
@@ -123,7 +123,7 @@ public sealed class OrderedFoldTreeTests
         await Assert.That(OrderedFoldNode<string>.CountOf(node)).IsEqualTo(10_000);
     }
 
-    private static string Combined(OrderedFoldNode<string>? node) => node?.Combined ?? "";
+    private static string Combined(OrderedFoldNode<string>? node) => node?.Combined ?? string.Empty;
 
     /// <summary>
     ///     The first node that breaks a rule of the tree, or no text: the count, the
@@ -133,7 +133,7 @@ public sealed class OrderedFoldTreeTests
     {
         if (node is null)
         {
-            return "";
+            return string.Empty;
         }
 
         string inner = Check(node.Left) + Check(node.Right);
@@ -155,6 +155,6 @@ public sealed class OrderedFoldTreeTests
                     ? $"balance of {node.Value}: {leftHeight} and {rightHeight}"
                     : node.Combined != Combined(node.Left) + node.Value + Combined(node.Right)
                         ? $"combined value of {node.Value}"
-                        : "";
+                        : string.Empty;
     }
 }

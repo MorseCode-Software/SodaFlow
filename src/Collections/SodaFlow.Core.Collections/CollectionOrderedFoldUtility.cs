@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace SodaFlow.Collections;
 
@@ -213,6 +212,7 @@ internal static class CollectionOrderedFoldUtility
         OrderedFoldNode<TAccumulate>? result = node;
 
         // ReSharper disable once ForCanBeConvertedToForeach - A foreach boxes the enumerator of an interface type.
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query boxes the same enumerator.
         for (int index = 0; index < change.Operations.Count; index++)
         {
             ViewOperation<TKey> operation = change.Operations[index];
@@ -588,6 +588,7 @@ internal sealed class OrderedFoldTree<TValue>(in Func<TValue, TValue, TValue> co
                 : this.Make(value: value, left: node.Left, right: node.Right);
     }
 
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which each caller gives.
     private OrderedFoldNode<TValue>? Build(TValue[] values, int start, int count)
     {
         if (count == 0)
