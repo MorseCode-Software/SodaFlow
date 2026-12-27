@@ -1119,10 +1119,12 @@ below come before it.
    `src/Directory.Build.props` or `src/Directory.Build.targets` can be in every package, so the target only warns about
    it: decide by hand which packages such a change releases.
 4. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
-   no package, and for a package that compiles against a package here whose folder changed after that package's last
-   tag, and it lists the packages to release first, in order. The build of each tag runs this check too. It never names
-   a package that no other package compiles against, which is each package of wave 3 below, so only the list of step 3
-   shows that such a package needs a tag.
+   no package, for a tag whose version is not the first line of the package's `PackageReleaseNotes.md`, and for a
+   package that compiles against a package here whose folder changed after that package's last tag. For the last of
+   these it lists the packages to release first, in order. Every prerelease of a version uses the section of that
+   version, so `sodaflow-7.0.0-beta.1` needs a section `7.0.0`. The build of each tag runs this check too. It never
+   names a package that no other package compiles against, which is each package of wave 3 below, so only the list of
+   step 3 shows that such a package needs a tag.
 5. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
    `dotnet cake --target=Pack`, and then, for each tag in the order below,
    `dotnet cake --target=Publish --tag=<tag> --nuget-source=<folder>`. Publish refuses a URL for a rehearsal, so
@@ -1161,7 +1163,8 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
-  push the right one.
+  push the right one. For a tag whose version has no section at the top of the release notes, delete the tag, add the
+  section on `main`, and tag a commit that has it.
 - A red "Verify the tagged commit is on main or on a maintenance branch" step means that the tag is on a commit that
   neither `main` nor a maintenance branch contains. Nothing was published. Delete the tag from GitHub and from your
   clone, and tag a commit of `main`. The step runs from the workflow file of the tagged commit, so it only stops a tag
@@ -1258,6 +1261,7 @@ that already has its release, so a run again does no harm.
 The publish job runs only for a tag, so a change to it, or to an action that it uses, is not tried until a release.
 Before a release that follows such a change, a prerelease tag of `SodaFlow.Functional`, such as
 `sodaflow-functional-<version>-rc.1`, runs the whole job, the exchange of the publishing key with nuget.org included.
+The release notes of the package must start with the section of `<version>` on the commit of the tag.
 `SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The packages
 that depend on it pack at their stable versions in the same build. A tag build checks only the tagged package for a
 dependency on a prerelease, so they do not stop it. Before the push, put the tag on the commit and run

@@ -1141,6 +1141,24 @@ void VerifyPackageHasVersionOfTag(string tag, IEnumerable<string> prefixes, stri
     }
 }
 
+// Throws when the first line of the release notes of a package is not the version of the tag, without its prerelease
+// label and its build metadata.
+void VerifyNotesStartWithVersionOfTag(string tag, IEnumerable<string> prefixes, string packageId, FilePath project)
+{
+    var tagVersion = tag.Substring(PrefixesOf(tag, prefixes).Single().Length);
+    var expected = tagVersion.Split('-', '+')[0];
+    var newest = NewestNotesVersionOf(project);
+    if (newest != expected)
+    {
+        var notes = Context.Environment.WorkingDirectory.GetRelativePath(NotesFileOf(project));
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {tagVersion}, and {notes} starts with the section {newest}. The " +
+            $"package would get the notes of {newest}. Start a section {expected} at the top of that file in a pull request, " +
+            "and tag the commit that has it." +
+            (IsPrerelease(tagVersion) ? $" Each prerelease of {expected} uses that one section." : string.Empty));
+    }
+}
+
 // The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
 // The reference to the analyzer that src/Directory.Build.targets gives each C# project is not in the
 // project file, and a package does not depend on it. A reference with ReferenceOutputAssembly="false",
@@ -1398,10 +1416,15 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
 // not in those folders, for example in src/Directory.Build.props or src/Directory.Build.targets. A
 // change there can change each package, and a person must decide which packages to release for it.
 // The check also does not see a Markdown file in a folder. See ChangedSince.
+//
+// The check also fails when the release notes of the package do not start with the version of the tag. The pack takes
+// the newest section of the notes, whatever its version is. Thus, without this check, the package gets the notes of the
+// version before it. All prereleases of a version use the section of that version, because the pack and NextReleaseOf
+// read a section line without a label only.
 Task("Verify-Release-Order")
     .Description(
-        "Fails when the tag names no package, or when the tagged package compiles against a package here that " +
-        "changed after its last tag.")
+        "Fails when the tag names no package, when the release notes do not start with the version of the tag, or " +
+        "when the tagged package compiles against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
@@ -1416,6 +1439,8 @@ Task("Verify-Release-Order")
     // failure skips the publish job, which would otherwise release nothing or the wrong package.
     var packages = PackagesByPrefix();
     var (packageId, project) = PackageOfTag(tag, packages);
+    VerifyNotesStartWithVersionOfTag(tag, packages.Keys, packageId, project);
+
     var unreleased = UnreleasedReferences(project, packages);
 
     if (unreleased.Count > 0)
@@ -2112,7 +2137,16 @@ BuiltPackage BuiltPackageOf(string id, FilePath project)
 // src/Directory.Build.props starts the notes of a package there.
 string NextReleaseOf(FilePath project, string packedVersion)
 {
-    var notes = project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md").FullPath;
+    var newest = NewestNotesVersionOf(project);
+    return CompareSemVer(newest, packedVersion) > 0 ? newest : packedVersion;
+}
+
+FilePath NotesFileOf(FilePath project) => project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md");
+
+// The version on the first line of the release notes of a package.
+string NewestNotesVersionOf(FilePath project)
+{
+    var notes = NotesFileOf(project).FullPath;
     var newest = System.IO.File.ReadLines(notes).FirstOrDefault()?.Trim() ?? string.Empty;
     if (!IsSemVer(newest))
     {
@@ -2121,7 +2155,7 @@ string NextReleaseOf(FilePath project, string packedVersion)
             "starts with its version on a line of its own.");
     }
 
-    return CompareSemVer(newest, packedVersion) > 0 ? newest : packedVersion;
+    return newest;
 }
 
 // Each assembly under lib/<framework>/ of a package, in the order of the framework and the name. A package names each
