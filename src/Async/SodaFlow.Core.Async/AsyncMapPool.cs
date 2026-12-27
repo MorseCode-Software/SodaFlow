@@ -74,7 +74,7 @@ internal sealed class AsyncMapPool
     /// <param name="onFailure">Gets a throw from <paramref name="work" />. It must not throw.</param>
     internal void RunEnd(Action work, Action<Exception> onFailure)
     {
-        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
+        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
         this.post(this.runOne);
     }
 
@@ -89,7 +89,7 @@ internal sealed class AsyncMapPool
     /// </param>
     internal void Run(Action work, Action<Exception> onFailure)
     {
-        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
+        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
         this.post(this.runOne);
     }
 
@@ -167,11 +167,11 @@ internal sealed class AsyncMapPool
     {
         try
         {
-            unit.Work();
+            unit.Run();
         }
         catch (Exception failure)
         {
-            unit.OnFailure(failure);
+            unit.Fail(failure);
         }
     }
 
@@ -206,7 +206,7 @@ internal sealed class AsyncMapPool
 
                     if (took)
                     {
-                        taken.Work();
+                        taken.Run();
                     }
 
                     return UnitInternal.Value;
@@ -224,7 +224,7 @@ internal sealed class AsyncMapPool
                 throw NoUnit(failure);
             }
 
-            taken.OnFailure(failure);
+            taken.Fail(failure);
 
             return;
         }
@@ -235,10 +235,26 @@ internal sealed class AsyncMapPool
         }
     }
 
-    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure)
+    // The pool gives a work item the execution context of the call that posted it. A work item can
+    // take the unit of a different call. Thus, each unit keeps the context of its own call.
+    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure, in ExecutionContext? context)
     {
-        public Action Work { get; } = work;
+        private readonly Action work = work;
+        private readonly Action<Exception> onFailure = onFailure;
+        private readonly ExecutionContext? context = context;
 
-        public Action<Exception> OnFailure { get; } = onFailure;
+        // On .NET Framework, one captured context can run one time. Thus, Run takes a copy, and Fail
+        // can use the initial one. A later runtime makes no copy.
+        public void Run() =>
+            AsyncMapContext.Run(
+                context: this.context?.CreateCopy(),
+                code: static work => work(),
+                state: this.work);
+
+        public void Fail(Exception failure) =>
+            AsyncMapContext.Run(
+                context: this.context,
+                code: static state => state.OnFailure(state.Failure),
+                state: (OnFailure: this.onFailure, Failure: failure));
     }
 }

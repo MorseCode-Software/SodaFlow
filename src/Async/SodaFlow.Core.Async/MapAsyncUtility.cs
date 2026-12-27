@@ -575,9 +575,22 @@ public abstract class AsyncMapStatus : IDisposable
 // The object is also the last action that records the admission of its value. See FailAdmission.
 internal abstract class ExecuteCompletion<TResult> : ILastAction
 {
+    // The execution context of a call whose admission runs on the thread pool. After the commit of
+    // the admission, this is the object itself, which is the mark of that commit. One field holds
+    // the two, because each call of Execute makes this object.
+    private object? contextOrCommitted;
+
     // True after the commit of the transaction that put the value in the queue. Only the thread of
     // that transaction writes it, and FailAdmission reads it on the same thread.
-    public bool IsAdmitted { get; private set; }
+    public bool IsAdmitted => ReferenceEquals(objA: this.contextOrCommitted, objB: this);
+
+    // The execution context of the call, before the commit of an admission on the thread pool. It is
+    // null where the admission runs on the thread of the call, and the context is then the current
+    // one. The listeners of a transaction run after its body, thus a context that the pool sets for
+    // the body does not come to the admission.
+    public ExecutionContext? Context => this.contextOrCommitted as ExecutionContext;
+
+    public void KeepTheContext() => this.contextOrCommitted = ExecutionContext.Capture();
 
     // Makes the output now, and gives the action that answers the Task with it. Flush calls this in
     // the transaction that publishes, and runs the action only when that transaction commits.
@@ -587,7 +600,7 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
 
     public abstract void TrySetCanceled();
 
-    void ILastAction.Commit(TransactionInternal transaction) => this.IsAdmitted = true;
+    void ILastAction.Commit(TransactionInternal transaction) => this.contextOrCommitted = this;
 
     void ILastAction.Discard(TransactionInternal transaction)
     {
@@ -1045,11 +1058,13 @@ file sealed class StateManager<TInput, TState>(
 [PublicAPI]
 public sealed class AsyncQueuedItem<TInput>
 {
-    // Asks the pipeline of this item for its end, where the item has the Queued status. A Queued
-    // item runs no operation, thus nothing observes its token, and no other code ends it.
-    private readonly Action<AsyncQueuedItem<TInput>> endIfQueued;
+    // The two calls that this item makes to its pipeline. One object holds them for each item of the
+    // pipeline, thus an item holds one reference and not two.
+    private readonly AsyncItemPipeline<TInput> pipeline;
 
-    private readonly Action<Exception> reportCancelFailure;
+    // The execution context of the send that admitted this item, until the start of the operation. It
+    // is null for an item that a test makes, and where the sender suppressed the flow of its context.
+    private ExecutionContext? context;
 
     // The id of the transaction that asked for a cancel of this item, and zero for none. That
     // cancel is a posted action of the transaction, thus the record of the source does not show
@@ -1063,16 +1078,38 @@ public sealed class AsyncQueuedItem<TInput>
         object? indexKey,
         TInput value,
         AsyncItemCancellationSource cancellation,
-        Action<Exception> reportCancelFailure,
-        Action<AsyncQueuedItem<TInput>> endIfQueued)
+        AsyncItemPipeline<TInput> pipeline,
+        ExecutionContext? context)
     {
         this.Id = id;
         this.Sequence = sequence;
         this.IndexKey = indexKey;
         this.Value = value;
         this.Cancellation = cancellation;
-        this.reportCancelFailure = reportCancelFailure;
-        this.endIfQueued = endIfQueued;
+        this.pipeline = pipeline;
+        this.context = context;
+    }
+
+    // For an item that no pipeline admits. A test of a strategy makes one.
+    internal AsyncQueuedItem(
+        Guid id,
+        long sequence,
+        object? indexKey,
+        TInput value,
+        AsyncItemCancellationSource cancellation,
+        Action<Exception> reportCancelFailure,
+        Action<AsyncQueuedItem<TInput>> endIfQueued)
+        : this(
+            id: id,
+            sequence: sequence,
+            indexKey: indexKey,
+            value: value,
+            cancellation: cancellation,
+            pipeline: new AsyncItemPipeline<TInput>(
+                reportCancelFailure: reportCancelFailure,
+                endIfQueued: endIfQueued),
+            context: null)
+    {
     }
 
     /// <summary>
@@ -1164,7 +1201,7 @@ public sealed class AsyncQueuedItem<TInput>
             }
             finally
             {
-                this.endIfQueued(this);
+                this.pipeline.EndIfQueued(this);
             }
 
             return;
@@ -1172,7 +1209,7 @@ public sealed class AsyncQueuedItem<TInput>
 
         this.cancelAskedIn = current.Id;
         TransactionInternal.PostImpl(action: static item => item.CommitTheCancel(), state: this);
-        this.endIfQueued(this);
+        this.pipeline.EndIfQueued(this);
     }
 
     /// <summary>
@@ -1239,7 +1276,7 @@ public sealed class AsyncQueuedItem<TInput>
         if (AsyncMapPool.RunsOnThePoolAtTheLimit(
                 state: this,
                 work: static item => item.CancelAfterTheRelease(),
-                onFailure: static (item, failure) => item.reportCancelFailure(failure)))
+                onFailure: static (item, failure) => item.pipeline.ReportCancelFailure(failure)))
         {
             return;
         }
@@ -1257,9 +1294,32 @@ public sealed class AsyncQueuedItem<TInput>
         }
         catch (Exception failure)
         {
-            this.reportCancelFailure(failure);
+            this.pipeline.ReportCancelFailure(failure);
         }
     }
+
+    // Gives the execution context of the admission to the start of the operation, one time. After
+    // the start, this item does not keep the ambient data of the sender alive.
+    internal ExecutionContext? TakeContext()
+    {
+        ExecutionContext? taken = this.context;
+
+        this.context = null;
+
+        return taken;
+    }
+}
+
+// What an item asks of its pipeline. A pipeline makes one, and each of its items holds it.
+internal sealed class AsyncItemPipeline<TInput>(
+    in Action<Exception> reportCancelFailure,
+    in Action<AsyncQueuedItem<TInput>> endIfQueued)
+{
+    internal Action<Exception> ReportCancelFailure { get; } = reportCancelFailure;
+
+    // Asks for the end of an item, where the item has the Queued status. A Queued item runs no
+    // operation, thus nothing observes its token, and no other code ends it.
+    internal Action<AsyncQueuedItem<TInput>> EndIfQueued { get; } = endIfQueued;
 }
 
 /// <summary>A tracked item to start now, or to promote now from Queued to Running.</summary>
@@ -3511,10 +3571,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             state: sourceStream,
             f: (trackedCellLoop, sourceStream) =>
             {
-                // EndIfQueued, as one delegate for the life of this manager, made here because it
-                // needs this cell. Each item holds it. See AsyncQueuedItem.Cancel.
-                Action<AsyncQueuedItem<TStrategyInput>> endIfQueued =
-                    item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop);
+                // One object for the life of this manager, made here because EndIfQueued needs this
+                // cell. Each item holds it. See AsyncQueuedItem.Cancel.
+                AsyncItemPipeline<TStrategyInput> itemPipeline =
+                    new(
+                        reportCancelFailure: this.reportCancelFailure,
+                        endIfQueued: item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop));
 
                 // Map runs as usual transaction code and is not a registered listener callback.
                 // Thus, it runs in the transaction of the source. It must not Send. The
@@ -3583,8 +3645,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     sequence: checked(++this.lastSequence),
                                     indexKey: tracked.KeyOf(converted),
                                     cancellation: cancellation,
-                                    reportCancelFailure: this.reportCancelFailure,
-                                    endIfQueued: endIfQueued);
+                                    pipeline: itemPipeline,
+                                    context: admission.Completion?.Context ?? ExecutionContext.Capture());
 
                             Entry newEntry =
                                 new(
@@ -3862,6 +3924,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
+            completion.KeepTheContext();
+
             AsyncMapPool.Shared.Run(
                 work: send,
                 onFailure: failure => this.FailAdmission(completion: completion, failure: failure));
@@ -4119,6 +4183,11 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // from the send cannot. Thus, the operation starts on the thread pool some levels before the
     // limit. Each exception of StartOperation goes to Report, thus no Task faults there. See
     // AsyncMapPool.
+    //
+    // An item that waited starts at the end of an earlier item, and that end runs in the execution
+    // context of the earlier item. Thus, the operation starts in the context of its own admission.
+    // The step sets that context and not the caller of Run, because a step can wait and then run
+    // below a different step.
     private void Launch(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell)
     {
         if (AsyncMapPool.RunsOnThePoolNearTheLimit(
@@ -4132,12 +4201,16 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         AsyncMapTrampoline.Run(
             step: static state =>
-                FireAndForget(
-                    task: state.Self.StartOperation(
-                        toStart: state.ToStart,
-                        value: state.Value,
-                        trackedCell: state.TrackedCell),
-                    report: state.Self.reportCancelFailure),
+                AsyncMapContext.Run(
+                    context: state.ToStart.Item.TakeContext(),
+                    code: static start =>
+                        FireAndForget(
+                            task: start.Self.StartOperation(
+                                toStart: start.ToStart,
+                                value: start.Value,
+                                trackedCell: start.TrackedCell),
+                            report: start.Self.reportCancelFailure),
+                    state: state),
             state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
             report: static (state, failure) => state.Self.Report(failure));
     }

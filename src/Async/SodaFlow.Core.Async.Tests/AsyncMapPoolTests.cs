@@ -199,6 +199,49 @@ public sealed class AsyncMapPoolTests
         await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
     }
 
+    // The pool gives a work item the execution context of the call that posted it. Here, each work
+    // item runs the unit of a different call, thus that context is not the context of the unit.
+    [Test]
+    public async Task EachUnitRunsInTheContextOfItsOwnCall()
+    {
+        AsyncLocal<string?> request = new();
+        List<Action> posted = [];
+        List<string> ran = [];
+        AsyncMapPool pool = new(post: posted.Add);
+
+        await Task.Run(() =>
+        {
+            request.Value = "request 1";
+
+            pool.Run(
+                work: () =>
+                {
+                    ran.Add($"admission {request.Value}");
+
+                    throw new InvalidOperationException("The test fails this admission.");
+                },
+                onFailure: _ => ran.Add($"failure {request.Value}"));
+        });
+
+        await Task.Run(() =>
+        {
+            request.Value = "request 2";
+            pool.RunEnd(work: () => ran.Add($"end {request.Value}"), onFailure: TestUtil.Unexpected);
+        });
+
+        request.Value = "the test";
+
+        posted[0]();
+        posted[1]();
+
+        await Assert.That(ran)
+            .IsEquivalentTo(
+                expected: ["end request 2", "admission request 1", "failure request 1"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(request.Value).IsEqualTo("the test");
+    }
+
     // A work item that finds no unit is a defect, because each call adds one unit for its work item.
     // The test makes that state: it runs the work item of the admission again, after its unit is gone.
     [Test]

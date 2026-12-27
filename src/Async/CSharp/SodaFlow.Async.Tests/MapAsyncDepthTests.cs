@@ -1198,6 +1198,55 @@ public sealed class MapAsyncDepthTests
         queue.Dispose();
     }
 
+    // B165: at the depth limit, the admission of an Execute call is on the thread pool, and a unit of
+    // the pool can run in the work item of a different call. The operation must run in the execution
+    // context of its own call.
+    [Test]
+    [Arguments(31)]
+    [Arguments(32)]
+    public async Task ExecuteCallsFromAReleaseAtEachDepthRunInTheContextOfTheCall(int depth)
+    {
+        const int values = 40;
+
+        AsyncLocal<int> request = new();
+        ConcurrentQueue<Exception> unhandled = [];
+
+        using AsyncMapStatus<int, int> status =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: (_, factory, _) => Task.FromResult(factory.FromValue(request.Value)),
+                    strategy: AsyncConcurrencyStrategy.Parallel());
+
+        Func<int, Task<int>> execute = status.Execute;
+        Task<int>[] calls = [];
+
+        RunInAReleaseAtDepth(
+            depth: depth,
+            action: () =>
+                calls =
+                [
+                    .. Enumerable.Range(start: 0, count: values)
+                        .Select(v =>
+                        {
+                            request.Value = v;
+
+                            return execute(v);
+                        })
+                ]);
+
+        await Assert.That(await EndsInTime(Task.WhenAll(calls))).IsTrue();
+
+        int[] results = [.. calls.Select(static call => call.Result)];
+
+        await Assert.That(results)
+            .IsEquivalentTo(expected: Enumerable.Range(start: 0, count: values), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(unhandled).IsEmpty();
+    }
+
     // A listener fails the transaction that admits a value from the release of a post. At the depth
     // limit, that transaction is on the thread pool. The Task must be canceled, and handleException
     // must get the throw one time. A canceled Task holds no exception, thus no exception stays
