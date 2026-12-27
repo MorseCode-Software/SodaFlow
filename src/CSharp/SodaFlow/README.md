@@ -14,6 +14,20 @@ time, and a listener or an async status that nothing holds.
 dotnet add package SodaFlow
 ```
 
+```csharp
+using System;
+using SodaFlow;
+using Stream = SodaFlow.Stream;
+
+StreamSink<int> amountsStreamSink = Stream.CreateSink<int>();
+Cell<int> totalCell = amountsStreamSink.Accum(0, static (amount, total) => total + amount);
+
+using IListener listener = totalCell.Listen(Console.WriteLine);   // prints 0
+
+amountsStreamSink.Send(2);   // prints 2
+amountsStreamSink.Send(9);   // prints 11
+```
+
 With the implicit usings of a new project, `System.IO.Stream` clashes with `SodaFlow.Stream` (error
 CS0104). Add `using Stream = SodaFlow.Stream;` at the top of each file that names `Stream`.
 

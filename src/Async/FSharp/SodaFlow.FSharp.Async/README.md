@@ -1,7 +1,8 @@
 # SodaFlow.FSharp.Async
 
-Runs `Task`-based work from a SodaFlow stream in F#. Install it with SodaFlow.FSharp only if you
-need that. It pulls in SodaFlow.Async.Core.
+Runs `Task`-based work from a SodaFlow stream in F#, with `mapAsync` for work that gives a result and
+`listenAsync` for work that gives none. Install it with SodaFlow.FSharp only if you need that. It
+pulls in SodaFlow.Async.Core.
 
 ```bash
 dotnet add package SodaFlow.FSharp.Async
