@@ -75,6 +75,7 @@
         <Compile Include="ViewChangeIndexTests.cs"/>
         <Compile Include="ViewOperationInvariantTests.cs"/>
         <Compile Include="ViewResetRoutingTests.cs"/>
+        <Compile Include="WindowOperationTests.cs"/>
         <Compile Include="TestUtil.cs"/>
     </ItemGroup>
 

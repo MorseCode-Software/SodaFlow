@@ -2174,10 +2174,9 @@ internal static class SortedRuns
 ///     position in it at a cost of <c>O(log n)</c>.
 /// </summary>
 /// <remarks>
-///     The window has a limit, and that limit keeps the cost of the stage above it
-///     low. The step of that stage compares the previous window against the new
-///     window and does not change the operations from above, at a cost of
-///     <c>O(limit)</c> and not <c>O(n)</c>. A skip has no limit, and for that
+///     The window has a limit. The step of the stage reads the keys that the
+///     operations from above name, and the keys at the edges of the two windows.
+///     Thus, it does not read the full window. A skip has no limit, and for that
 ///     cause there is no stage for a skip.
 /// </remarks>
 // ReSharper disable once InheritdocConsiderUsage

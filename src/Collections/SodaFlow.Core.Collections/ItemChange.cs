@@ -86,9 +86,8 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     /// <summary>The keys this change removed.</summary>
     /// <remarks>
     ///     A view can name one key in <see cref="Added" /> and in this set. A
-    ///     replacement does that, and so does a key that moves through a window.
-    ///     <see cref="NewStates" /> then has the key, and a fold must not count its
-    ///     removal.
+    ///     replacement does that. <see cref="NewStates" /> then has the key, and a
+    ///     fold must not count its removal.
     /// </remarks>
     public IReadOnlyCollection<TKey> Removed => this.removed;
 

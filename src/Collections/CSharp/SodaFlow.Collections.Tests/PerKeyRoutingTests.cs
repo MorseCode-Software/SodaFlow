@@ -519,12 +519,12 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
-    ///     A window that moves is not a reset. It reports a removal and an insert for
-    ///     each key from the first position that differs. A key that stays in the
-    ///     window with an equal identity and an equal state has no change, and its
-    ///     cells do not fire. The cells of a key that enters, leaves, or gets a
-    ///     different state fire. Few cells read the change with a scan of its
-    ///     operations, and many cells read it with its index.
+    ///     A window that moves is not a reset. It reports the keys that enter it,
+    ///     leave it, or move in it. A key that stays in the window with an equal
+    ///     identity and an equal state has no change, and its cells do not fire. The
+    ///     cells of a key that enters, leaves, or gets a different state fire. Few
+    ///     cells read the change with a scan of its operations, and many cells read
+    ///     it with its index.
     /// </summary>
     [Test]
     [Arguments("take", false)]
@@ -615,7 +615,7 @@ public sealed class PerKeyRoutingTests
         ReactiveCollection<int, ItemIdentity, ItemState> top =
             collection.SortBy(static (_, state) => state.Score).Take(10);
 
-        // With many cells, the change of the window has eight updates and four more operations. Thus,
+        // With many cells, the change of the window has eight updates and two more operations. Thus,
         // it builds its index.
         int[] watched = manyCells ? [.. Enumerable.Range(start: 1, count: 10)] : [1, 9];
 
