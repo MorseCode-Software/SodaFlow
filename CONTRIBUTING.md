@@ -138,12 +138,16 @@ darker block inside it is a nested transaction under the same lock, and a stacke
 Dashed arrows are the failure path. A change to the steps of `Apply`, `Close`, `Discard`, or `RunAfterFailure` updates
 the diagram in the same pull request.
 
-**Where application code runs.** In `Transaction.Run` and `RunVoid`, the `Transaction.OnStart` hooks, the body,
-`Listen` handlers, the functions given to operators, `Defer` and `Split`, and `Transaction.Post` actions and their
-`onFailure` callbacks. An operator's function runs when its input fires, inside propagation. A derived cell's function
-also runs the first time something reads the cell, and that can be the body. The internal steps are reached through
-public operators: bindings and `MapAsync` queue after-last actions, switches, list merges, and timers queue
-after-failure work, and cells commit their values as last actions.
+**Where application code runs.** In `Transaction.Run` and `RunVoid`, the `Transaction.OnStart` hooks, the body, `Listen`
+handlers, the functions given to operators, `Defer` and `Split`, and `Transaction.Post` actions and their `onFailure`
+callbacks. An operator's function runs when its input fires, inside propagation. A derived cell's function also runs the
+first time something reads the cell, and that can be the body. The internal steps are reached through public operators:
+bindings, `ListenOn`, `MapAsync`, and `ListenAsync` queue after-last actions; switches, list merges, timers, and lazy
+samples queue after-failure work; and cells commit their values as last actions.
+
+Two of the internal steps can also run application code. The post function given to `ListenOn` runs as an after-last
+action. The function of a lazy sample, from `Defer`, `Map`, or `Lift`, runs in the after-failure work when the
+transaction failed before it read the sample.
 
 **How the steps nest.**
 
@@ -162,13 +166,13 @@ after-failure work, and cells commit their values as last actions.
 
 **The last phase reads no value.** From the end of the drain through the loop of after-last actions, the transaction
 only commits and publishes the values that the drain computed. A read there would depend on the order of the commits,
-and a first read can queue work that nothing runs. User code does not run in this phase, so the rule binds this
-library's own last and after-last actions. A send, a sample action, and the force of a cell's first value throw an
-`InvalidOperationException` at the call, with the rule in its message. That throw is a throw of the action that made
-the call, so the work does not run, the other actions still commit, and the caller gets the exception after the posts.
-A prioritized entry is not checked at the call, because that check would sit on the path of every firing; the check for
-late work at the end of `Close` fails the transaction instead, and `Discard` removes the entry. A bindable value reads
-its first value in the drain and only publishes it in its last action.
+and a first read can queue work that nothing runs. The rule binds this library's own last and after-last actions, and
+the one piece of user code that runs in this phase, the post function given to `ListenOn`. A send, a sample action, and
+the force of a cell's first value throw an `InvalidOperationException` at the call, with the rule in its message. That
+throw is a throw of the action that made the call, so the work does not run, the other actions still commit, and the
+caller gets the exception after the posts. A prioritized entry is not checked at the call, because that check would sit
+on the path of every firing; the check for late work at the end of `Close` fails the transaction instead, and `Discard`
+removes the entry. A bindable value reads its first value in the drain and only publishes it in its last action.
 
 **Where `Discard` is called.** There are three callers. `Apply` calls it when the body throws, and `Close` does not run.
 The catch of `Close` calls it when anything in `Close` throws and is not caught: a listener or an operator during
@@ -190,10 +194,11 @@ samples, and gives the posts their `onFailure`. Link actions are all or nothing:
 those already linked in reverse order, discards the rest, and throws again. They run before any last action, so a link
 that throws cannot leave a last action committed.
 
-Each discard runs in a `try` of its own, so a discard that throws does not stop the others, and every queue is still
-emptied. That matters most for the prioritized queue and the list of link actions, which are static and shared by every
-transaction: an entry left there would run in the next transaction. The exception of a discard is kept, and the caller
-gets the original cause first, then each discard's exception after it.
+Each discard runs in a `try` of its own, except the discard of a sample, which must not throw (`ISampleAction.Discard`).
+So a discard that throws does not stop the others, and every queue is still emptied. That matters most for the
+prioritized queue and the list of link actions, which are static and shared by every transaction: an entry left there
+would run in the next transaction. The exception of a discard is kept, and the caller gets the original cause first,
+then each discard's exception after it.
 
 **After-failure work.** `RunAfterFailure` runs every repair item that a failure left in one new transaction, then closes
 it once, so the repairs commit together. Each item runs in its own `try`, and the others still run when one throws.
