@@ -3026,19 +3026,18 @@ internal static class AsyncConcurrencyStrategyFactory
 /// </summary>
 internal static class AsyncMapTrampoline
 {
-    // True while this thread runs a step from Run, and false while it runs the code of a user. See
-    // RunUserCode.
-    [ThreadStatic] private static bool running;
+    /// <summary>
+    ///     True while this thread runs a step from <see cref="Run" />, and false while
+    ///     it runs the code of a user. See <see cref="RunUserCode{TState,TResult}" />.
+    ///     Where it is true, a new step waits, and then runs in the execution context
+    ///     of the step that runs now.
+    /// </summary>
+    [field: ThreadStatic]
+    internal static bool IsRunning { get; private set; }
 
     // The steps that wait on this thread, with the newest step at the end. It is null until Run
     // adds a step, and Run clears it before it returns.
     [ThreadStatic] private static List<Waiting>? waiting;
-
-    /// <summary>
-    ///     True where a step runs on this thread. Then, a call of <see cref="Run" />
-    ///     waits for that step, and runs in the execution context of that step.
-    /// </summary>
-    internal static bool IsRunning => running;
 
     /// <summary>
     ///     Runs the step now, or after the step that this thread runs now.
@@ -3053,14 +3052,14 @@ internal static class AsyncMapTrampoline
     /// <param name="report">Gets a throw from the step when the step waited.</param>
     internal static void Run<TState>(Action<TState> step, TState state, Action<TState, Exception> report)
     {
-        if (running)
+        if (IsRunning)
         {
             (waiting ??= []).Add(new Waiting<TState>(step: step, state: state, report: report));
 
             return;
         }
 
-        running = true;
+        IsRunning = true;
 
         ExceptionDispatchInfo? failure = null;
         List<Exception>? reportFailures = null;
@@ -3082,7 +3081,7 @@ internal static class AsyncMapTrampoline
         {
             // This also runs when Drain cannot continue. Then, the next step on this thread runs
             // now, and it does not wait for a step that never runs.
-            running = false;
+            IsRunning = false;
             waiting = null;
         }
 
@@ -3147,10 +3146,10 @@ internal static class AsyncMapTrampoline
     /// </remarks>
     internal static TResult RunUserCode<TState, TResult>(Func<TState, TResult> code, TState state)
     {
-        bool wasRunning = running;
+        bool wasRunning = IsRunning;
         List<Waiting>? wasWaiting = waiting;
 
-        running = false;
+        IsRunning = false;
         waiting = null;
 
         try
@@ -3159,7 +3158,7 @@ internal static class AsyncMapTrampoline
         }
         finally
         {
-            running = wasRunning;
+            IsRunning = wasRunning;
             waiting = wasWaiting;
         }
     }
