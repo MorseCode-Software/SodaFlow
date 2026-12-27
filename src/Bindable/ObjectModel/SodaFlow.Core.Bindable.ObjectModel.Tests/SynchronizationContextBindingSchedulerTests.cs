@@ -482,6 +482,86 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(twoWay.Value).IsEqualTo(6);
     }
 
+    // The graph throws on a write, and then the context refuses the refresh that the write posts.
+    // With no handler of failed writes, the setter throws the two, the throw of the graph first.
+    // Before, it threw only the refusal of the post, and the throw of the graph was lost.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnThrowsBothWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        AggregateException? aggregate = thrown as AggregateException;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(aggregate).IsNotNull().Because($"the setter threw {thrown?.GetType().Name}: {thrown?.Message}");
+            await Assert.That(aggregate?.InnerExceptions.Count).IsEqualTo(2);
+            await Assert.That(aggregate?.InnerExceptions[0]).IsSameReferenceAs(defectException);
+            await Assert.That(aggregate?.InnerExceptions[1].Message).IsEqualTo("post");
+        }
+    }
+
+    // As above, with a handler of failed writes. The setter is on the binding thread, thus the
+    // handler gets the throw of the graph at once, and the setter throws only the refusal.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnReachesTheHandlerWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            scheduler: scheduler,
+            handleWriteFailure: failures.Add);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(thrown?.Message).IsEqualTo("post");
+            await Assert.That(failures.Count).IsEqualTo(1).Because("the handler gets the throw of the graph before the setter returns");
+            await Assert.That(failures.Count == 1 ? failures[0].Exception : null).IsSameReferenceAs(defectException);
+            await Assert.That(failures.Count == 1 ? failures[0].Value : -1).IsEqualTo(13);
+            await Assert.That(context.Count).IsEqualTo(0).Because("the handler does not wait for a post");
+        }
+    }
+
     // A nested message loop runs a batch in the transaction of a newer update. Each refresh then
     // posts again after that transaction, with no transaction open. The context refuses these
     // posts. Each bindable must post again at its next update.

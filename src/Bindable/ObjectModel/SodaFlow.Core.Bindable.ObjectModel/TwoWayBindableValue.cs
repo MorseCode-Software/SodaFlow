@@ -360,15 +360,46 @@ internal static partial class BindableCoreExtensionMethods
                 // drops the posts of a transaction that fails does not drop this refresh. When a
                 // transaction is open, the write waits until that transaction releases the lock,
                 // and the scheduler runs this refresh after the write.
-                this.ScheduleRefreshFromCell();
-
-                // The refresh comes first. Thus, the cached value agrees with the cell when the throw
-                // occurs, also on a host that catches the throw and continues.
-                if (failure != null)
+                if (failure == null)
                 {
-                    this.PostFailure(failure: failure, value: value);
+                    this.ScheduleRefreshFromCell();
+
+                    return;
                 }
+
+                this.ScheduleRefreshAndPostFailure(failure: failure, value: value);
             }
+        }
+
+        // The refresh comes first. Thus, the cached value agrees with the cell when the throw
+        // occurs, also on a host that catches the throw and continues.
+        //
+        // The post of the refresh can throw, as a WinForms control does after its handle is gone.
+        // The throw of the graph then must not go away. This method is apart from the setter, thus
+        // the try costs nothing on a write that succeeds.
+        private void ScheduleRefreshAndPostFailure(ExceptionDispatchInfo failure, T value)
+        {
+            try
+            {
+                this.ScheduleRefreshFromCell();
+            }
+            catch (Exception postException)
+            {
+                // The setter is on the binding thread. Thus, a handler of failed writes gets the
+                // throw of the graph now, and needs no post. The setter then throws the refusal.
+                if (this.handleWriteFailure != null)
+                {
+                    this.handleWriteFailure(new BindableWriteFailure(exception: failure.SourceException, value: value));
+
+                    throw;
+                }
+
+                // With no handler, the caller gets the two. The throw of the graph is first,
+                // because it is the cause of the write that failed.
+                throw new AggregateException(failure.SourceException, postException);
+            }
+
+            this.PostFailure(failure: failure, value: value);
         }
 
         // A handler of writes that failed gets the failure in place of the throw, also on the binding
