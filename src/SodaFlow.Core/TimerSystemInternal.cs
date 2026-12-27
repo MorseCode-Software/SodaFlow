@@ -181,7 +181,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // No lambda in this method or in TakeDueEvents captures a variable. C# makes the closure of
         // a captured variable when control enters its scope, not when the lambda runs. Thus, a
         // capture here cost a closure at each start, also with no event due.
-        while (this.TakeDueEvents(t) is { } events)
+        List<Event>? ahead;
+
+        while (this.TakeDueEvents(time: t, ahead: out ahead) is { } events)
         {
             T eventTime = events[0].Time;
 
@@ -217,6 +219,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        if (ahead != null)
+        {
+            this.SetTimersAgain(ahead);
+        }
+
         // The clock itself can go back, for example at the end of daylight saving time. Time
         // follows the clock then, as the clock is the authority for the current time. A clock that
         // did not move sends nothing: the updates of Time are its changes, as for each other
@@ -244,14 +251,40 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         }
     }
 
-    // The earliest events at or before t, which are all at one time, removed from the set. Null
+    // Each event that is after the time of the clock, because the clock went back. The timer of such an
+    // event fired on the timer thread before the clock went back. The start hook of its transaction then
+    // read a time before the event. The event gets its own timer again, thus it fires when the clock gets
+    // to its time. A change of the deadline after this revokes that timer, as it revokes each other timer.
+    // Before, the event stayed in the queue with no timer, and only a transaction of other code sent it.
+    private void SetTimersAgain(List<Event> ahead)
+    {
+        foreach (Event ev in ahead)
+        {
+            try
+            {
+                ev.Timer.SetAgain();
+            }
+            catch (Exception e)
+            {
+                this.handleException(e);
+            }
+        }
+    }
+
+    // The earliest events at or before time, which are all at one time, removed from the set. Null
     // where no event is due. The set is in the sequence of time, thus these are its first events.
     // Count and Min are properties of the set. FirstOrDefault is the LINQ method, which boxes the
     // enumerator of the set at each call, and this runs at each start of a transaction. The loop
     // below runs only when events are due, which is rare. It is a loop and not TakeWhile, because
     // the lambda of TakeWhile captured first, and that closure came at each call.
-    private List<Event>? TakeDueEvents(T t)
+    //
+    // Where the earliest event is after time, each event of the set is after time. Then this removes them
+    // all and gives them in ahead. The clock went back after their timers fired, which is rare. Ahead is
+    // null in each other case.
+    private List<Event>? TakeDueEvents(T time, out List<Event>? ahead)
     {
+        ahead = null;
+
         lock (this.eventQueue)
         {
             if (this.eventQueue.Count == 0)
@@ -263,8 +296,11 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             // Min is not null.
             Event first = this.eventQueue.Min!;
 
-            if (this.comparer.Compare(x: first.Time, y: t) > 0)
+            if (this.comparer.Compare(x: first.Time, y: time) > 0)
             {
+                ahead = [.. this.eventQueue];
+                this.eventQueue.Clear();
+
                 return null;
             }
 
@@ -573,6 +609,26 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        // Sets the timer again at its own time, for an event that the clock went back from. The event
+        // left the queue, thus the timer has no queued event. A revoke sets the flag in a transaction, and
+        // the start hook that calls this holds the transaction lock. Thus, no revoke comes between the test
+        // of the flag and the new handle.
+        internal void SetAgain()
+        {
+            lock (this.system.eventQueue)
+            {
+                this.queued = MaybeInternal<Event>.None;
+
+                if (this.isCanceled)
+                {
+                    return;
+                }
+            }
+
+            this.handle =
+                MaybeInternal.Some(this.system.implementation.SetTimer(time: this.Time, callback: this.Arrive));
+        }
+
         private void Arrive()
         {
             lock (this.system.eventQueue)
@@ -587,7 +643,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
                 // The number breaks a tie between two events of one time. A wrap puts a new event before
                 // each older event, thus the increment checks for an overflow.
                 Event ev = new(
-                    time: this.Time,
+                    timer: this,
                     seq: checked(this.system.nextEventSeq++),
                     alarmStreamSink: alarmStreamSink);
 
@@ -626,13 +682,18 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink) ? alarmStreamSink : null;
     }
 
-    private sealed class Event(in T time, in long seq, in StreamSink<T> alarmStreamSink)
+    // The event holds its timer and not a copy of the time, thus the timer can set itself again. See
+    // SetTimersAgain. The field takes the place of the time, thus an event is not larger than before for
+    // a time of eight bytes or more.
+    private sealed class Event(in AlarmTimer timer, in long seq, in StreamSink<T> alarmStreamSink)
     {
         internal readonly StreamSink<T> Alarm = alarmStreamSink;
 
         internal readonly long Seq = seq;
 
-        internal readonly T Time = time;
+        internal readonly AlarmTimer Timer = timer;
+
+        internal T Time => this.Timer.Time;
     }
 
     // In the sequence of time, and in the sequence of arrival for one time.

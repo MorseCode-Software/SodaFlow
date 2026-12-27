@@ -891,6 +891,65 @@ public sealed class TimerTests
         await Assert.That(local.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
     }
 
+    // The timer thread reads the clock, finds the deadline due, and fires the timer. Then the clock goes
+    // back, before the start hook of that transaction reads it. The alarm does not fire before its time on
+    // the moved clock. It fires when the clock gets to that time again, with no other transaction. Before,
+    // the event stayed in the queue with no timer, and only a transaction of other code sent it.
+    [Test]
+    public async Task AnAlarmFiresWhenTheClockGetsToItsTimeAgainAfterTheClockWentBack()
+    {
+        DateTime start = new(year: 2026, month: 11, day: 1, hour: 1, minute: 0, second: 0, kind: DateTimeKind.Utc);
+        DateTime deadline = start.AddMilliseconds(200);
+
+        // An array, thus each lambda captures a reference that does not change.
+        long[] ticks = [start.Ticks];
+        int wentBack = 0;
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () =>
+                    {
+                        DateTime now = new(ticks: Interlocked.Read(ref ticks[0]), kind: DateTimeKind.Utc);
+
+                        // The first read of the timer thread that shows the deadline due moves the clock back.
+                        if (now >= deadline &&
+                            Thread.CurrentThread.Name == "SodaFlow Timer Thread" &&
+                            Interlocked.CompareExchange(location1: ref wentBack, value: 1, comparand: 0) == 0)
+                        {
+                            Interlocked.Exchange(location1: ref ticks[0], value: start.Ticks);
+                        }
+
+                        return now;
+                    },
+                    handleException: static _ =>
+                    {
+                    }));
+
+        TaskCompletionSource<DateTime> alarm = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(deadline))).Listen(time => alarm.TrySetResult(time));
+
+        Interlocked.Exchange(location1: ref ticks[0], value: deadline.Ticks);
+
+        bool clockWentBack =
+            SpinWait.SpinUntil(condition: () => Volatile.Read(ref wentBack) == 1, millisecondsTimeout: 5_000);
+
+        await Task.Delay(300);
+
+        bool alarmBeforeItsTime = alarm.Task.IsCompleted;
+
+        Interlocked.Exchange(location1: ref ticks[0], value: deadline.Ticks);
+
+        Task first = await Task.WhenAny(tasks: [alarm.Task, Task.Delay(millisecondsDelay: 5_000)]);
+
+        await Assert.That(clockWentBack).IsTrue();
+        await Assert.That(alarmBeforeItsTime).IsFalse().Because("the moved clock was before the deadline");
+        await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the clock got to the deadline again");
+        await Assert.That(await alarm.Task).IsEqualTo(deadline);
+    }
+
     // The clock jumps forward past a deadline while the timer thread waits, for example at the start of
     // daylight saving time. The alarm fires within the longest wait while a timer is set, 10 seconds, with no
     // other transaction. Before, the thread waited for the interval from before the jump, up to 1,000 seconds.
