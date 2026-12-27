@@ -200,8 +200,8 @@ instead of reacting to a new list whose selection hasn't arrived yet.
 One rule changes that order: a value the view can only read updates before a value it can also write.
 The combo box gets its new list first and its new selection second, whichever you sent first. While it
 takes the list, the box may clear a selection that the list no longer holds. That does not reach the
-graph when a new selection is on its way in the same transaction. With no new selection on its way, it
-does, so the graph learns that nothing is selected.
+graph when a different selection is on its way in the same transaction. With no different selection on
+its way, it does, so the graph learns that nothing is selected.
 
 There is no process-wide default and no fallback. `BindableFactory` throws
 `ArgumentNullException` for a null scheduler, so a missing scheduler fails at the one line that
