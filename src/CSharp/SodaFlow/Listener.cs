@@ -40,15 +40,15 @@ public static class Listener
     ///     <paramref name="listeners" /> contains null.
     /// </exception>
     /// <remarks>
-    ///     This code reads the list at the construction of the composite. A subsequent
-    ///     change to the list has no effect.
+    ///     This code reads the sequence at the construction of the composite. A
+    ///     subsequent change to the sequence has no effect.
     /// </remarks>
-    public static IListener CreateComposite(IReadOnlyList<IListener> listeners)
+    public static IListener CreateComposite(IEnumerable<IListener> listeners)
     {
         ThrowHelper.ThrowIfNull(argument: listeners, paramName: nameof(listeners));
 
-        // The composite gets a copy. Thus, a change to the list after the call does not change the
-        // composite, and a null cannot enter after the check.
+        // The composite gets a copy. Thus, a change to the sequence after the call does not change
+        // the composite, and a null cannot enter after the check.
         IListener[] copy = [.. listeners];
         Elements.ThrowIfAnyNull(items: copy, paramName: nameof(listeners));
 
