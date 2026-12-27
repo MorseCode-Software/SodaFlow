@@ -692,9 +692,9 @@ is where it belongs.
 
 There is no `Root` on a view to reach through, because there is nothing a view should need it for.
 
-Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection because their union is commutative,
-and the two cases that depend on order, two transforms for one key and two adds of one key in one transaction, throw
-rather than resolve in an undefined order.
+Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection because their union is commutative, and
+the cases that depend on order throw rather than resolve in an undefined order: two transforms for one key, two adds of
+one key, and an update and a removal of one key, in one transaction.
 
 ### What a stage holds
 
@@ -702,10 +702,10 @@ Each stage of a view keeps its own snapshot current with one graph node, and eac
 holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
 of the root is built lazily: a collection that nobody lists never builds its ordered key set.
 
-Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what
-makes an edit of one row cost the same whether a hundred rows are bound or ten thousand. A cell that nothing holds any
-more is skipped, even before the garbage collector reclaims it. The index is paid for when a cell is made: a few
-hundred bytes for each cell.
+Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what makes
+an edit of one row cost the same whether a hundred rows are bound or ten thousand. The index holds each cell weakly. A
+cell that nothing holds any more still runs its projection for a change that names its key, until the garbage collector
+reclaims it. The index is paid for when a cell is made: a few hundred bytes for each cell.
 
 `StateCell` takes its new value straight off the change event rather than sampling `SnapshotCell`, because a cell
 sampled during a transaction still holds its value from before the transaction. `ItemCell` costs one cell, where
@@ -861,7 +861,8 @@ every comparison finding nothing. Thus, a `CollectionViewChange` with at least
 by a scan. Both constants are 8. A wide edit through a view therefore costs close to the same edit on the collection,
 where the item change always answers from a dictionary.
 
-A state edit never wakes an `IdentityCell`, which is what makes one nearly free to hold for the life of a row.
+A state edit wakes an `IdentityCell` only when it moves the key into the view or out of it, and never on the root, which
+is what makes one nearly free to hold for the life of a row.
 
 ### Optionality
 
