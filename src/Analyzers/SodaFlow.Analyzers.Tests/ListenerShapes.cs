@@ -701,6 +701,88 @@ public static class ListenerShapes
                 handler: Work.Into(seen),
                 strategy: AsyncConcurrencyStrategy.Parallel());
     }
+
+    // G01. A group in a local that only takes a listener. Nothing holds the group.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddAListenerToAGroupThatNothingHolds(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new(); // SF2001
+        group.Add(s.Listen(seen.Add));
+    }
+
+    // G02. The same with a status, and with no local.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddAStatusToAGroupWithNoName(StreamSink<int> s, List<int> seen)
+    {
+        new DisposableGroup().Add( // SF2001
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
+    }
+
+    // G03. A local takes the result of the Add, and nothing reads that local.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddToAGroupIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
+    {
+        var group = new DisposableGroup(); // SF2001
+        var status = group.Add(
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
+    }
+
+    // G04. A later disposal holds the group.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddToAGroupThatLaterCodeDisposes(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        group.Add(s.Listen(seen.Add));
+        Probe.Fire(s);
+        group.Dispose();
+    }
+
+    // G05. A using declaration holds the group.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddToAGroupInAUsingDeclaration(StreamSink<int> s, List<int> seen)
+    {
+        using DisposableGroup group = new();
+        group.Add(s.Listen(seen.Add));
+        Probe.Fire(s);
+    }
+
+    // G06. Later code reads the result of the Add, which holds the listener.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddToAGroupIntoALocalReadAfter(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        IListener listener = group.Add(s.Listen(seen.Add));
+        Probe.Fire(s);
+        GC.KeepAlive(listener);
+    }
+
+    // G07. The group takes a listener that a different local holds.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddAKeptListenerToAGroupThatNothingHolds(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        IListener listener = s.Listen(seen.Add);
+        group.Add(listener);
+        Probe.Fire(s);
+        GC.KeepAlive(listener);
+    }
+
+    // G08. A lambda uses the group, and the shape runs the lambda after the send.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddToAGroupThatALambdaDisposes(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        Action stop = () => group.Dispose();
+        group.Add(s.Listen(seen.Add));
+        Probe.Fire(s);
+        stop();
+    }
 }
 
 public static class Work

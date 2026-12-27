@@ -35,6 +35,11 @@ namespace SodaFlow.Analyzers;
 ///         in a field, or that a group holds, is not a report.
 ///     </para>
 ///     <para>
+///         A <c>DisposableGroup</c> holds what the code adds to it, only while
+///         something holds the group. The rule reports a new group when the code
+///         adds a new listener or status to it and does nothing else with it.
+///     </para>
+///     <para>
 ///         The rule reports a call whose result the code drops: a statement of the
 ///         call alone, or a discard. It also reports a call whose result goes into a
 ///         local that no later code reads. The flow analysis of the compiler says
@@ -61,6 +66,11 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The value of <see cref="HeldKey" /> for the status of a pipeline.</summary>
     internal const string Status = "status";
+
+    // The value of HeldKey for a group of listeners. No code fix is for it.
+    private const string Group = "group";
+
+    private const string GroupMetadataName = "SodaFlow.Bindable.ObjectModel.DisposableGroup";
 
     // The base types of the status of a pipeline: AsyncMapStatus of MapAsync, and AsyncListenStatus
     // of ListenAsync. The two types have no relation to each other.
@@ -98,6 +108,15 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
             start.RegisterOperationAction(
                 action: operation => AnalyzeCall(context: operation, symbols: symbols, statuses: statuses),
                 OperationKind.Invocation);
+
+            if (start.Compilation.GetTypesByMetadataName(GroupMetadataName).FirstOrDefault(symbols.IsSodaFlow) is
+                { } group)
+            {
+                start.RegisterOperationAction(
+                    action: operation =>
+                        AnalyzeGroup(context: operation, group: group, symbols: symbols, statuses: statuses),
+                    OperationKind.ObjectCreation);
+            }
         });
     }
 
@@ -123,6 +142,99 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
                 properties: ImmutableDictionary<string, string?>.Empty.Add(key: HeldKey, value: held),
                 messageArgs: [method.Name, held, held == Status ? "its pipeline" : "it"]));
     }
+
+    // Reports a new group that only takes listeners. The code calls Add of the group and does nothing else with it,
+    // thus nothing holds the group. An Add gives back its argument, thus the code can hold one listener and not the
+    // group. The report needs an Add of a new listener whose result the code drops.
+    private static void AnalyzeGroup(
+        OperationAnalysisContext context,
+        ISymbol group,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses)
+    {
+        IObjectCreationOperation creation = (IObjectCreationOperation)context.Operation;
+
+        if (!SymbolEqualityComparer.Default.Equals(x: creation.Type, y: group)
+            || AddsTo(creation)
+                .Where(IsDropped)
+                .Select(add => MadeArgument(add: add, symbols: symbols, statuses: statuses))
+                .FirstOrDefault(static held => held != null) is not { } dropped)
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(
+            Diagnostic.Create(
+                descriptor: Diagnostics.DroppedListener,
+                location: creation.Syntax.GetLocation(),
+                properties: ImmutableDictionary<string, string?>.Empty.Add(key: HeldKey, value: Group),
+                messageArgs: ["new DisposableGroup", Group, $"each {dropped} in it"]));
+    }
+
+    // Each call of Add of the new group. Empty when the code does something else with the group, which can hold it. A
+    // function that uses the local can run later, thus it holds the group also.
+    private static IReadOnlyList<IInvocationOperation> AddsTo(IOperation creation)
+    {
+        IOperation value = creation;
+
+        while (value.Parent is IConversionOperation { IsImplicit: true } conversion)
+        {
+            value = conversion;
+        }
+
+        if (AddOf(value) is { } only)
+        {
+            return [only];
+        }
+
+        if (value.Parent is not IVariableInitializerOperation
+            {
+                Parent: IVariableDeclaratorOperation
+                {
+                    Symbol: var local,
+                    Parent.Parent: IVariableDeclarationGroupOperation { Syntax: LocalDeclarationStatementSyntax declaration }
+                }
+            }
+            || declaration.UsingKeyword.IsKind(SyntaxKind.UsingKeyword))
+        {
+            return [];
+        }
+
+        IOperation root = creation;
+
+        while (root.Parent != null)
+        {
+            root = root.Parent;
+        }
+
+        IOperation? function = FunctionOf(creation);
+
+        // Null for each use of the local that is not such an Add.
+        IInvocationOperation?[] uses =
+        [
+            .. root.Descendants()
+                .OfType<ILocalReferenceOperation>()
+                .Where(reference => SymbolEqualityComparer.Default.Equals(x: reference.Local, y: local))
+                .Select(reference => FunctionOf(reference) == function ? AddOf(reference) : null)
+        ];
+
+        return uses.Contains(null) ? [] : [.. uses.OfType<IInvocationOperation>()];
+    }
+
+    // The call of Add of the group whose receiver is the value.
+    private static IInvocationOperation? AddOf(IOperation value) =>
+        value.Parent is IInvocationOperation { TargetMethod.Name: "Add" } call && call.Instance == value ? call : null;
+
+    // What the argument of the Add makes. Null for a value that the code had before.
+    private static string? MadeArgument(
+        IInvocationOperation add,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses) =>
+        add.Arguments.Length == 1
+        && IsMade(value: add.Arguments[0].Value, function: null, symbols: symbols, statuses: statuses)
+        && Unwrap(add.Arguments[0].Value).Type is { } type
+            ? HeldType(type: type, symbols: symbols, statuses: statuses)
+            : null;
 
     // What the call returns that something must hold: a listener, the status of a pipeline, or
     // nothing that the rule knows. The method is a public method of the library.

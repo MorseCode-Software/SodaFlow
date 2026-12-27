@@ -29,7 +29,8 @@ internal sealed class ListenerCodeFixTests
         typeof(CellExtensionMethods).Assembly,
         typeof(Unit).Assembly,
         typeof(AsyncMapStatus).Assembly,
-        typeof(AsyncStreamExtensions).Assembly
+        typeof(AsyncStreamExtensions).Assembly,
+        typeof(Bindable.ObjectModel.DisposableGroup).Assembly
     ];
 
     [Test]
@@ -72,6 +73,26 @@ internal sealed class ListenerCodeFixTests
                     }
                 }
                 """);
+
+    // The report is on the creation of the group. A fix for the call of Add around it does not hold the group.
+    [Test]
+    public async Task AGroupGetsNoFix() =>
+        await Assert.That(
+                await Offered(
+                    """
+                    using SodaFlow;
+                    using SodaFlow.Bindable.ObjectModel;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            new DisposableGroup().Add(clicks.Listen(static _ => { }));
+                            clicks.Send(1);
+                        }
+                    }
+                    """))
+            .IsEmpty();
 
     [Test]
     public async Task AnEditorShowsTheTitleOfEachFix() =>
