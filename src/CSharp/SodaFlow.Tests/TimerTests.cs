@@ -26,9 +26,11 @@ public sealed class TimerTests
     {
         TimerSystem<DateTime> ts =
             this.Keep(
-                new SystemClockTimerSystem(static _ =>
-                {
-                }));
+                new SystemClockTimerSystem(
+                    now: static () => DateTime.Now,
+                    handleException: static _ =>
+                    {
+                    }));
 
         Behavior<DateTime> timeBehavior = ts.Time;
         List<DateTime> l = [];
@@ -868,20 +870,49 @@ public sealed class TimerTests
             .IsEquivalentTo(expected: [start.AddMinutes(5)], ordering: CollectionOrdering.Matching);
     }
 
+#pragma warning disable CS0618 // The test covers the obsolete constructors until their removal.
     /// <summary>
-    ///     The UTC timer system measures time in UTC, and the default system clock
-    ///     timer system in local time. Each value of Time says which.
+    ///     The two constructors that take no clock keep the local clock until their
+    ///     removal.
     /// </summary>
     [Test]
-    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInLocalTime()
+    public async Task TheObsoleteConstructorsOfTheSystemClockTimerSystemKeepTheLocalClock()
+    {
+        using SystemClockTimerSystem plain = new(static _ =>
+        {
+        });
+
+        using SystemClockTimerSystem withAResolution = new(
+            resolution: TimeSpan.FromMilliseconds(1),
+            handleException: static _ =>
+            {
+            });
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+
+        await Assert.That(plain.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+        await Assert.That(withAResolution.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+    }
+#pragma warning restore CS0618
+
+    /// <summary>
+    ///     The UTC timer system measures time in UTC, and a system clock timer system
+    ///     over the local clock in local time. Each value of Time says which.
+    /// </summary>
+    [Test]
+    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInItsClock()
     {
         using UtcClockTimerSystem utc = new(static _ =>
         {
         });
 
-        using SystemClockTimerSystem local = new(static _ =>
-        {
-        });
+        using SystemClockTimerSystem local = new(
+            now: static () => DateTime.Now,
+            handleException: static _ =>
+            {
+            });
 
         Transaction.RunVoid(static () =>
         {
@@ -1065,7 +1096,12 @@ public sealed class TimerTests
         await Assert.That(() => this.Keep(new SecondsTimerSystem(resolution: negative, handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
-        await Assert.That(() => this.Keep(new SystemClockTimerSystem(resolution: negative, handleException: Ignore)))
+        await Assert.That(() =>
+                this.Keep(
+                    new SystemClockTimerSystem(
+                        now: static () => DateTime.Now,
+                        resolution: negative,
+                        handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
         await Assert.That(() => this.Keep(new UtcClockTimerSystem(resolution: negative, handleException: Ignore)))

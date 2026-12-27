@@ -19,15 +19,14 @@ These implementations ship in `SodaFlow`:
 | --- | --- | --- |
 | `SecondsTimerSystem` | `double`, seconds since the system was created | Simulations, animation, anything relative. |
 | `UtcClockTimerSystem` | `DateTime`, from `DateTime.UtcNow` | Waits and deadlines against real calendar times. |
-| `SystemClockTimerSystem` | `DateTime`, from `DateTime.Now` or your own clock | A screen's time; a test's clock. |
+| `SystemClockTimerSystem` | `DateTime`, from the clock that you give it | A test's clock, or a clock of your own. |
 
-Local time moves with the machine's clock. Across the autumn daylight saving change a timer set
-five minutes ahead on `SystemClockTimerSystem` waits sixty-five, and across the spring change it
-fires an hour early, because the time it was given is on the wall clock that just moved. UTC does
-not move, so `UtcClockTimerSystem` is the one to wait on; convert a value from its `Time` with
-`ToLocalTime` when a screen shows it. `SystemClockTimerSystem` also has a constructor that takes a
-`Func<DateTime>`, which is the shortest way to put a clock a test moves by hand under a real
-`TimerSystem<DateTime>`.
+`UtcClockTimerSystem` is the one to wait on. Convert a value from its `Time` with `ToLocalTime` when
+a screen shows it. `SystemClockTimerSystem` takes its clock as a `Func<DateTime>`, which is the
+shortest way to put a clock a test moves by hand under a real `TimerSystem<DateTime>`. Do not give it
+`DateTime.Now` for a wait or a deadline, because local time moves with the machine's clock. Across
+the autumn daylight saving change, a timer set five minutes ahead then waits sixty-five, and across
+the spring change it fires an hour early.
 
 All of them take an exception handler, because timer callbacks run outside your call stack and an
 exception there has nowhere else to go. That includes a listener of an alarm or of `Time` that

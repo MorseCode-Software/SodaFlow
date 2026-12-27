@@ -4,16 +4,17 @@ using JetBrains.Annotations;
 namespace SodaFlow.Time;
 
 /// <summary>
-///     A timer system that measures time as a <see cref="DateTime" /> from a clock.
-///     The default clock is <see cref="DateTime.Now" />, the local time.
+///     A timer system that measures time as a <see cref="DateTime" /> from the
+///     clock that the caller gives.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Local time moves with the clock of the machine. A change of daylight saving
-///         time or a correction of the clock moves it by the same quantity. A timer
-///         across that change then waits for its time on the moved clock. Use
-///         <see cref="UtcClockTimerSystem" /> for a wait or a deadline, and this type
-///         for a time that a screen shows.
+///         With <see cref="DateTime.Now" /> as the clock, the time is local time. Local
+///         time moves with the clock of the machine. A change of daylight saving time
+///         or a correction of the clock moves it by the same quantity. A timer across
+///         that change then waits for its time on the moved clock. Use
+///         <see cref="UtcClockTimerSystem" /> for a wait or a deadline, and local time
+///         only for a time that a screen shows.
 ///     </para>
 ///     <para>
 ///         The constructor with a clock takes any function that gives a
@@ -26,6 +27,10 @@ namespace SodaFlow.Time;
 // ReSharper disable once InheritdocConsiderUsage
 public class SystemClockTimerSystem : TimerSystem<DateTime>
 {
+    private const string LocalClockMessage =
+        "Reads local time, which moves by an hour at a change of daylight saving time. Use UtcClockTimerSystem, "
+        + "or give the clock: now: () => DateTime.Now. The next major version removes this constructor.";
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="SystemClockTimerSystem" />
     ///     class, measuring time with <see cref="DateTime.Now" />.
@@ -38,6 +43,7 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     <paramref name="handleException" /> is null.
     /// </exception>
     // ReSharper disable once InheritdocConsiderUsage
+    [Obsolete(LocalClockMessage)]
     public SystemClockTimerSystem(Action<Exception> handleException)
         : this(now: static () => DateTime.Now, handleException: handleException)
     {
@@ -93,6 +99,7 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     <paramref name="resolution" /> is negative.
     /// </exception>
     // ReSharper disable once InheritdocConsiderUsage - The base documents a parameter this one does not have.
+    [Obsolete(LocalClockMessage)]
     public SystemClockTimerSystem(TimeSpan resolution, Action<Exception> handleException)
         : this(now: static () => DateTime.Now, resolution: resolution, handleException: handleException)
     {
