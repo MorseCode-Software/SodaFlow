@@ -1416,7 +1416,7 @@ public class Stream<T> : ILastAction, IStream<T>
             this.attachedListeners.Add(cleanupListener);
         }
 
-        this.Node.Attach(stream: this, listener: cleanupListener.GetListenerWithWeakReference());
+        this.Node.Attach(cleanupListener.GetListenerWithWeakReference());
         return this;
     }
 
