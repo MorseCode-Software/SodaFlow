@@ -142,10 +142,9 @@ Cell<Report> report = Transaction.Run(() =>
 ```
 
 Built outside one, a graph is built across a series of implicit transactions, one per
-operation, and a firing that occurs between two of them is simply lost. `Values` makes this
-easy to hit: the stream fires during the transaction in which it was *obtained*, so obtaining
-it outside an explicit transaction spends that firing before anything is listening. You still
-get every later change, which is what makes the omission easy to miss.
+operation, and a firing that occurs between two of them is simply lost. `Values`, whose stream fires
+the current value during the transaction in which it was *obtained*, throws outside a transaction
+for that reason.
 
 See [Transactions](transactions.md).
 
