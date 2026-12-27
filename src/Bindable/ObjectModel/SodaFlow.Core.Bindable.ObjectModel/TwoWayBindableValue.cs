@@ -63,10 +63,25 @@ internal static partial class BindableCoreExtensionMethods
         private readonly Action refreshFromCell;
 
         /// <summary>
-        ///     One while a posted refresh did not start. A refresh that finds it set
-        ///     posts nothing. See <see cref="ScheduleRefreshFromCell" />.
+        ///     Not zero while a posted refresh did not start. A refresh that finds it set
+        ///     posts nothing. See <see cref="ScheduleRefreshFromCell" />. The value tells
+        ///     the setter the cause of that refresh.
         /// </summary>
         private int refreshPosted;
+
+        // The refresh in the queue is only for a write of the setter of this value. It is the
+        // refresh that each write ends with, or the update that the write made.
+        private const int PostedForAWrite = 1;
+
+        // An update that no write of this setter made has a refresh in the queue. The control did
+        // not see that update.
+        private const int PostedForTheGraph = 2;
+
+        // The thread on which the setter writes to the graph now, or zero. An update that arrives
+        // on that thread in that time is the answer of the graph to the write. Only the binding
+        // thread writes this field. A different thread can read a stale value, but each value
+        // that it can read is not its own number.
+        private int writingThread;
 
         /// <summary>
         ///     The outcome of the transaction of the newest update, for the refresh to
@@ -140,6 +155,19 @@ internal static partial class BindableCoreExtensionMethods
         /// </remarks>
         private long postsAtLastSample;
 
+        // A sample of the cell that the setter took, and the newest update at that time. A sample
+        // costs a transaction, thus the setter and the refresh use this one while that update is
+        // still the newest. Each change of the cell is an update, thus the cell then has this
+        // value. Null where there is no such sample. Only the binding thread touches the two.
+        private T keptSample;
+
+        private TransactionOutcome? keptSampleUpdate;
+
+        // True when the write that takes its own sample got to its send. A throw before that
+        // point is from the sample or the comparer, and not from the graph. Only the binding
+        // thread touches this field.
+        private bool sendStarted;
+
         /// <param name="cell">The authoritative value shown to the view.</param>
         /// <param name="write">
         ///     Gets the values that the view writes. This is usually <c>sink.Send</c>.
@@ -176,6 +204,9 @@ internal static partial class BindableCoreExtensionMethods
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - As above.
             this.lastNotifiedValue = default!;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while keptSampleUpdate is null.
+            this.keptSample = default!;
             this.refreshFromCell = this.RefreshFromCell;
 
             // The attachment of the listener puts this object into the graph before the
@@ -216,30 +247,70 @@ internal static partial class BindableCoreExtensionMethods
 
                 // A control can write this value while it applies a different value of the graph. An
                 // example is a list box: it gets a new list that does not hold its selected item, and
-                // it writes null. Where this value also has an update on its way, the control did not
-                // see that update, and the write is not from the user. Thus, the graph does not get it.
-                // The cached value takes it, because the control shows it. The refresh then finds that
-                // the two disagree, and gives the control the value of the graph.
-                if (Volatile.Read(ref this.refreshPosted) != 0 && this.IsApplyingUpdates)
+                // it writes null. The graph can also have a new value for this value on its way. The
+                // control did not see that value, and the write is not from the user. Thus, the graph
+                // does not get it. The cached value takes it, because the control shows it. The refresh
+                // then finds that the two disagree, and gives the control the value of the graph.
+                //
+                // Two refreshes in the queue are not such a value (B176). The first is the refresh that
+                // a write of this setter posts. A control can write two times while it applies one
+                // value. A list box of Avalonia that gets a new list writes null. It then writes its
+                // item again where the new list holds it. The graph must get the second write too. The
+                // second is an update that gives the value that the control has. A cell that is a map
+                // of a larger state fires at each change of that state. There the null of the list box
+                // is the answer to the list, and the graph must get it.
+                //
+                // The test needs the value of the cell, and a sample costs a transaction. Thus, this
+                // code opens no transaction only for the sample. An open transaction gives the
+                // sample, or a sample that this setter kept does. If not, the write takes the sample
+                // in its own transaction.
+                bool samplesInTheWrite = false;
+                TransactionOutcome? update = null;
+
+                if (Volatile.Read(ref this.refreshPosted) == PostedForTheGraph && this.IsApplyingUpdates)
                 {
+                    update = Volatile.Read(ref this.latestUpdate);
+
+                    if (TransactionInternal.HasCurrentTransaction())
+                    {
+                        if (!this.comparer.Equals(x: this.cachedValue, y: this.Cell.SampleImpl()))
+                        {
+                            this.cachedValue = value;
+
+                            return;
+                        }
+                    }
+                    else if (this.keptSampleUpdate is { } keptUpdate && ReferenceEquals(objA: keptUpdate, objB: update))
+                    {
+                        if (!this.comparer.Equals(x: this.cachedValue, y: this.keptSample))
+                        {
+                            this.cachedValue = value;
+
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        samplesInTheWrite = true;
+                    }
+                }
+
+                if (!samplesInTheWrite)
+                {
+                    // This code can discard a write when the cached value is equal, but only while
+                    // that cached value is the value of the cell. The cached value is a record of
+                    // the cell at the last sample. Thus, between an update and the refresh that it
+                    // queues, the two disagree, and this code can discard a write that is equal to
+                    // the stale value although the graph never got it. While a refresh came after
+                    // the last sample, send the value and let the refresh decide.
+                    if (Volatile.Read(ref this.refreshPosts) == this.postsAtLastSample
+                        && this.comparer.Equals(x: this.cachedValue, y: value))
+                    {
+                        return;
+                    }
+
                     this.cachedValue = value;
-
-                    return;
                 }
-
-                // This code can discard a write when the cached value is equal, but only while
-                // that cached value is the value of the cell. The cached value is a record of the
-                // cell at the last sample. Thus, between an update and the refresh that it queues,
-                // the two disagree, and this code can discard a write that is equal to the stale
-                // value although the graph never got it. While a refresh came after the last
-                // sample, send the value and let the refresh decide.
-                if (Volatile.Read(ref this.refreshPosts) == this.postsAtLastSample
-                    && this.comparer.Equals(x: this.cachedValue, y: value))
-                {
-                    return;
-                }
-
-                this.cachedValue = value;
 
                 // This is null unless the write throws. It is not a Maybe, because this setter is
                 // on the path that BindableRefreshBenchmarks measures.
@@ -247,12 +318,25 @@ internal static partial class BindableCoreExtensionMethods
 
                 try
                 {
-                    // The state carries this object and the value, thus the post captures
-                    // nothing. When no transaction is open, which is the usual condition, the
-                    // write runs now and allocates nothing.
-                    PostWrite(write: static s => s.Self.WriteToGraph(s.Value), state: (Self: this, Value: value));
+                    // When no transaction is open, which is the usual condition, the write runs
+                    // now and allocates nothing.
+                    if (samplesInTheWrite)
+                    {
+                        if (!this.WriteAsTheWriterAfterASample(value: value, update: update))
+                        {
+                            return;
+                        }
+                    }
+                    else if (TransactionInternal.HasCurrentTransaction())
+                    {
+                        this.WriteAfterRelease(value);
+                    }
+                    else
+                    {
+                        this.WriteAsTheWriter(value);
+                    }
                 }
-                catch (Exception e)
+                catch (Exception e) when (!samplesInTheWrite || this.sendStarted)
                 {
                     // A throw arrives here only when no transaction is open, and then the graph
                     // threw. A binding engine catches a throw from a setter. Avalonia discards it,
@@ -323,6 +407,93 @@ internal static partial class BindableCoreExtensionMethods
             this.write(value);
         }
 
+        // See PostWrite, which this method and the setter replace for this class. The closure is
+        // made here, and not in the setter, for the cause that PostWriteAfterRelease gives.
+        private void WriteAfterRelease(T value) =>
+            TransactionInternal.AfterReleaseImpl(() => this.WriteAsTheWriter(value));
+
+        // The transaction of the write closes in this method, and its listeners run in that close.
+        // Thus, the mark stays for the full call, and WriteToGraph cannot set it. A nested message
+        // loop can deliver a write inside a write. Thus, this method puts the mark of the outer
+        // write back, and does not clear it.
+        private void WriteAsTheWriter(T value)
+        {
+            int outerWritingThread = this.writingThread;
+
+            this.writingThread = Environment.CurrentManagedThreadId;
+
+            try
+            {
+                // The state carries this object and the value, thus the call captures nothing.
+                WriteInNewTransaction(
+                    write: static s => s.Self.WriteToGraph(s.Value),
+                    state: (Self: this, Value: value));
+            }
+            finally
+            {
+                this.writingThread = outerWritingThread;
+            }
+        }
+
+        // As WriteAsTheWriter, for a write that comes while a refresh for the graph is in the queue
+        // and no transaction is open. One transaction holds the sample and the write, thus this
+        // path opens as many transactions as a write with no such refresh. The result is false
+        // when the value did not go to the graph.
+        private bool WriteAsTheWriterAfterASample(T value, TransactionOutcome? update)
+        {
+            int outerWritingThread = this.writingThread;
+
+            this.writingThread = Environment.CurrentManagedThreadId;
+            this.sendStarted = false;
+
+            try
+            {
+                // The setter found no open transaction, and no code of a different owner ran after
+                // that test.
+                return TransactionInternal.ApplyInNewTransaction(
+                    code: static (_, s) => s.Self.SampleAndWrite(value: s.Value, update: s.Update),
+                    state: (Self: this, Value: value, Update: update));
+            }
+            finally
+            {
+                this.writingThread = outerWritingThread;
+            }
+        }
+
+        // The steps of the setter, in a transaction that this object opened for them. See the
+        // setter for the cause of each step. The result is false when the value did not go to the
+        // graph.
+        private bool SampleAndWrite(T value, TransactionOutcome? update)
+        {
+            // A transaction is open, thus this is the sample of SampleImpl without its test for one.
+            T sample = this.Cell.SampleNoTransaction();
+
+            // The caller read the update before it opened this transaction. An update between the
+            // two is in the sample, but it is not that update. The kept sample then goes unused,
+            // which is safe.
+            this.keptSample = sample;
+            this.keptSampleUpdate = update;
+
+            if (!this.comparer.Equals(x: this.cachedValue, y: sample))
+            {
+                this.cachedValue = value;
+
+                return false;
+            }
+
+            if (Volatile.Read(ref this.refreshPosts) == this.postsAtLastSample
+                && this.comparer.Equals(x: this.cachedValue, y: value))
+            {
+                return false;
+            }
+
+            this.cachedValue = value;
+            this.sendStarted = true;
+            this.WriteToGraph(value);
+
+            return true;
+        }
+
         /// <summary>
         ///     This method discards the value of the update and samples the cell. An
         ///     update carries the value that the cell held at the firing, and this method
@@ -336,7 +507,18 @@ internal static partial class BindableCoreExtensionMethods
         private void OnSourceChanged(T newValue)
         {
             Volatile.Write(location: ref this.latestUpdate, value: TransactionInternal.CurrentOutcome());
-            this.ScheduleRefreshFromCell();
+
+            // The usual condition is that no write runs, and then this reads one field.
+            int writer = this.writingThread;
+
+            if (writer != 0 && writer == Environment.CurrentManagedThreadId)
+            {
+                this.ScheduleRefreshFromCell();
+
+                return;
+            }
+
+            this.ScheduleRefreshForTheGraph();
         }
 
         /// <summary>
@@ -387,11 +569,30 @@ internal static partial class BindableCoreExtensionMethods
         /// </remarks>
         private void ScheduleRefreshFromCell()
         {
-            if (Interlocked.Exchange(location1: ref this.refreshPosted, value: 1) != 0)
+            // A refresh for the graph in the queue stays one for the graph.
+            if (Interlocked.CompareExchange(location1: ref this.refreshPosted, value: PostedForAWrite, comparand: 0)
+                != 0)
             {
                 return;
             }
 
+            this.PostRefresh();
+        }
+
+        // As ScheduleRefreshFromCell, for an update that no write of this setter made. A refresh in
+        // the queue for a write becomes one for the graph, and the setter then knows of the update.
+        private void ScheduleRefreshForTheGraph()
+        {
+            if (Interlocked.Exchange(location1: ref this.refreshPosted, value: PostedForTheGraph) != 0)
+            {
+                return;
+            }
+
+            this.PostRefresh();
+        }
+
+        private void PostRefresh()
+        {
             // This counts before the post and not in it. Thus, a setter that runs between the
             // two sees that the refresh is in the queue.
             //
@@ -457,7 +658,7 @@ internal static partial class BindableCoreExtensionMethods
         /// <summary>The posted part of <see cref="ScheduleRefreshFromCell" />.</summary>
         private void RefreshFromCell()
         {
-            Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+            int posted = Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
 
             if (this.IsDisposed)
             {
@@ -469,7 +670,9 @@ internal static partial class BindableCoreExtensionMethods
             if (Volatile.Read(ref this.latestUpdate) is { Known: false }
                 && TransactionInternal.GetCurrentTransaction() != null)
             {
-                TransactionInternal.AfterReleaseImpl(this.ScheduleRefreshFromCell);
+                // The refresh that comes in its place has the same cause.
+                TransactionInternal.AfterReleaseImpl(
+                    posted == PostedForTheGraph ? this.ScheduleRefreshForTheGraph : this.ScheduleRefreshFromCell);
 
                 return;
             }
@@ -482,7 +685,7 @@ internal static partial class BindableCoreExtensionMethods
 
             this.ResolveInitialValue();
 
-            T authoritative = this.Cell.SampleImpl();
+            T authoritative = this.TakeKeptSampleOrSample();
 
             // Two values can be behind the cell, and each one is a cause to announce.
             // Thus, there is no work only when the two agree with the cell.
@@ -522,6 +725,30 @@ internal static partial class BindableCoreExtensionMethods
             // that the cache agrees with the cell.
             this.postsAtLastSample = posts;
             this.RaiseValueChanged();
+        }
+
+        // The sample that the setter kept, while the update that it saw is still the newest. If
+        // not, a new sample. A refresh uses a kept sample one time.
+        private T TakeKeptSampleOrSample()
+        {
+            TransactionOutcome? keptUpdate = this.keptSampleUpdate;
+
+            if (keptUpdate == null)
+            {
+                return this.Cell.SampleImpl();
+            }
+
+            T kept = this.keptSample;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while keptSampleUpdate is null.
+            this.keptSample = default!;
+            this.keptSampleUpdate = null;
+
+            // An update that comes after this read finds the flag clear, because the refresh cleared
+            // it before this point. Thus, that update posts a refresh that comes after this one.
+            return ReferenceEquals(objA: keptUpdate, objB: Volatile.Read(ref this.latestUpdate))
+                ? kept
+                : this.Cell.SampleImpl();
         }
 
         /// <summary>

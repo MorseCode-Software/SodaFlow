@@ -725,23 +725,25 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("a");
     }
 
-    // The graph sends the selection that it has, with a new list that holds it at a different
-    // position. The control writes null, and the value of the graph is equal to the cached value.
-    // The control must get that value again.
+    // B176: the graph sends the selection that it has, with a new list that holds it at a different
+    // position. A cell that is a map of a larger state does this at each change of that state. The
+    // selector clears and selects again, and the graph gets the two writes.
     [Test]
-    public async Task ASelectorThatClearsItselfGetsTheSameSelectionAgain()
+    public async Task ASelectorThatClearsAndSelectsAgainKeepsItsItemWhenTheGraphSendsItAgain()
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<string> selections = [];
 
+        using IListener selectionsListener = selectedCellSink.Updates().Listen(v => selections.Add(v ?? "null"));
         using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
         using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
         Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
         {
-            ClearsAtEachList = true
+            SelectsAgainAtEachList = true
         };
 
         Transaction.RunVoid(() =>
@@ -754,6 +756,97 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(selector.Selected).IsEqualTo("b");
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+
+        await Assert.That(selections)
+            .IsEquivalentTo(expected: ["b", "null", "b"], ordering: CollectionOrdering.Matching);
+    }
+
+    // B176: the graph sends the selection that it has, with a new list that does not hold it. The
+    // control shows no selection, thus the graph must not keep an item that the list does not hold.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASelectionThatTheGraphSendsAgainDoesNotStayWhenItLeavesTheList(bool refusesAnUnknownItem)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(
+            itemsValue: itemsValue,
+            selectedValue: selectedValue,
+            refusesAnUnknownItem: refusesAnUnknownItem);
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["a", "c"]);
+            selectedCellSink.Send("b");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsNull();
+        await Assert.That(selectedCellSink.Sample()).IsNull();
+    }
+
+    // B176: the user picks an item while a new list that does not hold it waits in the queue. The
+    // refresh in the queue for this value is only the one of that pick. The null of the control is
+    // the answer to the list, and the graph gets it.
+    [Test]
+    public async Task APickBeforeTheItemOfAListThatDoesNotHoldItClearsTheSelectionOfTheGraph()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b", "c"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false);
+
+        itemsCellSink.Send(["a", "b"]);
+        selector.Pick("c");
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsNull();
+        await Assert.That(selectedCellSink.Sample()).IsNull();
+    }
+
+    // B176: the graph changes the first write of the selector, and the refresh in the queue is the
+    // one of that write. The second write of the selector does not answer a value that came from a
+    // different place. Thus, the graph gets it.
+    [Test]
+    public async Task ASecondWriteAfterTheGraphChangedTheFirstWriteGoesToTheGraph()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        StreamSink<string?> picksStreamSink = Stream.CreateSink<string?>();
+
+        // The graph never has no selection: it takes the first item of the list in place of null.
+        Cell<string?> selectedCell =
+            picksStreamSink.Snapshot(cell: itemsCellSink, f: static string? (pick, items) => pick ?? items[0])
+                .Hold("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        using ITwoWayBindableValue<string?> selectedValue =
+            selectedCell.ToTwoWayImpl(editsStreamSink: picksStreamSink, scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true
+        };
+
+        itemsCellSink.Send(["x", "b", "y"]);
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("b");
+        await Assert.That(selectedCell.Sample()).IsEqualTo("b");
     }
 
     // With no update of the selection in the transaction, the null is the correct answer of the
@@ -775,6 +868,306 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(selector.Selected).IsNull();
         await Assert.That(selectedCellSink.Sample()).IsNull();
+    }
+
+    // B176: a selector of Avalonia that gets a new list writes null, and then writes its item again
+    // where the new list holds it. The first write posted a refresh. That refresh made the second
+    // write look like an answer to an update of the graph, and the graph kept the null.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASelectorThatClearsAndSelectsAgainKeepsItsItemInANewList(bool selectsTheFirstItemBetween)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<string> selections = [];
+
+        using IListener selectionsListener = selectedCellSink.Updates().Listen(v => selections.Add(v ?? "null"));
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true,
+            SelectsTheFirstItemBetween = selectsTheFirstItemBetween
+        };
+
+        itemsCellSink.Send(["x", "b", "y"]);
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("b");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+
+        await Assert.That(selections).IsEquivalentTo(
+            expected: [selectsTheFirstItemBetween ? "x" : "null", "b"],
+            ordering: CollectionOrdering.Matching);
+
+        selector.Pick("y");
+        context.RunAll();
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("y");
+    }
+
+    // The same selector, where the transaction of the list also gives a new selection. Neither
+    // write of the selector is an answer to that selection, thus the graph gets neither.
+    [Test]
+    public async Task ASelectorThatClearsAndSelectsAgainGetsTheNewSelectionOfTheGraph()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<string> selections = [];
+
+        using IListener selectionsListener = selectedCellSink.Updates().Listen(v => selections.Add(v ?? "null"));
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x", "b", "y"]);
+            selectedCellSink.Send("x");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("x");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("x");
+        await Assert.That(selections).IsEquivalentTo(expected: ["x"], ordering: CollectionOrdering.Matching);
+    }
+
+    // An update from a different transaction arrives after the first write of the selector and
+    // before its second one. The selector did not see that update, thus its second write does not
+    // go to the graph.
+    [Test]
+    public async Task AWriteAfterAnUpdateOfTheGraphThatCameAfterTheFirstWriteStaysOut()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true,
+            BetweenTheTwoWrites = () => selectedCellSink.Send("y")
+        };
+
+        itemsCellSink.Send(["x", "b", "y"]);
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("y");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("y");
+    }
+
+    // The graph sends a selection, and the first write of the selector stays out. Then the graph
+    // sends null, which is the value that the selector shows. The second write of the selector
+    // answers no value that it did not see, thus the graph gets it.
+    [Test]
+    public async Task AWriteAfterAnUpdateThatGivesTheValueOfTheControlGoesToTheGraph()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true,
+            BetweenTheTwoWrites = () => selectedCellSink.Send(null)
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x", "b", "y"]);
+            selectedCellSink.Send("y");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("b");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+    }
+
+    // The write of the selector stays out, because the graph has a new selection on its way. Then
+    // the graph sends one more selection. The refresh gives the newest one to the selector.
+    [Test]
+    public async Task ARefreshAfterAWriteThatStayedOutGivesTheNewestValueOfTheGraph()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true,
+            BetweenTheTwoWrites = () => selectedCellSink.Send("x")
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x", "y"]);
+            selectedCellSink.Send("y");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("x");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("x");
+    }
+
+    // The comparer throws while the setter compares the value of the graph. That throw is not a
+    // write that the graph refused. Thus, the code that wrote gets it, and the handler of failed
+    // writes does not.
+    [Test]
+    public async Task AThrowOfTheComparerBeforeTheSendGoesToTheCodeThatWrote()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<BindableWriteFailure> failures = [];
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(
+            scheduler: scheduler,
+            comparer: new ThrowsOneTimeComparer(trigger: "c"),
+            handleWriteFailure: failures.Add);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            CatchesAThrowOfAWrite = true
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["c"]);
+            selectedCellSink.Send("c");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.ThrownByAWrite).IsNotNull();
+        await Assert.That(failures).IsEmpty();
+        await Assert.That(selectedValue.Value).IsEqualTo("c");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("c");
+    }
+
+    // The graph sends the selection that it has again, thus the write of the control goes to the
+    // graph, and the graph throws. That throw is a write that failed, as for each other write.
+    [Test]
+    public async Task AThrowOfTheGraphInAWriteThatSamplesGoesToTheHandlerOfFailedWrites()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<BindableWriteFailure> failures = [];
+
+        using IListener throwsAtNullListener = selectedCellSink.Updates()
+            .Filter(static v => v == null)
+            .Listen(static _ => throw new InvalidOperationException("from the graph"));
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(
+            scheduler: scheduler,
+            handleWriteFailure: failures.Add);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            CatchesAThrowOfAWrite = true
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x"]);
+            selectedCellSink.Send("b");
+        });
+
+        context.RunAll();
+
+        await Assert.That(selector.ThrownByAWrite).IsNull();
+        await Assert.That(failures.Count).IsEqualTo(1);
+        await Assert.That(failures[0].Exception.Message).IsEqualTo("from the graph");
+        await Assert.That(selectedValue.Value).IsEqualTo("b");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+    }
+
+    // The item of the list and the selection runs while a transaction is open on the binding
+    // thread. The write of the selector stays out there too, and the selection of the graph stays.
+    [Test]
+    public async Task AWriteInsideATransactionStaysOutWhileTheGraphHasANewSelection()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false);
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x", "y"]);
+            selectedCellSink.Send("y");
+        });
+
+        Transaction.RunVoid(() => context.RunAll());
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("y");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("y");
+    }
+
+    // The item of the list runs while a transaction is open on the binding thread, as a nested
+    // message loop in a callback runs it. Each write of the selector then waits for the release of
+    // the lock, and the graph gets the two in their sequence.
+    [Test]
+    public async Task ASelectorThatClearsAndSelectsAgainInsideATransactionKeepsItsItem()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        List<string> selections = [];
+
+        using IListener selectionsListener = selectedCellSink.Updates().Listen(v => selections.Add(v ?? "null"));
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
+        {
+            SelectsAgainAtEachList = true
+        };
+
+        itemsCellSink.Send(["x", "b", "y"]);
+        Transaction.RunVoid(() => context.RunAll());
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("b");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+        await Assert.That(selections).IsEquivalentTo(expected: ["null", "b"], ordering: CollectionOrdering.Matching);
     }
 
     // The refresh of a value that a view can only read comes before the first refresh of a value
@@ -919,7 +1312,14 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
             itemsValue.PropertyChanged += (_, _) =>
             {
-                if (this.ClearsAtEachList || !this.Holds(this.Selected))
+                if (this.SelectsAgainAtEachList)
+                {
+                    this.ClearAndSelectAgain();
+
+                    return;
+                }
+
+                if (!this.Holds(this.Selected))
                 {
                     this.Pick(null);
                 }
@@ -940,17 +1340,91 @@ public sealed class SynchronizationContextBindingSchedulerTests
             };
         }
 
-        internal bool ClearsAtEachList { get; init; }
+        /// <summary>
+        ///     A new list makes this control clear its selection. Then the control
+        ///     selects its item again where the new list holds it, as a selector of
+        ///     Avalonia does.
+        /// </summary>
+        internal bool SelectsAgainAtEachList { get; init; }
+
+        /// <summary>
+        ///     The first write is the first item of the new list and not null, as for
+        ///     a tab control, which always has a selection.
+        /// </summary>
+        internal bool SelectsTheFirstItemBetween { get; init; }
+
+        /// <summary>Runs between the two writes of <see cref="SelectsAgainAtEachList" />.</summary>
+        internal Action? BetweenTheTwoWrites { get; init; }
+
+        /// <summary>
+        ///     The control catches a throw of a write, as a binding engine does, and
+        ///     keeps it in <see cref="ThrownByAWrite" />.
+        /// </summary>
+        internal bool CatchesAThrowOfAWrite { get; init; }
 
         internal string? Selected { get; private set; }
+
+        internal InvalidOperationException? ThrownByAWrite { get; private set; }
 
         internal void Pick(string? item)
         {
             this.Selected = item;
-            this.selectedValue.Value = item;
+
+            if (!this.CatchesAThrowOfAWrite)
+            {
+                this.selectedValue.Value = item;
+
+                return;
+            }
+
+            try
+            {
+                this.selectedValue.Value = item;
+            }
+            catch (InvalidOperationException e)
+            {
+                this.ThrownByAWrite = e;
+            }
+        }
+
+        private void ClearAndSelectAgain()
+        {
+            string? before = this.Selected;
+            IReadOnlyList<string> items = this.itemsValue.Value;
+
+            this.Pick(this.SelectsTheFirstItemBetween ? items[0] : null);
+            this.BetweenTheTwoWrites?.Invoke();
+
+            if (before != null && items.Contains(before))
+            {
+                this.Pick(before);
+            }
         }
 
         private bool Holds(string? item) => item == null || this.itemsValue.Value.Contains(item);
+    }
+
+    // A comparer that throws at its first comparison with one value.
+    private sealed class ThrowsOneTimeComparer : IEqualityComparer<string?>
+    {
+        private readonly string trigger;
+        private bool threw;
+
+        internal ThrowsOneTimeComparer(string trigger) => this.trigger = trigger;
+
+        public bool Equals(string? x, string? y)
+        {
+            if (!this.threw && (x == this.trigger || y == this.trigger))
+            {
+                this.threw = true;
+
+                throw new InvalidOperationException("The comparer threw.");
+            }
+
+            return string.Equals(a: x, b: y, comparisonType: StringComparison.Ordinal);
+        }
+
+        public int GetHashCode(string? obj) => obj == null ? 0 : StringComparer.Ordinal.GetHashCode(obj);
     }
 
     /// <summary>
