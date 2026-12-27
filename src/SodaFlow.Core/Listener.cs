@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using JetBrains.Annotations;
 
 namespace SodaFlow;
@@ -53,16 +52,12 @@ internal static class ListenerInternal
     // The listener that a lift of no inputs keeps on the stream of its updates.
     internal static readonly IListenerInternal EmptyInternal = EmptyListener.Instance;
 
-    internal static IListenerInternal CreateCompositeImpl<T>(IReadOnlyList<T> listeners)
+    // A composite goes to the caller, and no stream attaches it. Thus, it has no weak view. Before
+    // 7.0.0, it gave one for a stream that attached it, and the published wrappers of 6.x bound to
+    // that return type.
+    internal static IListener CreateCompositeImpl<T>(IReadOnlyList<T> listeners)
         where T : IListener =>
         new CompositeListener<T>(listeners);
-
-    // A listener that a caller wrote has no weak view of its own. Its view holds it, and calls it.
-    // Only a composite listener can hold such a listener.
-    private static IListenerWithWeakReference GetListenerWithWeakReference(IListener listener) =>
-        listener is IListenerInternal listenerLocal
-            ? listenerLocal.GetListenerWithWeakReference()
-            : new ExternalListenerView(listener);
 
     private sealed class EmptyListener : IListenerInternal, IListenerWithWeakReference
     {
@@ -83,15 +78,14 @@ internal static class ListenerInternal
         }
     }
 
-    private sealed class CompositeListener<T>(IReadOnlyList<T> listeners)
-        : IListenerInternal, IListenerWithWeakReference
+    private sealed class CompositeListener<T>(IReadOnlyList<T> listeners) : IListener
         where T : IListener
     {
         // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
         // captured into a mutable variable.
         private readonly IReadOnlyList<T> listeners = listeners;
 
-        public void Unlisten()
+        public void Dispose()
         {
             foreach (T l in this.listeners)
             {
@@ -100,36 +94,5 @@ internal static class ListenerInternal
                 l?.Dispose();
             }
         }
-
-        public void Dispose() => this.Unlisten();
-
-        public IListenerWithWeakReference GetListenerWithWeakReference() =>
-            new CompositeWeakListenerWithWeakReference(
-                [.. this.listeners.Select(static l => ListenerInternal.GetListenerWithWeakReference(l))]);
-
-        private sealed class CompositeWeakListenerWithWeakReference(
-            IReadOnlyList<IListenerWithWeakReference> weakListeners) : IListenerWithWeakReference
-        {
-            // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-            // captured into a mutable variable.
-            private readonly IReadOnlyList<IListenerWithWeakReference> weakListeners = weakListeners;
-
-            public void Unlisten()
-            {
-                foreach (IListenerWithWeakReference l in this.weakListeners)
-                {
-                    // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract - Protect
-                    // against caller adding null.
-                    l?.Unlisten();
-                }
-            }
-        }
-    }
-
-    private sealed class ExternalListenerView(in IListener listener) : IListenerWithWeakReference
-    {
-        private readonly IListener listener = listener;
-
-        public void Unlisten() => this.listener.Dispose();
     }
 }
