@@ -1115,7 +1115,11 @@ below come before it.
    that the tag build publishes.
 3. Run `dotnet cake --target=List-Unreleased-Packages`. It lists each package that changed after its last tag, in the
    order to release them in, and gives the tag that the newest section of its release notes asks for. It says so when
-   the notes have no section for the next version. A change to a Markdown file does not count. A change to
+   the notes have no section for the next version. It also lists a package that did not change, when a package that it
+   depends on is in the list or has a later release than the one its last release brings in. NuGet takes the lowest
+   version that a range allows, so a project that references only `SodaFlow.Collections` gets a fix in
+   `SodaFlow.Core` only when `SodaFlow.Collections` has a release too. When a dependency starts its next major, the
+   list says that the package needs its next major. A change to a Markdown file does not count. A change to
    `src/Directory.Build.props` or `src/Directory.Build.targets` can be in every package, so the target only warns about
    it: decide by hand which packages such a change releases.
 4. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
@@ -1197,7 +1201,9 @@ has.
 #### After the release
 
 - Run `git fetch --tags` and `dotnet cake --target=List-Unreleased-Packages` on the commit of the release. It must list
-  no package. A package that it lists changed and did not get a tag.
+  no package. A package that it lists changed and did not get a tag, or it depends on a package of the release and was
+  left out. The one case that needs no tag is a dependency whose new version has nothing for a user of the listed
+  package, such as a change of its documentation only.
 - Check that nuget.org lists each version of the release.
 - When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
   in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to

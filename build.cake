@@ -1153,8 +1153,8 @@ void VerifyNotesStartWithVersionOfTag(string tag, IEnumerable<string> prefixes, 
         var notes = Context.Environment.WorkingDirectory.GetRelativePath(NotesFileOf(project));
         throw new Exception(
             $"Tag '{tag}' releases {packageId} {tagVersion}, and {notes} starts with the section {newest}. The " +
-            $"package would get the notes of {newest}. Start a section {expected} at the top of that file in a pull request, " +
-            "and tag the commit that has it." +
+            $"package would get the notes of {newest}. Start a section {expected} at the top of that file in a pull " +
+            "request, and tag the commit that has it." +
             (IsPrerelease(tagVersion) ? $" Each prerelease of {expected} uses that one section." : string.Empty));
     }
 }
@@ -1189,10 +1189,11 @@ List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
     return lines.ToList();
 }
 
-// The last tag of a package: the tag that MinVer takes the version of the package from at this commit.
+// The last tag of a package: the tag that MinVer takes the version of the package from at a commit. The
+// commit is this one, or the one that the caller gives.
 //
 // This function goes through the history as MinVer 8.0.0 does in Versioner.GetCandidates. It goes back
-// from this commit through each parent, and stops on each path at the first commit that has a tag of the
+// from the commit through each parent, and stops on each path at the first commit that has a tag of the
 // package. The last tag is the highest version of the tags on those commits. It is not always the highest
 // tag of the history. If each path gets to the tag of a lower version before the tag of a higher one,
 // MinVer gives the lower version to the package, and this function gives that tag. A different result
@@ -1205,7 +1206,7 @@ List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
 // 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate. For two
 // tags with the same version, MinVer takes the one that it finds first, and OrderByDescending keeps
 // that order.
-string LastTag(string prefix)
+string LastTag(string prefix, string commit = "HEAD")
 {
     static string TagOf(string reference)
     {
@@ -1213,9 +1214,9 @@ string LastTag(string prefix)
         return tag.EndsWith("^{}", StringComparison.Ordinal) ? tag.Substring(0, tag.Length - "^{}".Length) : tag;
     }
 
-    // Each line is a commit and then its parents. The first line is this commit.
+    // Each line is a commit and then its parents. The first line is the commit to start from.
     var history = GitLines(
-            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append("HEAD"),
+            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append(commit),
             exitCodes: new[] { 0 })
         .Select(line => line.Split(' '))
         .ToList();
@@ -1240,20 +1241,20 @@ string LastTag(string prefix)
     next.Push(history[0][0]);
     while (next.Count > 0)
     {
-        var commit = next.Pop();
-        if (!visited.Add(commit))
+        var current = next.Pop();
+        if (!visited.Add(current))
         {
             continue;
         }
 
-        if (tagsOf.Contains(commit))
+        if (tagsOf.Contains(current))
         {
-            nearest.AddRange(tagsOf[commit]);
+            nearest.AddRange(tagsOf[current]);
             continue;
         }
 
         // The stack gives the first parent first, which is the order of MinVer.
-        foreach (var parent in Enumerable.Reverse(parentsOf[commit]))
+        foreach (var parent in Enumerable.Reverse(parentsOf[current]))
         {
             next.Push(parent);
         }
@@ -1515,9 +1516,17 @@ List<DirectoryPath> SourcesOf(FilePath project)
 // also in the list when its notes start a version after that tag. That finds the stable release of a package whose last
 // tag is a release candidate, where no source changed after the candidate.
 //
+// A package with no change of its own is in the list when a package that it references is in the list, or has a later
+// release than the one that the last release of this package accepts as its lowest version. NuGet takes the lowest
+// version of a range. Thus, a project that references only a wrapper gets the old core until the wrapper has a release
+// too. A later prerelease counts only for a package that accepts a prerelease already, because a stable package cannot
+// depend on one.
+//
 // The target only lists. A change that is not released yet is the usual state of main, and not a failure.
 Task("List-Unreleased-Packages")
-    .Description("Lists each package that changed after its last tag, in the order to release them in.")
+    .Description(
+        "Lists each package that changed after its last tag, or that depends on such a package or on a later release, " +
+        "in the order to release them in.")
     .Does(() =>
 {
     var packages = PackagesByPrefix();
@@ -1529,6 +1538,7 @@ Task("List-Unreleased-Packages")
     var sharedFiles = new[] { "src/Directory.Build.props", "src/Directory.Build.targets" };
     var changedSharedFiles = new HashSet<string>(StringComparer.Ordinal);
     var unreleased = new List<string>();
+    var statusByProject = new Dictionary<string, ReleaseStatus>(StringComparer.OrdinalIgnoreCase);
 
     // A package references more packages than each package that it references. Thus, this puts a package after them.
     foreach (var (prefix, (id, project)) in packages
@@ -1557,28 +1567,67 @@ Task("List-Unreleased-Packages")
                 .Append("--").Append(sharedFiles[0]).Append(sharedFiles[1]),
             exitCodes: new[] { 0 }));
 
-        if (changedSources.Count == 0 && !hasNewNotes)
+        var newerDependencies = ReferencedProjects(project)
+            .Where(reference => statusByProject.ContainsKey(reference.FullPath))
+            .Select(reference => statusByProject[reference.FullPath])
+            .Select(dependency => (
+                Status: dependency,
+                Accepted: LastTag(dependency.Prefix, lastTag)?.Substring(dependency.Prefix.Length)))
+            .Where(dependency => dependency.Accepted != null && IsNewer(dependency.Status, dependency.Accepted))
+            .ToList();
+        var isListed = changedSources.Count > 0 || hasNewNotes || newerDependencies.Count > 0;
+        statusByProject.Add(
+            project.FullPath,
+            new ReleaseStatus(
+                Id: id,
+                Prefix: prefix,
+                Version: isListed ? nextVersion : tagVersion,
+                IsListed: isListed));
+
+        if (!isListed)
         {
             continue;
         }
 
+        var newerNames = string.Join(", ", newerDependencies.Select(dependency => dependency.Status.Id));
         var reason = changedSources.Count > 0
             ? $"{string.Join(", ", changedSources)} changed after {lastTag}."
-            : $"no source changed after {lastTag}, but the release notes start a later version.";
-        var next = hasNewNotes
-            ? $"The next tag is {prefix}{nextVersion}."
-            : $"The release notes have no section after {tagVersion}. Add one before the tag.";
+            : $"no source changed after {lastTag}, but " +
+              (newerDependencies.Count > 0
+                  ? $"{lastTag} does not bring in the newest version of {newerNames}."
+                  : "the release notes start a later version.");
+
+        // The range of the last release ends before the next major of the dependency. Thus, only a new major of this
+        // package can accept that major.
+        var newMajors = newerDependencies
+            .Where(dependency => MajorOf(dependency.Status.Version) != MajorOf(dependency.Accepted))
+            .Select(dependency => $"{dependency.Status.Id} {dependency.Status.Version}")
+            .ToList();
+        var next = newMajors.Count > 0 && MajorOf(nextVersion) == MajorOf(tagVersion)
+            ? $"It needs its next major, because {lastTag} does not accept {string.Join(", ", newMajors)}. Start a " +
+              "section for that major in the release notes before the tag."
+            : hasNewNotes
+                ? $"The next tag is {prefix}{nextVersion}."
+                : $"The release notes have no section after {tagVersion}. Add one before the tag.";
         unreleased.Add($"{id}: {reason} {next}");
     }
 
+    bool IsNewer(ReleaseStatus dependency, string accepted) =>
+        dependency.IsListed ||
+        CompareSemVer(dependency.Version, accepted) > 0 &&
+        (!IsPrerelease(dependency.Version) || IsPrerelease(accepted));
+
     if (unreleased.Count == 0)
     {
-        Information("Each of the {0} packages is released: none changed after its last tag.", packages.Count);
+        Information(
+            "Each of the {0} packages is released: none changed after its last tag, and none depends on a package " +
+            "with a later release.",
+            packages.Count);
     }
     else
     {
         Information(
-            "{0} of the {1} packages changed after their last tag. In the order to release them in:",
+            "{0} of the {1} packages need a release. In the order to release them in:",
             unreleased.Count,
             packages.Count);
         foreach (var entry in unreleased)
@@ -1595,6 +1644,12 @@ Task("List-Unreleased-Packages")
             string.Join(" and ", changedSharedFiles.OrderBy(file => file, StringComparer.Ordinal)));
     }
 });
+
+// What List-Unreleased-Packages knows of a package: its version, which is that of its next release when the package is
+// in the list, and that of its last tag otherwise.
+sealed record ReleaseStatus(string Id, string Prefix, string Version, bool IsListed);
+
+string MajorOf(string version) => version.Split('.')[0];
 
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
 bool IsTagBuild() =>
