@@ -61,6 +61,7 @@
         <Compile Include="ListenOnceTests.cs"/>
         <Compile Include="MergeStreamsTwoFiringsTests.cs"/>
         <Compile Include="MutableListenerTests.cs"/>
+        <Compile Include="NodeMemoryTests.cs"/>
         <Compile Include="NodeTests.cs"/>
         <Compile Include="OnceTests.cs"/>
         <Compile Include="PrioritizedTests.cs"/>
