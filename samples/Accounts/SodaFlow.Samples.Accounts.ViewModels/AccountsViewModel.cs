@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Collections;
 using SodaFlow.Functional;
@@ -439,14 +438,10 @@ public sealed class AccountsViewModel : IAccountsViewModel
                         onEvicted: static row => row.Dispose());
 
                 // The deposits are the edits that the rows on the page send. The set of those
-                // rows changes with the page, thus this code builds the merge again from each
-                // version of the list and switches to it. A row that left the page sends nothing
-                // more, before or after its eviction. A page holds six rows, thus each build is
-                // six streams.
+                // rows changes with the page, and this merge follows the list. A row that left the
+                // page sends nothing more, before or after its eviction.
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits =
-                    rows.Items
-                        .Map(static items => items.Select(static row => row.DepositsStream).OrElse())
-                        .SwitchS();
+                    rows.Items.OrElseStreams(static row => row.DepositsStream);
 
                 // The total folds the change and does not calculate the total again from the
                 // store. The change contains the two sides of it, thus a delta needs no other
@@ -464,11 +459,8 @@ public sealed class AccountsViewModel : IAccountsViewModel
 
                 return new AccountsViewModel(
                     // A list of rows is a list of the interface of those rows, but a cell is a
-                    // class and cannot be covariant. Thus, this code gives the conversion as the
-                    // return type of the lambda.
-                    rows: bindableFactory.CreateOneWay(
-                        rows.Items
-                            .Map(static IReadOnlyList<IAccountRowViewModel> (items) => items)),
+                    // class and cannot be covariant. Widen gives the cell of the base type.
+                    rows: bindableFactory.CreateOneWay(rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>()),
                     total: bindableFactory.CreateOneWay(
                         total.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(

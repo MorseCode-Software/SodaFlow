@@ -87,8 +87,8 @@ those fields and flattening with `SwitchS` — which is the shape to reach for w
 being looped is an object under construction, rather than one stream or cell on its own.
 
 Which rows are on the page moves as the page does, so the deposits are themselves a merge of the
-current rows' deposits, rebuilt from each version of the list and switched to with `SwitchS` as
-well.
+current rows' deposits. `OrElseStreams` is that merge: given the cell that holds the rows, it
+follows whichever rows are in it.
 
 The deposit's rule is its command's enablement cell, and nothing else enforces it. The view
 disables the button from a copy of that cell on the binding thread, and the copy can trail the
