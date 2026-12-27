@@ -47,6 +47,8 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         so that it lives to the end of its block and then stops. The provider
 ///         offers it for a statement in a block, where C# allows that declaration.
 ///         C# does not allow it where a <c>goto</c> jumps over the declaration.
+///         The provider does not offer it for the last code of a block, because it
+///         stops the result at once there.
 ///     </para>
 ///     <para>
 ///         There is no fix for all the reports at one time. Each fix gives a name,
@@ -237,13 +239,15 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     // True when C# allows a using declaration in the place of the statement: a statement of a block,
     // in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local another
-    // type. The code cannot assign a using local, thus a declaration whose local the code uses again
-    // keeps its form. A goto cannot jump over the declaration. The rule does not report a using or a const declaration.
+    // type. The code cannot assign a using local, thus a declaration whose local the code uses again keeps its form. A
+    // goto cannot jump over the declaration. When no code runs after the declaration in its block, the declaration stops
+    // the listener at once. The rule does not report a using or a const declaration.
     private static bool CanHoldWithUsing(DroppedListener dropped)
     {
-        if (dropped.Statement is not { Parent: BlockSyntax } statement
+        if (dropped.Statement is not { Parent: BlockSyntax block } statement
             || statement.SyntaxTree.Options is not CSharpParseOptions { LanguageVersion: >= LanguageVersion.CSharp8 }
             || dropped.Model.Compilation.GetSpecialType(SpecialType.System_IDisposable) is not { } disposable
+            || !block.Statements.Any(next => next.SpanStart > statement.SpanStart && RunsCode(next))
             || HasAJumpOver(dropped: dropped, statement: statement))
         {
             return false;
@@ -260,6 +264,14 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             _ => false
         };
     }
+
+    // False for a statement that runs no code before the end of its block.
+    private static bool RunsCode(StatementSyntax statement) =>
+        statement is not (EmptyStatementSyntax
+            or LocalFunctionStatementSyntax
+            or BreakStatementSyntax
+            or ContinueStatementSyntax
+            or ReturnStatementSyntax { Expression: null });
 
     private static async Task<Document> KeepInAField(
         Document document,
