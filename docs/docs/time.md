@@ -156,31 +156,41 @@ next target, and the cell holding that target is what the alarm reads:
 # [C#](#tab/csharp)
 
 ```csharp
-Stream<double> ticks =
+Stream<double> ticksStream =
     Transaction.Run(() =>
-        Cell.Loop<Maybe<double>>()
-            .WithCaptures(deadline =>
+    {
+        // The first tick is one period from now.
+        double first = timers.Time.Sample() + 5.0;
+
+        return Cell.Loop<Maybe<double>>()
+            .WithCaptures(deadlineCellLoop =>
             {
-                Stream<double> alarm = timers.At(deadline.AsCell());
+                Stream<double> alarmStream = timers.At(deadlineCellLoop.AsCell());
 
                 return (
-                    Cell: alarm.Map(static t => Maybe.Some(t + 5.0)).Hold(Maybe.Some(5.0)),
-                    Captures: alarm);
+                    Cell: alarmStream.Map(static t => Maybe.Some(t + 5.0)).Hold(Maybe.Some(first)),
+                    Captures: alarmStream);
             })
-            .Captures);
+            .Captures;
+    });
 ```
 
 # [F#](#tab/fsharp)
 
 ```fsharp
-let ticks =
+let ticksStream =
     Transaction.run (fun () ->
-        let struct (_, alarm) =
-            Cell.loop (fun deadline ->
-                let alarm = timers.At deadline
-                struct (alarm |> Stream.map (fun t -> Some(t + 5.0)) |> Stream.hold (Some 5.0), alarm))
+        // The first tick is one period from now.
+        let first = (timers.Time |> sampleB) + 5.0
 
-        alarm)
+        let struct (_, alarmStream) =
+            Cell.loop (fun deadlineCellLoop ->
+                let alarmStream = timers.At deadlineCellLoop
+
+                struct (alarmStream |> Stream.map (fun t -> Some(t + 5.0)) |> Stream.hold (Some first),
+                        alarmStream))
+
+        alarmStream)
 ```
 
 ---
@@ -188,19 +198,21 @@ let ticks =
 The deadline cell is defined in terms of the alarm that reads it, which is what the loop is for.
 See [Loops](loops.md).
 
+Start from the current time, as above, and not from a fixed one. A first target that has already
+passed counts as a missed tick, and so does each one after it up to now.
+
 **Missed ticks are made up, one per transaction.** The next target is the alarm's own time plus the
 period, so the period stays exact; if the process is suspended across a minute of them, the stream
 fires once per missed interval, each in its own transaction, one after another.
 
-Reading the clock rather than the alarm's value almost never changes anything. Inside an alarm's
-transaction `timers.Time` is normally that alarm's time — that is what a behavior means, the value at
-that instant — so snapshotting it gives the same sequence. The exception is an alarm that arrives
-late: its timer fired on one thread just as a transaction on another had already moved `Time` past
-it. That alarm still fires, with its own time, but `Time` never goes back to meet it, so inside that
-transaction `Time` reads the later value. Where the exact time matters, use the value the alarm
-fires with. A repeating timer built on `At` is fixed-rate with
-catch-up, and dropping stale ticks is a decision outside the graph: compare a firing's time against
-a clock read in a later transaction.
+Use the value the alarm fires with where the exact time matters, rather than reading the clock.
+Inside the transaction of an alarm that is on time, `timers.Time` is that alarm's time. An alarm that
+comes late still fires with its own time, but `Time` may already have moved past it, and it does not
+go back. Missed ticks are such a case: the first one can read its own time from `Time`, while each
+one after it reads the current time.
+
+A repeating timer built on `At` is fixed-rate with catch-up, and dropping stale ticks is a decision
+outside the graph: compare a firing's time against a clock read in a later transaction.
 
 The library has no `Periodic`; use the loop above.
 
