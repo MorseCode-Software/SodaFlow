@@ -292,6 +292,13 @@ jobs:
       - name: Verify binary compatibility
         run: dotnet cake --target=Verify-Binary-Compatibility --exclusive --configuration=${{ env.CONFIGURATION }}
 
+      # The step above sees only the members that the packages of this repository call. This one compares the whole
+      # public API of each package with its last release on nuget.org. It fails for a break that src/ApiBreaks.txt does
+      # not record. In the tag build of a new major version, it also fails for a break that the upgrade guide leaves
+      # out. See Verify-Public-Api in build.cake, and "Breaks of the public API" in CONTRIBUTING.md.
+      - name: Verify public API
+        run: dotnet cake --target=Verify-Public-Api --exclusive --configuration=${{ env.CONFIGURATION }}
+
       # always() rather than on success, because a run whose tests failed still has packages worth
       # having. upload-artifact warns rather than fails on a path that matched nothing, so a build
       # that fell over before producing any of these does not then fail a second time on the

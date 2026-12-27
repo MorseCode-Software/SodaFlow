@@ -1041,6 +1041,33 @@ makes itself. `NullElementTests` covers each such C# member, and the F# tests co
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
 at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
 
+### Breaks of the public API
+
+A minor or a patch version breaks no caller, and a major version explains each break in
+[Upgrading](docs/docs/upgrading.md). After Pack, `Verify-Public-Api` compares each packed package with its last release
+on nuget.org, which is the highest stable version that is not later than the next release of the package. The comparison
+is the package validation of the .NET SDK, run by its tool, `apicompat`. The check fails for each break that
+`src/ApiBreaks.txt` does not record, and for each line of that file whose break is gone. CI runs it on every build, after
+the check of the binary compatibility. Locally, `dotnet cake --target=Verify-Public-Api` packs first; add `--exclusive`
+to check the packages already in `artifacts`.
+
+- To make a break on purpose, start the section for the next version in the package's `PackageReleaseNotes.md`, pack,
+  and run `dotnet cake --target=Record-Api-Breaks --exclusive`. It writes `src/ApiBreaks.txt`, and the pull request
+  commits it. The file has a section for each package and version, so a reviewer sees each break as a line of the diff.
+  It does not exist while no package has a break.
+- A section has no effect after its version is on nuget.org, and the next run of `Record-Api-Breaks` removes it.
+- For a new major version, the upgrade guide must have the row that gives the version of the package, and the name of
+  each type or member in the file. Where the guide covers a break under another name, write that text at the end of the
+  line, as in `CP0001 T:SodaFlow.CellStreamSinkExtensionMethods -> CellStreamSink`. `Record-Api-Breaks` keeps that text.
+  What the guide leaves out is a warning in each build, and it fails the tag build of the stable version. The guide
+  covers renamed parameters (CP0017) as one group, so the check does not look for each one.
+- When one target framework of a package lacks a member that another one has, and a consumer can compile against the one
+  and run on the other, the check fails, and the file cannot accept it.
+
+The check reads the names of parameters, because a C# call can name an argument. It does not see a new overload that
+makes a call ambiguous, a changed default value of a parameter, an attribute such as `[Obsolete]`, a nullable annotation,
+an F# type abbreviation, or a change of behavior. Those need a reviewer.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).
