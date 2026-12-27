@@ -85,9 +85,10 @@ does beside `create`. Neither is required: the selector overloads are the way to
 identity cannot or should not implement an interface.
 
 Both forms also take the initial contents as a `Cell<IEnumerable<Item<TIdentity, TState>>>`
-instead of a sequence, with or without a comparer. The transaction that builds the collection
-samples the cell at its close, so a collection can be seeded from another part of the graph
-without a `Sample` at the call site. F# names those variants with its usual `C` suffix: `createC`,
+instead of a sequence, with or without a comparer. The collection starts from
+the committed value of the cell, so a collection can be seeded from another part of the graph
+without a `Sample` at the call site. Items sent to the cell in the same transaction reach the
+collection only through an edit stream. F# names those variants with its usual `C` suffix: `createC`,
 `createWithC`, `createByIdentityC`, and `createByIdentityWithC`.
 
 Sinks belong to the caller: create them at the edge of the program, where UI events and I/O enter
@@ -111,7 +112,7 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 | What this collection holds | `SnapshotCell` | On every change |
 | Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
-| How those keys changed | `KeyChangesStream` | Same, as positional operations |
+| How those keys changed | `KeyChangesStream` | When that view's membership or order changes, or an item in it does, as positional operations |
 | How the items changed | `ItemChangesStream` | On every change, as keyed deltas |
 
 `SnapshotCell` answers for whatever you ask. On the root it is the store; on a filtered view it
@@ -146,8 +147,8 @@ and `Cell<'TState option>` in F#, and takes its new value from the change itself
 value for one key yourself, do the same: a `Sample` of `SnapshotCell` inside the transaction of a
 change returns the value from before that transaction.
 
-The key need not exist yet. A removal fires no value and a later add under the same key fires
-one again, so a view bound to a key can outlive its item and can be built before it. Feed it
+The key need not exist yet. A removal fires a `Maybe` that holds no value, and a later add under
+the same key fires one that does, so a view bound to a key can outlive its item and can be built before it. Feed it
 straight into `IOneWayBindableValue<T>` for the bound row; see [Data binding](bindable.md).
 
 Observers of one key share one `StateCell`, which lasts as long as one of them holds it.
@@ -170,8 +171,8 @@ ReactiveCollection<Guid, AccountId, AccountState> topTen = accounts
 | --- | --- |
 | `Filter` | A predicate, a `Cell<Func<TIdentity, TState, bool>>`, or a criteria cell plus a predicate |
 | `SortBy` / `SortByDescending` | A selector, a selector with a comparer for the sort value, a selector with both comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
-| `SortByIdentity` / `SortByIdentityDescending` | The same, over the identity alone — see below |
-| `FilterByIdentity` | A predicate over the identity alone — see below |
+| `SortByIdentity` / `SortByIdentityDescending` | A selector, a selector with a comparer for the sort value, or a selector with both comparers, over the identity alone — see below |
+| `FilterByIdentity` | The same as `Filter`, over the identity alone — see below |
 | `SortByKey` / `SortByKeyDescending` | Key order, over any stage, or a key comparer with a direction |
 | `SortByArrival` | The order items arrived in — the root's own order — over any stage |
 | `Take` | A count, or a `Cell<int>` |
@@ -208,7 +209,8 @@ cells, so that the identity binding does not recompute at a state edit.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria
-deciding differently about an item the store never touched. A state edit never wakes one.
+deciding differently about an item the store never touched. On the root, a state edit never wakes
+one. On a view, it does when it moves the key into the view or out of it.
 Observers of one key through one view share one, as they share a state cell.
 
 Membership questions belong to `KeysCell`.
@@ -416,10 +418,9 @@ Cell<long> total = accounts.Fold(
 
 It takes a group rather than one combining function: `zero`, `add`, and its inverse `subtract`. An
 edit replaces the value of a key, so the fold subtracts what the key contributed before and adds
-what it contributes now. The first value comes from reading the store once, when the transaction
-that builds the fold closes, so nothing has to supply a seed. A collection made from a cell in that
-same transaction already has the cell's items by then, and so does one that a loop seeds. `select`
-receives the identity and the state of each item, as the predicate of `Filter` and the selector of
+what it contributes now. The first value comes from the items that the collection already
+holds, so nothing has to supply a seed, even when the same transaction builds the collection.
+`select` receives the identity and the state of each item, as the predicate of `Filter` and the selector of
 `SortBy` do.
 
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
