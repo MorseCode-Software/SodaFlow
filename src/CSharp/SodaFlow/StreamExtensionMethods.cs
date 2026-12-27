@@ -237,24 +237,58 @@ public static class StreamExtensionMethods
 
         if (token.CanBeCanceled)
         {
-            // The registration holds the listener, and the listener holds the stream. Thus, remove
-            // the registration when the task completes. Otherwise, a token that lives longer than
-            // the stream keeps the stream alive.
-            CancellationTokenRegistration registration =
-                token.Register(() =>
-                {
-                    listener.Dispose();
-                    tcs.TrySetCanceled();
-                });
+            ListenOnceCancellation<T>.Register(listener: listener, tcs: tcs, token: token);
+        }
+
+        return tcs.Task;
+    }
+
+    // The cancellation of a ListenOnceAsync task. The canceled task carries the token of the
+    // caller. Thus, a caller can find its own cancellation with the token of the exception. One
+    // object holds each part, and the two callbacks are static. Thus, the delegates come from a
+    // cache, and only a token that can cancel makes this object.
+    private sealed class ListenOnceCancellation<T>
+    {
+        private readonly IRootableListener listener;
+        private readonly TaskCompletionSource<T> tcs;
+        private readonly CancellationToken token;
+
+        // The registration holds this object, this object holds the listener, and the listener
+        // holds the stream. Thus, the continuation removes the registration when the task
+        // completes. Otherwise, a token that lives longer than the stream keeps the stream alive.
+        // Register writes this field before the continuation starts, and only the continuation
+        // reads it.
+        private CancellationTokenRegistration registration;
+
+        private ListenOnceCancellation(IRootableListener listener, TaskCompletionSource<T> tcs, CancellationToken token)
+        {
+            this.listener = listener;
+            this.tcs = tcs;
+            this.token = token;
+        }
+
+        public static void Register(IRootableListener listener, TaskCompletionSource<T> tcs, CancellationToken token)
+        {
+            ListenOnceCancellation<T> cancellation = new(listener: listener, tcs: tcs, token: token);
+
+            cancellation.registration =
+                token.Register(
+                    callback: static state => ((ListenOnceCancellation<T>?)state)?.Cancel(),
+                    state: cancellation);
 
             tcs.Task.ContinueWith(
-                continuationAction: _ => registration.Dispose(),
+                continuationAction: static (_, state) => ((ListenOnceCancellation<T>?)state)?.registration.Dispose(),
+                state: cancellation,
                 cancellationToken: CancellationToken.None,
                 continuationOptions: TaskContinuationOptions.ExecuteSynchronously,
                 scheduler: TaskScheduler.Default);
         }
 
-        return tcs.Task;
+        private void Cancel()
+        {
+            this.listener.Dispose();
+            this.tcs.TrySetCanceled(this.token);
+        }
     }
 
     /// <summary>
