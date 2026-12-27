@@ -153,31 +153,22 @@ public sealed class EitherTableTests
 
     // The members of one count of cases. The operators and the members whose names hold a case are
     // not on an interface. Thus, each count gives them as functions.
-    private sealed class EitherTable<TEither> : IEitherTable
+    private sealed class EitherTable<TEither>(
+        in Func<int, TEither>[] makes,
+        in Func<TEither, bool>[] isCases,
+        in Func<TEither, Maybe<int>>[] tryGetCases,
+        in Func<TEither, TEither, bool> areEqual,
+        in Func<TEither, TEither, bool> areNotEqual) : IEitherTable
         where TEither : struct, IEquatable<TEither>
     {
         private const int Value = 1;
         private const int OtherValue = 2;
 
-        private readonly Func<int, TEither>[] makes;
-        private readonly Func<TEither, bool>[] isCases;
-        private readonly Func<TEither, Maybe<int>>[] tryGetCases;
-        private readonly Func<TEither, TEither, bool> areEqual;
-        private readonly Func<TEither, TEither, bool> areNotEqual;
-
-        public EitherTable(
-            Func<int, TEither>[] makes,
-            Func<TEither, bool>[] isCases,
-            Func<TEither, Maybe<int>>[] tryGetCases,
-            Func<TEither, TEither, bool> areEqual,
-            Func<TEither, TEither, bool> areNotEqual)
-        {
-            this.makes = makes;
-            this.isCases = isCases;
-            this.tryGetCases = tryGetCases;
-            this.areEqual = areEqual;
-            this.areNotEqual = areNotEqual;
-        }
+        private readonly Func<int, TEither>[] makes = makes;
+        private readonly Func<TEither, bool>[] isCases = isCases;
+        private readonly Func<TEither, Maybe<int>>[] tryGetCases = tryGetCases;
+        private readonly Func<TEither, TEither, bool> areEqual = areEqual;
+        private readonly Func<TEither, TEither, bool> areNotEqual = areNotEqual;
 
         public int CaseCount => this.makes.Length;
 
@@ -232,7 +223,9 @@ public sealed class EitherTableTests
                     expected: false);
 
                 // An either is equal only to an either, and never to the value that it holds.
-                if (either.Equals((object)Value))
+                object bareValue = Value;
+
+                if (either.Equals(bareValue))
                 {
                     faults.Add($"{name}: Equals(object) of the bare value gives True");
                 }
@@ -254,6 +247,7 @@ public sealed class EitherTableTests
         }
 
         // Each equality member must give the same answer, and equal values must have equal hash codes.
+        // ReSharper disable once SuggestBaseTypeForParameter - Each caller gives a List, and CA1859 asks for the concrete type.
         private void AddEqualityFaults(List<string> faults, string name, TEither x, TEither y, bool expected)
         {
             Check(member: "==", actual: this.areEqual(arg1: x, arg2: y), wanted: expected);

@@ -158,10 +158,11 @@ public sealed class CommonTests
     public async Task TestUnitEqualsObject()
     {
         object boxed = default(Unit);
+        object zero = 0;
 
         await Assert.That(Unit.Value.Equals(boxed)).IsTrue();
         await Assert.That(Unit.Value.Equals((object)Unit.Value)).IsTrue();
-        await Assert.That(Unit.Value.Equals((object)0)).IsFalse();
+        await Assert.That(Unit.Value.Equals(zero)).IsFalse();
         await Assert.That(Unit.Value.Equals(null)).IsFalse();
     }
 
