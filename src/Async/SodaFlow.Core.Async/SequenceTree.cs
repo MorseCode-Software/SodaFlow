@@ -116,7 +116,9 @@ internal readonly struct SequenceTree<TValue, TMark>
     /// </summary>
     /// <remarks>
     ///     The tree has one node for each value and no other node. It does no
-    ///     rotation, because a sorted run gives a tree that has its balance.
+    ///     rotation, because a sorted run gives a tree that has its balance. The
+    ///     tree is the same as one that adds the values one at a time. Thus, a
+    ///     subsequent add at the end copies no more nodes than there.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     ///     A key is not more than the key before it.
@@ -248,10 +250,14 @@ internal readonly struct SequenceTree<TValue, TMark>
 
     private static int HeightOf(Node? node) => node?.Height ?? 0;
 
-    // The middle value is the root, and each half is a side. The two sides differ by one value at
-    // the most, thus their heights differ by one at the most. The source gives the values in
-    // sequence, thus the build makes the left side first. After the first value, `previous` holds
-    // the key of the last value.
+    // The left side is full, thus each of its levels has each node. The right side has the values that
+    // remain, and its height is that of the left side, or one more. A sequence of adds at the end gives
+    // that same tree. Two equal halves also have the balance, but there the last level is full on the
+    // right side at some counts. Each subsequent add at the end then copied one more node, until the
+    // tree became higher.
+    //
+    // The source gives the values in sequence, thus the build makes the left side first. After the
+    // first value, `previous` holds the key of the last value.
     private static Node? Build<TSource>(int count, ref TSource source, ref long previous, ref bool started)
         where TSource : struct, ISequenceSource<TValue>
     {
@@ -260,7 +266,7 @@ internal readonly struct SequenceTree<TValue, TMark>
             return null;
         }
 
-        int leftCount = count / 2;
+        int leftCount = FullLeftSide(count);
         Node? left = Build(count: leftCount, source: ref source, previous: ref previous, started: ref started);
         TValue value = source.Next(out long key);
 
@@ -276,6 +282,22 @@ internal readonly struct SequenceTree<TValue, TMark>
             Build(count: count - leftCount - 1, source: ref source, previous: ref previous, started: ref started);
 
         return new Node(key: key, value: value, left: left, right: right);
+    }
+
+    // The count of the values on the left side of a tree that `count` adds at the end make. An add
+    // that makes the right side two levels higher turns the root, and the left side then takes the next
+    // full size. That occurs at three times a power of two.
+    private static int FullLeftSide(int count)
+    {
+        int size = 1;
+
+        // The division prevents an overflow of three times the size.
+        while (size <= count / 3)
+        {
+            size *= 2;
+        }
+
+        return size - 1;
     }
 
     private static Node Insert(Node? node, long key, TValue value)
