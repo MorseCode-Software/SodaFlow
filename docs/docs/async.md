@@ -104,6 +104,10 @@ rule for a dropped listener, and the IDE offers the same two fixes. [Listener
 lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only
 `IsRunning` or `Items` still holds the pipeline, so the rule does not report that.
 
+A disposed pipeline is released when its running operations end. An operation that ignores its token
+and never ends can keep the whole pipeline in memory, with its sinks, its input, and what
+`handleException` captures, so honor the token in every operation.
+
 A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
 on `Items`. The pipeline then sends a `MapAsyncDeliveryException` on `errors`, with the listener's
 exception as its `InnerException`, and goes on with the next item. When the outcome that did not get
