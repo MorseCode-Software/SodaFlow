@@ -748,7 +748,7 @@ internal class Node<T> : Node
 // output hold the action. The memory test AliveOperatorStreamsSurviveTheSweep holds each shape.
 // A first listener that is not a target, such as the composite listener of a lift of a list, keeps
 // the handle.
-internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
+internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedListeners
 {
     private GCHandle streamHandle;
 
@@ -824,13 +824,10 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
         }
     }
 
-    // The sweep calls this after the garbage collector removed the stream. It stops the attached
-    // listeners, which disconnects this node from the nodes above it. A stop is safe two times,
-    // thus an unlink on a different thread can stop the same listeners at the same time.
-    //
-    // The fields keep the listeners. The registry no longer holds this node, and the stops remove
-    // the links from the nodes above it. Thus, the node and its listeners become garbage together.
-    public void Release()
+    // Stops the attached listeners, which disconnects this node from the nodes above it. The stream
+    // can still live, and it gets no value after this. An operator whose step reads a loop with no
+    // definition stops this way. See OnceGate.
+    public void UnlistenAttached()
     {
         this.FirstAttached?.Unlisten();
 
@@ -843,10 +840,29 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry
                 l.Unlisten();
             }
         }
+    }
+
+    // The sweep calls this after the garbage collector removed the stream. It stops the attached
+    // listeners, which disconnects this node from the nodes above it. A stop is safe two times,
+    // thus an unlink on a different thread can stop the same listeners at the same time.
+    //
+    // The fields keep the listeners. The registry no longer holds this node, and the stops remove
+    // the links from the nodes above it. Thus, the node and its listeners become garbage together.
+    public void Release()
+    {
+        this.UnlistenAttached();
 
         if (this.streamHandle.IsAllocated)
         {
             this.streamHandle.Free();
         }
     }
+}
+
+// The listeners that a stream attached to its node. An operator whose step reads a loop with no
+// definition stops them through this. The node of an operator is a stream node, and the gate has
+// only the base type. See OnceGate.
+internal interface IAttachedListeners
+{
+    void UnlistenAttached();
 }

@@ -844,6 +844,64 @@ public sealed class LoopTests
         await Assert.That(() => switchCell?.Sample()).ThrowsExactly<InvalidOperationException>();
     }
 
+    // An operator with more than one input reads the dead loop at its first firing, and gives no
+    // value. It then stops, as an operator with one input does. Thus, the loop throws at the first
+    // firing only, and not at each later firing (O82). The count is of the throws on the thread of
+    // this test. A read in the function of a merge throws two times in one firing.
+    [Test]
+    [Arguments(DeadLoopOperator.Lift)]
+    [Arguments(DeadLoopOperator.LiftList)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
+    [Arguments(DeadLoopOperator.Apply)]
+    public async Task AnOperatorOfADeadLoopThrowsOneTimeAndNotAtEachFiring(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<object> keep = [];
+        int thread = Environment.CurrentManagedThreadId;
+        int throws = 0;
+
+        await Assert.That(() => BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        AppDomain.CurrentDomain.FirstChanceException += Count;
+
+        int atTheFirstSend;
+
+        try
+        {
+            streamSink.Send(1);
+            atTheFirstSend = throws;
+            streamSink.Send(2);
+            streamSink.Send(3);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Count;
+        }
+
+        await Assert.That(atTheFirstSend).IsGreaterThan(0);
+        await Assert.That(throws).IsEqualTo(atTheFirstSend);
+        await Assert.That(keep.Count).IsEqualTo(1);
+
+        return;
+
+        void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Environment.CurrentManagedThreadId == thread
+                && e.Exception is InvalidOperationException { Message: var message }
+                && message.StartsWith(
+                    value: "LoopedCell was sampled before it was looped.",
+                    comparisonType: StringComparison.Ordinal))
+            {
+                throws++;
+            }
+        }
+    }
+
     // A loop block that returns null makes a mistake that the exception names (G118).
     [Test]
     public async Task ACellLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>

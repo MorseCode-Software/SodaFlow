@@ -1117,6 +1117,9 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
+        // The entry of the drain that runs now. The catch reads it. See CanContinueAfter.
+        Entry? running = null;
+
     // The catch goes back to this point after a last action throws. The try then goes to the
     // drain of the last queue. The phases before the drain ran already. A second run executes the
     // work that a last action queued, where the check below must fail the transaction.
@@ -1167,14 +1170,14 @@ internal sealed class TransactionInternal
 
                     // ReSharper disable once NullableWarningSuppressionIsUsed - PrioritizedQueue.Dequeue() will not
                     // return null if PrioritizedQueue.IsEmpty() is false.
-                    Entry e = PrioritizedQueue.Dequeue()!;
+                    running = PrioritizedQueue.Dequeue()!;
 
                     // Remove the entry from its node before it runs. An action can increase the rank
                     // of its own node, and a change of rank puts each entry of the node in the queue
                     // again. An action can also throw. The node then holds an entry that did not
                     // complete, and the next change of rank runs it in a subsequent transaction.
-                    e.Dispose();
-                    e.Execute(this);
+                    running.Dispose();
+                    running.Execute(this);
                 }
 
                 SpillList<SampleEntry>? sq = this.sampleQueue;
@@ -1520,6 +1523,11 @@ internal sealed class TransactionInternal
 
             if (this.CanContinueAfter(transactionException))
             {
+                // The entry that threw reads the same loop at each later firing. It stops here, as a
+                // link of one input stops in SendEntry (O82). Only the drain continues, thus the
+                // entry is the one that threw.
+                running?.StopAfterALoopNotDefined();
+
                 goto Start;
             }
 
@@ -2500,6 +2508,13 @@ internal sealed class TransactionInternal
         // A transaction that fails calls this, and not Execute, for each entry that did not run. The
         // cause is the exception that failed the transaction.
         public virtual void Discard(Exception cause)
+        {
+        }
+
+        // Execute read a loop with no definition, and the drain continues. No code can define that
+        // loop, thus each later run throws the same exception. An entry whose operator has more
+        // than one input stops that operator here. See OnceGate.
+        public virtual void StopAfterALoopNotDefined()
         {
         }
     }
