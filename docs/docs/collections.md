@@ -331,16 +331,20 @@ be able to move a key.
 kept so that the same key gives back the same object.
 
 ```csharp
-MappedItems<IAccountRowViewModel> rows = page.Map(
+MappedItems<AccountRowViewModel> rows = page.Map(
     key => new AccountRowViewModel(
         bindableFactory.CreateOneWay(page.IdentityCell(key).Map(...)),
         bindableFactory.CreateOneWay(page.StateCell(key).Map(...))),
     onEvicted: static row => row.Dispose());
+
+// The view binds to the interface of a row.
+Cell<IReadOnlyList<IAccountRowViewModel>> rowsCell =
+    rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>();
 ```
 
 Build each row's bindings from `StateCell` and `IdentityCell` *inside* the projection and every row
 follows its own item — so an edit to one account moves that row and leaves the list, and the other
-rows, alone. Bind to `rows.Items`; put `rows` itself in whatever the caller disposes, the way
+rows, alone. Bind to `rowsCell`, or to `rows.Items` when the view takes the class; put `rows` itself in whatever the caller disposes, the way
 `MapAsync`'s status is handled.
 
 It is the end of a chain rather than a stage of one. What comes back is objects, and an object has
@@ -348,7 +352,8 @@ no identity and no state for a later `Filter` or `SortBy` to work on.
 
 What it keeps is bounded. **The bound counts keys that have left**: everything currently in the
 view is kept whatever the bound says. Departed keys go oldest first — oldest meaning longest since
-departure — so paging back and forth over the same rows gives back the same objects.
+departure — so paging back and forth over the same rows gives back the same objects. For
+performance, put a `Take` or a `Slice` before a `Map` of a large view.
 
 `onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
 and no transaction is open. It can therefore send, and each send is a transaction of its own. A
