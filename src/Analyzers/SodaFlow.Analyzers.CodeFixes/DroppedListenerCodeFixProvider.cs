@@ -243,8 +243,11 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         SemanticModel model = dropped.Model;
         ISet<string> taken = dropped.NamesNear(owner);
 
-        // The fix removes a local that it takes the place of, and the field can have its name.
-        if (dropped.Local is { } replaced && (dropped.Form == DroppedForm.Declaration || UnusedDeclaration(dropped) != null))
+        // The fix removes a local that it takes the place of. The field can have its name, unless the name means something
+        // in the body of the class, where the local is not in scope: a member of the class or of a base, or a type.
+        if (dropped.Local is { } replaced
+            && (dropped.Form == DroppedForm.Declaration || UnusedDeclaration(dropped) != null)
+            && model.LookupSymbols(position: owner.OpenBraceToken.Span.End, name: replaced.Name).IsEmpty)
         {
             taken.Remove(replaced.Name);
         }

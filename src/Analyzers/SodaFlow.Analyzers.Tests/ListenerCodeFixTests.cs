@@ -1226,6 +1226,89 @@ internal sealed class ListenerCodeFixTests
             .Contains("using var clicksListener2 = clicks.Listen(");
     }
 
+    // The first fix adds the field. The second fix is in a method whose local has the same name.
+    [Test]
+    public async Task TwoMethodsWhoseLocalsHaveOneNameGetTwoFields()
+    {
+        string first =
+            await Fixed(
+                source:
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        var listener = clicks.Listen(static _ => { });
+                    }
+
+                    public void StartAgain(StreamSink<int> clicks)
+                    {
+                        var listener = clicks.Listen(static _ => { });
+                    }
+                }
+                """,
+                key: DroppedListenerCodeFixProvider.FieldKey);
+
+        await Assert.That(await Fixed(source: first, key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? listener;
+                    private IListener? listener2;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        listener = clicks.Listen(static _ => { });
+                    }
+
+                    public void StartAgain(StreamSink<int> clicks)
+                    {
+                        listener2 = clicks.Listen(static _ => { });
+                    }
+                }
+                """);
+    }
+
+    // The local has the name of a method, of a member of the base class, of the type parameter of the class, of a
+    // parameter of the class, and of the class.
+    [Test]
+    [Arguments("public sealed class Sample { public static void held() { }")]
+    [Arguments("public class Base { protected int held => 0; } public sealed class Sample : Base {")]
+    [Arguments("public sealed class Sample<held> {")]
+    [Arguments("public sealed class Sample(int held) { public int Value => held;")]
+    [Arguments("public sealed class held {")]
+    public async Task AFieldDoesNotTakeANameOfTheClassFromALocal(string start)
+    {
+        string source =
+            $$"""
+              using SodaFlow;
+
+              {{start}}
+                  public void Start(StreamSink<int> clicks)
+                  {
+                      IListener held;
+                      held = clicks.Listen(static _ => { });
+                  }
+
+                  public void StartAgain(StreamSink<int> clicks)
+                  {
+                      var held = clicks.Listen(static _ => { });
+                  }
+              }
+              """;
+
+        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.FieldKey))
+            .Contains("held2 = clicks.Listen(");
+
+        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.FieldKey, at: 1))
+            .Contains("held2 = clicks.Listen(");
+    }
+
     [Test]
     public async Task ALocalOfATypeThatIsNotDisposableGetsNoUsingDeclaration()
     {
