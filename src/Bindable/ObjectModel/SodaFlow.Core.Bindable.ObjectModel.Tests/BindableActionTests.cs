@@ -19,6 +19,37 @@ public sealed class BindableActionTests
         where T : notnull =>
         streamSink.ToBindableActionImpl(isEnabledCell: isEnabledCell, scheduler: BindingScheduler.Immediate);
 
+    // A binding gives a null parameter while its source has no value, such as a selection that is
+    // empty. On .NET, a command whose type cannot hold null is then not available, and a click does
+    // nothing. .NET Framework WPF does not ask again when only the parameter changes, thus that build
+    // keeps the earlier answer, and a click throws for the author of the XAML.
+    [Test]
+    public async Task ACommandWhoseTypeCannotHoldNullIsNotAvailableForANullParameter()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> fired = [];
+        using IListener listener = streamSink.Listen(fired.Add);
+        using IBindableAction<int> action = Action(streamSink);
+
+        using (Assert.Multiple())
+        {
+#if NET
+            await Assert.That(action.CanExecute(null)).IsFalse();
+            // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before the using disposes action.
+            await Assert.That(() => action.Execute(null)).ThrowsNothing();
+#else
+            await Assert.That(action.CanExecute(null)).IsTrue();
+            // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before the using disposes action.
+            await Assert.That(() => action.Execute(null)).ThrowsExactly<InvalidOperationException>();
+#endif
+            await Assert.That(action.CanExecute(5)).IsTrue();
+        }
+
+        action.Execute(5);
+
+        await Assert.That(fired).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
     // The same rule as the one-way value: with this scheduler, a transaction that fails discards
     // its posts, and CanExecute answers from the cell's committed value.
     [Test]
@@ -30,7 +61,7 @@ public sealed class BindableActionTests
         IBindableAction<int> action =
             streamSink.ToBindableActionImpl(isEnabledCell: isEnabledCellSink, scheduler: BindingScheduler.Immediate);
 
-        bool initial = action.CanExecute(null);
+        bool initial = action.CanExecute(0);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;
 
@@ -50,12 +81,12 @@ public sealed class BindableActionTests
         }
 
         await Assert.That(initial).IsFalse();
-        await Assert.That(action.CanExecute(null)).IsFalse();
+        await Assert.That(action.CanExecute(0)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
         isEnabledCellSink.Send(true);
 
-        await Assert.That(action.CanExecute(null)).IsTrue();
+        await Assert.That(action.CanExecute(0)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
         action.Dispose();
     }
@@ -99,13 +130,13 @@ public sealed class BindableActionTests
         scheduler.Join();
 
         await Assert.That(finishedWhileTheTransactionWasOpen).IsFalse();
-        await Assert.That(action.CanExecute(null)).IsFalse();
+        await Assert.That(action.CanExecute(0)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
         isEnabledCellSink.Send(true);
         scheduler.Join();
 
-        await Assert.That(action.CanExecute(null)).IsTrue();
+        await Assert.That(action.CanExecute(0)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
         action.Dispose();
     }
@@ -115,7 +146,7 @@ public sealed class BindableActionTests
     {
         using IBindableAction<int> a = Action(Stream.CreateSink<int>());
 
-        await Assert.That(a.CanExecute(null)).IsTrue().Because("no enablement cell means always enabled");
+        await Assert.That(a.CanExecute(0)).IsTrue().Because("no enablement cell means always enabled");
     }
 
     [Test]
@@ -125,14 +156,14 @@ public sealed class BindableActionTests
 
         using IBindableAction<int> a = Action(streamSink: Stream.CreateSink<int>(), isEnabledCell: enabledCellSink);
 
-        await Assert.That(a.CanExecute(null)).IsFalse().Because("the constructor samples the cell");
+        await Assert.That(a.CanExecute(0)).IsFalse().Because("the constructor samples the cell");
 
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
         enabledCellSink.Send(true);
 
-        await Assert.That(a.CanExecute(null)).IsTrue();
+        await Assert.That(a.CanExecute(0)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
     }
 
@@ -186,7 +217,7 @@ public sealed class BindableActionTests
         {
             enabledCellSink.Send(false);
 
-            await Assert.That(a.CanExecute(null)).IsTrue().Because("the change of the copy is still in the queue");
+            await Assert.That(a.CanExecute(0)).IsTrue().Because("the change of the copy is still in the queue");
 
             a.Execute(1);
 
@@ -194,7 +225,7 @@ public sealed class BindableActionTests
 
             scheduler.RunAll();
 
-            await Assert.That(a.CanExecute(null)).IsFalse().Because("the copy now agrees with the cell");
+            await Assert.That(a.CanExecute(0)).IsFalse().Because("the copy now agrees with the cell");
         }
     }
 
@@ -318,9 +349,14 @@ public sealed class BindableActionTests
 
         // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before
         // the using disposes a.
+#if NET
+        // On .NET, the command is not available for a null, thus the click does nothing.
+        await Assert.That(() => a.Execute(null)).ThrowsNothing();
+#else
         await Assert.That(() => a.Execute(null))
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("The command parameter must be of type System.String, but it is null.");
+#endif
     }
 
     [Test]
@@ -330,7 +366,12 @@ public sealed class BindableActionTests
 
         // ReSharper disable once AccessToDisposedClosure - the assertion runs the lambda before
         // the using disposes a.
+#if NET
+        // On .NET, the command is not available for a null, thus the click does nothing.
+        await Assert.That(() => a.Execute(null)).ThrowsNothing();
+#else
         await Assert.That(() => a.Execute(null)).ThrowsExactly<InvalidOperationException>();
+#endif
     }
 
     [Test]
@@ -347,7 +388,7 @@ public sealed class BindableActionTests
             a.Execute(1);
 
             await Assert.That(fired).IsEmpty();
-            await Assert.That(a.CanExecute(null)).IsFalse();
+            await Assert.That(a.CanExecute(0)).IsFalse();
         }
     }
 
@@ -426,7 +467,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -439,7 +480,7 @@ public sealed class BindableActionTests
         await Assert.That(initial).IsFalse();
         await Assert.That(ran).IsEqualTo(1).Because("the second and third changes find a refresh in the queue");
         await Assert.That(notifications).IsEqualTo(1).Because("and that refresh reads the newest change");
-        await Assert.That(a.CanExecute(null)).IsTrue();
+        await Assert.That(a.CanExecute(0)).IsTrue();
         a.Dispose();
     }
 
@@ -454,7 +495,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -465,7 +506,7 @@ public sealed class BindableActionTests
 
         await Assert.That(initial).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
-        await Assert.That(a.CanExecute(null)).IsFalse();
+        await Assert.That(a.CanExecute(0)).IsFalse();
         await Assert.That(ran).IsEqualTo(1);
         a.Dispose();
     }
@@ -482,7 +523,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -507,7 +548,7 @@ public sealed class BindableActionTests
 
         await Assert.That(initial).IsFalse();
 
-        await Assert.That(a.CanExecute(null))
+        await Assert.That(a.CanExecute(0))
             .IsTrue()
             .Because("the cell holds true, and the refresh does not show the false of the failed transaction");
 
@@ -529,7 +570,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -551,7 +592,7 @@ public sealed class BindableActionTests
         await Assert.That(initial).IsFalse();
         await Assert.That(ranInside).IsEqualTo(1).Because("the refresh ran in the transaction of the change");
         await Assert.That(notificationsInside).IsEqualTo(0).Because("that transaction did not end");
-        await Assert.That(a.CanExecute(null)).IsTrue().Because("the cell holds true after the transaction");
+        await Assert.That(a.CanExecute(0)).IsTrue().Because("the cell holds true after the transaction");
         await Assert.That(notifications).IsEqualTo(1);
         await Assert.That(ranAfter).IsEqualTo(1).Because("the refresh posted itself again for after that transaction");
         a.Dispose();
@@ -570,7 +611,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -603,7 +644,7 @@ public sealed class BindableActionTests
         await Assert.That(initial).IsFalse();
         await Assert.That(ranInside).IsEqualTo(1).Because("the refresh of true ran in the transaction of false");
         await Assert.That(ranAfter).IsEqualTo(1).Because("and posted itself again, although that transaction failed");
-        await Assert.That(a.CanExecute(null)).IsTrue().Because("the refresh after the failure read the cell");
+        await Assert.That(a.CanExecute(0)).IsTrue().Because("the refresh after the failure read the cell");
         await Assert.That(notifications).IsEqualTo(1);
         a.Dispose();
     }
@@ -620,7 +661,7 @@ public sealed class BindableActionTests
         IBindableAction<int> a =
             Stream.CreateSink<int>().ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -644,7 +685,7 @@ public sealed class BindableActionTests
         // A drain in a transaction, as a nested message loop runs it from a callback.
         int ranInside = 0;
         Transaction.RunVoid(() => ranInside = scheduler.RunAll());
-        bool answerAfterTheDrain = a.CanExecute(null);
+        bool answerAfterTheDrain = a.CanExecute(0);
         int notificationsAfterTheDrain = notifications;
         int ranAfter = scheduler.RunAll();
 
@@ -668,7 +709,7 @@ public sealed class BindableActionTests
             Stream.CreateSink<int>()
                 .ToBindableActionImpl(scheduler: new PostDroppingScheduler(), isEnabledCell: enabledCellSink);
 
-        bool initial = a.CanExecute(null);
+        bool initial = a.CanExecute(0);
         int notifications = 0;
         a.CanExecuteChanged += (_, _) => notifications++;
 
@@ -687,13 +728,13 @@ public sealed class BindableActionTests
             throwsListener.Dispose();
         }
 
-        bool afterTheFailure = a.CanExecute(null);
+        bool afterTheFailure = a.CanExecute(0);
 
         enabledCellSink.Send(true);
 
         await Assert.That(initial).IsFalse();
         await Assert.That(afterTheFailure).IsFalse();
-        await Assert.That(a.CanExecute(null)).IsTrue();
+        await Assert.That(a.CanExecute(0)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
         a.Dispose();
     }

@@ -100,7 +100,7 @@ type ``Object Model Tests``() =
             let factory = BindableFactory(scheduler) :> IBindableFactory
             use a = factory.CreateBindableAction(sinkS<int>(), enabledCellSink)
             enabledCellSink |> sendC true
-            do! Expect.True(a.CanExecute null)
+            do! Expect.True(a.CanExecute(box 0))
             do! Expect.Equal(1, scheduler.Posts)
         }
 

@@ -293,7 +293,7 @@ public sealed class BindableValueConcurrencyTests
                 return created;
             });
 
-        await Assert.That(a.CanExecute(null))
+        await Assert.That(a.CanExecute(0))
             .IsTrue()
             .Because("the update fired after the listener was attached and is newer than the sample");
     }
@@ -315,7 +315,7 @@ public sealed class BindableValueConcurrencyTests
                 return created;
             });
 
-        await Assert.That(a.CanExecute(null))
+        await Assert.That(a.CanExecute(0))
             .IsFalse()
             .Because("the update fired after the listener was attached and is newer than the sample");
     }
@@ -374,7 +374,7 @@ public sealed class BindableValueConcurrencyTests
 
         using (a)
         {
-            await Assert.That(a.CanExecute(null)).IsTrue();
+            await Assert.That(a.CanExecute(0)).IsTrue();
             await Assert.That(scheduler.RunAll()).IsEqualTo(0).Because("the build posts nothing");
         }
     }
@@ -473,7 +473,7 @@ public sealed class BindableValueConcurrencyTests
 
         using (a)
         {
-            await Assert.That(a.CanExecute(null))
+            await Assert.That(a.CanExecute(0))
                 .IsTrue()
                 .Because("the update fired after the listener was attached and is newer than the sample");
         }
@@ -507,7 +507,7 @@ public sealed class BindableValueConcurrencyTests
 
         using (a)
         {
-            await Assert.That(a.CanExecute(null))
+            await Assert.That(a.CanExecute(0))
                 .IsFalse()
                 .Because("the update fired after the listener was attached and is newer than the sample");
         }
@@ -653,14 +653,14 @@ public sealed class BindableValueConcurrencyTests
                             .ToBindableActionImpl(isEnabledCell: cellLoop, scheduler: BindingScheduler.Immediate);
 
 #pragma warning disable SF1001 // The read before the close is the subject of this test.
-                    return (Cell: Cell.Constant(true), Captures: (created, Caught(() => _ = created.CanExecute(null))));
+                    return (Cell: Cell.Constant(true), Captures: (created, Caught(() => _ = created.CanExecute(0))));
 #pragma warning restore SF1001 // The read before the close is the subject of this test.
                 });
 
         using (a)
         {
             await Assert.That(caught).IsTypeOf<InvalidOperationException>();
-            await Assert.That(a.CanExecute(null)).IsTrue();
+            await Assert.That(a.CanExecute(0)).IsTrue();
         }
     }
 

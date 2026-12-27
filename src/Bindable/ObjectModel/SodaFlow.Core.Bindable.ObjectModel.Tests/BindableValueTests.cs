@@ -615,11 +615,11 @@ public sealed class BindableValueTests
                         isEnabledCell: enabledCellSink,
                         scheduler: BindingScheduler.Immediate));
 
-        await Assert.That(a.CanExecute(null)).IsTrue().Because("the sampled enablement survived the handover");
+        await Assert.That(a.CanExecute(0)).IsTrue().Because("the sampled enablement survived the handover");
 
         enabledCellSink.Send(false);
 
-        await Assert.That(a.CanExecute(null)).IsFalse();
+        await Assert.That(a.CanExecute(0)).IsFalse();
     }
 
     // Each bindable has the one interface that makes it disposable. Thus, a view model can

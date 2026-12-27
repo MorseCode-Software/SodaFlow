@@ -30,6 +30,14 @@ internal static partial class BindableCoreExtensionMethods
 
         private const int Executable = 2;
 
+#if NET
+        private const int NullNotTested = 0;
+
+        private const int NullAccepted = 1;
+
+        private const int NullRefused = 2;
+#endif
+
         private readonly StreamSink<T> firingsStreamSink;
 
         /// <summary>
@@ -70,6 +78,15 @@ internal static partial class BindableCoreExtensionMethods
         /// </summary>
         private int refreshPosted;
 
+#if NET
+        /// <summary>
+        ///     The answer of <see cref="ValidateParameter" /> to a null parameter, one of
+        ///     <see cref="NullNotTested" />, <see cref="NullAccepted" />, and
+        ///     <see cref="NullRefused" />.
+        /// </summary>
+        private int nullParameter;
+#endif
+
         internal BindableAction(
             StreamSink<T> firingsStreamSink,
             Cell<bool>? isEnabledCell,
@@ -98,7 +115,43 @@ internal static partial class BindableCoreExtensionMethods
         /// <inheritdoc />
         public Cell<bool> IsEnabledCell { get; }
 
-        public bool CanExecute(object? parameter) => Volatile.Read(ref this.disposed) == 0 && this.ReadCanExecute();
+        // A binding gives a null parameter while its source has no value, such as a selection that
+        // is empty. A command whose type cannot hold null then answers that it is not available.
+        // Thus, the button is disabled, and a click cannot throw out of the event of the control.
+        // .NET Framework WPF does not ask again when only the parameter changes. Thus, that build
+        // keeps the earlier answer, so that a command does not stay disabled for a new parameter.
+        public bool CanExecute(object? parameter) =>
+            Volatile.Read(ref this.disposed) == 0
+#if NET
+            && (parameter is not null || this.TakesNull())
+#endif
+            && this.ReadCanExecute();
+
+#if NET
+        // The subclasses of the language wrappers say in ValidateParameter which values they take.
+        // Thus, this code asks that method one time, at the first null, and keeps the answer.
+        private bool TakesNull()
+        {
+            int answer = Volatile.Read(ref this.nullParameter);
+
+            if (answer == NullNotTested)
+            {
+                try
+                {
+                    this.ValidateParameter(null);
+                    answer = NullAccepted;
+                }
+                catch (InvalidOperationException)
+                {
+                    answer = NullRefused;
+                }
+
+                Volatile.Write(location: ref this.nullParameter, value: answer);
+            }
+
+            return answer == NullAccepted;
+        }
+#endif
 
         public void Execute(object? parameter)
         {

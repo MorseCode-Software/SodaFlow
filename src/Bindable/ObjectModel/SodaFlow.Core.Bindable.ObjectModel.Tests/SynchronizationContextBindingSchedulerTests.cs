@@ -217,7 +217,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         IBindableAction<int> action =
             firingsStreamSink.ToBindableActionImpl(scheduler: scheduler, isEnabledCell: enabledCellSink);
 
-        bool initial = action.CanExecute(null);
+        bool initial = action.CanExecute(0);
         int notifications = 0;
         action.CanExecuteChanged += (_, _) => notifications++;
 
@@ -239,13 +239,13 @@ public sealed class SynchronizationContextBindingSchedulerTests
         context.RunAll();
 
         await Assert.That(initial).IsFalse();
-        await Assert.That(action.CanExecute(null)).IsFalse();
+        await Assert.That(action.CanExecute(0)).IsFalse();
         await Assert.That(notifications).IsEqualTo(0);
 
         enabledCellSink.Send(true);
         context.RunAll();
 
-        await Assert.That(action.CanExecute(null)).IsTrue();
+        await Assert.That(action.CanExecute(0)).IsTrue();
         await Assert.That(notifications).IsEqualTo(1);
         action.Dispose();
     }
@@ -368,7 +368,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         action.CanExecuteChanged += (_, _) => notified.Add("command");
         _ = oneWay.Value;
         _ = twoWay.Value;
-        _ = action.CanExecute(null);
+        _ = action.CanExecute(0);
 
         context.RefuseNextPosts(1);
         Exception? thrown = null;
@@ -408,7 +408,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(itemsAfterTheRefusal).IsEqualTo(0);
         await Assert.That(oneWay.Value).IsEqualTo(3);
         await Assert.That(twoWay.Value).IsEqualTo(3);
-        await Assert.That(action.CanExecute(null)).IsTrue();
+        await Assert.That(action.CanExecute(0)).IsTrue();
 
         await Assert.That(notified)
             .IsEquivalentTo(
@@ -502,7 +502,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         _ = oneWay.Value;
         _ = twoWay.Value;
-        _ = action.CanExecute(null);
+        _ = action.CanExecute(0);
 
         Transaction.RunVoid(() =>
         {
@@ -555,7 +555,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(itemsAfterTheRefusal).IsEqualTo(0);
         await Assert.That(oneWay.Value).IsEqualTo(3);
         await Assert.That(twoWay.Value).IsEqualTo(3);
-        await Assert.That(action.CanExecute(null)).IsTrue();
+        await Assert.That(action.CanExecute(0)).IsTrue();
     }
 
     // The scheduler must not open a transaction of its own for a transaction that posts. Each
