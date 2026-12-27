@@ -109,6 +109,17 @@ of the bounces, so each head creates it at startup, passes it to `BounceViewMode
 disposes it at exit, after the view model. The view model does not dispose it, because it did not
 create it.
 
+## Testing it
+
+A graph that takes its clock as an argument can be tested without waiting for one.
+[`SodaFlow.Samples.Bounce.ViewModels.Tests`](SodaFlow.Samples.Bounce.ViewModels.Tests) gives the
+view model a clock that only the test moves, and `BindingScheduler.Immediate` in place of a UI
+thread. The tests then grab, drag, and throw a ball, move the clock forward, and ask where it is:
+
+```
+dotnet run --project SodaFlow.Samples.Bounce.ViewModels.Tests
+```
+
 ## Where to look
 
 | File | |

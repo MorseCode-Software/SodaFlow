@@ -42,7 +42,8 @@ runtime.
 
 Search, Bounce, and Accounts share one shape: a `net10.0` view model, a `net10.0-windows` WPF head,
 and a `net10.0` Avalonia head, all at C# 14. Accounts adds a `net10.0` benchmarks project beside
-them, which measures the drain of its collection.
+them, which measures the drain of its collection, and Bounce adds a `net10.0` test project, which
+tests the graph on a clock that the test moves.
 
 FSharpCounter has an F# view model on `netstandard2.0`, an F# test project on `net10.0` that tests
 the graph with no UI thread, and a C# Avalonia head on `net10.0` that binds to the F# interface.

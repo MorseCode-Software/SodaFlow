@@ -75,12 +75,12 @@ jobs:
       - name: Build
         run: dotnet build samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.slnx --configuration Release -warnaserror
 
-      # FSharpCounter is the sample with a test project. The build above built it, so this only
-      # runs it. A sample that builds and inspects clean can still have a command that stops
-      # gating after a package bump, and only the tests say so.
+      # These are the samples with a test project. The build above built it, so this only runs it.
+      # A sample that builds and inspects clean can still have a command that stops gating after a
+      # package bump, and only the tests say so.
       - name: Test
-        if: matrix.sample == 'FSharpCounter'
-        run: dotnet run --project samples/FSharpCounter/SodaFlow.Samples.FSharpCounter.ViewModels.Tests --configuration Release --no-build
+        if: contains(fromJSON('["Bounce", "FSharpCounter"]'), matrix.sample)
+        run: dotnet run --project samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.ViewModels.Tests --configuration Release --no-build
 
       # The step lives in build.cake rather than here, so it can be run locally the same way:
       #
