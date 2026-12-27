@@ -153,8 +153,10 @@ public sealed class WindowOperationTests
         if (!resets)
         {
             await Assert.That(changes[0].Operations.Count).IsEqualTo(2 * removed);
+
             await Assert.That(changes[0].Operations.All(operation => ApplyOne(model: model, operation: operation)))
                 .IsTrue();
+
             await Assert.That(model)
                 .IsEquivalentTo(
                     expected: TestUtil.Keys(window.KeysCell.Sample()),
@@ -229,8 +231,10 @@ public sealed class WindowOperationTests
             Create(editsStream: editsStreamSink, initial: initial);
 
         bool changesOrder = random.Next(maxValue: 2) == 0;
+
         CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
             Cell.CreateSink(Orders[random.Next(maxValue: Orders.Length)]);
+
         Cell<KeyOrder<int, ItemIdentity, ItemState>> orderCell =
             changesOrder ? orderCellSink : Cell.Constant(orderCellSink.Sample());
 
@@ -292,7 +296,7 @@ public sealed class WindowOperationTests
         List<IListener> listeners =
         [
             .. stages.Select(stage =>
-                stage.View.KeyChangesStream.Listen(change => Apply(name: stage.Name, model: stage.Model, change)))
+                stage.View.KeyChangesStream.Listen(change => Apply(name: stage.Name, model: stage.Model, change: change)))
         ];
 
         try
@@ -355,8 +359,10 @@ public sealed class WindowOperationTests
         Item<ItemIdentity, ItemState> NewItem()
         {
             int key = nextKey++;
+
             Item<ItemIdentity, ItemState> item =
                 TestUtil.Item(number: key, name: $"n{key}", score: random.Next(maxValue: 12));
+
             states[key] = item.State;
 
             return item;
@@ -409,6 +415,7 @@ public sealed class WindowOperationTests
                         string name = $"s{step}k{key}";
                         states[key] = states[key] with { Name = name };
                         changed.Add(key);
+
                         edit = edit.CombineWith(
                             CollectionEdit<int, ItemIdentity, ItemState>.Update(
                                 key: key,
@@ -421,6 +428,7 @@ public sealed class WindowOperationTests
                     {
                         Item<ItemIdentity, ItemState> item =
                             TestUtil.Item(number: key, name: $"r{step}", score: random.Next(maxValue: 12));
+
                         states[key] = item.State;
                         changed.Add(key);
                         replaced.Add(key);
@@ -436,6 +444,11 @@ public sealed class WindowOperationTests
 
         void Apply(string name, List<int> model, CollectionViewChange<int, ItemIdentity, ItemState> change)
         {
+            // The listener runs in the send of the current step, thus it must read the step that the loop has
+            // now.
+            // ReSharper disable once AccessToModifiedClosure - The report names the step of the send.
+            int current = step;
+
             List<int> after = TestUtil.Keys(change.Keys);
 
             if (change.IsReset)
@@ -461,7 +474,7 @@ public sealed class WindowOperationTests
                 if (!ApplyOne(model: model, operation: operation))
                 {
                     failures.Add(
-                        $"step {step}, {name}: {Describe(operation)} does not apply to "
+                        $"step {current}, {name}: {Describe(operation)} does not apply to "
                         + $"[{string.Join(separator: ", ", values: model)}]");
 
                     return;
@@ -471,12 +484,13 @@ public sealed class WindowOperationTests
             if (!model.SequenceEqual(after))
             {
                 failures.Add(
-                    $"step {step}, {name}: the operations give [{string.Join(separator: ", ", values: model)}] "
+                    $"step {current}, {name}: the operations give [{string.Join(separator: ", ", values: model)}] "
                     + $"and the keys are [{string.Join(separator: ", ", values: after)}]");
             }
 
             HashSet<int> stays = [.. after.Where(before.Contains)];
 
+            // ReSharper disable once UseDeconstruction - .NET Framework has no Deconstruct for KeyValuePair.
             foreach (KeyValuePair<int, List<ViewOperation<int>>> pair in byKey)
             {
                 int key = pair.Key;
@@ -488,20 +502,20 @@ public sealed class WindowOperationTests
                 if (named.Count > 1 && !replacement)
                 {
                     failures.Add(
-                        $"step {step}, {name}: key {key} has "
+                        $"step {current}, {name}: key {key} has "
                         + string.Join(separator: ", ", values: named.Select(Describe)));
                 }
 
                 if (stays.Contains(key) && !changed.Contains(key))
                 {
-                    failures.Add($"step {step}, {name}: key {key} only shifts and has {Describe(named[0])}");
+                    failures.Add($"step {current}, {name}: key {key} only shifts and has {Describe(named[0])}");
                 }
             }
 
-            foreach (int key in stays.Where(key => changed.Contains(key) && !byKey.ContainsKey(key)))
-            {
-                failures.Add($"step {step}, {name}: key {key} changed, stays, and has no operation");
-            }
+            failures.AddRange(
+                stays
+                    .Where(key => changed.Contains(key) && !byKey.ContainsKey(key))
+                    .Select(key => $"step {current}, {name}: key {key} changed, stays, and has no operation"));
         }
 
         // The stages against their models, and each stage against the stage above it.
@@ -546,21 +560,21 @@ public sealed class WindowOperationTests
     }
 
     /// <summary>Applies one operation to a list, and reports false when its index is not correct.</summary>
-    private static bool ApplyOne(List<int> model, ViewOperation<int> operation)
+    private static bool ApplyOne(IList<int> model, ViewOperation<int> operation)
     {
         switch (operation)
         {
-            case ViewInsert<int> insert when insert.Index >= 0 && insert.Index <= model.Count:
+            case ViewInsert<int> { Index: >= 0 } insert when insert.Index <= model.Count:
                 model.Insert(index: insert.Index, item: insert.Key);
 
                 return true;
 
-            case ViewRemove<int> remove when At(remove.Index, remove.Key):
+            case ViewRemove<int> remove when At(index: remove.Index, key: remove.Key):
                 model.RemoveAt(remove.Index);
 
                 return true;
 
-            case ViewMove<int> move when At(move.FromIndex, move.Key):
+            case ViewMove<int> move when At(index: move.FromIndex, key: move.Key):
                 model.RemoveAt(move.FromIndex);
 
                 if (move.ToIndex < 0 || move.ToIndex > model.Count)
@@ -573,7 +587,7 @@ public sealed class WindowOperationTests
                 return true;
 
             case ViewUpdate<int> update:
-                return At(update.Index, update.Key);
+                return At(index: update.Index, key: update.Key);
 
             default:
                 return false;
