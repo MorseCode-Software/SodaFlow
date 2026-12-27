@@ -64,7 +64,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         bool isReset,
         bool movesKeys,
         bool changesMembership,
-        bool reordersOnly)
+        bool reordersOnly,
+        ItemChange<TKey, TIdentity, TState>? edit)
     {
         this.Before = before;
         this.After = after;
@@ -74,7 +75,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         this.MovesKeys = movesKeys;
         this.ChangesMembership = changesMembership;
         this.ReordersOnly = reordersOnly;
+        this.Edit = edit;
         this.CheckForms();
+        this.CheckEdit();
     }
 
     /// <summary>The content of this collection as this transaction left it.</summary>
@@ -87,8 +90,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// </remarks>
     public CollectionSnapshot<TKey, TIdentity, TState> After { get; }
 
-    // On the root, a listener on a sequence of these changes keeps no more memory
-    // than a listener on their After alone.
+    // On the root, a listener on a sequence of these changes keeps no more
+    // snapshots than a listener on their After alone.
     /// <summary>The content of this collection as this transaction found it.</summary>
     /// <remarks>
     ///     On a view, it holds the items of this view from before the transaction. On
@@ -157,6 +160,18 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     </para>
     /// </remarks>
     internal bool ReordersOnly { get; }
+
+    /// <summary>
+    ///     The change of the root in this transaction, or null when no edit came to
+    ///     this stage. Each stage of a chain gives it to the stage below.
+    /// </summary>
+    /// <remarks>
+    ///     It is the full difference between the stores of the two sides. Thus, a key
+    ///     that it does not name has the same parts on the two sides. When it is null,
+    ///     the two sides share their store. <see cref="CheckEdit" /> makes sure of the
+    ///     two.
+    /// </remarks>
+    internal ItemChange<TKey, TIdentity, TState>? Edit { get; }
 
     /// <summary>The comparer of the keys, which the store holds.</summary>
     internal IEqualityComparer<TKey> KeyEqualityComparer => this.After.IdentitiesImpl.KeyComparer;
@@ -370,6 +385,34 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         }
     }
 
+    /// <summary>
+    ///     Makes sure that <see cref="Edit" /> is the difference between the stores of
+    ///     the two sides. A stage that gives a different edit fails the tests.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private void CheckEdit()
+    {
+        bool agrees =
+            this.Edit is null
+                ? ShareStore(first: this.Before, second: this.After)
+                : ShareStore(first: this.Before, second: this.Edit.Before)
+                && ShareStore(first: this.After, second: this.Edit.After);
+
+        if (!agrees)
+        {
+            throw new InvalidOperationException(
+                "The edit of a change is not the difference between the two sides of the change.");
+        }
+
+        return;
+
+        static bool ShareStore(
+            CollectionSnapshot<TKey, TIdentity, TState> first,
+            CollectionSnapshot<TKey, TIdentity, TState> second) =>
+            ReferenceEquals(objA: first.IdentitiesImpl, objB: second.IdentitiesImpl)
+            && ReferenceEquals(objA: first.StatesImpl, objB: second.StatesImpl);
+    }
+
     /// <summary>Each key that an operation names, with what the operations say about it.</summary>
     private Dictionary<TKey, Naming> BuildIndex()
     {
@@ -407,14 +450,13 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         : Naming.Reinsertion;
 
     /// <summary>
-    ///     True when a part that the caller reads is not equal on the two sides. A
-    ///     removal and then an insert name the key.
+    ///     True when the edit wrote a part that the caller reads. A removal and then
+    ///     an insert name the key.
     /// </summary>
     /// <remarks>
     ///     The removal shows that the side before holds the key, and the insert shows
     ///     that the side after holds it. Thus, this method does not test the scopes,
-    ///     as <see cref="SidesDiffer" /> must for a reset. No lookup can fail here,
-    ///     and a lookup that fails gives true. The equality is as
+    ///     as <see cref="SidesDiffer" /> must for a reset. The edit decides, as
     ///     <see cref="SidesDiffer" /> tells.
     /// </remarks>
     private bool ReinsertedDiffers(TKey key, bool identity, bool state)
@@ -427,14 +469,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return false;
         }
 
-        return (identity
-                && (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
-                    || !this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
-                    || !IsSamePart(before: ref identityBefore, after: ref identityAfter)))
-            || (state
-                && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
-                    || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                    || !IsSamePart(before: ref stateBefore, after: ref stateAfter)));
+        // An edit is always here, because the two sides do not share their maps.
+        return this.Edit?.Rewrote(key: key, identity: identity, state: state) ?? true;
     }
 
     /// <summary>
@@ -464,17 +500,16 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     }
 
     /// <summary>
-    ///     True when only one side of this change holds the key. Also true when a
-    ///     part that the caller reads is not equal on the two sides.
+    ///     True when only one side of this change holds the key. Also true when the
+    ///     edit wrote a part that the caller reads.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         A reset names no key, thus each key on its two sides comes here. A new
-    ///         order or a new page leaves most keys with equal parts, and those keys
-    ///         have no change. <see cref="IsSamePart{T}" /> decides. Thus, a part
-    ///         that is a class compares by reference. A value type with no
-    ///         references compares by its bytes on .NET 6 and later, and each other
-    ///         value type compares with its default Equals.
+    ///         order or a new page leaves most keys with the parts that they had, and
+    ///         those keys have no change. <see cref="ItemChange{TKey,TIdentity,TState}.Rewrote" />
+    ///         decides for a key that the two sides hold. It does not ask Equals of
+    ///         the part, because an equal part can hold new data.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
@@ -516,71 +551,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return false;
         }
 
-        if (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore))
-        {
-            return this.After.IdentitiesImpl.ContainsKey(key);
-        }
-
-        if (!this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter))
-        {
-            return true;
-        }
-
-        if (identity && !IsSamePart(before: ref identityBefore, after: ref identityAfter))
-        {
-            return true;
-        }
-
-        return state
-            && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
-                || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                || !IsSamePart(before: ref stateBefore, after: ref stateAfter));
+        // An edit is always here, because the two sides do not share their maps.
+        return this.Edit?.Rewrote(key: key, identity: identity, state: state) ?? true;
     }
-
-    /// <summary>
-    ///     True when a part of an item is the same on the two sides of this change.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         An edit gives a new instance of a part that is a class. A part that is
-    ///         the same instance on the two sides thus has no change. A part that is
-    ///         a new instance has a change, also when its Equals tells that it is
-    ///         equal. A type whose Equals compares only an id thus gives its new
-    ///         value to a cell.
-    ///     </para>
-    ///     <para>
-    ///         A part that is a value type has no instance. A part that no edit
-    ///         touched has the same bytes on the two sides. On .NET 6 and later, a
-    ///         value type with no references thus compares by its bytes. A part with
-    ///         new bytes has a change, also when its Equals tells that it is equal.
-    ///     </para>
-    ///     <para>
-    ///         Each other value type asks its default Equals. That is a value type
-    ///         that holds references, and each value type on .NET Framework and .NET
-    ///         Standard. A test that is never equal makes each cell of the key fire
-    ///         when the key only shifts in a window. Thus, this code does not use
-    ///         one. A cell can then keep an old value when Equals does not see the
-    ///         change.
-    ///     </para>
-    ///     <para>
-    ///         The two parts come by reference, from the out parameters of the two
-    ///         lookups. A comparison of bytes thus reads each part where it is, and
-    ///         the JIT does not copy it.
-    ///     </para>
-    /// </remarks>
-    // ReSharper disable NullableWarningSuppressionIsUsed - A value type is not null, and .NET Framework has no AllowNull on Equals.
-#if NET
-    private static bool IsSamePart<T>(ref T? before, ref T? after) =>
-        typeof(T).IsValueType
-            ? SameInstanceComparer<T>.ComparesBytes
-                ? SameInstanceComparer<T>.HaveSameValue(x: ref before, y: ref after)
-                : EqualityComparer<T>.Default.Equals(x: before, y: after)
-            : ReferenceEquals(objA: before, objB: after);
-#else
-    private static bool IsSamePart<T>(ref T? before, ref T? after) =>
-        typeof(T).IsValueType ? EqualityComparer<T>.Default.Equals(x: before!, y: after!) : ReferenceEquals(objA: before, objB: after);
-#endif
-    // ReSharper restore NullableWarningSuppressionIsUsed
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
     private MaybeInternal<TProjected> ProjectItem<TProjected>(

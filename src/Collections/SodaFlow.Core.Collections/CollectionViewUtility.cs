@@ -106,7 +106,8 @@ internal static class CollectionViewUtility
                                                     after: change.After,
                                                     movesKeys: true,
                                                     changesMembership: true,
-                                                    reordersOnly: false);
+                                                    reordersOnly: false,
+                                                    edit: change);
                                             }));
 
                     Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
@@ -585,8 +586,15 @@ internal static class CollectionViewUtility
                                             after: beforeAndAfter,
                                             movesKeys: false,
                                             changesMembership: false,
-                                            reordersOnly: false);
+                                            reordersOnly: false,
+                                            edit: null);
                                     });
+
+                                // With no change from above, the two sides of the result share one store.
+                                ItemChange<TKey, TIdentity, TState>? GetEdit() =>
+                                    input.Change.Match<ItemChange<TKey, TIdentity, TState>?>(
+                                        onSome: static change => change.Edit,
+                                        onNone: static () => null);
 
                                 CollectionViewChange<TKey, TIdentity, TState> CreateReset(
                                     OrderedKeys<TKey, TIdentity, TState> keys,
@@ -599,7 +607,8 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(keys),
                                         movesKeys: true,
                                         changesMembership: !reordersOnly,
-                                        reordersOnly: reordersOnly);
+                                        reordersOnly: reordersOnly,
+                                        edit: GetEdit());
 
                                 CollectionViewChange<TKey, TIdentity, TState> CreateReorder(
                                     OrderedKeys<TKey, TIdentity, TState> keys) =>
@@ -631,7 +640,8 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(outcome.Keys),
                                         movesKeys: outcome.MovesKeys,
                                         changesMembership: outcome.ChangesMembership,
-                                        reordersOnly: false);
+                                        reordersOnly: false,
+                                        edit: GetEdit());
 
                                 CollectionViewChange<TKey, TIdentity, TState> ConvertOutcomeMaybe(
                                     MaybeInternal<StageOutcome<TKey, TIdentity, TState>> outcome) =>
@@ -1027,7 +1037,8 @@ internal static class CollectionViewUtility
                 after: change.After,
                 movesKeys: movesKeys,
                 changesMembership: changesMembership,
-                reordersOnly: false));
+                reordersOnly: false,
+                edit: change));
     }
 
     #endregion
@@ -1589,7 +1600,8 @@ internal static class CollectionViewUtility
                 movesKeys: false,
                 changesMembership: false,
                 isReset: false,
-                reordersOnly: false);
+                reordersOnly: false,
+                edit: null);
         }
 
         // This code runs only when the order is the one change that came to this stage in the
