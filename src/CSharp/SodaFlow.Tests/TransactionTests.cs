@@ -1078,50 +1078,36 @@ public sealed class TransactionTests
     [Test]
     public async Task IsNotActiveSeparateThread()
     {
-        bool? threadIsActive1 = null;
-        bool? threadIsActive2 = null;
-        bool? threadIsActive3 = null;
-        bool? threadIsActive4 = null;
-        bool? threadIsActive5 = null;
+        using ManualResetEventSlim isOpen = new(false);
+        using ManualResetEventSlim canClose = new(false);
+        bool? threadIsActiveBefore = null;
+        bool? threadIsActiveInside = null;
+        bool? threadIsActiveAfter = null;
 
         Thread thread = new(() =>
         {
-            threadIsActive1 = Transaction.IsActive();
-            Thread.Sleep(500);
-            threadIsActive2 = Transaction.IsActive();
+            threadIsActiveBefore = Transaction.IsActive();
 
             Transaction.RunVoid(() =>
             {
-                threadIsActive3 = Transaction.IsActive();
-                Thread.Sleep(500);
-                threadIsActive4 = Transaction.IsActive();
+                threadIsActiveInside = Transaction.IsActive();
+                isOpen.Set();
+                canClose.Wait();
             });
 
-            threadIsActive5 = Transaction.IsActive();
+            threadIsActiveAfter = Transaction.IsActive();
         });
 
         thread.Start();
-
-        Thread.Sleep(250);
-        bool isActive1 = Transaction.IsActive();
-        Thread.Sleep(500);
-        bool isActive2 = Transaction.IsActive();
-        Thread.Sleep(500);
-        bool isActive3 = Transaction.IsActive();
-
-        // The sleeps above do not make the thread end first. A slow start of the thread can put its
-        // last read after them. Thus, the test waits for the thread before it reads the values.
+        isOpen.Wait();
+        bool isActiveDuringTheOther = Transaction.IsActive();
+        canClose.Set();
         thread.Join();
 
-        await Assert.That(isActive1).IsFalse();
-        await Assert.That(isActive2).IsFalse();
-        await Assert.That(isActive3).IsFalse();
-
-        await Assert.That(threadIsActive1).IsFalse();
-        await Assert.That(threadIsActive2).IsFalse();
-        await Assert.That(threadIsActive3).IsTrue();
-        await Assert.That(threadIsActive4).IsTrue();
-        await Assert.That(threadIsActive5).IsFalse();
+        await Assert.That(isActiveDuringTheOther).IsFalse();
+        await Assert.That(threadIsActiveBefore).IsFalse();
+        await Assert.That(threadIsActiveInside).IsTrue();
+        await Assert.That(threadIsActiveAfter).IsFalse();
     }
 
     [Test]
