@@ -341,7 +341,7 @@
         }
       }
     },
-    "net10.0": {
+    "net11.0": {
       "FSharp.Core": {
         "type": "Direct",
         "requested": "[8.0.100, )",
@@ -489,7 +489,7 @@
         }
       }
     },
-    "net10.0/win-x64": {
+    "net11.0/win-x64": {
       "Microsoft.Testing.Extensions.CodeCoverage": {
         "type": "Transitive",
         "resolved": "18.10.0",

@@ -13,12 +13,10 @@
              own end-of-life notice, and BenchmarkDotNet's dependencies declining to claim support
              for it.
 
-             net10.0 rather than the net8.0 this was, and the reason is entirely about the build
-             rather than the measurement: net10.0 is what global.json pins and what every test
-             project already targets, so it is the one modern framework CI has on hand. Asking for
-             net8.0 made this the only project in the repository that needed a second SDK
-             installed, which cost about 26 seconds on each of two jobs for one benchmark
-             executable nobody runs in CI. -->
+             net10.0 and not net11.0, although the tests target net11.0. .NET 10 is the runtime that
+             the performance of the libraries is held to, and the figures in the README are from it.
+             CI builds this project and runs no benchmark. The SDK that global.json names builds a
+             net10.0 target with a reference pack from NuGet. -->
         <TargetFrameworks>net472;net10.0</TargetFrameworks>
         <!-- This project sets AnyCPU explicitly so that each operating system writes the same lock
              file. If PlatformTarget is empty, a restore on Windows gives a .NET Framework

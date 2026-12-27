@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-        net10.0 only, not also net472 as the other tests. The tests compile the shapes against the
+        net11.0 only, not also net472 as the other tests. The tests compile the shapes against the
         assemblies of the runtime that runs them, through a compiler later than the Roslyn the
         analyzer is built on, as a consumer's compiler is. The analyzer has one netstandard2.0
         build, with no code that changes with the framework.
     -->
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <OutputType>Exe</OutputType>
         <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>

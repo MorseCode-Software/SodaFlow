@@ -3,7 +3,7 @@
     <!--
         The target Time-Analyzer of build.cake runs this app. It times the loop analyzer of two
         commits over the same code, and fails when the newer analyzer is slower than the noise
-        allows. net10.0, as the tests, thus CI needs no other runtime.
+        allows. net10.0, as the benchmarks. The runner image has that runtime.
     -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
