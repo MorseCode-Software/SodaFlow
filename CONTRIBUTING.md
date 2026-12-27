@@ -998,8 +998,10 @@ package fails before it merges. Locally, `dotnet cake --target=Verify-Binary-Com
   package that changes and of each package that the check names. The check then reads no published version of the
   earlier major for them.
 - A published package whose own dependency range leaves out the next release of a package of this build is not
-  checked against it, because NuGet does not pair them. A dependency that a published package only gets through
-  another package is checked.
+  checked against it, because NuGet does not pair them. When that next release is past the end of the range, the check
+  fails and names the published package, because it stays in a major that the dependency leaves. So a section for the
+  next major of `SodaFlow.Core` makes the check name each package that must start its next major with it. A dependency
+  that a published package only gets through another package is checked.
 - A published assembly is compared with the packed assembly for the same target framework. If the build no longer
   packs an assembly that it refers to for that framework, the check fails: a consumer on that framework then gets the
   assembly of another framework, and NuGet's rules decide which. A framework that the build adds is not compared with

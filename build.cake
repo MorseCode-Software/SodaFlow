@@ -1955,6 +1955,11 @@ Task("Verify-Published-Dependencies")
 // through a different package, the check compares them. NuGet can pair them, for example when the core moves to the
 // next major and the package between them does not.
 //
+// When the next release of the dependency is past the end of the range, the check fails. The check reads the published
+// packages in the major of the next release of the package. Thus, such a package stays in its major while its
+// dependency starts the next one, and it must start its next major too. A dependency before the start of the range is
+// correct on a maintenance branch, where a published package of the later line needs a later dependency.
+//
 // The check compares each published assembly with the assemblies of this build for the same framework. A consumer on
 // that framework gets that pair. When this build packs no assembly with a referenced name for that framework, the check
 // fails. NuGet then gives the consumer the assembly of a different framework, and the check cannot tell which one.
@@ -2005,6 +2010,8 @@ Task("Verify-Binary-Compatibility")
             StringComparer.OrdinalIgnoreCase);
 
     var failures = new List<string>();
+    var leftBehind = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+    var publishedDependencies = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
     var assemblyCount = 0;
     var referenceCount = 0;
     var downloadCount = 0;
@@ -2058,6 +2065,13 @@ Task("Verify-Binary-Compatibility")
                         element => element.Attribute("version")?.Value ?? string.Empty,
                         StringComparer.OrdinalIgnoreCase);
 
+                AddTo(publishedDependencies, package.Id, built
+                    .Where(target => ranges.Contains(target.Id))
+                    .Select(target => target.Id));
+                AddTo(leftBehind, package.Id, built
+                    .Where(target => ranges[target.Id].Any(range => IsPastRange(range, target.Version)))
+                    .Select(target => $"{target.Id} {target.Version}"));
+
                 foreach (var published in LibraryAssembliesOf(archive))
                 {
                     if (!resolvers.TryGetValue(published.Framework, out var resolver))
@@ -2100,9 +2114,56 @@ Task("Verify-Binary-Compatibility")
         downloadBytes,
         stopwatch.Elapsed.TotalSeconds);
 
+    static void AddTo<TSet>(IDictionary<string, TSet> sets, string id, IEnumerable<string> entries)
+        where TSet : ISet<string>, new()
+    {
+        foreach (var entry in entries)
+        {
+            if (!sets.TryGetValue(id, out var set))
+            {
+                set = new TSet();
+                sets.Add(id, set);
+            }
+
+            set.Add(entry);
+        }
+    }
+
+    // When a package must start its next major, each package that depends on it must do so too. The packages are in the
+    // order of their names, and not of their references. Thus, this repeats until a pass finds no more.
+    var count = 0;
+    while (leftBehind.Count > count)
+    {
+        count = leftBehind.Count;
+        var following = publishedDependencies
+            .Where(package => !leftBehind.ContainsKey(package.Key))
+            .Select(package => (Id: package.Key, Causes: package.Value.Where(leftBehind.ContainsKey).ToList()))
+            .Where(package => package.Causes.Count > 0)
+            .ToList();
+        foreach (var (id, causes) in following)
+        {
+            AddTo(leftBehind, id, causes.Select(cause => $"the next major of {cause}"));
+        }
+    }
+
+    var problems = new List<string>();
+    if (leftBehind.Count > 0)
+    {
+        problems.Add(
+            "Packages of this repository stay in a major that does not accept the next release of a package that they " +
+            "depend on:" + Environment.NewLine +
+            string.Join(
+                Environment.NewLine,
+                leftBehind.Select(package =>
+                    $"  {package.Key}: its published versions do not accept {string.Join(", ", package.Value)}.")) +
+            Environment.NewLine +
+            "Start a section for the next major at the top of the PackageReleaseNotes.md of each one. \"Why a wrapper " +
+            "and its core move together\" in CONTRIBUTING.md gives the rule.");
+    }
+
     if (failures.Count > 0)
     {
-        throw new Exception(
+        problems.Add(
             "Published assemblies of this repository refer to types or members that this build does not have, or " +
             "does not let them see:" + Environment.NewLine +
             string.Join(Environment.NewLine, failures.Select(failure => "  " + failure)) + Environment.NewLine +
@@ -2112,6 +2173,11 @@ Task("Verify-Binary-Compatibility")
             "major, start a section for that major at the top of the PackageReleaseNotes.md of each package that it " +
             "changes, and of each package in the list above. \"Why a wrapper and its core move together\" in " +
             "CONTRIBUTING.md gives the rule.");
+    }
+
+    if (problems.Count > 0)
+    {
+        throw new Exception(string.Join(Environment.NewLine, problems));
     }
 });
 
@@ -2440,32 +2506,43 @@ string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinitio
     }
 }
 
-// True when a NuGet version range includes a version. A range with no brackets is a lowest version, which it includes,
-// with no highest version. An empty range includes each version.
-bool RangeIncludes(string range, string version)
+// The two ends of a NuGet version range. An empty text is an open end.
+sealed record VersionRange(string Lowest, bool IncludesLowest, string Highest, bool IncludesHighest);
+
+// A range with no brackets is a lowest version, which it includes, with no highest version. An empty range has two open
+// ends.
+VersionRange VersionRangeOf(string range)
 {
     var text = range.Trim();
-    if (text.Length == 0)
-    {
-        return true;
-    }
-
     var isInterval = text.StartsWith("[", StringComparison.Ordinal) || text.StartsWith("(", StringComparison.Ordinal);
     var bounds = isInterval
         ? text.Substring(1, text.Length - 2).Split(',').Select(bound => bound.Trim()).ToArray()
         : new[] { text, string.Empty };
-    var lowest = bounds[0];
-    var highest = bounds.Length > 1 ? bounds[1] : bounds[0];
     if (bounds.Length > 2 || bounds.Any(bound => bound.Length > 0 && !IsSemVer(bound)))
     {
         throw new Exception($"The range '{range}' is not a range of SemVer 2.0.0 versions.");
     }
 
-    var includesLowest = !isInterval || text[0] == '[';
-    var includesHighest = isInterval && text[text.Length - 1] == ']';
+    return new VersionRange(
+        Lowest: bounds[0],
+        IncludesLowest: !isInterval || text[0] == '[',
+        Highest: bounds.Length > 1 ? bounds[1] : bounds[0],
+        IncludesHighest: isInterval && text[text.Length - 1] == ']');
+}
+
+// True when a NuGet version range includes a version.
+bool RangeIncludes(string range, string version)
+{
+    var (lowest, includesLowest, _, _) = VersionRangeOf(range);
     var aboveLowest = lowest.Length == 0 || CompareSemVer(version, lowest) > (includesLowest ? -1 : 0);
-    var belowHighest = highest.Length == 0 || CompareSemVer(version, highest) < (includesHighest ? 1 : 0);
-    return aboveLowest && belowHighest;
+    return aboveLowest && !IsPastRange(range, version);
+}
+
+// True when a version is past the highest version of a NuGet version range.
+bool IsPastRange(string range, string version)
+{
+    var (_, _, highest, includesHighest) = VersionRangeOf(range);
+    return highest.Length > 0 && CompareSemVer(version, highest) >= (includesHighest ? 1 : 0);
 }
 
 // The versions of a package on the feed, in lowercase. The list is empty when the feed has no version of the package.
