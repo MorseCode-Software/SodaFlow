@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
-using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
 namespace SodaFlow.Collections.Tests;
@@ -41,13 +40,13 @@ public sealed class SetEditModelTests
         await Assert.That(failures).IsEmpty();
     }
 
-    private sealed class Run
+    private sealed class Run(in int seed)
     {
         private const string NoThrow = "conflict that did not throw";
 
-        private readonly Random random;
+        private readonly Random random = new(seed);
 
-        private readonly int seed;
+        private readonly int seed = seed;
 
         private readonly Dictionary<int, Item<ItemIdentity, ItemState>> items = [];
 
@@ -60,12 +59,6 @@ public sealed class SetEditModelTests
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         private int next;
-
-        public Run(int seed)
-        {
-            this.seed = seed;
-            this.random = new Random(seed);
-        }
 
         public string? Check()
         {
@@ -213,7 +206,7 @@ public sealed class SetEditModelTests
                 case 1:
                 {
                     List<Item<ItemIdentity, ItemState>> setItems = this.SetItemsFor(Enumerable.Range(start: 0, count: 1 + this.random.Next(3)).Select(_ => this.RandomKey()));
-                    this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Set(EqualityComparer<ItemIdentity>.Default, [.. setItems]));
+                    this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, items: [.. setItems]));
                     setItems.ForEach(item => this.ModelSet(item: item, byValue: true));
 
                     return "Set with a comparer";

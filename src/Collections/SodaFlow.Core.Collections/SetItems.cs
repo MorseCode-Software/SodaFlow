@@ -69,8 +69,6 @@ internal readonly struct SetPart<TIdentity, TState>
 internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TIdentity, TState>>
     where TIdentity : notnull
 {
-    private readonly int count;
-
     private SetItems(IReadOnlyList<SetPart<TIdentity, TState>> parts)
     {
         this.Parts = parts;
@@ -80,7 +78,7 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
             switch (part.Kind)
             {
                 case SetKind.Add:
-                    this.count += part.Items.Count;
+                    this.Count += part.Items.Count;
                     break;
                 case SetKind.SetAll:
                     // Each SetAll removes the keys that the other one names. The result then depends on
@@ -116,11 +114,12 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
     internal IEqualityComparer<TIdentity>? SnapshotIdentityComparer { get; }
 
     /// <inheritdoc />
-    public int Count => this.count;
+    public int Count { get; }
 
     /// <inheritdoc />
     public IEnumerator<Item<TIdentity, TState>> GetEnumerator()
     {
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate for each part, and the iterator already makes one enumerator.
         foreach (SetPart<TIdentity, TState> part in this.Parts)
         {
             if (part.Kind != SetKind.Add)

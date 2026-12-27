@@ -12,17 +12,11 @@ namespace SodaFlow.Collections.Tests;
 
 /// <summary>A state whose Equals compares only its id, as an entity from a server does.</summary>
 // ReSharper disable once InheritdocConsiderUsage - the summary says what this state is for.
-file sealed class Account : IEquatable<Account>
+file sealed class Account(in int id, in int credit) : IEquatable<Account>
 {
-    public Account(int id, int credit)
-    {
-        this.Id = id;
-        this.Credit = credit;
-    }
+    public int Credit { get; } = credit;
 
-    public int Id { get; }
-
-    public int Credit { get; }
+    private int Id { get; } = id;
 
     public bool Equals(Account? other) => other != null && other.Id == this.Id;
 
@@ -38,6 +32,9 @@ file sealed class Account : IEquatable<Account>
 /// </summary>
 public sealed class SetEditTests
 {
+    // The keys of the collection, in a sequence that is not the sequence of their arrival.
+    private static readonly int[] ShuffledKeys = [3, 1, 2];
+
     private static (ReactiveCollection<int, ItemIdentity, ItemState> Collection,
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> FirstStreamSink,
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> SecondStreamSink) Create(
@@ -297,7 +294,7 @@ public sealed class SetEditTests
         editsStreamSink.Send(
             SetAll(
                 [
-                    .. new[] { 3, 1, 2 }.Select(key =>
+                    .. ShuffledKeys.Select(key =>
                         new Item<ItemIdentity, ItemState>(
                             identity: before.Identities[key],
                             state: ItemOf(snapshot: before, key: key).State))
@@ -378,6 +375,7 @@ public sealed class SetEditTests
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> secondStreamSink) = CreateOneTwoThree();
 
         CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+
         (CollectionEdit<int, ItemIdentity, ItemState> first, CollectionEdit<int, ItemIdentity, ItemState> second) =
             ConflictOf(name: name, before: before);
 
@@ -690,7 +688,7 @@ public sealed class SetEditTests
             Observe(
                 edit: CollectionEdit<int, ItemIdentity, ItemState>.Set(
                     identityComparer: EqualityComparer<ItemIdentity>.Default,
-                    new Item<ItemIdentity, ItemState>(identity: new ItemIdentity(Number: 1, Code: "C1"), state: state)),
+                    items: [new Item<ItemIdentity, ItemState>(identity: new ItemIdentity(Number: 1, Code: "C1"), state: state)]),
                 identity: stored);
 
         using (Assert.Multiple())
@@ -721,7 +719,7 @@ public sealed class SetEditTests
         (List<string> operations, int identityFirings, List<int> keys, ItemIdentity identity) =
             Observe(
                 edit: withComparer
-                    ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, item)
+                    ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, items: [item])
                     : CollectionEdit<int, ItemIdentity, ItemState>.Set(item),
                 identity: stored);
 

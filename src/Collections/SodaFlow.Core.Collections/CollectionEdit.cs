@@ -358,7 +358,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
         ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
         ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
 
-        return itemsStream.MapImpl(item => Set(identityComparer: identityComparer, item));
+        return itemsStream.MapImpl(item => Set(identityComparer: identityComparer, items: [item]));
     }
 
     /// <summary>

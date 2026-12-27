@@ -500,6 +500,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             // A SetAll removes each key in the store that it does not name. A removal of such a key
             // in a different edit agrees with it. An add or an update of such a key does not. This
             // comes before the other sets, thus a set of such a key finds the removal.
+            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query boxes the struct enumerator of the map, and makes a delegate.
             foreach (KeyValuePair<TKey, TIdentity> pair in before.IdentitiesImpl)
             {
                 if (named.Contains(pair.Key))
@@ -544,8 +545,10 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         // when it put its key in the added keys. No add has the key of a set, because that throws.
         List<Item<TIdentity, TState>> arrivingItems = new(added.Count);
 
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate for each part.
         foreach (SetPart<TIdentity, TState> part in setItems.Parts)
         {
+            // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate for each part.
             foreach (Item<TIdentity, TState> item in part.Items)
             {
                 if (part.Kind == SetKind.Add || added.Contains(keySelector(item.Identity)))
@@ -579,9 +582,13 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         IEqualityComparer<TIdentity>? identityComparer,
         Item<TIdentity, TState> item,
         CollectionSnapshot<TKey, TIdentity, TState> before,
+        // ReSharper disable once SuggestBaseTypeForParameter - The caller gives a HashSet, and its calls cost less than calls through an interface.
         HashSet<TKey> named,
+        // ReSharper disable once SuggestBaseTypeForParameter - The caller gives a Dictionary, and its calls cost less than calls through an interface.
         Dictionary<TKey, TState> newStates,
+        // ReSharper disable once SuggestBaseTypeForParameter - The caller gives a HashSet, and its calls cost less than calls through an interface.
         HashSet<TKey> added,
+        // ReSharper disable once SuggestBaseTypeForParameter - The caller gives a HashSet, and its calls cost less than calls through an interface.
         HashSet<TKey> removed)
     {
         TKey key = keySelector(item.Identity);
