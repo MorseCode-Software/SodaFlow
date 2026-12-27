@@ -797,6 +797,37 @@ internal sealed class ListenerCodeFixTests
             .IsEquivalentTo([DroppedListenerCodeFixProvider.FieldKey, DroppedListenerCodeFixProvider.UsingKey]);
     }
 
+    // A goto after the call to a label before it is a loop, thus the call gets no field. C# does not allow a jump over a
+    // using declaration in the block of the label, forward or back.
+    [Test]
+    [Arguments("again: clicks.Send(1); clicks.Listen(static _ => { }); if (count-- > 0) goto again;", "")]
+    [Arguments("again: { clicks.Listen(static _ => { }); clicks.Send(1); } if (count-- > 0) goto again;", "SF2001.Using")]
+    [Arguments("again: { clicks.Listen(static _ => { }); if (count-- > 0) goto again; }", "SF2001.Using")]
+    [Arguments("if (count > 0) goto done; clicks.Listen(static _ => { }); done: clicks.Send(1);", "SF2001.Field")]
+    [Arguments("if (count > 0) goto done; clicks.Listen(static _ => { }); first: done: clicks.Send(1);", "SF2001.Field")]
+    [Arguments("clicks.Listen(static _ => { }); if (count > 0) goto done; clicks.Send(1); done: clicks.Send(2);", "SF2001.Field SF2001.Using")]
+    [Arguments("again: if (count-- > 0) goto again; clicks.Listen(static _ => { }); clicks.Send(1);", "SF2001.Field SF2001.Using")]
+    [Arguments("switch (count) { case 1: { clicks.Listen(static _ => { }); clicks.Send(1); goto case 2; } case 2: break; }", "SF2001.Field SF2001.Using")]
+    [Arguments("switch (count) { case 1: break; case 2: { clicks.Listen(static _ => { }); clicks.Send(1); goto case 1; } }", "SF2001.Using")]
+    [Arguments("switch (count) { default: { clicks.Listen(static _ => { }); clicks.Send(1); goto default; } }", "SF2001.Using")]
+    public async Task ACallNearAGotoGetsOnlyTheFixesThatKeepItsMeaning(string body, string keys) =>
+        await Assert.That(
+                string.Join(
+                    separator: ' ',
+                    values: await Offered(
+                        $$"""
+                          using SodaFlow;
+
+                          public sealed class Sample
+                          {
+                              public void Start(StreamSink<int> clicks, int count)
+                              {
+                                  {{body}}
+                              }
+                          }
+                          """)))
+            .IsEqualTo(keys);
+
     // A lambda, an anonymous method, and a local function can run more than once.
     [Test]
     public async Task ACallInAFunctionInTheMemberGetsNoField()
