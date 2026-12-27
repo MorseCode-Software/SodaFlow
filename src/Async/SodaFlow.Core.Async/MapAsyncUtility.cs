@@ -5429,19 +5429,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     index: null);
             }
 
-            SequenceTree<Entry, RunningEntry> grown =
-                this.array
-                    .Aggregate(
-                        seed: default(SequenceTree<Entry, RunningEntry>),
-                        func: static (tree, each) => tree.Add(key: each.Sequence, value: each))
-                    .Add(key: entry.Sequence, value: entry);
+            // The queue becomes a tree. One build makes the tree from the entries, which are in the
+            // sequence of their keys, and one build makes the index. Before, the change added each entry
+            // to the tree and to the index one at a time, and each add copied a path of each.
+            Entry[] grown = [.. this.array, entry];
 
-            return new TrackedQueue(
-                array: null,
-                tree: grown,
-                running: runningAfter,
-                emptyIndex: this.emptyIndex,
-                index: this.IndexOf(grown));
+            return this.WithTree(
+                tree: SequenceTree<Entry, RunningEntry>.FromSorted(values: grown, keyOf: static e => e.Sequence),
+                runningAfter: runningAfter);
         }
 
         // Gives the queue without each entry in `removed`. An entry that the queue does not hold, or
@@ -5746,10 +5741,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     index: null);
             }
 
+            return this.WithTree(
+                tree: SequenceTree<Entry, RunningEntry>.FromSorted(count: count, source: ref kept),
+                runningAfter: runningAfter);
+        }
+
+        // The queue of a tree that a build made, with the index that one build of the index makes. The
+        // index reads the items of the queue, thus the queue with no index comes first.
+        private TrackedQueue WithTree(SequenceTree<Entry, RunningEntry> tree, int runningAfter)
+        {
             TrackedQueue withoutIndex =
                 new(
                     array: null,
-                    tree: SequenceTree<Entry, RunningEntry>.FromSorted(count: count, source: ref kept),
+                    tree: tree,
                     running: runningAfter,
                     emptyIndex: this.emptyIndex,
                     index: null);
@@ -5758,7 +5762,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 ? withoutIndex
                 : new TrackedQueue(
                     array: null,
-                    tree: withoutIndex.tree,
+                    tree: tree,
                     running: runningAfter,
                     emptyIndex: this.emptyIndex,
                     index: this.emptyIndex.Rebuild(withoutIndex));
@@ -5817,29 +5821,6 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     running: runningAfter,
                     emptyIndex: this.emptyIndex,
                     index: null);
-        }
-
-        // The index of a queue that becomes long: each item, and each promotion, of the tree.
-        private AsyncTrackedIndex<TStrategyInput>? IndexOf(SequenceTree<Entry, RunningEntry> entries)
-        {
-            AsyncTrackedIndex<TStrategyInput>? index = this.emptyIndex;
-
-            if (index == null)
-            {
-                return null;
-            }
-
-            foreach (Entry entry in entries)
-            {
-                index = index.Add(entry.Tracked.Item);
-
-                if (entry.Status == AsyncItemStatus.Running)
-                {
-                    index = index.Promote(entry.Tracked.Item);
-                }
-            }
-
-            return index;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
