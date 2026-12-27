@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
@@ -110,13 +111,19 @@ internal static class CodeFixHarness
                     name: "Sample",
                     assemblyName: "Sample",
                     language: LanguageNames.CSharp,
-                    compilationOptions: references.Options.WithNullableContextOptions(
-                        languageVersion >= LanguageVersion.CSharp8 ? NullableContextOptions.Enable : NullableContextOptions.Disable),
+                    compilationOptions: references.Options
+                        .WithOutputKind(HasTopLevelStatements(source) ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary)
+                        .WithNullableContextOptions(
+                            languageVersion >= LanguageVersion.CSharp8 ? NullableContextOptions.Enable : NullableContextOptions.Disable),
                     parseOptions: new CSharpParseOptions(languageVersion: languageVersion),
                     metadataReferences: references.References));
 
         return workspace.AddDocument(projectId: project.Id, name: "Sample.cs", text: SourceText.From(source));
     }
+
+    // The compiler allows top-level statements only in an application.
+    private static bool HasTopLevelStatements(string source) =>
+        CSharpSyntaxTree.ParseText(source).GetRoot().ChildNodes().OfType<GlobalStatementSyntax>().Any();
 
     // The text of the document after the CodeFixProvider changes it. The check holds this text to the sample.
     private static async Task<string> Apply(TextDocument document, CodeAction action, DiagnosticAnalyzer analyzer, Check check)
