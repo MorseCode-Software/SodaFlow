@@ -21,6 +21,12 @@ internal sealed class TimerScheduler<T>
     // field for each type argument.
     private const int LongestWaitMilliseconds = 1_000_000;
 
+    // The longest wait while a timer is set, 10 seconds. A clock can jump forward during a wait, for
+    // example at the start of daylight saving time. The interval of the wait comes from the clock before
+    // the jump. Thus, a timer that the jump made due waits for the rest of that interval. Before, that
+    // was up to 1,000 seconds. The cost is one wake each 10 seconds, only while a timer is set.
+    private const int LongestWaitWithATimerMilliseconds = 10_000;
+
     // The wait after a throw on the timer thread, one second. A clock that throws at each read then
     // does not use a core.
     private const int WaitAfterAThrowMilliseconds = 1_000;
@@ -299,7 +305,11 @@ internal sealed class TimerScheduler<T>
                     ScheduledTimer<T> timer = this.timers.Min!;
                     waitTime = this.subtractTimes(arg1: timer.Time, arg2: time);
 
-                    if (waitTime <= TimeSpan.Zero)
+                    if (waitTime > TimeSpan.FromMilliseconds(LongestWaitWithATimerMilliseconds))
+                    {
+                        waitTime = TimeSpan.FromMilliseconds(LongestWaitWithATimerMilliseconds);
+                    }
+                    else if (waitTime <= TimeSpan.Zero)
                     {
                         waitTime = TimeSpan.Zero;
                         fired = timer;

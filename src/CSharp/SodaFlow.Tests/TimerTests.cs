@@ -891,6 +891,42 @@ public sealed class TimerTests
         await Assert.That(local.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
     }
 
+    // The clock jumps forward past a deadline while the timer thread waits, for example at the start of
+    // daylight saving time. The alarm fires within the longest wait while a timer is set, 10 seconds, with no
+    // other transaction. Before, the thread waited for the interval from before the jump, up to 1,000 seconds.
+    [Test]
+    public async Task AnAlarmFiresSoonAfterTheClockJumpsPastItsDeadline()
+    {
+        DateTime start = new(year: 2026, month: 3, day: 8, hour: 1, minute: 0, second: 0, kind: DateTimeKind.Utc);
+        DateTime deadline = start.AddMinutes(45);
+
+        // An array, thus each lambda captures a reference that does not change.
+        long[] ticks = [start.Ticks];
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () => new DateTime(ticks: Interlocked.Read(ref ticks[0]), kind: DateTimeKind.Utc),
+                    handleException: static _ =>
+                    {
+                    }));
+
+        TaskCompletionSource<DateTime> alarm = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(deadline))).Listen(time => alarm.TrySetResult(time));
+
+        // The timer thread starts its wait for the deadline before the jump.
+        await Task.Delay(200);
+
+        Interlocked.Exchange(location1: ref ticks[0], value: start.AddHours(1).Ticks);
+
+        Task first = await Task.WhenAny(tasks: [alarm.Task, Task.Delay(millisecondsDelay: 15_000)]);
+
+        await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the jump made the deadline due");
+        await Assert.That(await alarm.Task).IsEqualTo(deadline);
+    }
+
     // A clock that throws at its first read makes the constructor throw. The caller then has no object to
     // dispose, thus the constructor stops the timer thread itself. Before, that thread read the clock
     // again with no wait for the life of the process.
