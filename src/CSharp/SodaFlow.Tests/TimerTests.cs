@@ -26,9 +26,11 @@ public sealed class TimerTests
     {
         TimerSystem<DateTime> ts =
             this.Keep(
-                new SystemClockTimerSystem(static _ =>
-                {
-                }));
+                new SystemClockTimerSystem(
+                    now: static () => DateTime.Now,
+                    handleException: static _ =>
+                    {
+                    }));
 
         Behavior<DateTime> timeBehavior = ts.Time;
         List<DateTime> l = [];
@@ -869,19 +871,21 @@ public sealed class TimerTests
     }
 
     /// <summary>
-    ///     The UTC timer system measures time in UTC, and the default system clock
-    ///     timer system in local time. Each value of Time says which.
+    ///     The UTC timer system measures time in UTC, and a system clock timer system
+    ///     over the local clock in local time. Each value of Time says which.
     /// </summary>
     [Test]
-    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInLocalTime()
+    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInItsClock()
     {
         using UtcClockTimerSystem utc = new(static _ =>
         {
         });
 
-        using SystemClockTimerSystem local = new(static _ =>
-        {
-        });
+        using SystemClockTimerSystem local = new(
+            now: static () => DateTime.Now,
+            handleException: static _ =>
+            {
+            });
 
         Transaction.RunVoid(static () =>
         {
@@ -1065,7 +1069,12 @@ public sealed class TimerTests
         await Assert.That(() => this.Keep(new SecondsTimerSystem(resolution: negative, handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
-        await Assert.That(() => this.Keep(new SystemClockTimerSystem(resolution: negative, handleException: Ignore)))
+        await Assert.That(() =>
+                this.Keep(
+                    new SystemClockTimerSystem(
+                        now: static () => DateTime.Now,
+                        resolution: negative,
+                        handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
         await Assert.That(() => this.Keep(new UtcClockTimerSystem(resolution: negative, handleException: Ignore)))

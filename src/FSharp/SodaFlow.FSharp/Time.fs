@@ -276,8 +276,8 @@ type private SystemClockTimerSystemImplementation(now: unit -> DateTime, resolut
     override _.Now = clock.Now
 
 /// <summary>
-///     A timer system that measures time as a <c>System.DateTime</c> from a clock. The default
-///     clock is <c>DateTime.Now</c>, the local time.
+///     A timer system that measures time as a <c>System.DateTime</c> from the clock that the
+///     caller gives.
 /// </summary>
 /// <param name="now">Gives the current time. The timer thread reads it frequently.</param>
 /// <param name="resolution">
@@ -287,10 +287,11 @@ type private SystemClockTimerSystemImplementation(now: unit -> DateTime, resolut
 /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
 /// <remarks>
 ///     Times are <c>System.DateTime</c> values, thus code can set an alarm against a wall-clock
-///     time directly. Local time moves with the clock of the machine, after a manual change or a
-///     daylight saving adjustment. An alarm across such a change waits until the moved clock gets
-///     to it. Use <c>UtcClockTimerSystem</c> for a wait or a deadline, and this type for a time
-///     that a screen shows. A test gives a clock that it moves by hand.
+///     time directly. With <c>DateTime.Now</c> as the clock, the time is local time. Local time
+///     moves with the clock of the machine, after a manual change or a daylight saving adjustment.
+///     An alarm across such a change waits until the moved clock gets to it. Use
+///     <c>UtcClockTimerSystem</c> for a wait or a deadline, and local time only for a time that a
+///     screen shows. A test gives a clock that it moves by hand.
 ///     <c>Time</c> updates only when the value of the clock differs from the last one. Thus, with
 ///     a resolution, it holds its value through the transactions in one step, and each of those
 ///     transactions skips the update. An alarm fires in the first transaction whose clock value is
@@ -306,23 +307,6 @@ type SystemClockTimerSystem(now: unit -> DateTime, resolution: TimeSpan, handleE
     new(now: unit -> DateTime, handleException: exn -> unit) =
         new SystemClockTimerSystem(now, TimeSpan.Zero, handleException)
 
-    /// <summary>
-    ///     A timer system over <c>DateTime.Now</c> that gives its value in steps of
-    ///     <paramref name="resolution" />.
-    /// </summary>
-    /// <param name="resolution">
-    ///     The step that each value of the clock rounds down to, or <c>TimeSpan.Zero</c> for the
-    ///     value as it is. The constructor refuses a negative step.
-    /// </param>
-    /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
-    new(resolution: TimeSpan, handleException: exn -> unit) =
-        new SystemClockTimerSystem((fun () -> DateTime.Now), resolution, handleException)
-
-    /// <summary>A timer system over <c>DateTime.Now</c>.</summary>
-    /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
-    new(handleException: exn -> unit) =
-        new SystemClockTimerSystem((fun () -> DateTime.Now), TimeSpan.Zero, handleException)
-
 /// <summary>
 ///     A timer system that measures time with <c>DateTime.UtcNow</c>.
 /// </summary>
@@ -333,9 +317,9 @@ type SystemClockTimerSystem(now: unit -> DateTime, resolution: TimeSpan, handleE
 /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
 /// <remarks>
 ///     UTC does not move at a change of daylight saving time, thus a timer set five minutes ahead
-///     waits five minutes at each date. Use this type for a wait or a deadline, and
-///     <c>SystemClockTimerSystem</c> for a time that a screen shows. See that type for what a
-///     resolution does.
+///     waits five minutes at each date. Use this type for a wait or a deadline. For a time that a
+///     screen shows, convert a value from <c>Time</c> with <c>ToLocalTime</c>. See
+///     <c>SystemClockTimerSystem</c> for what a resolution does.
 /// </remarks>
 [<Sealed>]
 type UtcClockTimerSystem(resolution: TimeSpan, handleException: exn -> unit) =

@@ -221,7 +221,8 @@ type ``Timer Tests``() =
 
             do!
                 Expect.Throws<ArgumentOutOfRangeException>(fun () ->
-                    new SystemClockTimerSystem(negative, (fun _ -> ())) |> ignore)
+                    new SystemClockTimerSystem((fun () -> DateTime.Now), negative, (fun _ -> ()))
+                    |> ignore)
 
             do!
                 Expect.Throws<ArgumentOutOfRangeException>(fun () ->
@@ -275,7 +276,9 @@ type ``Timer Tests``() =
     [<Test>]
     member _.``Simultaneous Timer Events``() =
         task {
-            use timerSystem = new SystemClockTimerSystem(fun _ -> ())
+            use timerSystem =
+                new SystemClockTimerSystem((fun () -> DateTime.Now), (fun _ -> ()))
+
             let ts = timerSystem :> ITimerSystem<DateTime>
             let timeBehavior = ts.Time
             let l = List<DateTime>()
@@ -394,13 +397,16 @@ type ``System Clock Timer System Tests``() =
             do! Expect.Sequence([ now ], alarms)
         }
 
-    /// The UTC timer system measures time in UTC, and the default system clock timer system in
-    /// local time. Each value of Time says which.
+    /// The UTC timer system measures time in UTC, and a system clock timer system over the local
+    /// clock in local time. Each value of Time says which.
     [<Test>]
-    member _.``the UTC clock timer system counts in UTC and the system clock one in local time``() =
+    member _.``the UTC clock timer system counts in UTC and the system clock one in its clock``() =
         task {
             use utcSystem = new UtcClockTimerSystem(fun _ -> ())
-            use localSystem = new SystemClockTimerSystem(fun _ -> ())
+
+            use localSystem =
+                new SystemClockTimerSystem((fun () -> DateTime.Now), (fun _ -> ()))
+
             let utc = utcSystem :> ITimerSystem<DateTime>
             let local = localSystem :> ITimerSystem<DateTime>
             Transaction.run (fun () -> ())
