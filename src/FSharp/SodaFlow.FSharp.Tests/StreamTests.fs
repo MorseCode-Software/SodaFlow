@@ -1531,15 +1531,15 @@ type ``Stream Tests``() =
     member _.``Test ListenOnceAsync``() =
         task {
             let streamSink = sinkS ()
+            let r' = streamSink |> listenOnceAsyncS
 
             Thread(fun () ->
-                Thread.Sleep 250
                 streamSink |> sendS 'A'
                 streamSink |> sendS 'B'
                 streamSink |> sendS 'C')
                 .Start()
 
-            let! r = streamSink |> listenOnceAsyncS
+            let! r = r'
             do! Expect.Equal('A', r)
         }
 
