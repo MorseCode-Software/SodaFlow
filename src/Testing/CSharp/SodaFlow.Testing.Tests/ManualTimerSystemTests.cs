@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
-using SodaFlow.Time;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -256,11 +255,13 @@ public sealed class ManualTimerSystemTests
     }
 
     // The repeating timer of the Time page, with a period of 5, and the time that each tick reads.
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
     private static Stream<(double Tick, double Time)> TicksWithTime(ManualTimerSystem<double> timers) =>
         RepeatingTimer(timers).Snapshot(behavior: timers.Time, f: static (tick, time) => (tick, time));
 
     // The repeating timer of the Time page, with a period of 5.
-    private static Stream<double> RepeatingTimer(ITimerSystem<double> timers) =>
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
+    private static Stream<double> RepeatingTimer(ManualTimerSystem<double> timers) =>
         Transaction.Run(() =>
         {
             double first = timers.Time.Sample() + 5.0;
