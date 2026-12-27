@@ -340,11 +340,7 @@ type ``MapAsync Tests``() =
 
     [<Test>]
     member _.``parallelWithLimitStrategy 0 throws``() =
-        task {
-            do!
-                Expect.Throws<ArgumentOutOfRangeException>(fun () ->
-                    parallelWithLimitStrategy 0 |> ignore)
-        }
+        task { do! Expect.Throws<ArgumentOutOfRangeException>(fun () -> parallelWithLimitStrategy 0 |> ignore) }
 
     [<Test>]
     member _.``dropWhileRunningStrategy cancels a send while one runs and never starts it``() =

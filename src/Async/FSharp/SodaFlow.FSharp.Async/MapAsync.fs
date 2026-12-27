@@ -199,8 +199,12 @@ let private endNotRecordedExceptionFactory =
 let private parallelInstance = AsyncConcurrencyStrategyFactory.Parallel()
 let private queueInstance = AsyncConcurrencyStrategyFactory.Queue<unit>()
 let private switchLatestInstance = AsyncConcurrencyStrategyFactory.SwitchLatest()
-let private dropWhileRunningInstance = AsyncConcurrencyStrategyFactory.DropWhileRunning<unit>()
-let private queueLatestInstance = AsyncConcurrencyStrategyFactory.QueueLatest<unit>()
+
+let private dropWhileRunningInstance =
+    AsyncConcurrencyStrategyFactory.DropWhileRunning<unit>()
+
+let private queueLatestInstance =
+    AsyncConcurrencyStrategyFactory.QueueLatest<unit>()
 
 /// <summary>
 ///     Each send starts its own operation immediately. The results come in the sequence of their
