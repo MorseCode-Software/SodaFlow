@@ -473,8 +473,8 @@ public sealed class LoopTests
 
             try
             {
-                CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
-                    Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
+                StreamSink<IReadOnlyList<TestObject>> cellStreamSink =
+                    Stream.CreateSink<IReadOnlyList<TestObject>>(static (_, last) => last);
 
 #pragma warning disable SF1002 // The cycle is the subject of this test.
                 Cell<IReadOnlyList<TestObject>> cell =
@@ -522,8 +522,8 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchSValuesLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
-                Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
+            StreamSink<IReadOnlyList<TestObject>> cellStreamSink =
+                Stream.CreateSink<IReadOnlyList<TestObject>>(static (_, last) => last);
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
@@ -574,8 +574,8 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoop()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
-                Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
+            StreamSink<IReadOnlyList<TestObject>> cellStreamSink =
+                Stream.CreateSink<IReadOnlyList<TestObject>>(static (_, last) => last);
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
@@ -624,8 +624,8 @@ public sealed class LoopTests
         [Test]
         public async Task TestSwitchCDeferredLoopWithBetterApi()
         {
-            CellStreamSink<IReadOnlyList<TestObject>> cellStreamSink =
-                Cell.CreateStreamSink<IReadOnlyList<TestObject>>();
+            StreamSink<IReadOnlyList<TestObject>> cellStreamSink =
+                Stream.CreateSink<IReadOnlyList<TestObject>>(static (_, last) => last);
 
             Cell<IReadOnlyList<TestObject>> cell =
                 Cell.Loop<IReadOnlyList<TestObject>>()
@@ -663,10 +663,10 @@ public sealed class LoopTests
         {
             public TestObject()
             {
-                this.Input1 = Cell.CreateStreamSink<int>();
+                this.Input1 = Stream.CreateSink<int>(static (_, last) => last);
                 Cell<int> input1Cell = this.Input1.Hold(3);
 
-                this.Input2 = Cell.CreateStreamSink<int>();
+                this.Input2 = Stream.CreateSink<int>(static (_, last) => last);
                 Cell<int> input2Cell = this.Input2.Hold(2);
 
                 this.Output = input1Cell.Lift(cell2: input2Cell, f: static (i1, i2) => i1 + i2);

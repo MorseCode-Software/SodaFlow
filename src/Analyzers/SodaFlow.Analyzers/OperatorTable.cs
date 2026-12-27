@@ -68,12 +68,6 @@ internal enum OperatorRule
     SameValues,
 
     /// <summary>
-    ///     The receiver itself, as <c>AsStreamSink</c> gives. The result has the
-    ///     state and the objects of the receiver.
-    /// </summary>
-    Receiver,
-
-    /// <summary>
     ///     A cell or behavior from cells or behaviors. Pending and linked when
     ///     any input is, and the content is what the functions in the cell of
     ///     functions return.
@@ -235,7 +229,6 @@ internal static class OperatorTable
             "AsCell",
             "AsBehavior",
             "AsStream",
-            "AsStreamSink",
             "Widen",
             "SwitchC",
             "SwitchB",
@@ -246,8 +239,8 @@ internal static class OperatorTable
             "CollectLazy",
             "ConstantLazy",
             "Constant",
+            "Now",
             "CreateSink",
-            "CreateStreamSink",
             "Accum",
             "Collect",
             "Choose",
@@ -261,6 +254,7 @@ internal static class OperatorTable
             "FilterSome",
             "Once",
             "Merge",
+            "MergeToList",
             "OrElse",
             "MergeStreams",
             "OrElseStreams",
@@ -298,6 +292,9 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // One stream for each case of a stream, in a tuple. No stream is pending. The walk gives the
+            // tuple no state, thus a loop that closes through one of the streams gets no report.
+            "Partition",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -429,7 +426,6 @@ internal static class OperatorTable
             // which no loop gives a state. RunTimersTo of a clock of the library base runs each
             // callback that is due, and the walk follows that callback.
             "Cancel",
-            "Now",
             "RunTimersTo",
             "SetTimer",
             "Start",
@@ -576,7 +572,6 @@ internal static class OperatorTable
             "Construct",
             "Create",
             "CreateSink",
-            "CreateStreamSink",
             "Debounce",
             "Defer",
             "Filter",
@@ -663,7 +658,8 @@ internal static class OperatorTable
     ///     The map of a collection runs <c>onEvicted</c> after the transaction
     ///     that evicts an object or disposes the map, thus not in the block. A
     ///     queue per group runs <c>getGroup</c> and compares the groups at each
-    ///     admission of an item. A fold of a collection runs <c>subtract</c> at
+    ///     admission of an item. A sink runs <c>coalesce</c> at a second send of one
+    ///     transaction. A fold of a collection runs <c>subtract</c> at
     ///     each change after its first value.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> KeptBesideTheValue =
@@ -671,7 +667,7 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
-            .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
+            .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer", "coalesce"));
 
     /// <summary>
     ///     True for an operator that computes the current value of its result
@@ -809,14 +805,15 @@ internal static class OperatorTable
             "Calm" or "Widen" when stream => OperatorRule.StreamFromReceiver,
             "Lift" => OperatorRule.LiftValue,
             "Calm" or "AsCell" or "AsBehavior" or "AsStream" or "Widen" => OperatorRule.SameValues,
-            "AsStreamSink" => OperatorRule.Receiver,
             "Apply" => OperatorRule.Combine,
             "SwitchC" or "SwitchB" => OperatorRule.SwitchValue,
             "SwitchS" => OperatorRule.SwitchStream,
             "Hold" when ofStreams => OperatorRule.Hold,
             "HoldLazy" or "AccumLazy" or "CollectLazy" when ofStreams => OperatorRule.HoldLazy,
             "ConstantLazy" => OperatorRule.ConstantLazy,
-            "Constant" or "CreateSink" or "CreateStreamSink" => OperatorRule.Content,
+            "Constant" or "CreateSink" => OperatorRule.Content,
+            // The clock of a timer system has a member Now also, which holds no value of the graph.
+            "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,
             "Updates" or "Values" => OperatorRule.Updates,
             "MapTo" when ofStreams => OperatorRule.MapTo,
@@ -826,7 +823,7 @@ internal static class OperatorTable
             "Snapshot" when ofStreams => OperatorRule.Snapshot,
             "Gate" or "Filter" or "FilterSome" or "Once" when ofStreams =>
                 OperatorRule.StreamFromReceiver,
-            "Merge" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
+            "Merge" or "MergeToList" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
             // The selector runs after the block: at rank zero of the transaction of the call, and at
             // each new collection of the cell. Thus, the two are in FunctionsAfterTheCall also.
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,

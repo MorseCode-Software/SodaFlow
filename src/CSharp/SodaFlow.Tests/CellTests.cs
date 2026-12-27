@@ -13,19 +13,6 @@ namespace SodaFlow.Tests;
 public sealed class CellTests
 {
     [Test]
-    public async Task AsStreamSinkIsThatSinkAndASendThroughItReachesTheHold()
-    {
-        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>();
-        StreamSink<int> asStreamSink = cellStreamSink.AsStreamSink();
-        Cell<int> heldCell = cellStreamSink.Hold(0);
-
-        asStreamSink.Send(4);
-
-        await Assert.That(asStreamSink).IsSameReferenceAs(cellStreamSink);
-        await Assert.That(heldCell.Sample()).IsEqualTo(4);
-    }
-
-    [Test]
     public async Task AsCellOnAPlainCellIsThatCell()
     {
         Cell<int> cell = Cell.Constant(1);
@@ -36,12 +23,12 @@ public sealed class CellTests
     [Test]
     public async Task TestLoop()
     {
-        (Cell<int> cell, CellStreamSink<int> cellStreamSink) =
+        (Cell<int> cell, StreamSink<int> cellStreamSink) =
             Cell.Loop<int>()
                 .WithCaptures(static loop =>
                 {
                     Cell<int> cLocalCell = loop.Map(static v => v * 5);
-                    CellStreamSink<int> sLocalCellStreamSink = Cell.CreateStreamSink<int>();
+                    StreamSink<int> sLocalCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
                     return (Cell: sLocalCellStreamSink.Hold(3), Captures: (cLocalCell, sLocalCellStreamSink));
                 })
                 .Captures;
@@ -609,13 +596,13 @@ public sealed class CellTests
         List<IListener> listeners = [];
 
         // The listeners attach to the looped cell before the loop closes.
-        CellStreamSink<int> cellStreamSink =
+        StreamSink<int> cellStreamSink =
             Cell.Loop<int>()
                 .WithCaptures(loop =>
                 {
                     listeners.Add(Operational.Updates(loop).Listen(v => fromBehavior.Add(v.ToString())));
                     listeners.Add(loop.Updates().Listen(v => fromCell.Add(v.ToString())));
-                    CellStreamSink<int> sinkLocalCellStreamSink = Cell.CreateStreamSink<int>();
+                    StreamSink<int> sinkLocalCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
                     return (Cell: sinkLocalCellStreamSink.Hold(0), Captures: sinkLocalCellStreamSink);
                 })
                 .Captures;

@@ -44,7 +44,6 @@
         <Compile Include="Listener.fs"/>
         <Compile Include="StreamSink.fs"/>
         <Compile Include="BehaviorSink.fs"/>
-        <Compile Include="CellStreamSink.fs"/>
         <Compile Include="CellSink.fs"/>
         <Compile Include="LazySample.fs"/>
         <Compile Include="Behavior.fs"/>

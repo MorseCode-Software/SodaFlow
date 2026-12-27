@@ -510,11 +510,6 @@ internal static class NullArguments
                 return Invoke(type: typeof(Stream), name: nameof(Stream.CreateSink), typeArgument: argument);
             }
 
-            if (definition == typeof(CellStreamSink<>))
-            {
-                return Invoke(type: typeof(Cell), name: nameof(Cell.CreateStreamSink), typeArgument: argument);
-            }
-
             if (definition == typeof(LazySample<>))
             {
                 return Invoke(

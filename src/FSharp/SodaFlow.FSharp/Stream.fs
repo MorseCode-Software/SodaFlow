@@ -30,6 +30,22 @@ open SodaFlow
 let never<'a> () = StreamInternal.NeverImpl<'a>()
 
 /// <summary>
+///     Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <exception cref="T:System.InvalidOperationException">
+///     No transaction is open. The firing then has no transaction to occur in.
+/// </exception>
+/// <remarks>
+///     Use it for a first event, such as the command that loads the data of a view model. Call it in
+///     <c>Transaction.run</c>, and connect the result to the graph or listen to it in that
+///     transaction.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let now value = StreamInternal.NowImpl value
+
+/// <summary>
 ///     Builds a stream which refers to itself, closing the loop in one transaction.
 /// </summary>
 /// <param name="f">
@@ -1752,6 +1768,25 @@ let once (stream: Stream<_>) = stream.OnceImpl()
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mergeAll f (streams: seq<_>) =
     StreamExtensionMethodsInternal.MergeImpl(streams, (Func<_, _, _> f), nameof streams)
+
+/// <summary>
+///     Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+///     A stream that fires one time in each transaction in which one or more of the streams fire. The
+///     value is the list of their values, in the order of <paramref name="streams" />.
+/// </returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
+/// <remarks>
+///     To give each value a transaction of its own, give the result to <c>Operational.split</c>. For the
+///     streams of a collection that a cell holds, use <c>Cell.mergeStreams</c>.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mergeToList (streams: seq<'stream>) : Stream<'a list> when 'stream :> Stream<'a> =
+    StreamExtensionMethodsInternal.MergeToListImpl<'a, 'stream>(streams, nameof streams).MapImpl(Func<_, _> List.ofSeq)
 
 /// <summary>
 ///     Merges any number of streams, preferring the earliest where some fire in one transaction.

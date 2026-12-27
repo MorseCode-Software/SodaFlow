@@ -17,10 +17,6 @@ internal static class CellInternal
 
     internal static CellSink<T> CreateSinkImpl<T>(T initialValue, Func<T, T, T> coalesce) =>
         new(initialValue: initialValue, coalesce: coalesce);
-
-    internal static CellStreamSink<T> CreateStreamSinkImpl<T>() => new();
-
-    internal static CellStreamSink<T> CreateStreamSinkImpl<T>(Func<T, T, T> coalesce) => new(coalesce);
 }
 
 /// <summary>

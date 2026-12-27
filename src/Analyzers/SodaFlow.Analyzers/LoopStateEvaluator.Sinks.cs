@@ -207,10 +207,14 @@ internal sealed partial class LoopStateEvaluator
     {
         if (made is not InvocationExpressionSyntax
             {
-                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Hold" or "Accum" or "CreateSink" }
+                Expression: MemberAccessExpressionSyntax
+                {
+                    Name.Identifier.ValueText: "Hold" or "Accum" or "CreateSink" or "Create"
+                }
             } creation
             || this.region.SymbolOf(creation) is not IMethodSymbol method
-            || !this.region.Symbols.IsSodaFlow(method))
+            || !this.region.Symbols.IsSodaFlow(method)
+            || OperatorName(method) == "Create")
         {
             return null;
         }
@@ -218,7 +222,7 @@ internal sealed partial class LoopStateEvaluator
         IMethodSymbol definition = (method.ReducedFrom ?? method).OriginalDefinition;
 
         bool isAHold =
-            method.Name == "CreateSink"
+            OperatorName(method) == "CreateSink"
                 ? this.region.Symbols.IsCellOrBehaviorType(method.ReturnType)
                 : definition is { IsExtensionMethod: true, Parameters.Length: > 1 }
                   && this.region.Symbols.IsStreamType(definition.Parameters[0].Type);
@@ -957,7 +961,7 @@ internal sealed partial class LoopStateEvaluator
         // A sink of a stream takes only the function, and a sink of a cell takes its initial value
         // also. The count of the arguments is a test that reads no parameter. Only a sink of values
         // that can hold a state can get a state from the function.
-        int withAFunction = method.ContainingType.Name == "Stream" || method.Name == "CreateStreamSink" ? 1 : 2;
+        int withAFunction = method.ContainingType.Name is "Stream" or "StreamSink" ? 1 : 2;
 
         if (creation.ArgumentList.Arguments.Count != withAFunction
             || !this.HoldsContent(method)

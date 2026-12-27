@@ -111,6 +111,18 @@ let inline lazySample f = LazySample.defer f
 let inline neverS<'a> () = Stream.never<'a>()
 
 /// <summary>
+/// Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.now</c>. See it for the full contract.
+///
+/// It throws when no transaction is open. Call it in <c>runT</c>.
+/// </remarks>
+let inline nowS value = Stream.now value
+
+/// <summary>
 /// Creates a stream sink. A second <c>send</c> in one transaction throws an exception.
 /// </summary>
 /// <typeparam name="'a">The type of the values the stream sink fires.</typeparam>
@@ -139,32 +151,6 @@ let inline sinkS<'a> () = StreamSink.create<'a>()
 /// folds all that a caller sends in one transaction into the one value that fires.
 /// </remarks>
 let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
-
-/// <summary>
-/// Creates a cell stream sink. It keeps the last value of more than one <c>StreamSink.send</c> in
-/// one transaction.
-/// </summary>
-/// <typeparam name="'a">The type of the values the cell stream sink fires.</typeparam>
-/// <returns>A new cell stream sink.</returns>
-/// <remarks>
-/// Shorthand for <c>CellStreamSink.create</c>. See it for the full contract.
-/// </remarks>
-let inline sinkCS<'a> () = CellStreamSink.create<'a>()
-
-/// <summary>
-/// Creates a cell stream sink that combines the values of more than one
-/// <c>StreamSink.send</c> in one transaction.
-/// </summary>
-/// <param name="coalesce">
-/// Puts two values from the same transaction together. It receives the value from before this
-/// send and the new value, in that sequence.
-/// </param>
-/// <returns>A new cell stream sink.</returns>
-/// <remarks>
-/// Shorthand for <c>CellStreamSink.createWithCoalesce</c>. See it for the full contract.
-/// </remarks>
-let inline sinkWithCoalesceCS coalesce =
-    CellStreamSink.createWithCoalesce coalesce
 
 /// <summary>
 /// Sends a value, firing the stream sink.
@@ -1549,6 +1535,18 @@ let inline onceS stream = Stream.once stream
 /// Shorthand for <c>Stream.mergeAll</c>. See it for the full contract.
 /// </remarks>
 let inline mergeAllS f streams = Stream.mergeAll f streams
+
+/// <summary>
+/// Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+/// A stream that fires the list of the values of each transaction, in the order of the streams.
+/// </returns>
+/// <remarks>
+/// Shorthand for <c>Stream.mergeToList</c>. See it for the full contract.
+/// </remarks>
+let inline mergeToListS streams = Stream.mergeToList streams
 
 /// <summary>
 /// Merges any number of streams, preferring the earliest where some fire in one transaction.

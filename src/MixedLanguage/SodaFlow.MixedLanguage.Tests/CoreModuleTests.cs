@@ -44,7 +44,7 @@ public sealed class CoreModuleTests
 
     /// <summary>
     ///     SodaFlow.FSharp also has modules with the names StreamSink, CellSink,
-    ///     BehaviorSink, CellStreamSink, and ForwardReference. In C#, each of these
+    ///     BehaviorSink, and ForwardReference. In C#, each of these
     ///     names gives the generic type of the namespace SodaFlow.
     /// </summary>
     [Test]
@@ -55,7 +55,6 @@ public sealed class CoreModuleTests
             typeof(StreamSink<int>),
             typeof(CellSink<int>),
             typeof(BehaviorSink<int>),
-            typeof(CellStreamSink<int>),
             typeof(ForwardReference<int>)
         ];
 

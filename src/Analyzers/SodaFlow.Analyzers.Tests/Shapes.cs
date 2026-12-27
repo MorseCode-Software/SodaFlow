@@ -17660,18 +17660,6 @@ public static class Shapes
     public static Cell<int> Ad2SerializerReadsThreeLevelsInside() =>
         Cell.Loop<int>().WithoutCaptures(l => { string text = JsonSerializer.Serialize(new Ad2Third(new Ad2Second(new SerialOuter(new SerialRow(l.Map(v => v)))))); return S.Hold(text.Length); });
 
-    // S3924. AsStreamSink gives the same sink, thus a send of a linked cell through it reaches the hold of the sink. The switch of that hold as the close is a cycle.
-    public static Cell<int> R3ApiSendThroughAsStreamSinkReachesTheHold() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); Cell<Cell<int>> h = cs.Hold(Plain); StreamSink<Cell<int>> ss = cs.AsStreamSink(); ss.Send(l.Map(v => v)); return h.SwitchC(); });
-
-    // S3925. AsStreamSink gives the same sink, thus a send of a linked cell into the first sink reaches a hold of the second. The switch of that hold as the close is a cycle.
-    public static Cell<int> Ab181HoldOfAsStreamSinkGetsASendIntoTheSink() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); StreamSink<Cell<int>> ss = cs.AsStreamSink(); Cell<Cell<int>> h = ss.Hold(Plain); cs.Send(l.Map(v => v)); return h.SwitchC(); });
-
-    // S3926. A send through AsStreamSink of a cell with no link to the placeholder gives the hold no link. Thus, the switch of that hold as the close is not a cycle.
-    public static Cell<int> Ab181SendOfAPlainCellThroughAsStreamSink() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); Cell<Cell<int>> h = cs.Hold(Plain); StreamSink<Cell<int>> ss = cs.AsStreamSink(); ss.Send(Plain); return h.SwitchC(); });
-
     // S3927. A list keeps a lambda that samples a hold of the block, and a map of a stream runs it after the close. Thus, the sample gets the linked cell that the block sent, and the switch of its hold is a cycle.
     public static Cell<int> R3ApiLambdaKeptInAListAndRunAfterTheClose() =>
         ((Func<Cell<int>>)(() => { StreamSink<int> t = Stream.CreateSink<int>(); Cell<int> c = Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); List<Func<Cell<int>>> readers = []; readers.Add(() => h.Sample()); return t.Map(_ => readers[0]()).Hold(Plain).SwitchC(); }); t.Send(1); return c; }))();
@@ -40364,9 +40352,9 @@ public static class Shapes
     public static Cell<int> R5ApiCoalesceOfABehaviorSinkReturnsALinkedCell() =>
         Cell.Loop<int>().WithoutCaptures(l => { BehaviorSink<Cell<int>> b = Behavior.CreateSink<Cell<int>>(Plain, (_, _) => l.Map(v => v)); b.Send(Plain); b.Send(Plain); return b.SwitchC(); });
 
-    // S9599. The block sends two cells into a cell stream sink. Its coalesce function returns a linked cell, which the hold takes, and the switch of the hold as the close is a cycle.
-    public static Cell<int> R5ApiCoalesceOfACellStreamSinkReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> s = Cell.CreateStreamSink<Cell<int>>((_, _) => l.Map(v => v)); Cell<Cell<int>> h = s.Hold(Plain); s.Send(Plain); s.Send(Plain); return h.SwitchC(); });
+    // S9599. The block sends two cells into a stream sink. Its coalesce function returns a linked cell, which the hold takes, and the switch of the hold as the close is a cycle.
+    public static Cell<int> R5ApiCoalesceOfAStreamSinkThatAHoldTakesReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>((_, _) => l.Map(v => v)); Cell<Cell<int>> h = s.Hold(Plain); s.Send(Plain); s.Send(Plain); return h.SwitchC(); });
 
     // S9600. The block sends two linked cells into a stream sink. Its coalesce function returns a plain cell. Thus, the hold takes only that cell, and the switch of the hold as the close is not a cycle.
     public static Cell<int> R5ApiCoalesceDropsTheLinkedSends() =>
@@ -65584,6 +65572,26 @@ public static class Shapes
     // S15864. B134. A control. The first stream of the object is a merge that gives its second stream, which has no link to the first.
     public static Cell<int> B134OrElseStreamsInAForwardReferenceThatGivesADifferentStreamOfTheObject() =>
         ForwardReference<Ab127Streams>.WithoutCaptures(r => { Stream<int> other = r.Map(x => x.F).SwitchS(); return new Ab127Streams(Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => other.Map(v => v + 1)), S.Map(v => v + 1)); }).E.Hold(0);
+
+    // S15881. A1. CellSink.Create makes the sink that CreateSink makes. The sink holds the loop, and the code reads it.
+    public static Cell<int> A1CellSinkCreateThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = CellSink.Create<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15882. A1. The same with CreateSink.
+    public static Cell<int> A1CellCreateSinkThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = Cell.CreateSink<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15883. A1. A send gives the sink the loop, and a switch of its hold closes the loop with itself.
+    public static Cell<int> A1StreamSinkCreateThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = StreamSink.Create<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15884. A1. The same with CreateSink.
+    public static Cell<int> A1StreamCreateSinkThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15885. A1. A control. The sink is plain, and the function that puts two values together does not run.
+    public static Cell<int> A1BehaviorSinkCreateThatIsPlain() =>
+        Cell.Loop<int>().WithoutCaptures(l => { BehaviorSink<int> b = BehaviorSink.Create(1, (x, y) => x + y + l.Sample()); return Cell.Constant(b.Sample()); });
 
     // S15865. B134. The merge fires a cell of the loop, and a switch of its hold closes the loop with that cell.
     public static Cell<int> B134OrElseStreamsThatFiresACellOfTheLoop() =>

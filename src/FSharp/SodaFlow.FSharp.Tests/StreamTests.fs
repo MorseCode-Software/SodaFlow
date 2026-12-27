@@ -426,6 +426,42 @@ type ``Stream Tests``() =
         }
 
     [<Test>]
+    member _.``MergeToList Keeps Each Value In List Order``() =
+        task {
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
+            let thirdStreamSink = sinkS ()
+            let out = List<_>()
+
+            use _listener =
+                [ firstStreamSink; secondStreamSink; thirdStreamSink ]
+                |> mergeToListS
+                |> listenS out.Add
+
+            runT (fun () ->
+                thirdStreamSink |> sendS "c"
+                firstStreamSink |> sendS "a"
+                secondStreamSink |> sendS "b")
+
+            secondStreamSink |> sendS "d"
+            do! Expect.Sequence([ [ "a"; "b"; "c" ]; [ "d" ] ], out)
+        }
+
+    [<Test>]
+    member _.``Now Fires One Time In The Transaction That Makes It``() =
+        task {
+            let streamSink = sinkS ()
+            let out = List<_>()
+            use _listener = runT (fun () -> orElseS (nowS 1, streamSink) |> listenS out.Add)
+            streamSink |> sendS 2
+            do! Expect.Sequence([ 1; 2 ], out)
+        }
+
+    [<Test>]
+    member _.``Now With No Transaction Throws``() =
+        task { do! Expect.Throws<InvalidOperationException>(fun () -> nowS 1 |> ignore) }
+
+    [<Test>]
     member _.``Test Coalesce``() =
         task {
             let streamSink = sinkWithCoalesceS (+)
