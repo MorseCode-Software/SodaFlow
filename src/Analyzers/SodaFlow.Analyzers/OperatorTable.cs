@@ -279,6 +279,8 @@ internal static class OperatorTable
             "FoldByIdentity",
             "UnorderedFold",
             "UnorderedFoldByIdentity",
+            "OrderedFold",
+            "OrderedFoldByIdentity",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -596,6 +598,8 @@ internal static class OperatorTable
             "MergeStreams",
             "OnStart",
             "OrElseStreams",
+            "OrderedFold",
+            "OrderedFoldByIdentity",
             "Post",
             "SetTimer",
             "Snapshot",
@@ -622,14 +626,16 @@ internal static class OperatorTable
     ///     and a lazy sample. <c>Apply</c> runs the function that its cell holds.
     ///     The filters and the sorts are the views of a collection. A fold of a
     ///     collection runs <c>select</c> and <c>add</c> over its items in a lazy
-    ///     sample, for its first value. It keeps <c>subtract</c> for a change. The
-    ///     <c>By</c> and <c>ThenBy</c> operators make a sort order. A view that
-    ///     sorts by that order runs the function of the order, and the pending
-    ///     state of the order tells the view so. A comparer and the key selector
-    ///     of a collection are functions also, which the collection calls at its
-    ///     first read. A function parameter that is not in this table is in
-    ///     <see cref="KeptBesideTheValue" />. The completeness test in the
-    ///     analyzer's tests holds the two tables to the public methods.
+    ///     sample, for its first value. It keeps <c>subtract</c> for a change. An
+    ///     ordered fold runs <c>select</c> and <c>combine</c> there, and keeps no
+    ///     other function. The <c>By</c> and <c>ThenBy</c> operators make a sort
+    ///     order. A view that sorts by that order runs the function of the order,
+    ///     and the pending state of the order tells the view so. A comparer and
+    ///     the key selector of a collection are functions also, which the
+    ///     collection calls at its first read. A function parameter that is not
+    ///     in this table is in <see cref="KeptBesideTheValue" />. The completeness
+    ///     test in the analyzer's tests holds the two tables to the public
+    ///     methods.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> ValueFromFunction =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
@@ -643,6 +649,8 @@ internal static class OperatorTable
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "OrderedFold", value: ImmutableHashSet.Create("select", "combine"))
+            .Add(key: "OrderedFoldByIdentity", value: ImmutableHashSet.Create("select", "combine"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -840,7 +848,8 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" or "OrderedFold"
+                or "OrderedFoldByIdentity" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>
