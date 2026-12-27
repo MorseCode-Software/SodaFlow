@@ -587,11 +587,13 @@ under [Limits on deferred work](#limits-on-deferred-work).
 An item that waited starts on the thread that ended an earlier item, inside the flush of that end, so the execution
 context there is the one of the earlier item. The pipeline captures the context at the admission, which runs on the
 thread of the send, and starts the operation in it. The item drops the context at the start, so a strategy that keeps an
-item does not keep the sender's ambient data. A unit of work on the thread pool carries the context of its own call for
-the same reason, because a work item there can take the unit of another call. The `SynchronizationContext` never comes
-along: on .NET Framework a captured context holds it, so the pipeline puts the one of the current thread back. Where a
-sender suppressed the flow of its context, there is nothing to capture, and an item that waited runs in the context it
-starts in.
+item does not keep the sender's ambient data. The result goes out in the same context. The continuation of an operation
+that awaited has it already. An operation that ends before its caller awaits it ends below the step that started it, and
+its flush waits for that step, so the item keeps the context once more until that flush. A unit of work on the thread
+pool carries the context of its own call for the same reason, because a work item there can take the unit of another
+call. The `SynchronizationContext` never comes along: on .NET Framework a captured context holds it, so the pipeline
+puts the one of the current thread back. Where a sender suppressed the flow of its context, there is nothing to capture,
+and an item that waited runs in the context it starts in.
 
 With a transaction open, `Execute` defers the value into the post queue of that transaction, and a transaction that
 fails discards the queue, so the value never arrives. `Execute` registers a cancellation for exactly that case, so the
