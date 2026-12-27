@@ -1091,8 +1091,11 @@ public sealed class TransactionTests
             Transaction.RunVoid(() =>
             {
                 threadIsActiveInside = Transaction.IsActive();
+                // ReSharper disable AccessToDisposedClosure - The test joins this thread before the disposals.
                 isOpen.Set();
                 canClose.Wait();
+
+                // ReSharper restore AccessToDisposedClosure
             });
 
             threadIsActiveAfter = Transaction.IsActive();
