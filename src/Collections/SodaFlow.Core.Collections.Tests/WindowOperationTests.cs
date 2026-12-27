@@ -560,7 +560,8 @@ public sealed class WindowOperationTests
     }
 
     /// <summary>Applies one operation to a list, and reports false when its index is not correct.</summary>
-    private static bool ApplyOne(IList<int> model, ViewOperation<int> operation)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
+    private static bool ApplyOne(List<int> model, ViewOperation<int> operation)
     {
         switch (operation)
         {

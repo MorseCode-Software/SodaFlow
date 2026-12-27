@@ -39,8 +39,6 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     /// </summary>
     private readonly HashSet<TKey> added;
 
-    private readonly HashSet<TKey> removed;
-
     internal ItemChange(
         CollectionSnapshot<TKey, TIdentity, TState> before,
         CollectionSnapshot<TKey, TIdentity, TState> after,
@@ -53,7 +51,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         this.After = after;
         this.NewStates = newStates;
         this.added = added;
-        this.removed = removed;
+        this.RemovedSet = removed;
         this.IsReset = isReset;
     }
 
@@ -89,13 +87,13 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     ///     replacement does that. <see cref="NewStates" /> then has the key, and a
     ///     fold must not count its removal.
     /// </remarks>
-    public IReadOnlyCollection<TKey> Removed => this.removed;
+    public IReadOnlyCollection<TKey> Removed => this.RemovedSet;
 
     /// <summary>
     ///     The same keys as <see cref="Removed" />, as the set itself. A foreach on
     ///     the set does not box an enumerator.
     /// </summary>
-    internal HashSet<TKey> RemovedSet => this.removed;
+    internal HashSet<TKey> RemovedSet { get; }
 
     /// <summary>
     ///     True when a view stage built its keys again and did not report each
@@ -113,10 +111,10 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public bool IsReset { get; }
 
     /// <summary>Whether the item count changed or a key changed.</summary>
-    public bool IsStructural => this.added.Count > 0 || this.removed.Count > 0;
+    public bool IsStructural => this.added.Count > 0 || this.RemovedSet.Count > 0;
 
     /// <summary>Each key that this change added, updated, or removed.</summary>
-    public IEnumerable<TKey> ChangedKeys => this.NewStates.Keys.Concat(this.removed);
+    public IEnumerable<TKey> ChangedKeys => this.NewStates.Keys.Concat(this.RemovedSet);
 
     /// <summary>
     ///     True when this change names the key. An observer of a key with a
@@ -127,7 +125,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     ///     <see langword="true" /> when the change added, updated, or removed the
     ///     key.
     /// </returns>
-    public bool WasChanged(TKey key) => this.NewStates.ContainsKey(key) || this.removed.Contains(key);
+    public bool WasChanged(TKey key) => this.NewStates.ContainsKey(key) || this.RemovedSet.Contains(key);
 
     /// <summary>
     ///     The state of the key after this change, when the collection has the
@@ -170,7 +168,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     {
         if (!this.NewStates.TryGet(key: key, value: out TState? stateAfter))
         {
-            return this.removed.Contains(key);
+            return this.RemovedSet.Contains(key);
         }
 
         if (state
@@ -211,7 +209,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
                     : onAbsent());
         }
 
-        return this.removed.Contains(key)
+        return this.RemovedSet.Contains(key)
             ? MaybeInternal.Some(onAbsent())
             : MaybeInternal<TProjected>.None;
     }
@@ -226,7 +224,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
             return MaybeInternal.Some(onPresent(state));
         }
 
-        return this.removed.Contains(key)
+        return this.RemovedSet.Contains(key)
             ? MaybeInternal.Some(onAbsent())
             : MaybeInternal<TProjected>.None;
     }
@@ -246,7 +244,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent)
     {
-        if (this.removed.Contains(key))
+        if (this.RemovedSet.Contains(key))
         {
             return MaybeInternal.Some(onAbsent());
         }

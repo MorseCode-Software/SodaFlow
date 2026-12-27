@@ -428,6 +428,7 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     [Conditional("DEBUG")]
     private static void CheckAddsHaveStates(ItemChange<TKey, TIdentity, TState> change)
     {
+        // ReSharper disable once LoopCanBePartlyConvertedToQuery - The loop names the key that has no state.
         foreach (TKey key in change.Added)
         {
             if (!change.NewStates.ContainsKey(key))

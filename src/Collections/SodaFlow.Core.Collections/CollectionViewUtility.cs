@@ -1972,6 +1972,7 @@ internal static class CollectionViewUtility
                 // The window before has the key that leaves in its previous spelling.
                 operations.Add(
                     new ViewRemove<TKey>(key: before[windowKey.BeforeIndex], index: windowKey.BeforeIndex));
+
                 movesKeys = true;
                 changesMembership = true;
             }
@@ -1994,7 +1995,7 @@ internal static class CollectionViewUtility
             if (windowKey.Moves)
             {
                 moving ??= [];
-                moving.Add((AfterIndex: windowKey.AfterIndex, Gap: windowKey.BeforeIndex - unstable, Placed: false));
+                moving.Add((windowKey.AfterIndex, Gap: windowKey.BeforeIndex - unstable, Placed: false));
                 unstable++;
             }
             else if (windowKey.Leaves)
@@ -2039,7 +2040,7 @@ internal static class CollectionViewUtility
                         to++;
                     }
 
-                    moving.Insert(index: to, item: (AfterIndex: windowKey.AfterIndex, Gap: gap, Placed: true));
+                    moving.Insert(index: to, item: (windowKey.AfterIndex, Gap: gap, Placed: true));
 
                     int toIndex = gap + to;
 
@@ -2077,7 +2078,8 @@ internal static class CollectionViewUtility
         }
 
         // The updates of the stable keys. Each key is at its position in the window after.
-        // ReSharper disable once ForCanBeConvertedToForeach
+        // ReSharper disable once ForCanBeConvertedToForeach - An index over the list does not box an enumerator.
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate.
         for (int position = 0; position < windowKeys.Count; position++)
         {
             WindowKey<TKey> windowKey = windowKeys[position];
@@ -2099,6 +2101,7 @@ internal static class CollectionViewUtility
         {
             if (positions is not null)
             {
+                // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault - netstandard2.0 and net472 have no GetValueOrDefault.
                 return positions.TryGetValue(key: key, value: out int found) ? found : -1;
             }
 
@@ -2135,6 +2138,7 @@ internal static class CollectionViewUtility
 
         // The position of the first stable key from one edge of a window, or end when there is none.
         // Each key before it enters the window or leaves it, or an operation above names it.
+        // ReSharper disable once SuggestBaseTypeForParameter - The indexer of OrderedKeys needs no call through an interface.
         int Walk(
             OrderedKeys<TKey, TIdentity, TState> window,
             OrderedKeys<TKey, TIdentity, TState> other,
