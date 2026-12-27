@@ -1065,7 +1065,9 @@ and leaves every other package exactly where its own last tag put it.
 
 The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
 `sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
-of the analyzer as a different assembly.
+of the analyzer as a different assembly. The fourth number of that version is 0 for a stable release, and comes from the
+label for a prerelease: 1000 plus the number of an `alpha.N`, 2000 for a `beta.N`, and 3000 for an `rc.N`. The build
+fails for a `sodaflow-` tag with any other label.
 
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
