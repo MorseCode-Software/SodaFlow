@@ -425,6 +425,51 @@ public sealed class KeyEqualityComparerTests
     }
 
     /// <summary>
+    ///     A replacement in another spelling that keeps the state instance gives the
+    ///     state map the spelling of the add, as each other part of the snapshot.
+    /// </summary>
+    /// <remarks>
+    ///     Before, the write of the same instance changed nothing in the state map,
+    ///     and the state map kept the spelling of the previous item. A new state
+    ///     instance replaced the key there.
+    /// </remarks>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AReplacementInAnotherSpellingGivesTheStateMapTheSpellingOfTheAdd(bool sameState)
+    {
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
+
+        NamedState state = new(Score: 1);
+
+        ReactiveCollection<string, NamedIdentity, NamedState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                new Item<NamedIdentity, NamedState>(identity: new NamedIdentity("abc"), state: state),
+                Item(name: "DEF", score: 2));
+
+        editsStreamSink.Send(
+            CollectionEdit<string, NamedIdentity, NamedState>.Remove("abc")
+                .CombineWith(
+                    CollectionEdit<string, NamedIdentity, NamedState>.Add(
+                        new Item<NamedIdentity, NamedState>(
+                            identity: new NamedIdentity("ABC"),
+                            state: sameState ? state : new NamedState(Score: 1)))));
+
+        CollectionSnapshot<string, NamedIdentity, NamedState> snapshot = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(snapshot.Identities.Keys.OrderBy(keySelector: static key => key, comparer: StringComparer.Ordinal))
+                .IsEquivalentTo(expected: ["ABC", "DEF"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+
+            await Assert.That(snapshot.States.Pairs.Select(static pair => pair.Key).OrderBy(keySelector: static key => key, comparer: StringComparer.Ordinal))
+                .IsEquivalentTo(expected: ["ABC", "DEF"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+        }
+    }
+
+    /// <summary>
     ///     The same delta, from a view and not from the collection.
     /// </summary>
     /// <remarks>
