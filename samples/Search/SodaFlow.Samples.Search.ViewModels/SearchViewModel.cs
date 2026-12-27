@@ -112,23 +112,23 @@ public sealed class SearchViewModel : ISearchViewModel
         Action<Exception> handleException) =>
         Transaction.Run(() =>
         {
-            CellSink<string> query = Cell.CreateSink(string.Empty);
-            StreamSink<Unit> cancel = Stream.CreateSink<Unit>();
+            CellSink<string> queryCellSink = Cell.CreateSink(string.Empty);
+            StreamSink<Unit> cancelStreamSink = Stream.CreateSink<Unit>();
 
             // MapAsync publishes into these two streams, and the code after them reads the two
             // streams. This code divides the successes from the failures at the source, thus no
             // result needs a test for an error.
-            StreamSink<IReadOnlyList<string>> found =
+            StreamSink<IReadOnlyList<string>> foundStreamSink =
                 Stream.CreateSink<IReadOnlyList<string>>();
 
-            StreamSink<Exception> failed = Stream.CreateSink<Exception>();
+            StreamSink<Exception> failedStreamSink = Stream.CreateSink<Exception>();
 
             // Calm is first. A key that stays down, or a move of the caret, sends the same text
             // again, and a second search for that text has no value. This code uses Updates and
             // not Values, because a round-trip is not necessary for the empty initial query.
-            Stream<string> textChangesStream = query.Calm().Updates();
+            Stream<string> textChangesStream = queryCellSink.Calm().Updates();
 
-            Stream<string> searches = textChangesStream.Filter(static q => !string.IsNullOrWhiteSpace(q));
+            Stream<string> searchesStream = textChangesStream.Filter(static q => !string.IsNullOrWhiteSpace(q));
 
             // An empty box starts no search. Thus, it needs a stream of its own that cancels the
             // search in operation and removes the results of the text before it.
@@ -136,9 +136,9 @@ public sealed class SearchViewModel : ISearchViewModel
                 textChangesStream.Filter(string.IsNullOrWhiteSpace).MapTo(Unit.Value);
 
             AsyncMapStatus<string> searchStatus =
-                searches.MapAsync(
-                    results: found,
-                    errors: failed,
+                searchesStream.MapAsync(
+                    results: foundStreamSink,
+                    errors: failedStreamSink,
                     handleException: handleException,
                     operation: async (query, factory, token) =>
                         factory.FromValue(await search(query: query, cancellationToken: token)),
@@ -148,28 +148,29 @@ public sealed class SearchViewModel : ISearchViewModel
                     // That is the race condition that makes this screen difficult to write
                     // manually.
                     strategy: AsyncConcurrencyStrategy.SwitchLatest(),
-                    cancelAll: cancel.OrElse(clearedStream));
+                    cancelAll: cancelStreamSink.OrElse(clearedStream));
 
             // The results stay until the next search replaces them or the box becomes empty. Thus,
             // after a cancellation and after a failure, the list shows the last results that came.
-            Cell<IReadOnlyList<string>> results = found.OrElse(clearedStream.MapTo(NoResults)).Hold(NoResults);
+            Cell<IReadOnlyList<string>> resultsCell =
+                foundStreamSink.OrElse(clearedStream.MapTo(NoResults)).Hold(NoResults);
 
             // Each change of the text removes the error, thus a previous message cannot stay after
             // its text. A failure has priority when the two streams fire together, because OrElse
             // uses its left argument first.
-            Cell<string> error =
-                failed
+            Cell<string> errorCell =
+                failedStreamSink
                     .Map(static e => e.Message)
                     .OrElse(textChangesStream.MapTo(string.Empty))
                     .Hold(string.Empty);
 
             // The graph calculates this and does not count it. There is no += 1 that can become
             // incorrect.
-            Cell<bool> busy = searchStatus.IsRunning;
+            Cell<bool> busyCell = searchStatus.IsRunning;
 
-            Cell<string> summary =
-                results.Lift(
-                    cell2: busy,
+            Cell<string> summaryCell =
+                resultsCell.Lift(
+                    cell2: busyCell,
                     f: static (r, isBusy) =>
                         isBusy
                             ? "Searching..."
@@ -177,15 +178,16 @@ public sealed class SearchViewModel : ISearchViewModel
 
             return new SearchViewModel(
                 status: searchStatus,
-                query:
-                bindableFactory.CreateTwoWay(query), // Two-way: the view writes here, and the cell stays authoritative.
-                results: bindableFactory.CreateOneWay(results),
-                summary: bindableFactory.CreateOneWay(summary),
-                error: bindableFactory.CreateOneWay(error),
-                hasError: bindableFactory.CreateOneWay(error.Map(static e => e.Length > 0)),
-                isBusy: bindableFactory.CreateOneWay(busy),
+
+                // Two-way: the view writes here, and the cell stays authoritative.
+                query: bindableFactory.CreateTwoWay(queryCellSink),
+                results: bindableFactory.CreateOneWay(resultsCell),
+                summary: bindableFactory.CreateOneWay(summaryCell),
+                error: bindableFactory.CreateOneWay(errorCell),
+                hasError: bindableFactory.CreateOneWay(errorCell.Map(static e => e.Length > 0)),
+                isBusy: bindableFactory.CreateOneWay(busyCell),
                 cancel: bindableFactory.CreateBindableAction(
-                    firingsStreamSink: cancel,
-                    isEnabledCell: busy)); // Cancel is offered only while something is actually running.
+                    firingsStreamSink: cancelStreamSink,
+                    isEnabledCell: busyCell)); // Cancel is offered only while something is actually running.
         });
 }

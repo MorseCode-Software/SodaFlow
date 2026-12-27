@@ -44,19 +44,19 @@ Two things follow, and they are the point of the sample.
 moment it reaches one is a root of the quadratic, computed in advance and scheduled with `At`:
 
 ```csharp
-Cell<Maybe<double>> nextBounce = flight.Map(f => NextBounceTime(f, min, max));
+Cell<Maybe<double>> nextBounceCell = flightLoop.Map(f => NextBounceTime(f, min, max));
 
-Stream<Flight> bounced = timers.At(nextBounce)
-    .Snapshot(flight, restitution, (time, f, e) => Reflect(f, time, min, max, e));
+Stream<Flight> bouncedStream = timers.At(nextBounceCell)
+    .Snapshot(flightLoop, restitutionCell, (time, f, e) => Reflect(f, time, min, max, e));
 
-return restarts
-    .Snapshot(restitution, (f, e) => KeptInside(f, min, max, e))
-    .OrElse(bounced)
+return restartsStream
+    .Snapshot(restitutionCell, (f, e) => KeptInside(f, min, max, e))
+    .OrElse(bouncedStream)
     .Hold(initial);
 ```
 
 So a bounce cannot be missed by a frame arriving late, or skipped by one that never arrives. The
-`restitution` it reads is the damping, and `restarts`, which wins over a bounce in the same
+`restitutionCell` it reads is the damping, and `restartsStream`, which wins over a bounce in the same
 instant, is a flight imposed from outside; both come up below. Such a flight can start at an edge and
 head straight out of the box, where no later root is waiting to bring it back, so `KeptInside`
 reflects that one as it arrives.
@@ -69,14 +69,14 @@ sink, and nothing that has to remember to send anything.
 `SwitchB` flattens the cell of equations back into one continuous position:
 
 ```csharp
-flight.Map(f => timers.Time.Map(f.PositionAt)).SwitchB()
+flightCell.Map(f => timers.Time.Map(f.PositionAt)).SwitchB()
 ```
 
 The third scene uses the same operator for something else entirely — while a ball is held, its
 position *is* the pointer's:
 
 ```csharp
-isHeld.Map(h => h ? pointerX : freeX).SwitchB()
+isHeldCell.Map(h => h ? pointerXBehavior : freeXBehavior).SwitchB()
 ```
 
 Letting go hands the ball a new flight, from where the pointer is and at the speed it was moving. That
@@ -178,7 +178,8 @@ the next bounce rather than the flight already under way. Turning the checkbox o
 multiplier of one, and that is what the graph says rather than making the bounce ask two questions:
 
 ```csharp
-Cell<double> restitution = dampingEnabled.Lift(damping, (enabled, value) => enabled ? value : 1.0);
+Cell<double> restitutionCell =
+    dampingEnabledCellSink.Lift(dampingCellSink, (enabled, value) => enabled ? value : 1.0);
 ```
 
 Damping cannot be only a multiplier, though, and this is the part worth reading `Reflect` for. Each
@@ -216,14 +217,14 @@ return Stream.Loop<int>()
         // The scenes are built here, each one handed activatedLoop filtered to its own index.
         return
         (
-            Stream: selected.Updates().Map(scene => Array.IndexOf(scenes, scene)),
+            Stream: selectedCellSink.Updates().Map(scene => Array.IndexOf(scenes, scene)),
             Captures: new BounceViewModel(scenes: scenes, /* ... */)
         );
     })
     .Captures;
 ```
 
-That reaches each scene as `restarts`, the same input a throw arrives on in the grab scene — a
+That reaches each scene as `restartsStream`, the same input a throw arrives on in the grab scene — a
 throw and a fresh start being the same kind of thing, a flight imposed from outside. `Updates` and
 not the cell itself, so the scene showing at startup is not restarted the moment it is built.
 

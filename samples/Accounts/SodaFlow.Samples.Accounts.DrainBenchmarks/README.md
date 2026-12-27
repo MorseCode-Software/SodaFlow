@@ -99,9 +99,9 @@ In context the step is small: about 0.1% of a Pay and about 6% of a Drain.
    `IReadOnlyCollection<int>`, whose foreach boxed the set's enumerator and made every step an interface call. It saves
    144-200 B of a drain's 8.71 MB and no measurable time, so it is a correction rather than an optimization: the
    parameter now is the concrete type its comment and ReSharper suppression already described.
-4. **`Calm()` on `canDrain` - applied** in `AccountsViewModelOptimizedDrain`. The drainable set is folded over every
+4. **`Calm()` on `canDrainCell` - applied** in `AccountsViewModelOptimizedDrain`. The drainable set is folded over every
    item change, so a Pay into an active account hands back the same set and
-   `canDrain` recomputes `true`, which woke the Drain command's enablement on every Pay. `--growth`, run before and
+   `canDrainCell` recomputes `true`, which woke the Drain command's enablement on every Pay. `--growth`, run before and
    after in one session, puts a Pay once warm at 21,376 B without it and 20,872 B with it - 504 B less - and time within
    noise.
 5. **The row list was rebuilt on every Pay - fixed in the library.** `--growth` showed `Rows`

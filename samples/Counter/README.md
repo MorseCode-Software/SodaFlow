@@ -12,17 +12,17 @@ Each button contributes a *function of the current count* rather than a number, 
 Reset join the same stream as the other two:
 
 ```csharp
-Stream<Func<int, int>> edits = new[]
+Stream<Func<int, int>> editsStream = new[]
 {
-    increment.MapTo<Unit, Func<int, int>>(n => n + 1),
-    decrement.MapTo<Unit, Func<int, int>>(n => n - 1),
-    reset.MapTo<Unit, Func<int, int>>(_ => 0)
+    incrementStreamSink.MapTo((int n) => n + 1),
+    decrementStreamSink.MapTo((int n) => n - 1),
+    resetStreamSink.MapTo((int _) => 0)
 }.OrElse();
 
-Cell<int> count = edits.Accum(0, (edit, n) => edit(n));
+Cell<int> countCell = editsStream.Accum(0, (edit, n) => edit(n));
 ```
 
-Everything else is a function of `count`: the label, and whether Reset is enabled. Because they
+Everything else is a function of `countCell`: the label, and whether Reset is enabled. Because they
 are derived rather than assigned, they cannot disagree with each other.
 
 [`SodaFlow.Samples.Counter.ViewModels.Tests`](SodaFlow.Samples.Counter.ViewModels.Tests) clicks the
