@@ -9297,6 +9297,8 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B151LambdaThatCallsItselfInOneLoopThenASample"] = ["SF1003", "SF1004"],
             ["B151LambdaThatRunsItselfForEachChildAndFileThenASample"] = ["SF1004"],
             ["B151LambdaThatRunsItselfForEachChildThenASample"] = ["SF1004"],
+            ["G90AccumFromOnTheUpdatesOfTheLoop"] = ["SF1002"],
+            ["G90SampleOfAccumFromLazyOfTheLoop"] = ["SF1001"],
             ["B134OrElseStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
             ["B134MergeStreamsWithASelectorThatGivesTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsOfRowsThatHoldTheLoop"] = ["SF1002"],
