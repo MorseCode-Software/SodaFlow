@@ -328,7 +328,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                 this.@switch.SelectAfterTheBreak(transaction);
 
             // The last action of the break selects after the failure. See ILastAction.Discard.
-            public override void Discard(Exception cause)
+            public override void Discard()
             {
             }
         }

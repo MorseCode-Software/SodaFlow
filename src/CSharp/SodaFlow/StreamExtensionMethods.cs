@@ -164,6 +164,9 @@ public static class StreamExtensionMethods
     ///     the moment the GC collects.
     ///     Use <see cref="ListenOnceAsync{T}(Stream{T})" /> where the caller cannot
     ///     keep a listener.
+    ///     A transaction that fails does not use up this listener, also where the
+    ///     handler ran in that transaction. The handler then runs again at the next
+    ///     firing.
     /// </remarks>
     public static IListener ListenOnce<T>(this Stream<T> stream, Action<T> handler)
     {
@@ -210,7 +213,9 @@ public static class StreamExtensionMethods
     /// <remarks>
     ///     <para>
     ///         The task gets the value when the transaction of the firing commits.
-    ///         Thus, the value is always from a transaction that committed.
+    ///         Thus, the value is always from a transaction that committed. After a
+    ///         transaction that fails, the task waits for the next firing. The sender
+    ///         of the firing gets the exception.
     ///     </para>
     ///     <para>
     ///         The caller keeps no listener. While the task waits, each source that
@@ -224,14 +229,10 @@ public static class StreamExtensionMethods
 
         TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // The listener gives the outcome of the transaction of the firing: the value after a
-        // commit, and the exception of a transaction that fails. See OnceWithOutcomeAction. The
-        // task holds no listener, and the caller keeps none. Thus, the stream must root the
+        // The listener gives the value after the commit of its transaction. See OnceCommittedAction.
+        // The task holds no listener, and the caller keeps none. Thus, the stream must root the
         // listener from the start, or the garbage collector can remove the wait.
-        IRootableListener listener =
-            stream.ListenOnceWithOutcomeRootableImpl(
-                onCommitted: a => tcs.TrySetResult(a),
-                onFailed: e => tcs.TrySetException(e));
+        IRootableListener listener = stream.ListenOnceRootableImpl(a => tcs.TrySetResult(a));
 
         listener.Root();
 

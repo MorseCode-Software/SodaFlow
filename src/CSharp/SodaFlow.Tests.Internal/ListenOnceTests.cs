@@ -47,58 +47,14 @@ public sealed class ListenOnceTests
         await Assert.That(@out).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
-    // The listener with an outcome is a one-shot listener also. It gives the first of two firings,
-    // after the transaction commits.
-    [Test]
-    public async Task ListenOnceWithOutcomeGivesOnlyTheFirstOfTwoFiringsInOneTransaction()
-    {
-        Stream<int> stream = new();
-        List<int> committed = [];
-        List<Exception> failed = [];
-        IListener listener = RootedWithOutcome(stream: stream, onCommitted: committed.Add, onFailed: failed.Add);
-
-        TransactionInternal.Apply((transaction, _) =>
-        {
-            stream.Send(transaction: transaction, a: 1);
-            stream.Send(transaction: transaction, a: 2);
-            return UnitInternal.Value;
-        });
-
-        listener.Dispose();
-
-        await Assert.That(committed).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
-        await Assert.That(failed).IsEmpty();
-    }
-
-    [Test]
-    public async Task ListenOnceWithOutcomeAfterTwoFiringsInItsTransactionGivesOnlyTheFirst()
-    {
-        Stream<int> stream = new();
-        List<int> committed = [];
-        List<Exception> failed = [];
-
-        IListener listener =
-            TransactionInternal.Apply((transaction, _) =>
-            {
-                stream.Send(transaction: transaction, a: 1);
-                stream.Send(transaction: transaction, a: 2);
-                return RootedWithOutcome(stream: stream, onCommitted: committed.Add, onFailed: failed.Add);
-            });
-
-        listener.Dispose();
-
-        await Assert.That(committed).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
-        await Assert.That(failed).IsEmpty();
-    }
-
-    // The first firing ends the listener. Without that, each call leaves a listener on the stream
+    // The first commit ends the listener. Without that, each call leaves a listener on the stream
     // for the life of the stream. Each firing after it then queues an entry for nothing.
     [Test]
-    public async Task ListenOnceWithOutcomeLeavesNoListenerOnTheStreamAfterItsFiring()
+    public async Task ARootedListenOnceLeavesNoListenerOnTheStreamAfterItsFiring()
     {
         Stream<int> stream = new();
         List<int> committed = [];
-        IListener listener = RootedWithOutcome(stream: stream, onCommitted: committed.Add, onFailed: static _ => { });
+        IListener listener = Rooted(stream: stream, handler: committed.Add);
         int before = CountListeners(stream);
 
         TransactionInternal.Apply((transaction, _) =>
@@ -115,15 +71,14 @@ public sealed class ListenOnceTests
     }
 
     // The stream fires, and the transaction fails before the entry of the listener runs. The
-    // listener gets the exception of the transaction, and that firing ends the listener also.
+    // listener stays on the stream, and the next firing ends it.
     [Test]
-    public async Task ListenOnceWithOutcomeGetsTheExceptionOfAFiringThatATransactionDiscardsAndLeavesNoListener()
+    public async Task ARootedListenOnceStaysAfterAFiringThatATransactionDiscards()
     {
         Stream<int> stream = new();
         List<int> committed = [];
-        List<Exception> failed = [];
         InvalidOperationException fromBody = new("The test fails this transaction.");
-        IListener listener = RootedWithOutcome(stream: stream, onCommitted: committed.Add, onFailed: failed.Add);
+        IListener listener = Rooted(stream: stream, handler: committed.Add);
 
         await Assert.That(() =>
                 TransactionInternal.Apply<UnitInternal>((transaction, _) =>
@@ -135,8 +90,15 @@ public sealed class ListenOnceTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(committed).IsEmpty();
-        await Assert.That(failed.Count).IsEqualTo(1);
-        await Assert.That(failed[0]).IsSameReferenceAs(fromBody);
+        await Assert.That(CountListeners(stream)).IsEqualTo(1);
+
+        TransactionInternal.Apply((transaction, _) =>
+        {
+            stream.Send(transaction: transaction, a: 2);
+            return UnitInternal.Value;
+        });
+
+        await Assert.That(committed).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
         await Assert.That(CountListeners(stream)).IsEqualTo(0);
 
         listener.Dispose();
@@ -152,17 +114,6 @@ public sealed class ListenOnceTests
         }
 
         return count;
-    }
-
-    // The one-shot listener with an outcome that ListenOnceAsync makes. A root holds it from the
-    // start.
-    private static IListener RootedWithOutcome(Stream<int> stream, Action<int> onCommitted, Action<Exception> onFailed)
-    {
-        IRootableListener listener =
-            stream.ListenOnceWithOutcomeRootableImpl(onCommitted: onCommitted, onFailed: onFailed);
-
-        listener.Root();
-        return listener;
     }
 
     // The one-shot listener that ListenOnceAsync makes. A root holds it from the start.

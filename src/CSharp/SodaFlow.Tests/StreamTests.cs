@@ -2515,32 +2515,89 @@ public sealed class StreamTests
         await Assert.That(exception?.CancellationToken).IsEqualTo(cts.Token);
     }
 
-    // The task gives the value of the stream, thus only a transaction that committed can give that
-    // value. Here a second listener throws after the listener of the task ran, and the
-    // transaction fails. The task must fail with the exception of that transaction. Before, the
-    // task completed with a value that no stream committed.
+    // A11: a transaction that fails did not occur. Thus, Once, ListenOnce, and ListenOnceAsync wait
+    // for the next firing that commits. Before, the task failed with the exception of an unrelated
+    // listener, and ListenOnce was used up or not by the sequence of the two listeners.
+    //
+    // The first listener comes to the stream before the three, and the last one after them.
     [Test]
-    public async Task ListenOnceAsync_WhenAListenerAfterItThrows_FailsTheTaskWithTheExceptionOfTheTransaction()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task OnceAndListenOnceAndListenOnceAsync_AfterATransactionThatFails_TakeTheNextFiring(bool firstThrows)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
-        InvalidOperationException fromListener = new("The test fails this transaction.");
+        List<int> onceValues = [];
+        List<int> listenOnceValues = [];
+
+        using IListener firstListener = streamSink.Listen(x => ThrowAtOne(x: x, throws: firstThrows));
+        using IListener onceListener = streamSink.Once().Listen(onceValues.Add);
+        using IListener listenOnceListener = streamSink.ListenOnce(listenOnceValues.Add);
         Task<int> task = streamSink.ListenOnceAsync();
 
-        // The two maps put this listener after the listener of the task.
-        using IListener throwerListener =
-            streamSink.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
+        // The two maps put this listener after the three.
+        using IListener lastListener =
+            streamSink.Map(static x => x).Map(static x => x).Listen(x => ThrowAtOne(x: x, throws: !firstThrows));
 
         await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(task.IsFaulted).IsTrue();
-        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromListener);
+        await Assert.That(task.IsCompleted).IsFalse();
+
+        streamSink.Send(2);
+        streamSink.Send(3);
+
+        // Without this line here and below, a wait that did not take the firing makes the test hang.
+        await Assert.That(task.IsCompleted).IsTrue();
+        await Assert.That(await task).IsEqualTo(2);
+
+        // A handler of Listen runs in the transaction. Thus, it can get the value of a transaction that
+        // then fails, and it gets the value of the next one also.
+        int[] expected = firstThrows ? [2] : [1, 2];
+
+        await Assert.That(onceValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(listenOnceValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+
+        return;
+
+        static void ThrowAtOne(int x, bool throws)
+        {
+            if (throws && x == 1)
+            {
+                throw new InvalidOperationException("The test fails this transaction.");
+            }
+        }
+    }
+
+    // The handler itself fails the transaction. The next firing goes to it again.
+    [Test]
+    public async Task ListenOnce_WhenItsHandlerThrows_GivesTheNextFiringToTheHandler()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> @out = [];
+
+        using IListener listener =
+            streamSink.ListenOnce(x =>
+            {
+                @out.Add(x);
+
+                if (x == 1)
+                {
+                    throw new InvalidOperationException("The handler throws.");
+                }
+            });
+
+        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
+
+        streamSink.Send(2);
+        streamSink.Send(3);
+
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
 
     // The sample phase of a transaction makes the first value of a cell that the transaction
     // builds, and that phase comes after each listener. A throw there fails the transaction after
     // the listener of the task ran.
     [Test]
-    public async Task ListenOnceAsync_WhenTheFirstValueOfANewCellThrows_FailsTheTaskWithThatException()
+    public async Task ListenOnceAsync_WhenTheFirstValueOfANewCellThrows_WaitsForTheNextFiring()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         CellSink<int> cellSink = Cell.CreateSink(0);
@@ -2555,8 +2612,12 @@ public sealed class StreamTests
                 }))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(task.IsFaulted).IsTrue();
-        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromCell);
+        await Assert.That(task.IsCompleted).IsFalse();
+
+        streamSink.Send(2);
+
+        await Assert.That(task.IsCompleted).IsTrue();
+        await Assert.That(await task).IsEqualTo(2);
     }
 
     // The value arrives when the transaction commits. A listener that runs after the listener of
@@ -2581,44 +2642,30 @@ public sealed class StreamTests
 
     // The stream fired, and the transaction failed before the listener of the task ran. An operator
     // below the stream threw, and each operator comes before the listeners. The value is not from
-    // a transaction that committed, thus the task fails with the exception of that transaction.
+    // a transaction that committed, thus the task waits for the next firing.
     [Test]
-    public async Task ListenOnceAsync_WhenAnOperatorThrowsAfterTheStreamFired_FailsTheTaskWithThatException()
+    public async Task ListenOnceAsync_WhenAnOperatorThrowsAfterTheStreamFired_WaitsForTheNextFiring()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromOperator = new("An operator throws.");
         Task<int> task = streamSink.ListenOnceAsync();
 
-        using IListener otherListener = streamSink.Map<int, int>(_ => throw fromOperator).Listen(static _ => { });
+        using IListener otherListener = streamSink.Map(x => x == 1 ? throw fromOperator : x).Listen(static _ => { });
 
         await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(task.IsFaulted).IsTrue();
-        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromOperator);
-    }
+        await Assert.That(task.IsCompleted).IsFalse();
 
-    // A listener that came to the stream first runs first. It throws, and the listener of the task
-    // does not run. The stream fired in that transaction, thus the task fails as above.
-    [Test]
-    public async Task ListenOnceAsync_WhenAListenerBeforeItThrows_FailsTheTaskWithThatException()
-    {
-        StreamSink<int> streamSink = Stream.CreateSink<int>();
-        InvalidOperationException fromListener = new("The test fails this transaction.");
+        streamSink.Send(2);
 
-        using IListener firstListener = streamSink.Listen(_ => throw fromListener);
-
-        Task<int> task = streamSink.ListenOnceAsync();
-
-        await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(task.IsFaulted).IsTrue();
-        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromListener);
+        await Assert.That(task.IsCompleted).IsTrue();
+        await Assert.That(await task).IsEqualTo(2);
     }
 
     // The listener comes to the stream in a transaction in which the stream fired before. The
     // transaction sends that firing to the new listener at its end, and here it fails before that.
     [Test]
-    public async Task ListenOnceAsync_WhenItComesAfterTheFiringInATransactionThatFails_FailsTheTask()
+    public async Task ListenOnceAsync_WhenItComesAfterTheFiringInATransactionThatFails_WaitsForTheNextFiring()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromOperator = new("An operator throws.");
@@ -2631,15 +2678,19 @@ public sealed class StreamTests
 
                     return x;
                 })
-                .Map<int, int>(_ => throw fromOperator)
+                .Map(x => x == 1 ? throw fromOperator : x)
                 .Listen(static _ => { });
 
         await Assert.That(() => streamSink.Send(1)).ThrowsExactly<InvalidOperationException>();
 
         Task<int> started = task ?? throw new InvalidOperationException("The map did not run.");
 
-        await Assert.That(started.IsFaulted).IsTrue();
-        await Assert.That(started.Exception?.InnerException).IsSameReferenceAs(fromOperator);
+        await Assert.That(started.IsCompleted).IsFalse();
+
+        streamSink.Send(2);
+
+        await Assert.That(started.IsCompleted).IsTrue();
+        await Assert.That(await started).IsEqualTo(2);
     }
 
     // The same listener in a transaction that commits gets the firing that came before it.
@@ -2705,22 +2756,35 @@ public sealed class StreamTests
     }
 
     // A posted action runs in a transaction of its own. The firing here is in a posted action
-    // whose transaction fails, thus the task fails with the exception of that transaction.
+    // whose transaction fails, thus the task waits for the next firing.
     [Test]
-    public async Task ListenOnceAsync_WhenTheFiringIsInAPostedActionWhoseTransactionFails_FailsTheTask()
+    public async Task ListenOnceAsync_WhenTheFiringIsInAPostedActionWhoseTransactionFails_WaitsForTheNextFiring()
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
         InvalidOperationException fromListener = new("The test fails this transaction.");
         Task<int> task = streamSink.ListenOnceAsync();
 
         using IListener throwerListener =
-            streamSink.Map(static x => x).Map(static x => x).Listen(_ => throw fromListener);
+            streamSink.Map(static x => x)
+                .Map(static x => x)
+                // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
+                .Listen(x =>
+                {
+                    if (x == 1)
+                    {
+                        throw fromListener;
+                    }
+                });
 
         await Assert.That(() => Transaction.RunVoid(() => Transaction.Post(() => streamSink.Send(1))))
             .ThrowsExactly<InvalidOperationException>();
 
-        await Assert.That(task.IsFaulted).IsTrue();
-        await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(fromListener);
+        await Assert.That(task.IsCompleted).IsFalse();
+
+        streamSink.Send(2);
+
+        await Assert.That(task.IsCompleted).IsTrue();
+        await Assert.That(await task).IsEqualTo(2);
     }
 
     // A posted action that throws does not fail the transaction that posted it, which committed

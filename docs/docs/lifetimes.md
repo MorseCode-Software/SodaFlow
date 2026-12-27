@@ -64,6 +64,10 @@ drops it, for as long as yours lives. A switch is held by the outer cell and by 
 stream or cell that it selects now, so `Cell.Constant(s).SwitchS().ListenOnceAsync()` waits for
 as long as `s` lives.
 
+The task gets its value when the transaction of the firing commits. A transaction that fails counts
+as if it never ran, so after one the task waits for the next firing, and the exception goes to the
+code that sent the value. `Once` and `ListenOnce` follow the same rule.
+
 When nothing can fire the stream anymore, because every one of those sources is unreachable,
 the wait goes away with them. The task then never completes, and the code after the `await`
 never runs. No exception arrives, and a `finally` block in that method does not run. A token

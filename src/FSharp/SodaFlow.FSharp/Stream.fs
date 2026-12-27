@@ -126,6 +126,9 @@ let listenOn (post: Action -> unit) handler (stream: Stream<_>) : IListener =
 ///     that first firing arrives. A call that discards the handle compiles, and the handler then runs
 ///     or does not run according to when a GC collects it. Use <c>listenOnceAsync</c> where the
 ///     caller cannot keep the handle.
+///
+///     A transaction that fails does not use up this listener, also where the handler ran in that
+///     transaction. The handler then runs again at the next firing.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOnce handler (stream: Stream<_>) =
@@ -133,21 +136,13 @@ let listenOnce handler (stream: Stream<_>) =
 
 // Async.AwaitTask sends a canceled task to the exception continuation, thus the async faults. This
 // sends it to the cancellation continuation, thus the async cancels. Only listenOnceAsync completes
-// the task. It gives a value, a cancellation, or the exception of a transaction that failed. The
-// async raises that exception, and not the AggregateException in which the task holds it.
+// the task. It gives a value or a cancellation, thus the task never faults.
 let private awaitValueOrCancellation (token: CancellationToken) (task: Task<_>) =
-    Async.FromContinuations(fun (cont, econt, ccont) ->
+    Async.FromContinuations(fun (cont, _, ccont) ->
         task.ContinueWith(
             (fun (t: Task<_>) ->
                 if t.IsCanceled then
                     ccont (OperationCanceledException token)
-                elif t.IsFaulted then
-                    match t.Exception with
-                    | null -> econt (InvalidOperationException "The task faulted with no exception.")
-                    | failure ->
-                        match failure.InnerException with
-                        | null -> econt failure
-                        | cause -> econt cause
                 else
                     cont t.Result),
             CancellationToken.None,
@@ -175,25 +170,17 @@ let private awaitValueOrCancellation (token: CancellationToken) (task: Task<_>) 
 ///     continuation with the transaction lock.
 ///
 ///     The value arrives when the transaction of the firing commits. Thus, the value is always from
-///     a transaction that committed.
+///     a transaction that committed. After a transaction that fails, the async waits for the next
+///     firing. The sender of the firing gets the exception.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenOnceAsync (stream: Stream<_>) =
     let tcs = TaskCompletionSource<_> TaskCreationOptions.RunContinuationsAsynchronously
 
-    // The listener gives the outcome of the transaction of the firing: the value after a commit,
-    // and the exception of a transaction that fails. See OnceWithOutcomeAction.
-    //
-    // An async that never runs never awaits the task. A faulted task that no code observes raises
-    // UnobservedTaskException at its finalization. Thus, the read of Exception marks it as
-    // observed. An await of the task still raises the exception.
+    // The listener gives the value after the commit of its transaction. See OnceCommittedAction.
+    // The task never faults. Thus, an async that never runs leaves no unobserved exception.
     let listener =
-        stream.ListenOnceWithOutcomeRootableImpl(
-            Action<_>(fun a -> tcs.TrySetResult(a) |> ignore),
-            Action<exn>(fun e ->
-                if tcs.TrySetException(e) then
-                    tcs.Task.Exception |> ignore)
-        )
+        stream.ListenOnceRootableImpl(Action<_>(fun a -> tcs.TrySetResult(a) |> ignore))
 
     async {
         let! ct = Async.CancellationToken

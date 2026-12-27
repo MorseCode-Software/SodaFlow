@@ -266,10 +266,10 @@ The published pages say that a block that throws sends nothing, and stop there, 
 - **`ListenOn`.** It calls its post function only at the commit, so a value of a failed transaction does not reach the
   queue. A throw from the post function comes after the commit, so it does not fail the transaction. The other listeners
   and the posted actions run, and then the code that ended the transaction gets the exception.
-- **`ListenOnceAsync`.** A transaction that fails after the stream fired gives the task its exception and no value. That
-  holds also where the transaction fails before the listener runs, for example where an operator below the stream
-  throws. A transaction that fails before the stream fires, in its body or in an operator above the stream, gives the
-  stream no firing, and the task waits for the next one.
+- **`Once`, `ListenOnce`, and `ListenOnceAsync`.** A transaction that fails does not use them up, wherever it fails, and
+  the next firing that commits is the one they take. The task of `ListenOnceAsync` never faults, so a wait that nobody
+  awaits leaves no unobserved exception. The handler of `ListenOnce` runs in the transaction, as the one of `Listen`
+  does, so it can run for a firing whose transaction then fails, and it runs again at the next one.
 
 ### Limits on deferred work
 
@@ -1306,11 +1306,9 @@ the start of each transaction, the scheduling with its timer thread, and the clo
 keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce` does. Thus,
 the two packages share one copy, and they cannot drift.
 
-A one-shot listener gives the outcome of the transaction of its firing, and `ListenOnceAsync` and `listenOnceAsync` use
-it. It gives the value once that transaction has committed, and the exception of a transaction that fails after the
-stream fired, also where the transaction fails before the listener runs. For that, a transaction that fails tells each
-queued step that it discards which exception failed it, and a step that carried a firing passes that on to a listener
-that asks for it. Only this listener asks.
+A one-shot listener ends at a commit and not at a firing. The one under `ListenOnceAsync` and `listenOnceAsync` gives its
+value in an after-last action, so the value is always from a transaction that committed, and a transaction that fails
+leaves the listener as it was.
 
 `TransactionInternal.AfterLast` takes an action that runs after every last action, with an alternative for a transaction
 that fails that runs after every discard. `TransactionInternal.Outcome` is a small object a transaction allocates on
@@ -1324,14 +1322,16 @@ runs there, whether the transaction committed, and read the cell when it cannot 
 `SodaFlow.Bindable.ObjectModel.Core` uses them so that a one-way bindable value never shows a value from a transaction
 that failed.
 
-`ListenOnceImpl`, which the language packages give as `ListenOnce`, and the one-shot listener under `ListenOnceAsync`
-get their handle inside the transaction that attaches them, so no firing on another thread can come between the two. The
-handler ignores a second firing in one transaction, as `OnceImpl` does. No stream in the public API fires twice in one
-transaction, so that part guards against a defect in this library rather than anything a caller can do.
+`ListenOnceImpl`, which the language packages give as `ListenOnce`, and `ListenOnceRootableImpl`, the one-shot listener
+under `ListenOnceAsync`, ignore a second firing in one transaction, as `OnceImpl` does. No stream in the public API fires
+twice in one transaction, so that part guards against a defect in this library rather than anything a caller can do. The
+rootable one gets its handle inside the transaction that attaches it, so no firing on another thread can come between the
+two.
 
 `ListenOnceRootableImpl` gives an `IRootableListener`. It is a one-shot listener that is weak until `Root` is called and
-is held by the stream after that, until its first firing or its `Dispose`. A `Root` after either of those does nothing.
-The `listenOnceAsync` of `SodaFlow.FSharp` uses it so that an async that never runs leaves no listener behind.
+is held by the stream after that, until the first firing that commits or its `Dispose`. A `Root` after either of those
+does nothing. The `listenOnceAsync` of `SodaFlow.FSharp` uses it so that an async that never runs leaves no listener
+behind.
 
 `TransactionInternal.AfterReleaseImpl` runs an action on the calling thread once the outermost transaction has released
 the transaction lock, including when that transaction failed. Outside a transaction it runs the action at once. Actions

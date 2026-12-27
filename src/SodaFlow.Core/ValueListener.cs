@@ -120,7 +120,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
                 value: this.listener.Source.SampleNoTransaction(),
                 initial: true);
 
-        public override void Discard(Exception cause) => this.listener.ValueDiscarded();
+        public override void Discard() => this.listener.ValueDiscarded();
     }
 
     private sealed class SendEntry(in ValueListener<T> listener) : TransactionInternal.Entry(listener.target)
@@ -129,7 +129,7 @@ internal abstract class ValueListener<T> : StreamAction<T>
 
         public override void Execute(TransactionInternal transaction) => this.listener.Send(transaction);
 
-        public override void Discard(Exception cause)
+        public override void Discard()
         {
             this.listener.Clear();
             this.listener.ValueDiscarded();

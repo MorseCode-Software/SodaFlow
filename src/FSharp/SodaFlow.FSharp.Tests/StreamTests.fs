@@ -1557,51 +1557,71 @@ type ``Stream Tests``() =
 
     /// The async gives the value of the stream, thus only a transaction that committed can give
     /// that value. A second listener throws after the listener of the async ran, and the
-    /// transaction fails. The async must raise the exception of that transaction. The two maps put
-    /// the listener that throws after the listener of the async.
+    /// transaction fails. The async must wait for the next firing. The two maps put the listener
+    /// that throws after the listener of the async. ListenOnce has the same rule.
     [<Test>]
-    member _.``listenOnceAsync raises the exception of a transaction that fails after its listener ran``() =
+    member _.``listenOnceAsync and listenOnce wait after a transaction that fails after their listeners ran``() =
         task {
             let streamSink = sinkS<int>()
-            let fromListener = InvalidOperationException "The test fails this transaction."
+            let out = List<int>()
+            use _listener = streamSink |> listenOnceS out.Add
             let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             use _thrower =
-                streamSink |> mapS id |> mapS id |> listenS (fun (_: int) -> raise fromListener)
+                streamSink
+                |> mapS id
+                |> mapS id
+                |> listenS (fun x ->
+                    if x = 1 then
+                        raise (InvalidOperationException "The test fails this transaction."))
 
             do! Expect.Throws<InvalidOperationException>(fun () -> streamSink |> sendS 1)
+            do! Expect.False t.IsCompleted
 
-            // The delay stops the wait where the task does not end, thus the test fails and does
-            // not hang.
+            streamSink |> sendS 2
+            streamSink |> sendS 3
+
+            // Without this, a wait that did not take the firing makes the test hang. The async ends on a
+            // different thread.
             let! _ = Task.WhenAny [| t :> Task; Task.Delay 5000 |]
-            do! Expect.Equal(TaskStatus.Faulted, t.Status)
-            do! Expect.Same(fromListener, t.Exception.InnerException)
+            do! Expect.True t.IsCompleted
+            let! r = t
+            do! Expect.Equal(2, r)
+            do! Expect.Sequence([ 1; 2 ], out)
         }
 
     /// The stream fired, and an operator below it threw before the listener of the async ran. The
-    /// value is not from a transaction that committed, thus the async raises that exception.
+    /// value is not from a transaction that committed, thus the async waits for the next firing.
     [<Test>]
-    member _.``listenOnceAsync raises the exception of a transaction that fails after the stream fired``() =
+    member _.``listenOnceAsync waits after a transaction that fails after the stream fired``() =
         task {
             let streamSink = sinkS<int>()
-            let fromOperator = InvalidOperationException "An operator throws."
             let t = Async.StartImmediateAsTask(streamSink |> listenOnceAsyncS)
 
             use _other =
                 streamSink
-                |> mapS (fun (_: int) -> raise fromOperator)
+                |> mapS (fun x ->
+                    if x = 1 then
+                        raise (InvalidOperationException "An operator throws.")
+                    else
+                        x)
                 |> listenS (fun (_: int) -> ())
 
             do! Expect.Throws<InvalidOperationException>(fun () -> streamSink |> sendS 1)
+            do! Expect.False t.IsCompleted
 
+            streamSink |> sendS 2
+
+            // Without this, a wait that did not take the firing makes the test hang. The async ends on a
+            // different thread.
             let! _ = Task.WhenAny [| t :> Task; Task.Delay 5000 |]
-            do! Expect.Equal(TaskStatus.Faulted, t.Status)
-            do! Expect.Same(fromOperator, t.Exception.InnerException)
+            do! Expect.True t.IsCompleted
+            let! r = t
+            do! Expect.Equal(2, r)
         }
 
-    /// An async that never runs does not observe the exception that its listener gets. The check
-    /// for an unobserved task exception after each test fails this test if the task keeps that
-    /// fault unobserved.
+    /// An async that never runs does not observe its task. The check for an unobserved task
+    /// exception after each test fails this test if a transaction that fails puts a fault there.
     [<Test>]
     member _.``listenOnceAsync that never runs leaves no unobserved exception after a transaction that fails``() =
         task {

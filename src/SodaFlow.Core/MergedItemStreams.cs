@@ -663,7 +663,7 @@ internal sealed class MergedItemStreams<TList, TItem, TEvent, TOut>
 
         public override void Execute(TransactionInternal transaction) => this.owner.SelectFromTheList(transaction);
 
-        public override void Discard(Exception cause) => TransactionInternal.AfterFailureImpl(this.owner);
+        public override void Discard() => TransactionInternal.AfterFailureImpl(this.owner);
     }
 
     /// <summary>The link of one stream, at its position in the list.</summary>
