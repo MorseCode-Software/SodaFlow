@@ -346,6 +346,72 @@ internal sealed class ListenerCodeFixTests
                 """);
     }
 
+    // The name of the local is a keyword, thus the field needs the @ also.
+    [Test]
+    public async Task ALocalWithTheNameOfAKeywordKeepsItsAtSign()
+    {
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            var @event = clicks.Listen(static _ => { });
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? @event;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        @event = clicks.Listen(static _ => { });
+                    }
+                }
+                """);
+
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            IListener @new;
+                            @new = clicks.Listen(static _ => { });
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? @new;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        @new = clicks.Listen(static _ => { });
+                    }
+                }
+                """);
+    }
+
     [Test]
     public async Task ATypedDeclarationGivesTheFieldItsType()
     {

@@ -249,7 +249,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             taken.Remove(replaced.Name);
         }
 
-        string name = dropped.NameFor(taken);
+        SyntaxToken name = dropped.NameFor(taken);
         ITypeSymbol fieldType = FieldType(dropped);
 
         TypeSyntax typeSyntax = SyntaxFactory.ParseTypeName(fieldType.ToMinimalDisplayString(semanticModel: model, position: owner.SpanStart));
@@ -389,7 +389,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         else
         {
             SyntaxNode scope = statement.FirstAncestorOrSelf<MemberDeclarationSyntax>() ?? root;
-            string name = dropped.NameFor(dropped.NamesNear(scope));
+            SyntaxToken name = dropped.NameFor(dropped.NamesNear(scope));
 
             replacement =
                 SyntaxFactory.LocalDeclarationStatement(
