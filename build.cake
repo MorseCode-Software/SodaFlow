@@ -10,8 +10,9 @@
 //     dotnet tool restore
 //     dotnet cake
 //
-// which restores, builds, tests with coverage, packs, and runs the inspection. Publishing is
-// deliberately not part of the default target; see the Publish task.
+// which restores, builds, tests, packs, checks the packages against the published ones, tests again
+// with coverage, and runs the inspection. Publishing is deliberately not part of the default target;
+// see the Publish task.
 //
 // On CI the tasks are driven one phase at a time, with --exclusive, so that a failure is
 // attributed to the phase it happened in rather than all of them reading as a build failure. The
