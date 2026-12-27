@@ -13,7 +13,10 @@ Changed: a per-key cell of a view now compares a state or an identity that is a 
 its Equals. The cell compares the two sides of a change in two cases. One case is a change that removes the key and
 inserts it again. The other case is an edit in the transaction of a new order, predicate, or page. Before, a cell that
 found the two sides equal in those cases kept the old value. Now, it fires for a new instance, and it does not fire for
-the same instance. For a state or an identity that is a value type, Equals still decides.
+the same instance. On .NET 6 and later, a state or an identity that is a value type with no references compares by its
+bytes. The cell then fires for new bytes, also when Equals tells that the two values are equal. For a value type that
+holds a reference, and for each value type on .NET Framework, the cell still asks Equals in those two cases. Thus, it
+can keep the old value when Equals does not see the change.
 
 Fixed: a transaction that failed while a collection or a view sent a change to its per-key cells could make a later
 cell stop. When the change found the key of a cell that no code held, and then failed, the router kept that key in a

@@ -431,11 +431,11 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         return (identity
                 && (!this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
                     || !this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
-                    || !IsSamePart(before: identityBefore, after: identityAfter)))
+                    || !IsSamePart(before: ref identityBefore, after: ref identityAfter)))
             || (state
                 && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
                     || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                    || !IsSamePart(before: stateBefore, after: stateAfter)));
+                    || !IsSamePart(before: ref stateBefore, after: ref stateAfter)));
     }
 
     /// <summary>
@@ -473,8 +473,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///         A reset names no key, thus each key on its two sides comes here. A new
     ///         order or a new page leaves most keys with equal parts, and those keys
     ///         have no change. <see cref="IsSamePart{T}" /> decides. Thus, a part
-    ///         that is a class compares by reference, and a value type compares
-    ///         with its default Equals.
+    ///         that is a class compares by reference. A value type with no
+    ///         references compares by its bytes on .NET 6 and later, and each other
+    ///         value type compares with its default Equals.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
@@ -526,7 +527,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return true;
         }
 
-        if (identity && !IsSamePart(before: identityBefore, after: identityAfter))
+        if (identity && !IsSamePart(before: ref identityBefore, after: ref identityAfter))
         {
             return true;
         }
@@ -534,7 +535,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         return state
             && (!this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
                 || !this.After.StatesImpl.TryGetState(key: key, state: out TState? stateAfter)
-                || !IsSamePart(before: stateBefore, after: stateAfter));
+                || !IsSamePart(before: ref stateBefore, after: ref stateAfter));
     }
 
     /// <summary>
@@ -550,16 +551,37 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     </para>
     ///     <para>
     ///         A part that is a value type has no instance. A part that no edit
-    ///         touched and a part that an edit gave again are then the same to this
-    ///         code. Thus, the default Equals of the type decides. A test that tells
-    ///         each value apart makes each cell of the two sides fire at a reset that
-    ///         comes with an edit.
+    ///         touched has the same bytes on the two sides. On .NET 6 and later, a
+    ///         value type with no references thus compares by its bytes. A part with
+    ///         new bytes has a change, also when its Equals tells that it is equal.
+    ///     </para>
+    ///     <para>
+    ///         Each other value type asks its default Equals. That is a value type
+    ///         that holds references, and each value type on .NET Framework and .NET
+    ///         Standard. A test that is never equal makes each cell of the key fire
+    ///         when the key only shifts in a window. Thus, this code does not use
+    ///         one. A cell can then keep an old value when Equals does not see the
+    ///         change.
+    ///     </para>
+    ///     <para>
+    ///         The two parts come by reference, from the out parameters of the two
+    ///         lookups. A comparison of bytes thus reads each part where it is, and
+    ///         the JIT does not copy it.
     ///     </para>
     /// </remarks>
-    private static bool IsSamePart<T>(T before, T after) =>
+    // ReSharper disable NullableWarningSuppressionIsUsed - A value type is not null, and .NET Framework has no AllowNull on Equals.
+#if NET
+    private static bool IsSamePart<T>(ref T? before, ref T? after) =>
         typeof(T).IsValueType
-            ? EqualityComparer<T>.Default.Equals(x: before, y: after)
+            ? SameInstanceComparer<T>.ComparesBytes
+                ? SameInstanceComparer<T>.HaveSameValue(x: ref before, y: ref after)
+                : EqualityComparer<T>.Default.Equals(x: before, y: after)
             : ReferenceEquals(objA: before, objB: after);
+#else
+    private static bool IsSamePart<T>(ref T? before, ref T? after) =>
+        typeof(T).IsValueType ? EqualityComparer<T>.Default.Equals(x: before!, y: after!) : ReferenceEquals(objA: before, objB: after);
+#endif
+    // ReSharper restore NullableWarningSuppressionIsUsed
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
     private MaybeInternal<TProjected> ProjectItem<TProjected>(

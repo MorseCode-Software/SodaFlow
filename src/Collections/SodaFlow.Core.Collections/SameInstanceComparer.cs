@@ -47,6 +47,18 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     {
     }
 
+    /// <summary>
+    ///     True when this comparer compares two values of the type by their bytes.
+    ///     That is a value type with no references, on .NET 6 and later.
+    /// </summary>
+    /// <remarks>The JIT makes this property a constant for each type.</remarks>
+    internal static bool ComparesBytes =>
+#if NET
+        typeof(T).IsValueType && !RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+#else
+        false;
+#endif
+
 #if NET
     /// <inheritdoc />
     /// <remarks>
@@ -54,9 +66,32 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     ///     gets no box, and the code for each type has one path.
     /// </remarks>
     public bool Equals(T? x, T? y) =>
-        typeof(T).IsValueType
-            ? !RuntimeHelpers.IsReferenceOrContainsReferences<T>() && HaveSameBytes(x: ref x, y: ref y)
-            : ReferenceEquals(objA: x, objB: y);
+        typeof(T).IsValueType ? ComparesBytes && HaveSameValue(x: ref x, y: ref y) : ReferenceEquals(objA: x, objB: y);
+
+    /// <summary>
+    ///     True when two values have the same bytes. Call this only when
+    ///     <see cref="ComparesBytes" /> is true.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The Equals of a primitive integer, a char, and a Guid compares the
+    ///         bytes. Such a type thus uses its default comparer, which is fastest.
+    ///     </para>
+    ///     <para>
+    ///         The two values come by reference. A caller that has each value in a
+    ///         local, such as an out parameter, gives that local. This code then
+    ///         reads the bytes where they are, and the JIT does not copy them.
+    ///     </para>
+    ///     <para>
+    ///         Each method of the comparison is inlined. The JIT removes the tests
+    ///         of the type and of its size only after it inlines the method. Without
+    ///         the attribute, it does not inline a method of this size, and each
+    ///         comparison then costs a call.
+    ///     </para>
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool HaveSameValue(ref T? x, ref T? y) =>
+        EqualsComparesBytes ? EqualityComparer<T>.Default.Equals(x: x, y: y) : HaveSameBytes(x: ref x, y: ref y);
 #else
     /// <inheritdoc />
     /// <remarks>The JIT removes the test of the type, thus a value type gets no box.</remarks>
@@ -67,11 +102,29 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     public int GetHashCode(T obj) => typeof(T).IsValueType ? 0 : RuntimeHelpers.GetHashCode(obj);
 
 #if NET
+    /// <summary>True when the default Equals of the type compares its bytes.</summary>
+    private static bool EqualsComparesBytes =>
+        typeof(T) == typeof(int)
+        || typeof(T) == typeof(uint)
+        || typeof(T) == typeof(long)
+        || typeof(T) == typeof(ulong)
+        || typeof(T) == typeof(short)
+        || typeof(T) == typeof(ushort)
+        || typeof(T) == typeof(byte)
+        || typeof(T) == typeof(sbyte)
+        || typeof(T) == typeof(char)
+        || typeof(T) == typeof(nint)
+        || typeof(T) == typeof(nuint)
+        || typeof(T) == typeof(Guid);
+
     /// <summary>True when the bytes of two values of a type with no references are the same.</summary>
     /// <remarks>
-    ///     A type of 1, 2, 4, or 8 bytes compares as one integer. Each other size
-    ///     compares as a span of bytes.
+    ///     A type of 1, 2, 4, or 8 bytes compares as one integer. A type of 12
+    ///     bytes compares as an integer of 8 bytes and one of 4 bytes, and a type
+    ///     of 16 bytes as two integers of 8 bytes. Each other size compares as a
+    ///     span of bytes.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HaveSameBytes(ref T? x, ref T? y)
     {
         ref byte left = ref Unsafe.As<T?, byte>(ref x);
@@ -80,12 +133,24 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
         return Unsafe.SizeOf<T>() switch
         {
             1 => left == right,
-            2 => Unsafe.ReadUnaligned<ushort>(ref left) == Unsafe.ReadUnaligned<ushort>(ref right),
-            4 => Unsafe.ReadUnaligned<uint>(ref left) == Unsafe.ReadUnaligned<uint>(ref right),
-            8 => Unsafe.ReadUnaligned<ulong>(ref left) == Unsafe.ReadUnaligned<ulong>(ref right),
+            2 => Read<ushort>(source: ref left, offset: 0) == Read<ushort>(source: ref right, offset: 0),
+            4 => Read<uint>(source: ref left, offset: 0) == Read<uint>(source: ref right, offset: 0),
+            8 => Read<ulong>(source: ref left, offset: 0) == Read<ulong>(source: ref right, offset: 0),
+            12 => ((Read<ulong>(source: ref left, offset: 0) ^ Read<ulong>(source: ref right, offset: 0))
+                    | (Read<uint>(source: ref left, offset: 8) ^ Read<uint>(source: ref right, offset: 8)))
+                == 0,
+            16 => ((Read<ulong>(source: ref left, offset: 0) ^ Read<ulong>(source: ref right, offset: 0))
+                    | (Read<ulong>(source: ref left, offset: 8) ^ Read<ulong>(source: ref right, offset: 8)))
+                == 0,
             _ => MemoryMarshal.CreateReadOnlySpan(reference: ref left, length: Unsafe.SizeOf<T>())
                 .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(reference: ref right, length: Unsafe.SizeOf<T>()))
         };
     }
+
+    /// <summary>Reads an integer at the offset in bytes.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static TInteger Read<TInteger>(ref byte source, int offset)
+        where TInteger : unmanaged =>
+        Unsafe.ReadUnaligned<TInteger>(source: ref Unsafe.Add(source: ref source, elementOffset: offset));
 #endif
 }
