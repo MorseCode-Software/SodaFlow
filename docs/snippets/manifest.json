@@ -1,0 +1,59 @@
+{
+  // The entries of the keys of the code blocks of the documentation, by language, in the order of the pages.
+  // "Code blocks of the documentation" in CONTRIBUTING.md tells what each member does.
+  //
+  // An "after" line with System.GC.KeepAlive stands for the rest of a program, which reads the local that the
+  // block makes. Without it, the loop analyzer reports SF2001 on a block that is a part of a program. The three
+  // SF2001 in "diagnostics" are on blocks that the pages mark "Wrong".
+  "csharp": {
+    "async/the-shape-of-it/1": { "after": [ "System.GC.KeepAlive(status);" ] },
+    "async/work-with-no-result/1": { "after": [ "System.GC.KeepAlive(saving);" ] },
+    "async/concurrency-strategies/1": { "after": [ "System.GC.KeepAlive(status);" ] },
+    "async/a-strategy-of-your-own/1": { "stubs": "none" },
+    "async/calling-a-pipeline-from-inside-an-operation/1": { "after": [ "System.GC.KeepAlive(batcher);" ] },
+    "async/building-a-result-in-the-transaction/1": { "after": [ "System.GC.KeepAlive(status);" ] },
+    "bindable/running-a-listener-on-the-ui-thread/1": { "after": [ "System.GC.KeepAlive(statusListener);" ] },
+    "bindable/disposal/1": { "class": "AccountViewModel" },
+    "collections/everything-that-can-change-it-is-declared-at-construction/1": {
+      "skip": "An excerpt: the page writes ... for the three streams."
+    },
+    "collections/binding-a-list/1": { "skip": "D73: the page has a compile error; fixed by its own item" },
+    "collections/a-total-over-a-view/1": { "skip": "An excerpt: a comment stands for the arguments of Fold." },
+    "functional/maybet/1": { "stubs": "none" },
+    "getting-started/install/1": { "stubs": "none" },
+    "getting-started/your-first-program/1": { "stubs": "none", "expect": [ "0", "2", "9" ] },
+    "getting-started/build-your-graph-inside-a-transaction/1": {
+      "skip": "An excerpt: ... stands for the graph."
+    },
+    "lifetimes/the-mistake-that-fails-silently/1": { "diagnostics": [ "SF2001", "SF2001" ] },
+    "lifetimes/do-not-send-from-inside-a-handler/1": { "after": [ "System.GC.KeepAlive(l);" ] },
+    "loops/writing-a-loop/1": { "expect": [ "1", "3", "6" ] },
+    "loops/reading-a-looped-value/1": { "skip": "An excerpt: comments stand for the two functions." },
+    "loops/an-object-under-construction/1": {
+      "skip": "An excerpt: a comment stands for the rest of the graph, which makes rows and deposits."
+    },
+    "loops/code-the-analyzer-cannot-read/1": { "stubs": "none" },
+    "switch/the-subtlety-in-switchs/1": { "expect": [ "got 1", "got 3" ] },
+    "time/at/1": { "skip": "A signature, with no body." },
+    "transactions/the-guarantee/1": {
+      "after": [ "using IListener listener = label.Listen(Console.WriteLine);", "x.Send(2);" ],
+      "expect": [ "1 -> 2", "2 -> 4" ]
+    },
+    "transactions/building-a-graph-that-must-be-observed-from-its-first-moment/1": { "diagnostics": [ "SF2001" ] },
+    "transactions/building-a-graph-that-must-be-observed-from-its-first-moment/3": {
+      "skip": "An excerpt: ... stands for the graph."
+    },
+    "transactions/post-and-onstart/1": { "after": [ "System.GC.KeepAlive(l);" ] },
+    "transactions/running-work-outside-the-lock/1": { "after": [ "System.GC.KeepAlive(chartListener);" ] },
+    "upgrading/mapasync/1": { "after": [ "System.GC.KeepAlive(status);" ] },
+    "index/1": { "expect": [ "0", "2", "9" ] }
+  },
+  "fsharp": {
+    "async/a-strategy-of-your-own/1": { "stubs": "none" },
+    "async/calling-a-pipeline-from-inside-an-operation/1": { "wrap": "task" },
+    "bindable/f/1": { "stubs": "none" },
+    "getting-started/your-first-program/1": { "stubs": "none", "expect": [ "0", "2", "9" ] },
+    "loops/writing-a-loop/1": { "expect": [ "1", "3", "6" ] },
+    "upgrading/listeners/1": { "stubs": "none" }
+  }
+}
