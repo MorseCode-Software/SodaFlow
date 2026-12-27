@@ -532,7 +532,11 @@ an item was still running.
 Neither `Queue` nor `QueuePerGroup` keeps a queue in its own state, because the pipeline already has one in the right
 order. `Queue` starts an item when nothing is `Running` and, when items end, starts the first item still `Queued`, but
 only if nothing is `Running`, since a cancellation can end queued items while another is still going. `QueuePerGroup`
-does the same test per group, once for each group that an end leaves free.
+does the same test per group, once for each group that an end leaves free. `Parallel(maxConcurrency)` keeps no queue
+either: it compares the count of `Running` items with its limit, and the pipeline's queue keeps that count, so a long
+queue costs no walk. An end frees one slot, which takes the queue's first `Queued` item without a walk; only a call that
+frees more than one slot while items wait walks the queue from its start, and the pipeline does not make such a call
+today, because each `Running` item that a cancellation ends comes to `OnCanceled` on its own.
 
 When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the

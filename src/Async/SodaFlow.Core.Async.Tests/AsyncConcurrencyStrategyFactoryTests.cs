@@ -154,6 +154,102 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
     }
 
     [Test]
+    public async Task ParallelWithLimit_AThirdSendWaitsForAnEndAndTheQueueStartsInSequence()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener listener = resultsStreamSink.Listen(received.Add);
+
+        AsyncMapStatus<string> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.ParallelWithLimit<string>(2),
+                inputConverter: static v => v);
+
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
+        sourceStreamSink.Send("d");
+
+        TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
+        await Assert.That(op.HasStarted("c")).IsFalse().Because("c must wait while two values run.");
+
+        // The end of b frees one slot, and the first value of the queue takes it.
+        op.Release(input: "b", result: "B");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        await Assert.That(op.HasStarted("d")).IsFalse().Because("d must wait while a and c run.");
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("d"));
+        op.Release(input: "d", result: "D");
+        TestUtil.WaitUntil(() => received.Count == 3);
+        op.Release(input: "c", result: "C");
+        TestUtil.WaitUntil(() => received.Count == 4);
+
+        await Assert.That(received)
+            .IsEquivalentTo(expected: ["B", "A", "D", "C"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        listener.Dispose();
+    }
+
+    // In the pipeline, the end of each Running item comes in an OnCanceled call of its own. Thus, the
+    // pipeline does not free two slots in one call, and this test calls the strategy directly.
+    [Test]
+    public async Task ParallelWithLimit_ACancellationThatFreesTwoSlotsStartsTheFirstTwoWaitingItems()
+    {
+        using AsyncItemCancellationSource cancellation = new();
+        int serial = 0;
+
+        IStateManager<int> manager = AsyncConcurrencyStrategyFactory.ParallelWithLimit<int>(3).CreateStateManager();
+
+        QueuedItem running = NewItem();
+        QueuedItem[] canceled = [NewItem(), NewItem()];
+        QueuedItem[] waiting = [NewItem(), NewItem(), NewItem()];
+
+        List<TrackedItem> tracked =
+        [
+            new(item: running, status: AsyncItemStatus.Running),
+            .. waiting.Select(static w => new TrackedItem(item: w, status: AsyncItemStatus.Queued))
+        ];
+
+        IReadOnlyList<AsyncToStart<int>> starts =
+            Transaction.Run(() => manager.OnCanceled(canceled: canceled, tracked: tracked));
+
+        await Assert.That(starts.Select(static s => s.Item.Value))
+            .IsEquivalentTo(
+                expected: waiting.Take(2).Select(static w => w.Value),
+                ordering: CollectionOrdering.Matching);
+
+        return;
+
+        QueuedItem NewItem() =>
+            new(
+                id: Guid.NewGuid(),
+                sequence: 0,
+                indexKey: null,
+                value: serial++,
+                cancellation: cancellation,
+                reportCancelFailure: static e => throw e,
+                endIfQueued: static _ => { });
+    }
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(-1)]
+    public async Task ParallelWithLimit_ALimitBelowOneThrows(int maxConcurrency) =>
+        await Assert.That(() => AsyncConcurrencyStrategyFactory.ParallelWithLimit<string>(maxConcurrency))
+            .Throws<ArgumentOutOfRangeException>();
+
+    [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();

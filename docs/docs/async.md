@@ -183,15 +183,19 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | Strategy | Behavior |
 | --- | --- |
 | `Parallel()` | Every firing starts its own operation immediately; results arrive in completion order. |
+| `Parallel(maxConcurrency)` | At most `maxConcurrency` operations run at a time; the rest queue and run in order. |
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
 | `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
 
-In F# they are `parallelStrategy ()`, `queueStrategy ()`, `switchLatestStrategy ()`, and
-`queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
-`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
+In F# they are `parallelStrategy ()`, `parallelWithLimitStrategy maxConcurrency`,
+`queueStrategy ()`, `switchLatestStrategy ()`, and `queuePerGroupStrategy getGroup`. A per-group
+strategy reads the input, so it goes to `mapAsyncWithInputConverter`, with `id` as the converter,
+in place of `mapAsync`.
 
-`SwitchLatest` is what you almost always want for search-as-you-type. `QueuePerGroup` is the
+`SwitchLatest` is what you almost always want for search-as-you-type. `Parallel(maxConcurrency)`
+is for work that must not all run at once, such as downloads four at a time; a limit of one is the
+same as `Queue()`, and a limit below one throws `ArgumentOutOfRangeException`. `QueuePerGroup` is the
 one to reach for when operations are only mutually exclusive per entity — per user, per
 document, per connection. You supply the function that says which group a firing belongs to:
 
