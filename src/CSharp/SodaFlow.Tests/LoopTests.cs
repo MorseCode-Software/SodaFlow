@@ -799,6 +799,28 @@ public sealed class LoopTests
         };
     }
 
+    // A loop block that returns null makes a mistake that the exception names (G118).
+    [Test]
+    public async Task ACellLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Cell.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the cell that defines the loop.");
+
+    [Test]
+    public async Task AStreamLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Stream.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the stream that defines the loop.");
+
+    [Test]
+    public async Task ABehaviorLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Behavior.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the behavior that defines the loop.");
+
     private sealed class Holder(in Cell<int> valueCell)
     {
         public Cell<int> ValueCell { get; } = valueCell;
