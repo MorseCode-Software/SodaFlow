@@ -2001,10 +2001,7 @@ internal static class CollectionViewUtility
 
 /// <summary>
 ///     The result of the incremental step of a stage. This is a named type and not
-///     the value tuple of the initial code. This assembly also compiles at C# 10
-///     for netstandard2.0 and net472, where a tuple in the return position of a
-///     generic delegate costs a System.ValueTuple reference and gives no better
-///     readability here.
+///     a value tuple.
 /// </summary>
 internal sealed class StageOutcome<TKey, TIdentity, TState>
     where TKey : notnull

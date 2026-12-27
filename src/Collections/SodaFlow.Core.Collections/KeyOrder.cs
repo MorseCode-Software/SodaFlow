@@ -385,12 +385,10 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     {
         ThrowHelper.ThrowIfNull(argument: keyComparer, paramName: nameof(keyComparer));
 
-        // The selector is a lambda and not a method group, thus each order from
+        // The selector captures nothing, thus each order from
         // this code shares one delegate instance. That lets this code identify two
         // orders with the same comparer as the same order, and two orders with the
-        // same comparer in opposite directions as the reverse of each other. The
-        // compiler caches a lambda that captures nothing. It caches a method group
-        // only from C# 11, and this assembly also compiles at C# 10.
+        // same comparer in opposite directions as the reverse of each other.
         Func<TKey, TIdentity, TKey> selector = static (key, _) => key;
 
         return new SortKeyOrder<TKey, TIdentity, TState, TKey>(
@@ -629,8 +627,7 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     A key set that holds <paramref name="keys" />, in this order.
     /// </summary>
     /// <param name="keys">
-    ///     The keys to add. This code omits a key that the snapshot
-    ///     does not have.
+    ///     The keys to add. A key that the snapshot does not have causes a throw.
     /// </param>
     /// <param name="snapshot">The collection that gives the sort value of each key.</param>
     /// <returns>The set.</returns>

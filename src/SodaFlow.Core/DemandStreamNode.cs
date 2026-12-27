@@ -363,7 +363,6 @@ internal interface IDemandNode
     void LinkAgain(TransactionInternal transaction);
 }
 
-/// <summary>The state of an unlink across the nodes of a chain.</summary>
 /// <summary>
 ///     The count of the pins on all <see cref="DemandStreamNode{T}" /> nodes.
 /// </summary>
@@ -379,6 +378,7 @@ internal static class DemandPins
     internal static int Count;
 }
 
+/// <summary>The state of an unlink across the nodes of a chain.</summary>
 internal static class DemandUnlinks
 {
     /// <summary>

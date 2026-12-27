@@ -29,8 +29,8 @@ internal enum DroppedForm
 
 /// <summary>
 ///     A call that SF2001 reports, and what each fix needs to know about the
-///     code around it. The call is to <c>Listen</c>, <c>ListenOnce</c>,
-///     <c>MapAsync</c>, or <c>ListenAsync</c>.
+///     code around it. The call is to <c>Listen</c>, <c>ListenOn</c>,
+///     <c>ListenOnce</c>, <c>MapAsync</c>, or <c>ListenAsync</c>.
 /// </summary>
 internal sealed class DroppedListener
 {

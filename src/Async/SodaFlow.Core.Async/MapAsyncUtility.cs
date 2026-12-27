@@ -1355,7 +1355,7 @@ public sealed class AsyncCompletion
     /// </summary>
     private readonly Exception? error;
 
-    // Match is the only path to the data, as it is for AsyncOutcome below. Thus, a strategy
+    // Match is the only path to the data, as it is for AsyncOutcome above. Thus, a strategy
     // cannot read the error and also ignore the end that has none.
     private readonly AsyncCompletionKind kind;
 
@@ -3326,7 +3326,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     private IListener? disposeCancelListener;
 
     // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The disposed
-    // field above is different, because each thread can call Dispose with no transaction open.
+    // field below is different, because each thread can call Dispose with no transaction open.
     // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
     // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
     // AllowAnotherDisposal.
