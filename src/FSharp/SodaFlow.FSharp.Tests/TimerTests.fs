@@ -76,6 +76,14 @@ let private advanceTo (implementation: ManualImplementation) value =
     implementation.AdvanceTo value
     Transaction.run (fun () -> ())
 
+// A clock in seconds that a test moves. The transaction hook fires each due timer.
+type private HandSecondsClock() =
+    inherit TimerSystemImplementationBase<float>()
+    let mutable now = 0.0
+    override _.SubtractTimes first second = TimeSpan.FromSeconds(first - second)
+    override _.Now = Volatile.Read(&now)
+    member _.MoveTo value = Volatile.Write(&now, value)
+
 type ``Timer Tests``() =
 
     [<Test>]
@@ -353,6 +361,88 @@ type ``Timer Tests``() =
             do! Expect.Sequence([ "abc"; "z" ], seen)
 
             listener |> Listener.unlisten
+        }
+
+    [<Test>]
+    member _.``debounceFor fires the last value after a quiet time of a TimeSpan``() =
+        task {
+            let start = DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            let mutable now = start
+            use timerSystem = new SystemClockTimerSystem((fun () -> now), (fun _ -> ()))
+            let timers = timerSystem :> ITimerSystem<DateTime>
+            let keysStreamSink = StreamSink.create<string>()
+            let seen = List<string>()
+
+            let moveTo (milliseconds: float) =
+                now <- start.AddMilliseconds milliseconds
+                Transaction.run (fun () -> ())
+
+            let listener =
+                Transaction.run (fun () ->
+                    keysStreamSink
+                    |> Time.debounceFor timers (TimeSpan.FromMilliseconds 300.0)
+                    |> Stream.listen seen.Add)
+
+            keysStreamSink |> StreamSink.send "a"
+            moveTo 200.0
+            keysStreamSink |> StreamSink.send "ab"
+            moveTo 400.0
+            do! Expect.Equal(0, seen.Count)
+
+            moveTo 500.0
+            do! Expect.Sequence([ "ab" ], seen)
+
+            listener |> Listener.unlisten
+        }
+
+    [<Test>]
+    member _.``debounceForSeconds fires the last value after a quiet time in seconds``() =
+        task {
+            let clock = HandSecondsClock()
+            use timerSystem = new TimerSystem<float>(clock, (fun _ -> ()))
+            let timers = timerSystem :> ITimerSystem<float>
+            let keysStreamSink = StreamSink.create<string>()
+            let seen = List<string>()
+
+            let moveTo seconds =
+                clock.MoveTo seconds
+                Transaction.run (fun () -> ())
+
+            let listener =
+                Transaction.run (fun () ->
+                    keysStreamSink |> Time.debounceForSeconds timers 0.3 |> Stream.listen seen.Add)
+
+            keysStreamSink |> StreamSink.send "a"
+            moveTo 0.2
+            keysStreamSink |> StreamSink.send "ab"
+            moveTo 0.4
+            do! Expect.Equal(0, seen.Count)
+
+            moveTo 0.5
+            do! Expect.Sequence([ "ab" ], seen)
+
+            listener |> Listener.unlisten
+        }
+
+    [<Test>]
+    member _.``a negative quiet time is refused``() =
+        task {
+            use dateTimeSystem = new SystemClockTimerSystem(fun _ -> ())
+            use secondsSystem = new SecondsTimerSystem(fun _ -> ())
+            let keysStreamSink = StreamSink.create<string>()
+
+            do!
+                Expect.Throws<ArgumentOutOfRangeException>(fun () ->
+                    keysStreamSink
+                    |> Time.debounceFor (dateTimeSystem :> ITimerSystem<DateTime>) (TimeSpan.FromTicks -1L)
+                    |> ignore)
+
+            for seconds in [ -0.1; Double.NaN; Double.PositiveInfinity ] do
+                do!
+                    Expect.Throws<ArgumentOutOfRangeException>(fun () ->
+                        keysStreamSink
+                        |> Time.debounceForSeconds (secondsSystem :> ITimerSystem<float>) seconds
+                        |> ignore)
         }
 
 type ``System Clock Timer System Tests``() =

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Time;
 using TUnit.Assertions;
@@ -273,8 +274,148 @@ public sealed class DebounceTests
         listener.Dispose();
     }
 
+    // A quiet time of a TimeSpan, on a clock of DateTime that the test moves. The transaction hook fires
+    // each due timer on the thread of the transaction, thus each step is deterministic.
+    [Test]
+    public async Task AQuietTimeOfATimeSpanFiresTheLastValueAfterThatTime()
+    {
+        DateTime start = new(year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0, kind: DateTimeKind.Utc);
+
+        // An array, thus the lambda captures a reference that does not change.
+        long[] ticks = [start.Ticks];
+
+        using SystemClockTimerSystem timers =
+            new(
+                now: () => new DateTime(ticks: Interlocked.Read(ref ticks[0]), kind: DateTimeKind.Utc),
+                handleException: static _ =>
+                {
+                });
+
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+        List<string> seen = [];
+
+        using IListener listener =
+            Transaction.Run(() => keysStreamSink.Debounce(timers: timers, quietTime: TimeSpan.FromMilliseconds(300))
+                .Listen(seen.Add));
+
+        keysStreamSink.Send("a");
+        MoveTo(200);
+        keysStreamSink.Send("ab");
+        MoveTo(400);
+
+        List<string> seenBeforeTheQuietTime = [.. seen];
+
+        MoveTo(500);
+
+        await Assert.That(seenBeforeTheQuietTime).IsEmpty().Because("the second firing moved the alarm to 500 ms");
+        await Assert.That(seen).IsEquivalentTo(expected: ["ab"], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        void MoveTo(int milliseconds)
+        {
+            Interlocked.Exchange(location1: ref ticks[0], value: start.AddMilliseconds(milliseconds).Ticks);
+
+            Transaction.RunVoid(static () =>
+            {
+            });
+        }
+    }
+
+    [Test]
+    public async Task AQuietTimeInSecondsFiresTheLastValueAfterThatTime()
+    {
+        HandSeconds implementation = new();
+
+        using TimerSystem<double> timers =
+            new(
+                implementation: implementation,
+                handleException: static _ =>
+                {
+                });
+
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+        List<string> seen = [];
+
+        using IListener listener =
+            Transaction.Run(() => keysStreamSink.Debounce(timers: timers, seconds: 0.3).Listen(seen.Add));
+
+        keysStreamSink.Send("a");
+        MoveTo(0.2);
+        keysStreamSink.Send("ab");
+        MoveTo(0.4);
+
+        List<string> seenBeforeTheQuietTime = [.. seen];
+
+        MoveTo(0.5);
+
+        await Assert.That(seenBeforeTheQuietTime).IsEmpty().Because("the second firing moved the alarm to 0.5 s");
+        await Assert.That(seen).IsEquivalentTo(expected: ["ab"], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        void MoveTo(double seconds)
+        {
+            implementation.MoveTo(seconds);
+
+            Transaction.RunVoid(static () =>
+            {
+            });
+        }
+    }
+
+    [Test]
+    public async Task ANegativeQuietTimeIsRefused()
+    {
+        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+
+        using SystemClockTimerSystem dateTimeTimers =
+            new(static _ =>
+            {
+            });
+
+        using SecondsTimerSystem secondsTimers =
+            new(static _ =>
+            {
+            });
+
+        // Copies, thus the lambdas do not capture the variables that the using statements dispose.
+        ITimerSystem<DateTime> dateTimeSystem = dateTimeTimers;
+        ITimerSystem<double> secondsSystem = secondsTimers;
+
+        ArgumentOutOfRangeException? timeSpan =
+            await Assert.That(() => keysStreamSink.Debounce(timers: dateTimeSystem, quietTime: TimeSpan.FromTicks(-1)))
+                .ThrowsExactly<ArgumentOutOfRangeException>();
+
+        await Assert.That(timeSpan?.ParamName).IsEqualTo("quietTime");
+
+        foreach (double seconds in new[] { -0.1, double.NaN, double.PositiveInfinity })
+        {
+            ArgumentOutOfRangeException? refused =
+                await Assert.That(() => keysStreamSink.Debounce(timers: secondsSystem, seconds: seconds))
+                    .ThrowsExactly<ArgumentOutOfRangeException>();
+
+            await Assert.That(refused?.ParamName).IsEqualTo("seconds");
+        }
+    }
+
     private static Stream<string> Debounced(Stream<string> keysStream, ManualClock clock) =>
         keysStream.Debounce(timers: clock.Timers, deadline: static now => now + 10);
+
+    /// <summary>A clock in seconds that a test moves.</summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this test clock is.
+    private sealed class HandSeconds : TimerSystemImplementationBase<double>
+    {
+        private long bits;
+
+        public override double Now => BitConverter.Int64BitsToDouble(Interlocked.Read(ref this.bits));
+
+        internal void MoveTo(double seconds) =>
+            Interlocked.Exchange(location1: ref this.bits, value: BitConverter.DoubleToInt64Bits(seconds));
+
+        protected override TimeSpan SubtractTimes(double first, double second) =>
+            TimeSpan.FromSeconds(first - second);
+    }
 
     /// <summary>A clock that a test moves, with the timer system over it.</summary>
     // Disposable, so that a test removes its timer system's transaction hook at its end.

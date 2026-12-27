@@ -3211,4 +3211,108 @@ public static class StreamExtensionMethods
             arm: now => Maybe.Some(deadline(now)),
             disarmed: Maybe<TTime>.None);
     }
+
+    /// <summary>
+    ///     Fires the last value after a quiet time with no other value. Each firing
+    ///     moves the alarm out, thus a sequence of firings with no space between them
+    ///     gives one value.
+    /// </summary>
+    /// <typeparam name="T">The type of the values fired by the stream.</typeparam>
+    /// <param name="stream">The stream to debounce.</param>
+    /// <param name="timers">
+    ///     The timer system that gives the clock and the alarms, such as a
+    ///     <see cref="UtcClockTimerSystem" />.
+    /// </param>
+    /// <param name="quietTime">
+    ///     The time with no other value, after which the result fires the last value.
+    /// </param>
+    /// <returns>
+    ///     A stream that fires the last value of <paramref name="stream" />, one time,
+    ///     after <paramref name="quietTime" /> with no other value.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="timers" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="quietTime" /> is negative.
+    /// </exception>
+    /// <remarks>
+    ///     This is
+    ///     <see cref="Debounce{T,TTime}(Stream{T}, ITimerSystem{TTime}, Func{TTime, TTime})" />
+    ///     with a deadline of the time of the firing plus <paramref name="quietTime" />.
+    ///     See that method for the transaction of the result. Use that method for a
+    ///     deadline that is not a fixed time after the firing.
+    /// </remarks>
+    public static Stream<T> Debounce<T>(this Stream<T> stream, ITimerSystem<DateTime> timers, TimeSpan quietTime)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: timers, paramName: nameof(timers));
+
+        if (quietTime < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                paramName: nameof(quietTime),
+                actualValue: quietTime,
+                message: "The quiet time cannot be negative.");
+        }
+
+        return stream.DebounceImpl(
+            timeBehavior: timers.Time,
+            at: timers.At,
+            arm: now => Maybe.Some(now + quietTime),
+            disarmed: Maybe<DateTime>.None);
+    }
+
+    /// <summary>
+    ///     Fires the last value after a quiet time with no other value. Each firing
+    ///     moves the alarm out, thus a sequence of firings with no space between them
+    ///     gives one value.
+    /// </summary>
+    /// <typeparam name="T">The type of the values fired by the stream.</typeparam>
+    /// <param name="stream">The stream to debounce.</param>
+    /// <param name="timers">
+    ///     The timer system that gives the clock and the alarms, such as a
+    ///     <see cref="SecondsTimerSystem" />.
+    /// </param>
+    /// <param name="seconds">
+    ///     The time with no other value, in seconds, after which the result fires the
+    ///     last value.
+    /// </param>
+    /// <returns>
+    ///     A stream that fires the last value of <paramref name="stream" />, one time,
+    ///     after <paramref name="seconds" /> with no other value.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> or <paramref name="timers" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="seconds" /> is negative, infinite, or not a number.
+    /// </exception>
+    /// <remarks>
+    ///     This is
+    ///     <see cref="Debounce{T,TTime}(Stream{T}, ITimerSystem{TTime}, Func{TTime, TTime})" />
+    ///     with a deadline of the time of the firing plus <paramref name="seconds" />.
+    ///     See that method for the transaction of the result. Use that method for a
+    ///     deadline that is not a fixed time after the firing.
+    /// </remarks>
+    public static Stream<T> Debounce<T>(this Stream<T> stream, ITimerSystem<double> timers, double seconds)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+        ThrowHelper.ThrowIfNull(argument: timers, paramName: nameof(timers));
+
+        // A comparison with NaN is false, thus this test refuses NaN also.
+        if (!(seconds >= 0.0) || double.IsInfinity(seconds))
+        {
+            throw new ArgumentOutOfRangeException(
+                paramName: nameof(seconds),
+                actualValue: seconds,
+                message: "The quiet time must be a finite number of seconds, zero or more.");
+        }
+
+        return stream.DebounceImpl(
+            timeBehavior: timers.Time,
+            at: timers.At,
+            arm: now => Maybe.Some(now + seconds),
+            disarmed: Maybe<double>.None);
+    }
 }
