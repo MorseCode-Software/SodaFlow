@@ -65,7 +65,7 @@ public static class MaybeExtensionMethods
     ///     after it. When each entry has a value, it reads to the end of the source.
     /// </remarks>
     [Pure]
-    public static Maybe<IEnumerable<T>> AllSomeOrNone<T>(this IEnumerable<Maybe<T>>? o)
+    public static Maybe<IReadOnlyList<T>> AllSomeOrNone<T>(this IEnumerable<Maybe<T>>? o)
     {
         List<T> values = [];
 
@@ -83,7 +83,7 @@ public static class MaybeExtensionMethods
             }
         }
 
-        return Maybe.Some<IEnumerable<T>>(values);
+        return Maybe.Some<IReadOnlyList<T>>(values);
     }
 
     /// <summary>
@@ -118,7 +118,7 @@ public static class MaybeExtensionMethods
     ///     <paramref name="f" /> does not run on the elements after that element.
     /// </remarks>
     [Pure]
-    public static Maybe<IEnumerable<TResult>> AllSomeOrNone<T, TResult>(
+    public static Maybe<IReadOnlyList<TResult>> AllSomeOrNone<T, TResult>(
         this IEnumerable<T>? o,
         [InstantHandle] Func<T, Maybe<TResult>> f)
     {

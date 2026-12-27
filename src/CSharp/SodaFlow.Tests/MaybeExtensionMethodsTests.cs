@@ -77,9 +77,9 @@ public sealed class MaybeExtensionMethodsTests
     {
         Maybe<int>[] m = [Maybe<int>.None, Maybe<int>.None, Maybe<int>.None, Maybe<int>.None, Maybe<int>.None];
 
-        Maybe<IEnumerable<int>> result = m.AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> result = m.AllSomeOrNone();
 
-        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(result).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
     }
 
     [Test]
@@ -87,9 +87,9 @@ public sealed class MaybeExtensionMethodsTests
     {
         Maybe<int>[] m = [Maybe<int>.None, Maybe.Some(2), Maybe.Some(5), Maybe<int>.None, Maybe.Some(7)];
 
-        Maybe<IEnumerable<int>> result = m.AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> result = m.AllSomeOrNone();
 
-        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(result).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
     }
 
     [Test]
@@ -97,7 +97,7 @@ public sealed class MaybeExtensionMethodsTests
     {
         Maybe<int>[] m = [Maybe.Some(3), Maybe.Some(2), Maybe.Some(5), Maybe.Some(4), Maybe.Some(7)];
 
-        Maybe<IEnumerable<int>> result = m.AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> result = m.AllSomeOrNone();
 
         int[]? r = result.Match<IEnumerable<int>?>(onSome: static v => v, onNone: static () => null)?.ToArray();
         await Assert.That(r).IsNotNull();
@@ -157,14 +157,14 @@ public sealed class MaybeExtensionMethodsTests
     {
         int reads = 0;
 
-        Maybe<IEnumerable<int>> none = Source(withANone: true).AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> none = Source(withANone: true).AllSomeOrNone();
 
         await Assert.That(reads).IsEqualTo(2);
-        await Assert.That(none).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(none).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
 
         reads = 0;
 
-        Maybe<IEnumerable<int>> all = Source(withANone: false).AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> all = Source(withANone: false).AllSomeOrNone();
 
         await Assert.That(reads).IsEqualTo(3);
 
@@ -201,9 +201,9 @@ public sealed class MaybeExtensionMethodsTests
     {
         int reads = 0;
 
-        Maybe<IEnumerable<int>> result = Source().AllSomeOrNone();
+        Maybe<IReadOnlyList<int>> result = Source().AllSomeOrNone();
 
-        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(result).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
         await Assert.That(reads).IsEqualTo(2);
 
         return;
@@ -252,7 +252,7 @@ public sealed class MaybeExtensionMethodsTests
     {
         string[] source = ["1", "2", "3"];
 
-        Maybe<IEnumerable<int>> result = source.AllSomeOrNone(static s => s.TryParseInt32());
+        Maybe<IReadOnlyList<int>> result = source.AllSomeOrNone(static s => s.TryParseInt32());
 
         await Assert.That(result.Match<IEnumerable<int>?>(onSome: static v => v, onNone: static () => null))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
@@ -263,9 +263,9 @@ public sealed class MaybeExtensionMethodsTests
     {
         string[] source = ["1", "x", "3"];
 
-        Maybe<IEnumerable<int>> result = source.AllSomeOrNone(static s => s.TryParseInt32());
+        Maybe<IReadOnlyList<int>> result = source.AllSomeOrNone(static s => s.TryParseInt32());
 
-        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(result).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
     }
 
     // The function runs on each element up to the first for which it gives no value, and not on
@@ -276,7 +276,7 @@ public sealed class MaybeExtensionMethodsTests
         string[] source = ["1", "x", "3", "4"];
         List<string> mapped = [];
 
-        Maybe<IEnumerable<int>> result =
+        Maybe<IReadOnlyList<int>> result =
             source.AllSomeOrNone(s =>
             {
                 mapped.Add(s);
@@ -284,14 +284,14 @@ public sealed class MaybeExtensionMethodsTests
                 return s.TryParseInt32();
             });
 
-        await Assert.That(result).IsEqualTo(Maybe<IEnumerable<int>>.None);
+        await Assert.That(result).IsEqualTo(Maybe<IReadOnlyList<int>>.None);
         await Assert.That(mapped).IsEquivalentTo(expected: ["1", "x"], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
     public async Task TestAllSomeOrNoneWithSelectorEmpty()
     {
-        Maybe<IEnumerable<int>> result = Array.Empty<string>().AllSomeOrNone(static s => s.TryParseInt32());
+        Maybe<IReadOnlyList<int>> result = Array.Empty<string>().AllSomeOrNone(static s => s.TryParseInt32());
 
         await Assert.That(result.Match<IEnumerable<int>?>(onSome: static v => v, onNone: static () => null))
             .IsEquivalentTo(expected: Array.Empty<int>(), ordering: CollectionOrdering.Matching);

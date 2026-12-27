@@ -3848,7 +3848,7 @@ public static class Shapes
 
     // S627. AllSomeOrNone runs its function in the call.
     public static Cell<int> AllSomeOrNoneWithAFunctionThatSamples() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Maybe<IEnumerable<int>> all = Numbers.AllSomeOrNone(x => Maybe.Some(x + l.Sample())); Kept.Add(all); return S.Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Maybe<IReadOnlyList<int>> all = Numbers.AllSomeOrNone(x => Maybe.Some(x + l.Sample())); Kept.Add(all); return S.Hold(0); });
 
     // S628. The same for the predicate of FirstOrNone.
     public static Cell<int> FirstOrNoneWithAFunctionThatSamples() =>

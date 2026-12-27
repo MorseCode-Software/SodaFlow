@@ -21,18 +21,6 @@ namespace SodaFlow.Functional;
 public static class UnitExtensionMethods
 {
     /// <summary>
-    ///     Discards a value and gives <see cref="Unit" /> as the replacement.
-    /// </summary>
-    /// <typeparam name="T">The type of the value to discard.</typeparam>
-    /// <param name="o">The value to discard.</param>
-    /// <returns><see cref="Unit.Value" />.</returns>
-    /// <remarks>
-    ///     For deliberately throwing away a result, where saying so is clearer than
-    ///     letting the expression operate on its own.
-    /// </remarks>
-    public static Unit Ignore<T>(this T o) => Unit.Value;
-
-    /// <summary>
     ///     Gives the value as the given type. This names the target type, where type
     ///     inference gives the type of the value.
     /// </summary>
