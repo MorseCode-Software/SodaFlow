@@ -156,6 +156,11 @@ public sealed class TimerGarbageCollectionTests
 
         await Assert.That(alarm.IsAlive).IsFalse();
 
+        // The cleanup thread can take the dead alarm before the sweep above, and release it after. Thus,
+        // the check waits for that release, as the tests of GarbageCollectionTests do. A timer that stays
+        // makes the check fail.
+        SpinWait.SpinUntil(condition: () => this.implementation.LiveTimerCount == 0, timeout: TimeSpan.FromSeconds(10));
+
         await Assert.That(this.implementation.LiveTimerCount)
             .IsEqualTo(0)
             .Because("the release of a dropped alarm revokes its timer");
@@ -179,6 +184,11 @@ public sealed class TimerGarbageCollectionTests
         StreamListenerManager.Sweep();
 
         await Assert.That(debounced.IsAlive).IsFalse();
+
+        // The cleanup thread can take the dead alarm before the sweep above, and release it after. Thus,
+        // the check waits for that release, as the tests of GarbageCollectionTests do. A timer that stays
+        // makes the check fail.
+        SpinWait.SpinUntil(condition: () => this.implementation.LiveTimerCount == 0, timeout: TimeSpan.FromSeconds(10));
 
         await Assert.That(this.implementation.LiveTimerCount)
             .IsEqualTo(0)
