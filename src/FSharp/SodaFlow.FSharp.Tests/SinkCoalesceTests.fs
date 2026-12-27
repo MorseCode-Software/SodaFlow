@@ -39,6 +39,9 @@ type ``Sink Coalesce Tests``() =
             do! Expect.Sequence([ 3 ], out)
         }
 
+    // The next two tests cover the obsolete sink until its removal.
+    #nowarn "44"
+
     [<Test>]
     member _.``CellStreamSink.createWithCoalesce takes an F# function``() =
         task {
@@ -64,6 +67,8 @@ type ``Sink Coalesce Tests``() =
 
             do! Expect.Equal(3, cell |> sampleC)
         }
+
+    #warnon "44"
 
     [<Test>]
     member _.``CellSink.createWithCoalesce takes an F# function``() =

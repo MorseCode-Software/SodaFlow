@@ -152,6 +152,9 @@ let inline sinkS<'a> () = StreamSink.create<'a>()
 /// </remarks>
 let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
 
+// These two are obsolete, and they call the obsolete functions of the module.
+#nowarn "44"
+
 /// <summary>
 /// Creates a cell stream sink. It keeps the last value of more than one <c>StreamSink.send</c> in
 /// one transaction.
@@ -161,6 +164,7 @@ let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
 /// <remarks>
 /// Shorthand for <c>CellStreamSink.create</c>. See it for the full contract.
 /// </remarks>
+[<System.Obsolete("Use sinkWithCoalesceS (fun _ last -> last). The next major version removes this function.")>]
 let inline sinkCS<'a> () = CellStreamSink.create<'a>()
 
 /// <summary>
@@ -175,8 +179,11 @@ let inline sinkCS<'a> () = CellStreamSink.create<'a>()
 /// <remarks>
 /// Shorthand for <c>CellStreamSink.createWithCoalesce</c>. See it for the full contract.
 /// </remarks>
+[<System.Obsolete("Use sinkWithCoalesceS. The next major version removes this function.")>]
 let inline sinkWithCoalesceCS coalesce =
     CellStreamSink.createWithCoalesce coalesce
+
+#warnon "44"
 
 /// <summary>
 /// Sends a value, firing the stream sink.

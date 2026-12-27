@@ -105,9 +105,9 @@ module Issue138 =
                   Output': Cell<int> }
 
             static member create() =
-                let firstInputCellStreamSink = sinkCS ()
+                let firstInputCellStreamSink = sinkWithCoalesceS (fun _ last -> last)
                 let input1Cell = firstInputCellStreamSink |> holdS 3
-                let secondInputCellStreamSink = sinkCS ()
+                let secondInputCellStreamSink = sinkWithCoalesceS (fun _ last -> last)
                 let input2Cell = secondInputCellStreamSink |> holdS 2
                 let outputCell = (input1Cell, input2Cell) |> lift2C (+)
 
@@ -142,7 +142,7 @@ module Issue138 =
             task {
                 let actual =
                     try
-                        let cellStreamSink = sinkCS ()
+                        let cellStreamSink = sinkWithCoalesceS (fun _ last -> last)
 
                         let _cell: Cell<TestObject list> =
                             loopWithNoCapturesC (fun cell ->
@@ -175,7 +175,7 @@ module Issue138 =
         [<Test>]
         member _.``Test SwitchS Values Loop``() =
             task {
-                let cellStreamSink = sinkCS ()
+                let cellStreamSink = sinkWithCoalesceS (fun _ last -> last)
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->
@@ -221,7 +221,7 @@ module Issue138 =
         [<Test>]
         member _.``Test SwitchC Deferred Loop``() =
             task {
-                let cellStreamSink = sinkCS ()
+                let cellStreamSink = sinkWithCoalesceS (fun _ last -> last)
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->
@@ -278,7 +278,7 @@ module Issue138 =
                 cell |> switchC |> valuesC |> Operational.defer
 
             task {
-                let cellStreamSink = sinkCS ()
+                let cellStreamSink = sinkWithCoalesceS (fun _ last -> last)
 
                 let cell: Cell<TestObject list> =
                     loopWithNoCapturesC (fun cell ->

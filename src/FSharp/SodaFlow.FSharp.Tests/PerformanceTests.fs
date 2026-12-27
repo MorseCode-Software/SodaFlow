@@ -65,8 +65,8 @@ type ``Performance Tests``() =
 
             let struct (_, obj) =
                 loopS (fun loop ->
-                    let firstCellStreamSink = sinkCS ()
-                    let secondCellStreamSink = sinkCS ()
+                    let firstCellStreamSink = sinkWithCoalesceS (fun _ last -> last)
+                    let secondCellStreamSink = sinkWithCoalesceS (fun _ last -> last)
 
                     let l =
                         Array.init 5000 (fun _ -> TestObject(loop, firstCellStreamSink, secondCellStreamSink))

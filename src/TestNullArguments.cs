@@ -510,10 +510,12 @@ internal static class NullArguments
                 return Invoke(type: typeof(Stream), name: nameof(Stream.CreateSink), typeArgument: argument);
             }
 
+#pragma warning disable CS0618 // The check covers the obsolete sink until its removal.
             if (definition == typeof(CellStreamSink<>))
             {
                 return Invoke(type: typeof(Cell), name: nameof(Cell.CreateStreamSink), typeArgument: argument);
             }
+#pragma warning restore CS0618 // The check covers the obsolete sink until its removal.
 
             if (definition == typeof(LazySample<>))
             {

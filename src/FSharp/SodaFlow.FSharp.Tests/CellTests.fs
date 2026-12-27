@@ -34,7 +34,7 @@ type ``Cell Tests``() =
             let struct (_, (cell, cellStreamSink)) =
                 loopC (fun cl ->
                     let cell = cl |> mapC ((*) 5)
-                    let cellStreamSink = sinkCS<int>()
+                    let cellStreamSink = sinkWithCoalesceS (fun _ last -> last)
                     struct (cellStreamSink |> holdS 3, (cell, cellStreamSink)))
 
             let output1 = List<_>()

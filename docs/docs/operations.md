@@ -29,8 +29,6 @@ For full signatures and parameter contracts, follow through to the
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
 | `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read when the cell is first sampled. |
 | `CellSink.Create(initial)` | `sinkC initial` | A cell you can `Send` into. |
-| `Cell.CreateStreamSink<T>()` | `sinkCS ()` | A stream sink whose firings are treated as cell updates. |
-| `cs.AsStreamSink()` | — | The same object seen as the `StreamSink<T>` it already is, where one is wanted. |
 | `Behavior.Constant(v)` | `constantB v` | A behavior that never changes. |
 | `BehaviorSink.Create(initial)` | `sinkB initial` | A behavior you can `Send` into. |
 
