@@ -891,6 +891,73 @@ public sealed class TimerTests
         await Assert.That(local.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
     }
 
+    // A clock that throws at its first read makes the constructor throw. The caller then has no object to
+    // dispose, thus the constructor stops the timer thread itself. Before, that thread read the clock
+    // again with no wait for the life of the process.
+    [Test]
+    public async Task AConstructorThatThrowsLeavesNoThreadThatReadsTheClock()
+    {
+        // An array, thus each lambda captures a reference that does not change.
+        int[] handled = [0];
+        InvalidOperationException? thrown = null;
+
+        try
+        {
+            using SystemClockTimerSystem timers =
+                new(
+                    now: static () => throw new InvalidOperationException("The clock cannot be read."),
+                    handleException: _ => Interlocked.Increment(ref handled[0]));
+        }
+        catch (InvalidOperationException e)
+        {
+            thrown = e;
+        }
+
+        int handledAtTheThrow = Volatile.Read(ref handled[0]);
+
+        await Task.Delay(300);
+
+        await Assert.That(thrown).IsNotNull();
+
+        await Assert.That(Volatile.Read(ref handled[0]))
+            .IsEqualTo(handledAtTheThrow)
+            .Because("no thread reads the clock");
+    }
+
+    // A clock that throws on the timer thread gives each throw to the handler. The thread then waits one
+    // second before it reads the clock again. Before, it read the clock again with no wait, and the handler
+    // got hundreds of thousands of calls each second.
+    [Test]
+    public async Task TheTimerThreadWaitsAfterAClockThatThrows()
+    {
+        DateTime start = new(year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0, kind: DateTimeKind.Utc);
+
+        // An array, thus each lambda captures a reference that does not change.
+        int[] handled = [0];
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () => Thread.CurrentThread.Name == "SodaFlow Timer Thread"
+                        ? throw new InvalidOperationException("The clock cannot be read on the timer thread.")
+                        : start,
+                    handleException: _ => Interlocked.Increment(ref handled[0])));
+
+        // A timer wakes the timer thread, and the thread reads the clock.
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(start.AddHours(1)))).Listen(static _ =>
+            {
+            });
+
+        await Task.Delay(1_500);
+
+        await Assert.That(Volatile.Read(ref handled[0])).IsGreaterThan(0);
+
+        await Assert.That(Volatile.Read(ref handled[0]))
+            .IsLessThanOrEqualTo(3)
+            .Because("the thread waits one second after a throw");
+    }
+
     /// <summary>Gives the timer system of this test to the cleanup hook, and returns it.</summary>
     private T Keep<T>(T timers)
         where T : IDisposable

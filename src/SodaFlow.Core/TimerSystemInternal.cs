@@ -75,9 +75,22 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         this.handleException = handleException;
         this.eventQueue = new SortedSet<Event>(new EventComparer(comparer));
         this.implementation.Start(handleException);
-        this.lastTime = this.implementation.Now;
-        this.timeBehaviorSink = new BehaviorSink<T>(this.lastTime);
-        this.startHook = TransactionInternal.OnStartImpl(this.OnStart);
+
+        // The caller gets no object to dispose when this constructor throws. Thus, a throw after the start
+        // stops the implementation here. Before, a clock that threw at its first read left a thread with no
+        // owner, and that thread read the clock again with no wait.
+        try
+        {
+            this.lastTime = this.implementation.Now;
+            this.timeBehaviorSink = new BehaviorSink<T>(this.lastTime);
+            this.startHook = TransactionInternal.OnStartImpl(this.OnStart);
+        }
+        catch (Exception)
+        {
+            TransactionInternal.AfterReleaseImpl(this.implementation.Stop);
+
+            throw;
+        }
     }
 
     /// <summary>Gets the behavior of the current time.</summary>

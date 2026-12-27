@@ -21,6 +21,10 @@ internal sealed class TimerScheduler<T>
     // field for each type argument.
     private const int LongestWaitMilliseconds = 1_000_000;
 
+    // The wait after a throw on the timer thread, one second. A clock that throws at each read then
+    // does not use a core.
+    private const int WaitAfterAThrowMilliseconds = 1_000;
+
     private readonly IComparer<T> comparer;
     private readonly object lockObject = new();
     private readonly Func<T> now;
@@ -209,6 +213,11 @@ internal sealed class TimerScheduler<T>
                     catch (Exception e)
                     {
                         handleException(e);
+
+                        // Before, the thread tried again with no wait. A clock that threw at each
+                        // read then gave the handler hundreds of thousands of calls each second. Stop
+                        // signals the event, thus this wait does not delay a stop.
+                        this.timersChanged.WaitOne(WaitAfterAThrowMilliseconds);
                     }
                 }
 
