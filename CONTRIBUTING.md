@@ -982,8 +982,6 @@ The range works in one direction only. It keeps an old wrapper off the next majo
 on any later minor or patch core of the same major. So inside a major, an internal member that a published wrapper
 calls keeps its signature. To change one in a minor release, add the new overload and keep the old one as a forwarder
 to it until the next major, with a comment that names the published wrappers that call it.
-`PublishedWrapperOverloadTests`, in `SodaFlow.Tests.Internal`, calls the forwarders that 6.x keeps for
-`SodaFlow 6.0.0` and `SodaFlow.FSharp 6.0.0`, so that the inspection sees a caller and the tests check what they do.
 
 The build enforces the rule. After Pack, `Verify-Binary-Compatibility` downloads from nuget.org every stable version of
 each package in the major of its next release. It resolves each reference that their assemblies make into an assembly of

@@ -78,7 +78,6 @@
         <Compile Include="Operational.cs"/>
         <Compile Include="PendingReads.cs"/>
         <Compile Include="PostedListener.cs"/>
-        <Compile Include="PublishedWrappers.cs"/>
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
