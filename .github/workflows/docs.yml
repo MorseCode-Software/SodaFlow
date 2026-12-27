@@ -41,8 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # No setup-dotnet step. DocFX runs on the SDK that global.json selects, the 10.0 SDK of the
-      # image, from the net10.0 build of the tool. The net6.0 target the docs are generated against
+      # No setup-dotnet step. DocFX runs on the SDK that global.json selects, the 11.0 SDK of the
+      # image, from the net10.0 build of the tool, on the 10.0 runtime of the image. The net6.0 target the docs are generated against
       # takes its reference pack from NuGet, as the restore of DocFX gets it, so it needs no 6.0 SDK.
 
       - name: Restore tools

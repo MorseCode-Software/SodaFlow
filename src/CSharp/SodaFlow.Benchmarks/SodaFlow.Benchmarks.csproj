@@ -26,7 +26,7 @@
              on Linux or macOS does not make these sections, so a locked restore fails there. The
              executable is AnyCPU with or without this setting. -->
         <PlatformTarget>AnyCPU</PlatformTarget>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
