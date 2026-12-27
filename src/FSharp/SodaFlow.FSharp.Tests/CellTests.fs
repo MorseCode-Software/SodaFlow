@@ -100,6 +100,80 @@ type ``Cell Tests``() =
         }
 
     [<Test>]
+    member _.``SwitchWithC Gives The Map And The Switch``() =
+        task {
+            let first = sinkC 1
+            let second = sinkC 10
+            let selected = sinkC false
+            let actual = List<_>()
+            let expected = List<_>()
+            let select isSecond = if isSecond then second else first
+
+            // The selector gives a sink. The result is a cell of the values of that sink.
+            use _actualListener = selected |> switchWithC select |> listenC actual.Add
+            use _expectedListener = selected |> mapC select |> switchC |> listenC expected.Add
+
+            first |> sendC 2
+
+            runT (fun () ->
+                selected |> sendC true
+                second |> sendC 20)
+
+            first |> sendC 3
+            second |> sendC 21
+            do! Expect.Sequence([ 1; 2; 20; 21 ], actual)
+            do! Expect.Sequence(expected, actual)
+        }
+
+    [<Test>]
+    member _.``SwitchWithS Fires The Stream Of The Start Of The Transaction``() =
+        task {
+            let first = sinkS<int>()
+            let second = sinkS<int>()
+            let selected = sinkC false
+            let selectedBehavior = sinkB false
+            let out = List<_>()
+            let behaviorOut = List<_>()
+            let select isSecond = if isSecond then second else first
+            use _listener = selected |> switchWithS select |> listenS out.Add
+
+            use _behaviorListener =
+                selectedBehavior |> switchWithSB select |> listenS behaviorOut.Add
+
+            first |> sendS 1
+
+            runT (fun () ->
+                selected |> sendC true
+                selectedBehavior |> sendB true
+                first |> sendS 2
+                second |> sendS 3)
+
+            second |> sendS 4
+            first |> sendS 5
+            do! Expect.Sequence([ 1; 2; 4 ], out)
+            do! Expect.Sequence([ 1; 2; 4 ], behaviorOut)
+        }
+
+    [<Test>]
+    member _.``SwitchWithB Follows The Selected Behavior``() =
+        task {
+            let first = sinkC 1
+            let second = sinkC 10
+            let selected = sinkB false
+            let select isSecond = if isSecond then second else first
+            let behavior = selected |> switchWithBB select
+            let cell = selected |> switchWithCB select
+            let ofCell = constantC true |> switchWithB select
+            do! Expect.Equal(1, behavior |> sampleB)
+            do! Expect.Equal(1, cell |> sampleC)
+            selected |> sendB true
+            second |> sendC 11
+            do! Expect.Equal(11, behavior |> sampleB)
+            do! Expect.Equal(11, cell |> sampleC)
+            do! Expect.Equal(11, ofCell |> sampleB)
+        }
+
+    [<Test>]
     member _.``Test Map With SwitchC``() =
         task {
             let list1 = [| Test(0); Test(1); Test(2); Test(3); Test(4) |]
