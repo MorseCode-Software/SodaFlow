@@ -430,7 +430,12 @@ internal static class CollectionViewUtility
             process: static (bounds, keys, change) => ProcessSlice(bounds: bounds, state: keys, change: change),
             // A change of the order above a window changes the keys in the window.
             reorder: null,
-            rebase: null);
+            rebase: null,
+            // A cell can send the offset or the limit that it has, such as a page number that a lift
+            // clamps at each change of the count. A negative bound counts as zero.
+            isSameCriteria: static (bounds, boundsBefore) =>
+                Math.Max(val1: bounds.Offset, val2: 0) == Math.Max(val1: boundsBefore.Offset, val2: 0)
+                && Math.Max(val1: bounds.Limit, val2: 0) == Math.Max(val1: boundsBefore.Limit, val2: 0));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -439,7 +444,8 @@ internal static class CollectionViewUtility
         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
-        Rebase<TKey, TIdentity, TState>? rebase)
+        Rebase<TKey, TIdentity, TState>? rebase,
+        Func<TCriteria, TCriteria, bool>? isSameCriteria = null)
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
@@ -452,7 +458,8 @@ internal static class CollectionViewUtility
                     processNewCriteria: state.ProcessNewCriteria,
                     process: state.Process,
                     reorder: state.Reorder,
-                    rebase: state.Rebase),
+                    rebase: state.Rebase,
+                    isSameCriteria: state.IsSameCriteria),
             state: (
                 Upstream: upstream,
                 CriteriaCell: criteriaCell,
@@ -460,7 +467,8 @@ internal static class CollectionViewUtility
                 ProcessNewCriteria: processNewCriteria,
                 Process: process,
                 Reorder: reorder,
-                Rebase: rebase));
+                Rebase: rebase,
+                IsSameCriteria: isSameCriteria));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         TransactionInternal transaction,
@@ -470,7 +478,8 @@ internal static class CollectionViewUtility
         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
-        Rebase<TKey, TIdentity, TState>? rebase)
+        Rebase<TKey, TIdentity, TState>? rebase,
+        Func<TCriteria, TCriteria, bool>? isSameCriteria)
         where TKey : notnull
         where TIdentity : notnull
     {
@@ -485,7 +494,8 @@ internal static class CollectionViewUtility
                     ProcessNewCriteria: processNewCriteria,
                     Process: process,
                     Reorder: reorder,
-                    Rebase: rebase),
+                    Rebase: rebase,
+                    IsSameCriteria: isSameCriteria),
                 f: static (stateLoopCell, state) =>
                 {
                     (ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -494,7 +504,8 @@ internal static class CollectionViewUtility
                         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
                         Process<TCriteria, TKey, TIdentity, TState> process,
                         Reorder<TKey, TIdentity, TState>? reorder,
-                        Rebase<TKey, TIdentity, TState>? rebase) = state;
+                        Rebase<TKey, TIdentity, TState>? rebase,
+                        Func<TCriteria, TCriteria, bool>? isSameCriteria) = state;
 
                     // This is the store, and not the view of the store in the stage above. A read of
                     // upstream.SnapshotCell here makes the lazy scoped cell of each stage in the chain,
@@ -538,8 +549,12 @@ internal static class CollectionViewUtility
                                         onSome: static change => change.Keys,
                                         onNone: () => upstreamKeysBefore);
 
+                                // A stage with a test of its criteria omits a criteria that is the same as the
+                                // one that it holds. An edit in that transaction then stays a list of
+                                // operations, and with no edit the stage sends nothing.
                                 bool hasCriteriaChange =
-                                    input.Criteria.Match(onSome: static _ => true, onNone: static () => false);
+                                    input.Criteria.Match(onSome: static _ => true, onNone: static () => false)
+                                    && (isSameCriteria is null || !isSameCriteria(arg1: criteria, arg2: criteriaBefore));
 
                                 bool mustRebuild =
                                     input.Change.Match(
