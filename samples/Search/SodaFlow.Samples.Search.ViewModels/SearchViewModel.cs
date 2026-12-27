@@ -19,11 +19,12 @@ namespace SodaFlow.Samples.Search.ViewModels;
 ///         than Catalog replies makes some searches operate at the same time. The
 ///         usual defects are a previous reply that replaces a new reply, a spinner
 ///         that does not stop because a canceled search did not decrease a
-///         counter, and a previous error on the screen after a subsequent search
-///         gave results. None of those defects is possible here. SwitchLatest lets
-///         only the newest search publish, the graph calculates IsRunning and does
-///         not count it, and the same stream that starts a search removes the
-///         error.
+///         counter, a previous error on the screen after a subsequent search gave
+///         results, and results below a box that is now empty. None of those
+///         defects is possible here. SwitchLatest lets only the newest search
+///         publish. The graph calculates IsRunning and does not count it. Each
+///         change of the text removes the error. An empty box cancels the search
+///         and removes the results.
 ///     </para>
 ///     <para>
 ///         Type "fail" to see the error path. Type slowly and then quickly to see
@@ -137,11 +138,14 @@ public sealed class SearchViewModel : ISearchViewModel
             // Calm is first. A key that stays down, or a move of the caret, sends the same text
             // again, and a second search for that text has no value. This code uses Updates and
             // not Values, because a round-trip is not necessary for the empty initial query.
-            Stream<string> searches =
-                query
-                    .Calm()
-                    .Updates()
-                    .Filter(static q => !string.IsNullOrWhiteSpace(q));
+            Stream<string> textChangesStream = query.Calm().Updates();
+
+            Stream<string> searches = textChangesStream.Filter(static q => !string.IsNullOrWhiteSpace(q));
+
+            // An empty box starts no search. Thus, it needs a stream of its own that cancels the
+            // search in operation and removes the results of the text before it.
+            Stream<Unit> clearedStream =
+                textChangesStream.Filter(string.IsNullOrWhiteSpace).MapTo(Unit.Value);
 
             AsyncMapStatus<string> searchStatus =
                 searches.MapAsync(
@@ -156,18 +160,19 @@ public sealed class SearchViewModel : ISearchViewModel
                     // That is the race condition that makes this screen difficult to write
                     // manually.
                     strategy: AsyncConcurrencyStrategy.SwitchLatest(),
-                    cancelAll: cancel);
+                    cancelAll: cancel.OrElse(clearedStream));
 
-            // The results stay until the next search replaces them.
-            Cell<IReadOnlyList<string>> results = found.Hold(NoResults);
+            // The results stay until the next search replaces them or the box becomes empty. Thus,
+            // after a cancellation and after a failure, the list shows the last results that came.
+            Cell<IReadOnlyList<string>> results = found.OrElse(clearedStream.MapTo(NoResults)).Hold(NoResults);
 
-            // The same stream that starts a search removes the error, thus a previous message
-            // cannot stay after its search. A failure has priority when the two streams fire
-            // together, because OrElse uses its left argument first.
+            // Each change of the text removes the error, thus a previous message cannot stay after
+            // its text. A failure has priority when the two streams fire together, because OrElse
+            // uses its left argument first.
             Cell<string> error =
                 failed
                     .Map(static e => e.Message)
-                    .OrElse(searches.MapTo(string.Empty))
+                    .OrElse(textChangesStream.MapTo(string.Empty))
                     .Hold(string.Empty);
 
             // The graph calculates this and does not count it. There is no += 1 that can become

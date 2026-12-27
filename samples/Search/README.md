@@ -14,20 +14,26 @@ familiar failures are:
 - an older reply arriving last and overwriting a newer one
 - a spinner that never stops, because a canceled request never decremented a counter
 - a stale error left on screen after a later search succeeded
+- results, or an error, still showing after the box was cleared, because an empty box starts no
+  search to replace them
 
 None of them are reachable in
 [`SearchViewModel.cs`](SodaFlow.Samples.Search.ViewModels/SearchViewModel.cs):
 
 - `AsyncConcurrencyStrategy.SwitchLatest()` means a superseded search can never publish
 - `IsRunning` is derived from the pipeline, not counted, so there is no `+= 1` to get out of step
-- the error is cleared by the same stream that starts a search, so it cannot outlive its request
+- the error is cleared by every change to the text, so it cannot outlive the text it was about
+- clearing the box cancels the search and empties the list
 
 ```csharp
 Cell<string> error = failed
     .Map(e => e.Message)
-    .OrElse(searches.MapTo(string.Empty))
+    .OrElse(textChangesStream.MapTo(string.Empty))
     .Hold(string.Empty);
 ```
+
+Cancel, and a search that fails, leave the list as it was. The results on screen are then the last ones
+that arrived, and they can belong to earlier text than the box holds.
 
 ## Cancellation
 
