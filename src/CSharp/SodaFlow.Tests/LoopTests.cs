@@ -177,10 +177,10 @@ public sealed class LoopTests
     // The caller catches the throw of the block in the transaction, and the transaction continues.
     // A send in that transaction reaches the operator that the block linked.
     //
-    // Gate, AccumLazy, and the operators that give a cell, such as Lift, are not here. Each makes a
-    // first value that reads the loop in the sample phase of this transaction, before a firing.
-    // That read fails the transaction. Tracker item B152 holds that case, because it needs a
-    // decision about the first value of such a cell.
+    // Gate, AccumLazy, and the operators that give a cell, such as Lift, make a first value that
+    // reads the loop in the sample phase of this transaction, before a firing. The sample phase
+    // takes that read as no value, as the drain does (B189). Before, the read failed the
+    // transaction.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
@@ -189,6 +189,12 @@ public sealed class LoopTests
     [Arguments(DeadLoopOperator.MergeList)]
     [Arguments(DeadLoopOperator.SnapshotLatest)]
     [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
+    [Arguments(DeadLoopOperator.Gate)]
+    [Arguments(DeadLoopOperator.AccumLazy)]
+    [Arguments(DeadLoopOperator.Lift)]
+    [Arguments(DeadLoopOperator.LiftList)]
+    [Arguments(DeadLoopOperator.Apply)]
+    [Arguments(DeadLoopOperator.SwitchC)]
     public async Task AnOperatorFromALoopBlockThatThrewInTheSameTransactionDoesNotFailItsSend(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -797,6 +803,45 @@ public sealed class LoopTests
             LoopBlockCaller.BehaviorLoop => updatesStream.Map(BuildBehavior).Listen(@out.Add),
             _ => updatesStream.Map(BuildObject).Listen(@out.Add)
         };
+    }
+
+    // The selector of a switch that a loop block left builds a new cell from the dead loop at each
+    // later send. That cell makes its first value in the sample phase, and the read throws. The
+    // sample phase takes that throw as no value, as the drain does. Thus, the send commits. A read
+    // of the switch still throws, because the selected cell has no value (B189).
+    [Test]
+    public async Task ASwitchWhoseSelectorBuildsACellFromADeadLoopDoesNotFailALaterSend()
+    {
+        CellSink<int> outerCellSink = Cell.CreateSink(0);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        List<int> others = [];
+        Cell<int>? switchCell = null;
+
+        using IListener otherListener = otherStreamSink.Listen(others.Add);
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    switchCell = outerCellSink.Map(v => loopCell.Map(c => c + v)).SwitchC();
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        for (int i = 1; i <= 3; i++)
+        {
+            int value = i;
+
+            Transaction.RunVoid(() =>
+            {
+                outerCellSink.Send(value);
+                otherStreamSink.Send(value);
+            });
+        }
+
+        await Assert.That(outerCellSink.Sample()).IsEqualTo(3);
+        await Assert.That(others).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(() => switchCell?.Sample()).ThrowsExactly<InvalidOperationException>();
     }
 
     // A loop block that returns null makes a mistake that the exception names (G118).

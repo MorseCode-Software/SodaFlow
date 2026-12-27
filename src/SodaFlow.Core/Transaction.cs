@@ -1184,19 +1184,10 @@ internal sealed class TransactionInternal
                 {
                     // A sample that throws fails the transaction, and the samples after it in the list
                     // do not run. The discard reads the full list here, also the samples that ran. See
-                    // Discard.
+                    // Discard. A sample that reads a loop with no definition does not throw. See
+                    // RunSamples.
                     samplesInRun = sq;
-
-                    foreach (SampleEntry s in sq)
-                    {
-                        s.Run(this);
-                    }
-
-                    if (sq.More != null)
-                    {
-                        this.RunOverflow(sq.More);
-                    }
-
+                    this.RunSamples(sq);
                     samplesInRun = null;
 
                     // A sample that this list ran can queue a sample. That sample goes to a
@@ -2070,12 +2061,70 @@ internal sealed class TransactionInternal
         }
     }
 
-    // Runs the samples of an overflow, in sequence, after the samples of its list.
+    // Runs the samples of a list, and then of its overflow, in sequence. A sample that reads a loop
+    // with no definition gives no value, as an entry of the drain does, and the next sample runs
+    // (B189). Each later read of that value throws the same exception. Each other throw stops the
+    // run and fails the transaction. The catch is around the loop and not in each sample, as in the
+    // drain. A sample that does not throw runs as before.
+    private void RunSamples(SpillList<SampleEntry> samples)
+    {
+        int next = 0;
+
+        while (true)
+        {
+            try
+            {
+                // ReSharper disable once ForCanBeConvertedToForeach - The catch reads the position.
+                for (; next < samples.Count; next++)
+                {
+                    samples[next].Run(this);
+                }
+
+                break;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                next++;
+            }
+        }
+
+        if (samples.More != null)
+        {
+            this.RunOverflow(samples.More);
+        }
+    }
+
+    // Runs the samples of an overflow, in sequence, after the samples of its list. A loop with no
+    // definition gives no value here too. The overflow has no index, thus the run starts again after
+    // each such throw and goes past the samples that ran. Only a list above LargestQueue has an
+    // overflow.
     private void RunOverflow(BlockQueue<SampleEntry> samples)
     {
-        foreach (SampleEntry s in samples)
+        int ran = 0;
+
+        while (true)
         {
-            s.Run(this);
+            try
+            {
+                int position = 0;
+
+                foreach (SampleEntry s in samples)
+                {
+                    if (position++ < ran)
+                    {
+                        continue;
+                    }
+
+                    s.Run(this);
+                    ran++;
+                }
+
+                return;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                ran++;
+            }
         }
     }
 
