@@ -116,7 +116,7 @@ internal static partial class BindableCoreExtensionMethods
         public Cell<bool> IsEnabledCell { get; }
 
         // A binding gives a null parameter while its source has no value, such as a selection that
-        // is empty. A command whose type cannot hold null then answers that it is not available.
+        // is empty. A command that refuses null then answers that it is not available.
         // Thus, the button is disabled, and a click cannot throw out of the event of the control.
         // .NET Framework WPF does not ask again when only the parameter changes. Thus, that build
         // keeps the earlier answer, so that a command does not stay disabled for a new parameter.
