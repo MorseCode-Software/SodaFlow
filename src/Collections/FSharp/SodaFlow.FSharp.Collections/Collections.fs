@@ -199,6 +199,32 @@ let addEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TId
 let removeEdit (keys: seq<'TKey>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Remove(Array.ofSeq keys)
 
+/// <summary>An edit setting items, whether or not their keys are in the collection.</summary>
+/// <param name="items">The items to set.</param>
+/// <returns>The edit.</returns>
+/// <remarks>
+///     The collection resolves each item against its content in the transaction, as it resolves an
+///     update. An item with a new key is an add. An item with the identity that the collection has
+///     sets the state. An item with a different identity replaces the item, and the replacement is
+///     a new arrival. The collection finds the same identity and the same state as its store does,
+///     and it does not call Equals. Thus, a state that is the same instance changes nothing, and a
+///     new instance is always written. A key that a different edit of the same transaction names
+///     throws.
+/// </remarks>
+let setEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
+    CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(Array.ofSeq items)
+
+/// <summary>An edit replacing the content of the collection with the items.</summary>
+/// <param name="items">The full content of the collection.</param>
+/// <returns>The edit.</returns>
+/// <remarks>
+///     Each item has the result that it has in <c>setEdit</c>. Each key in the collection that no
+///     item names goes out of the collection. Thus, a set of the items that the collection has
+///     changes nothing.
+/// </remarks>
+let setAllEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
+    CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(Array.ofSeq items)
+
 /// <summary>Lifts a stream of keyed transforms into edits.</summary>
 /// <param name="updatesStream">The stream of keyed transforms.</param>
 /// <returns>The stream of edits.</returns>
@@ -240,6 +266,25 @@ let fromAdds (addsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<Collection
 let fromRemoves (removesStream: Stream<'TKey>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     removesStream
     |> mapS (fun key -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Remove [| key |])
+
+/// <summary>Lifts a stream of items into edits which set them, for a source that sends whole items.</summary>
+/// <param name="itemsStream">The stream of items to set.</param>
+/// <returns>The stream of edits.</returns>
+let fromSets (itemsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
+    itemsStream
+    |> mapS (fun item -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Set [| item |])
+
+/// <summary>
+///     Lifts a stream of full contents into edits which replace the content of the collection, for
+///     a source that sends the full list at each refresh.
+/// </summary>
+/// <param name="itemsStream">The stream of full contents.</param>
+/// <returns>The stream of edits.</returns>
+let fromSnapshots
+    (itemsStream: Stream<seq<Item<'TIdentity, 'TState>>>)
+    : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
+    itemsStream
+    |> mapS (fun items -> CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(Array.ofSeq items))
 
 // --- observation --------------------------------------------------------------------------
 
