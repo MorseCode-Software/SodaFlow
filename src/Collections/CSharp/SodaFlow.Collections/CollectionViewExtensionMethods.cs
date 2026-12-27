@@ -28,8 +28,9 @@ namespace SodaFlow.Collections;
 ///         reports the keys that entered and left as inserts and removals, not as
 ///         a reset. When a change moves many keys, the filter reports a reset,
 ///         and so does each stage below it. A change to a limit, an offset, or an
-///         order always reports a reset from that stage and each stage below it.
-///         For performance, put a Calm stage above a criteria from a keystroke.
+///         order reports a reset from that stage and each stage below it. An order
+///         equivalent to the previous order is not a change, and reports nothing.
+///         For performance, put a Debounce above a criteria from a keystroke.
 ///     </para>
 ///     <para>
 ///         <see
@@ -202,7 +203,7 @@ public static class CollectionViewExtensionMethods
     /// <summary>
     ///     Narrows the view with a predicate from a different source, such as a search
     ///     box or a toggle. Each change to the criteria tests each item of the
-    ///     upstream again. For performance, put a Calm stage above a criteria from a
+    ///     upstream again. For performance, put a Debounce above a criteria from a
     ///     keystroke.
     /// </summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
@@ -424,6 +425,8 @@ public static class CollectionViewExtensionMethods
     ///         must tell it to. It is always a reset, also when the new order is the
     ///         previous order in the opposite direction. A change of order is never a
     ///         set of moves, because a move is for a key that a change of value moved.
+    ///         An order equivalent to the previous order is not a change, and reports
+    ///         nothing.
     ///     </para>
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> SortBy<TKey, TIdentity, TState>(
@@ -548,7 +551,7 @@ public static class CollectionViewExtensionMethods
     ///     Narrows the view with a predicate on the identity of each item from a
     ///     different source, such as a search box or a toggle. Each change to the
     ///     criteria tests each item of the upstream again. For performance, put a
-    ///     Calm stage above a criteria from a keystroke.
+    ///     Debounce above a criteria from a keystroke.
     /// </summary>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>

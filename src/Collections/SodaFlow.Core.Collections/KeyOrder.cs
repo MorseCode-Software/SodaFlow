@@ -651,7 +651,7 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     ///     immutable tree costs one allocation for each node, and the same view from
     ///     LINQ sorts an array with no allocation. Thus, a change of criteria stays
     ///     some times more expensive than the same result with no chain, and the
-    ///     documentation tells a reader to add a Calm stage for it.
+    ///     documentation tells a reader to debounce a criteria from a keystroke.
     /// </remarks>
     internal abstract OrderedKeys<TKey, TIdentity, TState> CreateFrom(
         IEnumerable<TKey> keys,
