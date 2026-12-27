@@ -42,6 +42,38 @@ internal sealed class ListenerCodeFixTests
     }
 
     [Test]
+    public async Task ATransactionThatGivesAListenerGetsAFieldWithTheNameListener() =>
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            Transaction.Run(() => clicks.Listen(static _ => { }));
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? listener;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        listener = Transaction.Run(() => clicks.Listen(static _ => { }));
+                    }
+                }
+                """);
+
+    [Test]
     public async Task AnEditorShowsTheTitleOfEachFix() =>
         await Assert.That(
                 (await Offers(

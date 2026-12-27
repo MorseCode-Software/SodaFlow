@@ -212,7 +212,9 @@ internal sealed class DroppedListener
 
         return this.Call.Expression switch
         {
-            MemberAccessExpressionSyntax access => access.Expression,
+            // A static method has a type there, as in Transaction.Run, and the name of the type says nothing.
+            MemberAccessExpressionSyntax access when this.Model.GetSymbolInfo(access.Expression).Symbol is not ITypeSymbol =>
+                access.Expression,
             MemberBindingExpressionSyntax => (this.Result as ConditionalAccessExpressionSyntax)?.Expression,
             _ => null
         };

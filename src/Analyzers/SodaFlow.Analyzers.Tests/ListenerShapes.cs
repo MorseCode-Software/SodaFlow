@@ -581,6 +581,126 @@ public static class ListenerShapes
                 handleException: static _ => { },
                 operation: Work.MapInto(seen),
                 strategy: AsyncConcurrencyStrategy.Parallel()));
+
+    // R01. Transaction.Run gives back the listener that its function makes, and nothing else holds it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAListener(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(() => s.Listen(seen.Add)); // SF2001
+    }
+
+    // R02. The same with a block, and with a call to Run in it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAListenerInABlock(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(() => // SF2001
+        {
+            Stream<int> mapped = s.Map(static x => x);
+            return Transaction.Run(() => mapped.Listen(seen.Add));
+        });
+    }
+
+    // R03. A local of the function that only takes the listener and gives it back.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAListenerFromALocal(StreamSink<int> s, List<int> seen)
+    {
+        _ = Transaction.Run(() => // SF2001
+        {
+            IListener listener = s.Listen(seen.Add);
+            return listener;
+        });
+    }
+
+    // R04. The function gives back a listener on one path only.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAListenerOnOnePath(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(() => seen.Count == 0 ? s.Listen(seen.Add) : Listener.Empty); // SF2001
+    }
+
+    // R05. A ForwardReference gives back the listener that its function makes.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ForwardReferenceOfAListener(StreamSink<int> s, List<int> seen)
+    {
+        ForwardReference<IListener>.WithoutCaptures(_ => s.Listen(seen.Add)); // SF2001
+    }
+
+    // R06. A local that later code reads.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAListenerIntoALocalReadAfter(StreamSink<int> s, List<int> seen)
+    {
+        IListener listener = Transaction.Run(() => s.Listen(seen.Add));
+        Probe.Fire(s);
+        GC.KeepAlive(listener);
+    }
+
+    // R07. The function puts the listener in a field, and gives back the listener that the field holds.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunThatSetsAField(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(() => Holder.Listener = s.Listen(seen.Add));
+        Probe.Fire(s);
+        Holder.Listener = null;
+    }
+
+    // R08. The function adds the status to a group, and gives back the status that the group holds.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunThatAddsToAGroup(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        Transaction.Run(() => group.Add(
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel())));
+        Probe.Fire(s);
+        GC.KeepAlive(group);
+    }
+
+    // R09. The function puts the status in a field in a block, and gives back the field.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunThatReadsAField(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(() =>
+        {
+            Holder.Status = s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel());
+            return Holder.Status;
+        });
+        Probe.Fire(s);
+        Holder.Status = null;
+    }
+
+    // R10. The function puts the listener of its local in a list also.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunWhoseLocalGoesIntoAList(StreamSink<int> s, List<int> seen)
+    {
+        List<IListener> keep = [];
+        Transaction.Run(() =>
+        {
+            IListener listener = s.Listen(seen.Add);
+            keep.Add(listener);
+            return listener;
+        });
+        Probe.Fire(s);
+        GC.KeepAlive(keep);
+    }
+
+    // R11. The function is a method group, which the rule does not read. A status is then a new one.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAMethodGroupThatGivesAStatus(StreamSink<int> s, List<int> seen)
+    {
+        Transaction.Run(Start); // SF2001
+        return;
+
+        AsyncListenStatus<int> Start() =>
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel());
+    }
 }
 
 public static class Work
@@ -605,6 +725,8 @@ public static class Work
 public static class Holder
 {
     public static IListener? Listener;
+
+    public static AsyncListenStatus<int>? Status;
 
     public static IListener Listen(StreamSink<int> s, Action<int> handler) => Listener = s.Listen(handler);
 }

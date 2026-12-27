@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -26,6 +27,12 @@ namespace SodaFlow.Analyzers;
 ///         The rule finds a pipeline by the type of the result, and not by the
 ///         name of the method. Thus, it also finds the functions of the F# library
 ///         when C# code calls them.
+///     </para>
+///     <para>
+///         A method such as <c>Transaction.Run</c> gives back what its function
+///         returns. For a lambda, the rule reads each result. It reports the call when a
+///         result is a new listener or a new status. A result that the code puts
+///         in a field, or that a group holds, is not a report.
 ///     </para>
 ///     <para>
 ///         The rule reports a call whose result the code drops: a statement of the
@@ -103,7 +110,7 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
         IMethodSymbol method = call.TargetMethod;
 
         if (!IsPublic(method: method, symbols: symbols)
-            || Held(method: method, statuses: statuses) is not { } held
+            || Held(call: call, symbols: symbols, statuses: statuses) is not { } held
             || !IsDropped(call))
         {
             return;
@@ -118,35 +125,198 @@ public sealed class ListenerAnalyzer : DiagnosticAnalyzer
     }
 
     // What the call returns that something must hold: a listener, the status of a pipeline, or
-    // nothing that the rule knows.
-    private static string? Held(IMethodSymbol method, ImmutableArray<INamedTypeSymbol> statuses)
+    // nothing that the rule knows. The method is a public method of the library.
+    private static string? Held(
+        IInvocationOperation call,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses)
     {
+        IMethodSymbol method = call.TargetMethod;
+
         if (ListenNames.Contains(method.Name))
         {
             return Listener;
         }
 
-        if (statuses.IsEmpty || GivesBackWhatItTakes(method))
+        if (HeldType(type: method.ReturnType, symbols: symbols, statuses: statuses) is not { } held
+            || GivesBackWhatItTakes(method))
         {
             return null;
         }
 
-        for (ITypeSymbol? type = method.ReturnType; type != null; type = type.BaseType)
+        IMethodSymbol definition = (method.ReducedFrom ?? method).OriginalDefinition;
+
+        // A method whose own type says what it returns. Append makes a listener of two listeners, and the rule does
+        // not know it.
+        if (definition.ReturnType is not ITypeParameterSymbol)
+        {
+            return held == Status ? held : null;
+        }
+
+        return FunctionMakesIt(call: call, definition: definition, symbols: symbols, statuses: statuses) switch
+        {
+            true => held,
+            false => null,
+
+            // The rule cannot read the function. A status is then a new one, as in a method that returns a status.
+            null => held == Status ? held : null
+        };
+    }
+
+    // A value of the type is a listener, the status of a pipeline, or nothing that the rule knows.
+    private static string? HeldType(
+        ITypeSymbol type,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses) =>
+        type is INamedTypeSymbol { Name: "IListener", TypeKind: TypeKind.Interface } && symbols.IsSodaFlow(type)
+            ? Listener
+            : IsStatus(returned: type, statuses: statuses)
+                ? Status
+                : null;
+
+    // True when a function in the arguments makes the value that the call gives back, as in Transaction.Run(() =>
+    // s.Listen(handler)). False when each result of each function is a value that the code already had, as in
+    // Transaction.Run(() => group.Add(status)) and Transaction.Run(() => this.status = ...). Null when an argument is a
+    // method group or a delegate from a different place.
+    private static bool? FunctionMakesIt(
+        IInvocationOperation call,
+        IMethodSymbol definition,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses)
+    {
+        bool? makes = null;
+
+        foreach (IArgumentOperation argument in call.Arguments)
+        {
+            if (argument.Parameter?.OriginalDefinition.Type is not INamedTypeSymbol
+                {
+                    DelegateInvokeMethod.ReturnType: { } returned
+                }
+                || !Holds(type: returned, value: definition.ReturnType))
+            {
+                continue;
+            }
+
+            if (Unwrap(argument.Value) is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation function })
+            {
+                return null;
+            }
+
+            if (Results(function)
+                .Any(result => IsMade(value: result, function: function, symbols: symbols, statuses: statuses)))
+            {
+                return true;
+            }
+
+            makes = false;
+        }
+
+        return makes;
+    }
+
+    // The values that the function returns, but not those of a function in it.
+    private static IEnumerable<IOperation> Results(IAnonymousFunctionOperation function) =>
+        function.Body.Descendants()
+            .OfType<IReturnOperation>()
+            .Where(result => FunctionOf(result) == function)
+            .Select(static result => result.ReturnedValue)
+            .OfType<IOperation>();
+
+    private static IOperation? FunctionOf(IOperation operation)
+    {
+        IOperation? function = operation.Parent;
+
+        while (function is not (null or IAnonymousFunctionOperation or ILocalFunctionOperation))
+        {
+            function = function.Parent;
+        }
+
+        return function;
+    }
+
+    // True when the value is the result of a call that makes a listener or a status, on one path or more. A local
+    // that only takes that result and gives it back holds nothing.
+    private static bool IsMade(
+        IOperation value,
+        IAnonymousFunctionOperation? function,
+        SodaFlowSymbols symbols,
+        ImmutableArray<INamedTypeSymbol> statuses) =>
+        Unwrap(value) switch
+        {
+            IInvocationOperation call =>
+                IsPublic(method: call.TargetMethod, symbols: symbols)
+                && Held(call: call, symbols: symbols, statuses: statuses) != null,
+            IConditionalAccessOperation access =>
+                IsMade(value: access.WhenNotNull, function: function, symbols: symbols, statuses: statuses),
+            IConditionalOperation { WhenFalse: { } whenFalse } choice =>
+                IsMade(value: choice.WhenTrue, function: function, symbols: symbols, statuses: statuses)
+                || IsMade(value: whenFalse, function: function, symbols: symbols, statuses: statuses),
+            ICoalesceOperation choice =>
+                IsMade(value: choice.Value, function: function, symbols: symbols, statuses: statuses)
+                || IsMade(value: choice.WhenNull, function: function, symbols: symbols, statuses: statuses),
+            ISwitchExpressionOperation choice =>
+                choice.Arms.Any(arm =>
+                    IsMade(value: arm.Value, function: function, symbols: symbols, statuses: statuses)),
+            ILocalReferenceOperation { Local: var local } when function != null =>
+                IsOnlyReturned(local: local, function: function)
+                && function.Body.Descendants()
+                    .OfType<IVariableDeclaratorOperation>()
+                    .FirstOrDefault(declarator => SymbolEqualityComparer.Default.Equals(x: declarator.Symbol, y: local))
+                    ?.GetVariableInitializer() is { Value: var initial }
+                && IsMade(value: initial, function: null, symbols: symbols, statuses: statuses),
+            _ => false
+        };
+
+    // True when the only use of the local is that the function returns it.
+    private static bool IsOnlyReturned(ISymbol local, IAnonymousFunctionOperation function) =>
+        function.Body.Descendants()
+            .OfType<ILocalReferenceOperation>()
+            .Where(reference => SymbolEqualityComparer.Default.Equals(x: reference.Local, y: local))
+            .All(reference =>
+            {
+                IOperation? use = reference.Parent;
+
+                while (use is IConversionOperation { IsImplicit: true })
+                {
+                    use = use.Parent;
+                }
+
+                return use is IReturnOperation && FunctionOf(use) == function;
+            });
+
+    private static IOperation Unwrap(IOperation value)
+    {
+        while (value is IConversionOperation { OperatorMethod: null } conversion)
+        {
+            value = conversion.Operand;
+        }
+
+        return value;
+    }
+
+    private static bool IsStatus(ITypeSymbol returned, ImmutableArray<INamedTypeSymbol> statuses)
+    {
+        if (statuses.IsEmpty)
+        {
+            return false;
+        }
+
+        for (ITypeSymbol? type = returned; type != null; type = type.BaseType)
         {
             if (type.OriginalDefinition is INamedTypeSymbol definition
                 && statuses.Any(status => SymbolEqualityComparer.Default.Equals(x: status, y: definition)))
             {
-                return Status;
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     // True for a generic method that gives back a value of a type parameter, and that takes that value in an
     // argument. Add of a group and Sample of a cell are such methods. The caller had the value before the
-    // call, and the argument holds it. A function that makes the value does not hold it. Thus, Transaction.Run,
-    // whose function makes the status, stays in the rule. The receiver of an extension method is an argument.
+    // call, and the argument holds it. A function does not hold the value that it gives, thus Transaction.Run is not
+    // such a method. The receiver of an extension method is an argument.
     private static bool GivesBackWhatItTakes(IMethodSymbol method) =>
         (method.ReducedFrom ?? method).OriginalDefinition is { ReturnType: ITypeParameterSymbol } definition
         && TakesWhatItGives(definition);
