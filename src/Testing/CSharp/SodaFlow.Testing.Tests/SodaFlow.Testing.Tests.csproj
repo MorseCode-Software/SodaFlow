@@ -48,6 +48,7 @@
         <Compile Include="ManualTimerSystemTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="RecordingTests.cs"/>
+        <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 
     <ItemGroup>
