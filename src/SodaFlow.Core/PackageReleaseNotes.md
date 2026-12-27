@@ -1,3 +1,7 @@
+7.0.0
+
+This is a major release. Each breaking change below starts with BREAKING.
+
 6.1.2
 
 Fixed, a regression in 6.1.1: a loop block that samples its loop too early gives its exception again where the block
