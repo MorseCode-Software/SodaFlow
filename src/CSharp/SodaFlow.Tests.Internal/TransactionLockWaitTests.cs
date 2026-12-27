@@ -21,8 +21,8 @@ public sealed class TransactionLockWaitTests
 
     // B156: on an STA thread, Windows can call a window procedure while the thread waits for the
     // lock. A synchronization context that asks for wait notifications runs code at the same point,
-    // and needs no window. Before the fix, that code found the transaction of the wait open, its
-    // sends joined that transaction, and the graph that it built went to the queue of the worker.
+    // and needs no window. Before the fix, that code found the transaction of the wait open, and
+    // its sends joined that transaction. The graph that it built went to the queue of the worker.
     [Test]
     public async Task CodeThatRunsInTheWaitForTheLockOpensATransactionOfItsOwn()
     {
