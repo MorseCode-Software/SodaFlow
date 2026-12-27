@@ -670,6 +670,33 @@ public sealed class StreamTests
             .IsEquivalentTo(expected: new char?[] { 'H', 'I' }, ordering: CollectionOrdering.Matching);
     }
 
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
+    [Test]
+    public async Task AGateOfACellKeepsOnlyTheFiringsWhileTheCellHoldsTrue()
+    {
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        CellSink<bool> gateCellSink = Cell.CreateSink(true);
+        List<char> @out = [];
+        IListener listener = streamSink.Gate(gateCellSink).Listen(@out.Add);
+        streamSink.Send('H');
+        gateCellSink.Send(false);
+        streamSink.Send('O');
+        gateCellSink.Send(true);
+        streamSink.Send('I');
+
+        Transaction.RunVoid(() =>
+        {
+            gateCellSink.Send(false);
+            streamSink.Send('!');
+        });
+
+        streamSink.Send('?');
+        listener.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I', '!'], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestCalm()
     {
