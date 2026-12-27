@@ -1890,6 +1890,65 @@ public sealed class CollectionViewTests
         listener.Dispose();
     }
 
+    /// <summary>
+    ///     A move and a new order change the positions of a sort, and not its
+    ///     members. Thus, the shape of the sort sends nothing at each of the two. An
+    ///     add after them changes the members, and the shape sends one value.
+    /// </summary>
+    [Test]
+    public async Task TheShapeCellOfASortSendsNothingAtAMoveOrANewOrder()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                TestUtil.Item(number: 1, name: "one", score: 10),
+                TestUtil.Item(number: 2, name: "two", score: 20),
+                TestUtil.Item(number: 3, name: "three", score: 30));
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
+
+        List<bool> moves = [];
+        List<bool> resets = [];
+        List<IReadOnlyDictionary<int, ItemIdentity>> shapes = [];
+
+        IListener keyChangesListener =
+            sorted.KeyChangesStream.Listen(change =>
+            {
+                moves.Add(change.Operations.Any(static operation => operation is ViewMove<int>));
+                resets.Add(change.IsReset);
+            });
+
+        IListener shapeListener = sorted.ShapeCell.Updates().Listen(shapes.Add);
+
+        // The new score moves key 1 to the end.
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 40));
+
+        await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
+
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByKey());
+
+        await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(shapes).IsEmpty();
+
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 5)));
+
+        shapeListener.Dispose();
+        keyChangesListener.Dispose();
+
+        await Assert.That(moves).IsEquivalentTo(expected: [true, false, false], ordering: CollectionOrdering.Matching);
+        await Assert.That(resets).IsEquivalentTo(expected: [false, true, false], ordering: CollectionOrdering.Matching);
+        await Assert.That(shapes.Count).IsEqualTo(1);
+
+        await Assert.That(TestUtil.Keys(shapes[0].Keys))
+            .IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Any);
+    }
+
     [Test]
     public async Task MapKeepsAnObjectPerKeyAndReusesIt()
     {
