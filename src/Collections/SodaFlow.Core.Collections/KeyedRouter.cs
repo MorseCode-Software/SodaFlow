@@ -319,7 +319,7 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
     }
 
     /// <summary>The routes of a key that has two or more.</summary>
-    private sealed class Bucket(WeakReference<object> first, WeakReference<object> second)
+    private sealed class Bucket(in WeakReference<object> first, in WeakReference<object> second)
     {
         internal readonly List<WeakReference<object>> Routes = [first, second];
 

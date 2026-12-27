@@ -2424,15 +2424,11 @@ internal sealed class TransactionInternal
         public override void Execute(TransactionInternal transaction) => this.action(transaction);
     }
 
-    private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
+    private sealed class DiscardableActionEntry(in Node node, in Action<TransactionInternal> action, in Action discard)
         : Entry(node)
     {
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly Action<TransactionInternal> action = action;
 
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so discard is not
-        // captured into a mutable variable.
         private readonly Action discard = discard;
 
         public override void Execute(TransactionInternal transaction) => this.action(transaction);
