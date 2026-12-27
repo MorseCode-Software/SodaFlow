@@ -60,7 +60,10 @@ public static class Transaction
     ///     transaction automatically.
     ///     It is useful to run more than one reactive operation atomically. If
     ///     <paramref name="action" /> throws, no send made before the throw reaches
-    ///     the graph, and the throw continues to the caller.
+    ///     the graph, and the throw continues to the caller. That is true when no
+    ///     transaction was open. In an open transaction, this call is part of that
+    ///     transaction. Thus, if the caller catches the throw, the sends made before it
+    ///     stay in the open transaction.
     /// </remarks>
     public static void RunVoid([InstantHandle] Action action)
     {
@@ -83,7 +86,10 @@ public static class Transaction
     ///     transaction automatically.
     ///     It is useful to run more than one reactive operation atomically. If
     ///     <paramref name="f" /> throws, no send made before the throw reaches the
-    ///     graph, and the throw continues to the caller.
+    ///     graph, and the throw continues to the caller. That is true when no
+    ///     transaction was open. In an open transaction, this call is part of that
+    ///     transaction. Thus, if the caller catches the throw, the sends made before it
+    ///     stay in the open transaction.
     /// </remarks>
     public static T Run<T>([InstantHandle] Func<T> f)
     {
@@ -107,6 +113,9 @@ public static class Transaction
     ///     The action can start transactions itself, and the hooks do not then run
     ///     again. The primary use of this is for the implementation of a time/alarm
     ///     system.
+    ///     The action must not throw. An action that throws fails the transaction that
+    ///     starts. Thus, each transaction of the process fails until a disposal
+    ///     removes the action.
     /// </remarks>
     public static IDisposable OnStart(Action action)
     {
