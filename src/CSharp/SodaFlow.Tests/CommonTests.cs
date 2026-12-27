@@ -34,6 +34,53 @@ public sealed class CommonTests
         await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
     }
 
+    // The compiler infers the type of the elements for each class of collection. A call with the two
+    // type arguments still takes the other overload.
+    [Test]
+    public async Task TestOperationalSplitInfersTheTypeOfTheElements()
+    {
+        StreamSink<List<string>> listStreamSink = Stream.CreateSink<List<string>>();
+        StreamSink<int[]> arrayStreamSink = Stream.CreateSink<int[]>();
+        StreamSink<Dictionary<string, int>> dictionaryStreamSink = Stream.CreateSink<Dictionary<string, int>>();
+        StreamSink<string> textStreamSink = Stream.CreateSink<string>();
+        Stream<IReadOnlyList<string>> readOnlyListStream = listStreamSink.Map(static IReadOnlyList<string> (v) => v);
+        Stream<IEnumerable<string>> sequenceStream = listStreamSink.Map(static IEnumerable<string> (v) => v);
+
+        Stream<string> ofListStream = Operational.Split(listStreamSink);
+        Stream<string> ofReadOnlyListStream = Operational.Split(readOnlyListStream);
+        Stream<string> ofSequenceStream = Operational.Split(sequenceStream);
+        Stream<string> ofListWithTwoArgumentsStream = Operational.Split<string, List<string>>(listStreamSink);
+        Stream<int> ofArrayStream = Operational.Split(arrayStreamSink);
+        Stream<KeyValuePair<string, int>> ofDictionaryStream = Operational.Split(dictionaryStreamSink);
+        Stream<char> ofTextStream = Operational.Split(textStreamSink);
+
+        List<string> @out = [];
+
+        using IListener listener =
+            ofListStream.Map(static v => "list " + v)
+                .Merge(stream2: ofReadOnlyListStream, f: static (a, b) => a + ", read-only " + b)
+                .Merge(stream2: ofSequenceStream, f: static (a, b) => a + ", sequence " + b)
+                .Merge(stream2: ofListWithTwoArgumentsStream, f: static (a, b) => a + ", two " + b)
+                .OrElse(ofArrayStream.Map(static v => "array " + v))
+                .OrElse(ofDictionaryStream.Map(static v => v.Key + " " + v.Value))
+                .OrElse(ofTextStream.Map(static v => "char " + v))
+                .Listen(@out.Add);
+
+        listStreamSink.Send(["a", "b"]);
+        arrayStreamSink.Send([1, 2]);
+        dictionaryStreamSink.Send(new Dictionary<string, int> { ["k"] = 3 });
+        textStreamSink.Send("xy");
+
+        await Assert.That(@out)
+            .IsEquivalentTo(
+                expected:
+                [
+                    "list a, read-only a, sequence a, two a", "list b, read-only b, sequence b, two b", "array 1",
+                    "array 2", "k 3", "char x", "char y"
+                ],
+                ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestOperationalDefer1()
     {

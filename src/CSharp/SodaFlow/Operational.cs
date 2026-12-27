@@ -119,4 +119,30 @@ public static class Operational
 
         return OperationalInternal.SplitImpl<T, TCollection>(stream);
     }
+
+    /// <summary>
+    ///     Push each element of each collection that a stream fires onto a new
+    ///     transaction, which always comes before the next transaction from other
+    ///     code. This is <see cref="Split{T, TCollection}(Stream{TCollection})" />
+    ///     for a collection of a reference type, and the compiler infers its type
+    ///     argument.
+    /// </summary>
+    /// <typeparam name="T">The collection item type of the stream to split.</typeparam>
+    /// <param name="stream">The stream to split.</param>
+    /// <returns>A stream firing the split event firings.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     A stream of a struct, such as <c>ImmutableArray&lt;T&gt;</c>, does not
+    ///     bind, because variance does not apply to a value type. For that stream,
+    ///     use <see cref="Split{T, TCollection}(Stream{TCollection})" />. The
+    ///     remarks there on a result that goes back to its source also apply here.
+    /// </remarks>
+    public static Stream<T> Split<T>(IStream<IEnumerable<T>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return OperationalInternal.SplitImpl(stream);
+    }
 }

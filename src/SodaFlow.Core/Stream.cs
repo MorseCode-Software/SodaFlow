@@ -458,6 +458,8 @@ public class Stream<T> : ILastAction, IStream<T>
     Stream<TBase> IStream<T>.WidenStream<TBase>() =>
         this as Stream<TBase> ?? this.MapImpl(WidenInternal.As<T, TBase>);
 
+    TResult IStream<T>.Accept<TResult>(IStreamVisitor<T, TResult> visitor) => visitor.Visit(this);
+
     internal Cell<T> HoldImpl(T initialValue) => new(stream: this, initialValue: initialValue);
 
     internal Behavior<T> HoldInternal(T initialValue) => new(stream: this, initialValue: initialValue);

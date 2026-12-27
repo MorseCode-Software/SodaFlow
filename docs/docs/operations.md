@@ -177,7 +177,7 @@ See [Transactions](transactions.md) for what this buys you and when you need to 
 | `Operational.Updates(b)` | The stream of steps of a behavior. |
 | `Operational.Value(b)` | Fires once on listening with the current value, then on each step. |
 | `Operational.Defer(s)` | Push firings into a subsequent transaction. |
-| `Operational.Split<T, TCollection>(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
+| `Operational.Split(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. For a stream of a struct collection, such as `ImmutableArray<T>`, write the two type arguments: `Operational.Split<T, ImmutableArray<T>>(s)`. |
 
 The first two are not part of the main SodaFlow API: they let you detect the steps of a behavior,
 which the model keeps invisible. Use them only inside a function that does not let its caller
