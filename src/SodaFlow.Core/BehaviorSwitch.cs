@@ -97,8 +97,8 @@ internal static partial class BehaviorExtensionMethodsInternal
 
             // The outer link is first, thus the node finds the switch as its owner. The registry stops
             // the two links when no behavior and no stream holds the switch.
-            node.Attach(stream: @switch, listener: @switch.GetListenerWithWeakReference());
-            node.Attach(stream: @switch, listener: @switch.currentListener.GetListenerWithWeakReference());
+            node.Attach(@switch.GetListenerWithWeakReference());
+            node.Attach(@switch.currentListener.GetListenerWithWeakReference());
 
             return @switch;
         }

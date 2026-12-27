@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace SodaFlow;
@@ -11,8 +10,9 @@ namespace SodaFlow;
 /// <remarks>
 ///     <para>
 ///         A stream registers its node when a caller attaches the first listener
-///         to it. The node holds a weak handle to that stream and the weak views
-///         of the attached listeners. A background thread sweeps the registry. If the
+///         to it. The node holds the weak views of the attached listeners. The
+///         first is the target of a link, and its weak reference answers for the
+///         stream. A background thread sweeps the registry. If the
 ///         garbage collector removed the stream of a node, the sweep stops those
 ///         listeners. This disconnects the node from the nodes above it. A stream
 ///         with no attached listener has nothing to stop, thus it does not
@@ -37,13 +37,11 @@ namespace SodaFlow;
 ///         collection, which is the frequent one, does not walk the live graph.
 ///     </para>
 ///     <para>
-///         The handle is a weak <see cref="GCHandle" /> and not a
-///         <see cref="System.WeakReference" />. A WeakReference owns a handle that
-///         it must release in a finalizer. Thus, one WeakReference for each stream
-///         costs approximately the same as the <c>~Stream</c> finalizer that this
-///         method replaced. Both measured approximately 150ns for each stream,
-///         against 50ns for the handle. An object with a finalizer for each stream
-///         removes this saving.
+///         The registry holds no handle and no <see cref="System.WeakReference" />
+///         of its own. A WeakReference owns a handle that it must release in a
+///         finalizer. Thus, one WeakReference for each stream costs approximately
+///         the same as the <c>~Stream</c> finalizer that this method replaced. An
+///         object with a finalizer for each stream removes this saving.
 ///     </para>
 ///     <para>
 ///         This sweep is not the primary cleanup path and can be slow.
