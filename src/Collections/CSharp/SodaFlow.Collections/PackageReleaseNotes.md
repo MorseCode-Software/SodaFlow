@@ -1,3 +1,10 @@
+4.0.0
+
+Requires SodaFlow.Collections.Core 4.0.0 or later, which ships in the same release, SodaFlow 7.x, and
+SodaFlow.Functional 5.x.
+
+This is a major release. Each breaking change below starts with BREAKING.
+
 3.1.1
 
 Requires SodaFlow.Collections.Core 3.1.1 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.

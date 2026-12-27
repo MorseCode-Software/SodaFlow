@@ -1,3 +1,7 @@
+5.0.0
+
+This is a major release. Each breaking change below starts with BREAKING.
+
 4.1.1
 
 Changed: only the documentation of MatchAsync, BindAsync, and Maybe.CompareTo, which is shorter. The code is as in
