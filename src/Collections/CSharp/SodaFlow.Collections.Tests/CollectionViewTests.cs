@@ -46,6 +46,7 @@ public sealed class CollectionViewTests
     ///     or a position out of the list, goes to <paramref name="mismatches" />. A
     ///     reset goes there too.
     /// </summary>
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
     private static void ApplyTo(
         List<int> keys,
         CollectionViewChange<int, ItemIdentity, ItemState> change,
@@ -94,6 +95,7 @@ public sealed class CollectionViewTests
 
     // True when the list holds the key of the operation at the index. Otherwise, the operation goes
     // to the mismatches.
+    // ReSharper disable SuggestBaseTypeForParameter - CA1859 asks for the classes, which each caller gives.
     private static bool IsAt(List<int> keys, int index, ViewOperation<int> operation, List<string> mismatches)
     {
         if (index >= 0 && index < keys.Count && keys[index] == operation.Key)
@@ -105,12 +107,14 @@ public sealed class CollectionViewTests
 
         return false;
     }
+    // ReSharper restore SuggestBaseTypeForParameter
 
     /// <summary>
     ///     Listens to the identity cell, the state cell, and the item cell of one key
     ///     of a view. Each value that one of them sends goes to
     ///     <paramref name="fired" />.
     /// </summary>
+    // ReSharper disable SuggestBaseTypeForParameter - CA1859 asks for the classes, which each caller gives.
     private static List<IListener> ListenToTheCellsOf(
         ReactiveCollection<int, ItemIdentity, ItemState> view,
         int key,
@@ -121,6 +125,7 @@ public sealed class CollectionViewTests
         view.StateCell(key).Updates().Listen(_ => fired.Add($"state of {key} in {name}")),
         view.ItemCell(key).Updates().Listen(_ => fired.Add($"item of {key} in {name}"))
     ];
+    // ReSharper restore SuggestBaseTypeForParameter
 
     [Test]
     public async Task TheRootKeepsTheOrderItemsArrivedIn()
