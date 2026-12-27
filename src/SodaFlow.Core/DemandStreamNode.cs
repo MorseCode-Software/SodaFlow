@@ -75,7 +75,34 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
     {
         if (this.IsUnlinked)
         {
+            this.LinkFromTheTopInAWalk(transaction);
+        }
+    }
+
+    // A node that is unlinked with a listener links again for its next listener, as for the first.
+    // That occurs after a link of the inputs failed on a cycle, because the selection of a switch
+    // keeps its link to this node. In a walk, a link to a node of the walk is part of that walk.
+    // The selection of a switch that links again is such a link. A second walk from it enters the
+    // first walk again, thus a walk that is open is the mark that stops it.
+    private protected override void LaterListenerLinked(TransactionInternal transaction)
+    {
+        if (this.IsUnlinked && DemandWalks.Open == 0)
+        {
+            this.LinkFromTheTopInAWalk(transaction);
+        }
+    }
+
+    private void LinkFromTheTopInAWalk(TransactionInternal transaction)
+    {
+        DemandWalks.Open++;
+
+        try
+        {
             LinkFromTheTop(node: this, transaction: transaction, depth: 0);
+        }
+        finally
+        {
+            DemandWalks.Open--;
         }
     }
 
@@ -377,6 +404,16 @@ internal interface IDemandNode
 internal static class DemandPins
 {
     internal static int Count;
+}
+
+file static class DemandWalks
+{
+    /// <summary>
+    ///     The count of the walks that link demand nodes again and that did not
+    ///     end. Each walk runs in a transaction, thus only the thread that holds
+    ///     the transaction lock reads or writes it.
+    /// </summary>
+    internal static int Open;
 }
 
 internal static class DemandUnlinks

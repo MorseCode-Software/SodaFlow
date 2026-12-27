@@ -560,6 +560,24 @@ internal class Node<T> : Node
                 throw;
             }
         }
+        else if (this.UnlinksOnDemand)
+        {
+            // A demand node can be unlinked with a listener: the selection of a switch keeps its link
+            // when the link of the inputs fails on a cycle. Before, only the first listener linked
+            // the inputs again, thus each later listener got a stream that never fired (B120). The
+            // field test keeps the virtual call off the links of the other nodes.
+            try
+            {
+                this.LaterListenerLinked(transaction);
+            }
+            catch
+            {
+                // As for the first listener, the caller gets no listener, thus the target goes out.
+                this.RemoveListenerCore(t);
+
+                throw;
+            }
+        }
     }
 
     // Send calls this for each stream that fires. Thus, a read of a current snapshot does not get
@@ -596,6 +614,14 @@ internal class Node<T> : Node
     ///     something here. See <see cref="DemandStreamNode{T}" />.
     /// </summary>
     private protected virtual void FirstListenerLinked(TransactionInternal transaction)
+    {
+    }
+
+    /// <summary>
+    ///     A link to a demand node that had a listener. Only a demand node does
+    ///     something here. See <see cref="DemandStreamNode{T}" />.
+    /// </summary>
+    private protected virtual void LaterListenerLinked(TransactionInternal transaction)
     {
     }
 
