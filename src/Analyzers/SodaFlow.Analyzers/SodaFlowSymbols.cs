@@ -1618,7 +1618,7 @@ internal sealed class SodaFlowSymbols
         type is { Name: "DisposableGroup" } && this.IsSodaFlow(type);
 
     private static bool IsStreamName(string name) =>
-        name is "Stream" or "StreamSink" or "LoopedStream" or "CellStreamSink";
+        name is "Stream" or "StreamSink" or "LoopedStream";
 
     private static bool IsCellOrBehaviorName(string name) =>
         name is "Cell"

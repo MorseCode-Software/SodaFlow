@@ -68,12 +68,6 @@ internal enum OperatorRule
     SameValues,
 
     /// <summary>
-    ///     The receiver itself, as <c>AsStreamSink</c> gives. The result has the
-    ///     state and the objects of the receiver.
-    /// </summary>
-    Receiver,
-
-    /// <summary>
     ///     A cell or behavior from cells or behaviors. Pending and linked when
     ///     any input is, and the content is what the functions in the cell of
     ///     functions return.
@@ -235,7 +229,6 @@ internal static class OperatorTable
             "AsCell",
             "AsBehavior",
             "AsStream",
-            "AsStreamSink",
             "Widen",
             "SwitchC",
             "SwitchB",
@@ -248,7 +241,6 @@ internal static class OperatorTable
             "Constant",
             "Now",
             "CreateSink",
-            "CreateStreamSink",
             "Accum",
             "Collect",
             "Choose",
@@ -580,7 +572,6 @@ internal static class OperatorTable
             "Construct",
             "Create",
             "CreateSink",
-            "CreateStreamSink",
             "Debounce",
             "Defer",
             "Filter",
@@ -814,14 +805,13 @@ internal static class OperatorTable
             "Calm" or "Widen" when stream => OperatorRule.StreamFromReceiver,
             "Lift" => OperatorRule.LiftValue,
             "Calm" or "AsCell" or "AsBehavior" or "AsStream" or "Widen" => OperatorRule.SameValues,
-            "AsStreamSink" => OperatorRule.Receiver,
             "Apply" => OperatorRule.Combine,
             "SwitchC" or "SwitchB" => OperatorRule.SwitchValue,
             "SwitchS" => OperatorRule.SwitchStream,
             "Hold" when ofStreams => OperatorRule.Hold,
             "HoldLazy" or "AccumLazy" or "CollectLazy" when ofStreams => OperatorRule.HoldLazy,
             "ConstantLazy" => OperatorRule.ConstantLazy,
-            "Constant" or "CreateSink" or "CreateStreamSink" => OperatorRule.Content,
+            "Constant" or "CreateSink" => OperatorRule.Content,
             // The clock of a timer system has a member Now also, which holds no value of the graph.
             "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,

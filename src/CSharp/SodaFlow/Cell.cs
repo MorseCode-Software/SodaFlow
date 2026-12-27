@@ -66,42 +66,6 @@ public static class Cell
     }
 
     /// <summary>
-    ///     Makes a writable cell stream sink that uses the last value if
-    ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
-    ///     more than one call in one transaction.
-    ///     A caller holds this stream sink into a <see cref="Cell{T}" /> with
-    ///     <see cref="StreamExtensionMethods.Hold{T}(Stream{T}, T)" />.
-    /// </summary>
-    /// <typeparam name="T">The type of the value in the cell stream sink.</typeparam>
-    [Obsolete(CellStreamSinkMessage.Create)]
-    public static CellStreamSink<T> CreateStreamSink<T>() => CellInternal.CreateStreamSinkImpl<T>();
-
-    /// <summary>
-    ///     Makes a writable cell stream sink that uses <paramref name="coalesce" /> to
-    ///     put values together when
-    ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
-    ///     more than one time in each transaction. A caller holds this stream sink
-    ///     into a <see cref="Cell{T}" /> with the use of
-    ///     <see cref="StreamExtensionMethods.Hold{T}(Stream{T}, T)" />.
-    /// </summary>
-    /// <typeparam name="T">The type of the value in the cell stream sink.</typeparam>
-    /// <param name="coalesce">
-    ///     Function to put values together when
-    ///     <see cref="StreamSinkExtensionMethods.Send{T}(StreamSink{T}, T)" /> gets
-    ///     more than one call in each transaction.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="coalesce" /> is null.
-    /// </exception>
-    [Obsolete(CellStreamSinkMessage.CreateWithCoalesce)]
-    public static CellStreamSink<T> CreateStreamSink<T>(Func<T, T, T> coalesce)
-    {
-        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
-
-        return CellInternal.CreateStreamSinkImpl(coalesce);
-    }
-
-    /// <summary>
     ///     Creates a helper to loop over a cell for the specified type.
     /// </summary>
     /// <typeparam name="T">The type of the cell to loop.</typeparam>

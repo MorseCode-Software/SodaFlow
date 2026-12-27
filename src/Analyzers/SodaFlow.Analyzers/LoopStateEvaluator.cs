@@ -2734,9 +2734,6 @@ internal sealed partial class LoopStateEvaluator
                     linked: inputs.Linked,
                     contentPending: false,
                     contentLinked: false).WithContent(inputs.Content),
-                // A send through the result is a send into the sink of the receiver, and reaches each
-                // hold of that sink.
-                OperatorRule.Receiver => receiverState,
                 // A switch holds what the selected cell or stream holds.
                 OperatorRule.SwitchValue => new LoopState(
                     pending: receiverState.Pending || receiverState.ContentPending,
@@ -2967,7 +2964,7 @@ internal sealed partial class LoopStateEvaluator
         // The result of an operator came into this code as its inputs did.
         state = state.FromIfUnknown(inputs.Origin);
 
-        return rule == OperatorRule.Content && OperatorName(method) is "CreateSink" or "CreateStreamSink"
+        return rule == OperatorRule.Content && OperatorName(method) == "CreateSink"
             ? this.ASink(creation: invocation, method: method, state: state)
             : method.Name is "CreateTwoWay" or "Construct" or "Map" or "SetTimer"
                 ? this.WithTheLibraryParts(call: invocation, method: method, state: state)

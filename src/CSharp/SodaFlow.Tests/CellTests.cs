@@ -12,41 +12,6 @@ namespace SodaFlow.Tests;
 
 public sealed class CellTests
 {
-#pragma warning disable CS0618 // The tests cover the obsolete sink until its removal.
-    [Test]
-    public async Task AsStreamSinkIsThatSinkAndASendThroughItReachesTheHold()
-    {
-        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>();
-        StreamSink<int> asStreamSink = cellStreamSink.AsStreamSink();
-        Cell<int> heldCell = cellStreamSink.Hold(0);
-
-        asStreamSink.Send(4);
-
-        await Assert.That(asStreamSink).IsSameReferenceAs(cellStreamSink);
-        await Assert.That(heldCell.Sample()).IsEqualTo(4);
-    }
-
-    [Test]
-    public async Task CreateStreamSinkKeepsTheLastValueOfATransaction()
-    {
-        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>();
-        CellStreamSink<int> coalescedCellStreamSink = Cell.CreateStreamSink<int>(static (first, second) => first + second);
-        Cell<int> heldCell = cellStreamSink.Hold(0);
-        Cell<int> coalescedCell = coalescedCellStreamSink.Hold(0);
-
-        Transaction.RunVoid(() =>
-        {
-            cellStreamSink.Send(1);
-            cellStreamSink.Send(2);
-            coalescedCellStreamSink.Send(1);
-            coalescedCellStreamSink.Send(2);
-        });
-
-        await Assert.That(heldCell.Sample()).IsEqualTo(2);
-        await Assert.That(coalescedCell.Sample()).IsEqualTo(3);
-    }
-#pragma warning restore CS0618 // The tests cover the obsolete sink until its removal.
-
     [Test]
     public async Task AsCellOnAPlainCellIsThatCell()
     {

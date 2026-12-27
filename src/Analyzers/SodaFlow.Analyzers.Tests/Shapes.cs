@@ -17660,18 +17660,6 @@ public static class Shapes
     public static Cell<int> Ad2SerializerReadsThreeLevelsInside() =>
         Cell.Loop<int>().WithoutCaptures(l => { string text = JsonSerializer.Serialize(new Ad2Third(new Ad2Second(new SerialOuter(new SerialRow(l.Map(v => v)))))); return S.Hold(text.Length); });
 
-    // S3924. AsStreamSink gives the same sink, thus a send of a linked cell through it reaches the hold of the sink. The switch of that hold as the close is a cycle.
-    public static Cell<int> R3ApiSendThroughAsStreamSinkReachesTheHold() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); Cell<Cell<int>> h = cs.Hold(Plain); StreamSink<Cell<int>> ss = cs.AsStreamSink(); ss.Send(l.Map(v => v)); return h.SwitchC(); });
-
-    // S3925. AsStreamSink gives the same sink, thus a send of a linked cell into the first sink reaches a hold of the second. The switch of that hold as the close is a cycle.
-    public static Cell<int> Ab181HoldOfAsStreamSinkGetsASendIntoTheSink() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); StreamSink<Cell<int>> ss = cs.AsStreamSink(); Cell<Cell<int>> h = ss.Hold(Plain); cs.Send(l.Map(v => v)); return h.SwitchC(); });
-
-    // S3926. A send through AsStreamSink of a cell with no link to the placeholder gives the hold no link. Thus, the switch of that hold as the close is not a cycle.
-    public static Cell<int> Ab181SendOfAPlainCellThroughAsStreamSink() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> cs = Cell.CreateStreamSink<Cell<int>>(); Cell<Cell<int>> h = cs.Hold(Plain); StreamSink<Cell<int>> ss = cs.AsStreamSink(); ss.Send(Plain); return h.SwitchC(); });
-
     // S3927. A list keeps a lambda that samples a hold of the block, and a map of a stream runs it after the close. Thus, the sample gets the linked cell that the block sent, and the switch of its hold is a cycle.
     public static Cell<int> R3ApiLambdaKeptInAListAndRunAfterTheClose() =>
         ((Func<Cell<int>>)(() => { StreamSink<int> t = Stream.CreateSink<int>(); Cell<int> c = Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); List<Func<Cell<int>>> readers = []; readers.Add(() => h.Sample()); return t.Map(_ => readers[0]()).Hold(Plain).SwitchC(); }); t.Send(1); return c; }))();
@@ -40364,9 +40352,9 @@ public static class Shapes
     public static Cell<int> R5ApiCoalesceOfABehaviorSinkReturnsALinkedCell() =>
         Cell.Loop<int>().WithoutCaptures(l => { BehaviorSink<Cell<int>> b = Behavior.CreateSink<Cell<int>>(Plain, (_, _) => l.Map(v => v)); b.Send(Plain); b.Send(Plain); return b.SwitchC(); });
 
-    // S9599. The block sends two cells into a cell stream sink. Its coalesce function returns a linked cell, which the hold takes, and the switch of the hold as the close is a cycle.
-    public static Cell<int> R5ApiCoalesceOfACellStreamSinkReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { CellStreamSink<Cell<int>> s = Cell.CreateStreamSink<Cell<int>>((_, _) => l.Map(v => v)); Cell<Cell<int>> h = s.Hold(Plain); s.Send(Plain); s.Send(Plain); return h.SwitchC(); });
+    // S9599. The block sends two cells into a stream sink. Its coalesce function returns a linked cell, which the hold takes, and the switch of the hold as the close is a cycle.
+    public static Cell<int> R5ApiCoalesceOfAStreamSinkThatAHoldTakesReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>((_, _) => l.Map(v => v)); Cell<Cell<int>> h = s.Hold(Plain); s.Send(Plain); s.Send(Plain); return h.SwitchC(); });
 
     // S9600. The block sends two linked cells into a stream sink. Its coalesce function returns a plain cell. Thus, the hold takes only that cell, and the switch of the hold as the close is not a cycle.
     public static Cell<int> R5ApiCoalesceDropsTheLinkedSends() =>

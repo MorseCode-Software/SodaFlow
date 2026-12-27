@@ -961,8 +961,7 @@ internal sealed partial class LoopStateEvaluator
         // A sink of a stream takes only the function, and a sink of a cell takes its initial value
         // also. The count of the arguments is a test that reads no parameter. Only a sink of values
         // that can hold a state can get a state from the function.
-        int withAFunction =
-            method.ContainingType.Name is "Stream" or "StreamSink" || method.Name == "CreateStreamSink" ? 1 : 2;
+        int withAFunction = method.ContainingType.Name is "Stream" or "StreamSink" ? 1 : 2;
 
         if (creation.ArgumentList.Arguments.Count != withAFunction
             || !this.HoldsContent(method)
