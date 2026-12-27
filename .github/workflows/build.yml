@@ -4,13 +4,13 @@
 # execution was around 16 minutes there against 9 here, but a single concurrent job meant builds
 # queued for up to an hour before they began.
 #
-# FOUR JOBS, and the shape is deliberate. Build, Coverage, and Inspect are independent of each
-# other and run at the same time; Publish waits for all three. The inspection was the largest single
+# FIVE JOBS, and the shape is deliberate. Build, Coverage, Debug checks, and Inspect are independent
+# of each other and run at the same time; Publish waits for all four. The inspection was the largest single
 # thing in this workflow - 3m22s of an 8m34s run, more than a third - and it needs nothing the
 # tests produce, so running it after them was costing its whole duration in wall clock for no
 # reason.
 #
-# The price is that each of the three compiles the solution, because there is no cheap way to hand a
+# The price is that Build, Coverage, and Inspect each compile the solution, because there is no cheap way to hand a
 # built tree between jobs: the obj and bin trees of every project across every framework are large,
 # and uploading and downloading them costs more than the compile it saves. Three builds on three
 # machines at once is the trade, and on a public repository the minutes are free while the wall
@@ -409,6 +409,40 @@ jobs:
           name: coverage
           path: coverage
 
+  # The checks that are in a Debug build only, in the queue of the core and in the changes of a view. Every other
+  # job builds Release, thus without this one no job runs them. Three test projects, on net10.0. See
+  # Test-Debug-Checks in build.cake.
+  #
+  # A job of its own, so that the clock does not wait for it: as a step of Build it would come after some minutes of
+  # tests, and Build is often the last job to end. A new job blocks no merge until the ruleset of main names it as a
+  # required check. Publish needs it from the start.
+  debug-checks:
+    name: Debug checks
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Same reason as the build job: MinVer wants the full graph.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          # Same set as the build job, and for the same reasons - see there. The restore covers every target
+          # framework of the solution, also the ones that this job does not build.
+          dotnet-version: 6.0.x
+          cache: true
+          cache-dependency-path: |
+            **/packages.lock.json
+            .config/dotnet-tools.json
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Test the Debug checks
+        run: dotnet cake --target=Test-Debug-Checks
+
   # Parallel with Build, not after it. The inspection needs the solution compiled and nothing else -
   # no tests, no packages - so the only thing it shared with that job was the compile, and paying for
   # a second compile here is cheaper in wall clock than waiting for the first one's tests.
@@ -528,13 +562,13 @@ jobs:
   # this is the only thing that can say a package is not published when any of them went red.
   #
   # The if names no status function, so GitHub implies success() over those needs - a failed build,
-  # a failed run of the tests with coverage, or a failed inspection skips this rather than
-  # releasing. build.cake carries the same gate from the other side: Publish returns early unless
+  # a failed run of the tests with coverage, a failed Debug check, or a failed inspection skips this
+  # rather than releasing. build.cake carries the same gate from the other side: Publish returns early unless
   # it is on Actions with a tag ref or is given --tag, and with --tag on a machine it pushes only to
   # a folder, so `dotnet cake` there cannot release.
   publish:
     name: Publish
-    needs: [ build, coverage, inspect ]
+    needs: [ build, coverage, debug-checks, inspect ]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 20
