@@ -91,6 +91,53 @@ without a `Sample` at the call site. Items sent to the cell in the same transact
 collection only through an edit stream. F# names those variants with its usual `C` suffix: `createC`,
 `createWithC`, `createByIdentityC`, and `createByIdentityWithC`.
 
+### Many keys in one edit
+
+`FromAdds`, `FromRemoves`, and `FromUpdates` each make an edit of one item or one key from each
+firing, and `FromStates` replaces the state of one fixed key. An edit can hold any number of keys. To
+load a page of items, or to change many keys at once, map a stream of your own to a `CollectionEdit`:
+
+# [C#](#tab/csharp)
+
+```csharp
+// A page of items arrives from a server.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> loadEditsStream =
+    loadedStream.Map(static items => CollectionEdit<Guid, AccountId, AccountState>.Add([.. items]));
+
+// One edit with updates, adds, and removes.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> syncEditsStream =
+    syncStream.Map(static sync => new CollectionEdit<Guid, AccountId, AccountState>(
+        updates: sync.Deposits.ToDictionary(
+            static deposit => deposit.Key,
+            static deposit => (Func<AccountState, AccountState>)(state =>
+                state with { Balance = state.Balance + deposit.Amount })),
+        adds: sync.Opened,
+        removes: sync.Closed));
+
+ReactiveCollection<Guid, AccountId, AccountState> accounts =
+    ReactiveCollection.Create(initialAccounts, loadEditsStream, syncEditsStream);
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+// A page of items arrives from a server.
+let loadEditsStream = loadedStream |> mapS addEdit
+
+// The keys to close, all in one edit.
+let closeEditsStream = closedStream |> mapS removeEdit
+
+let accounts = createByIdentity initialAccounts [ loadEditsStream; closeEditsStream ]
+```
+
+---
+
+`Remove` takes any number of keys, as `Add` takes any number of items. `Update` takes one key; for
+more than one, use the constructor above, which F# has too. The whole edit arrives in one transaction,
+so an observer never sees half of it.
+
+### Where the edits come from
+
 Sinks belong to the caller: create them at the edge of the program, where UI events and I/O enter
 the graph, and pass them in here as streams. If an edit stream depends on something derived from
 the collection, close the circle with `Stream.Loop` at the call site. See
