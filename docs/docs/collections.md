@@ -376,7 +376,7 @@ Stream<Deposit> deposits = rows.Items.OrElseStreams(static row => row.DepositsSt
 ```
 
 [Switch](switch.md#a-stream-from-each-item-of-a-collection) describes both, and their timing. F#
-has `Cell.orElseStreams` and `Cell.mergeStreams`.
+has `orElseStreamsC` and `mergeStreamsC`.
 
 ### Paging
 

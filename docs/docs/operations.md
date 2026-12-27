@@ -109,8 +109,8 @@ is already the new one.
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
-| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
-| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
+| `items.OrElseStreams(f)` | `orElseStreamsC f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `mergeStreamsC f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
 The function you give `Map` or `Lift` does not run on every update: where nothing listens, it runs

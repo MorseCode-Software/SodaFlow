@@ -74,6 +74,18 @@ let inline onStartT a = Transaction.onStart a
 let inline postT a = Transaction.post a
 
 /// <summary>
+/// Runs an action after the current transaction closes, with a release for the condition where the action
+/// does not complete.
+/// </summary>
+/// <param name="onFailure">Runs with the exception when the action does not complete.</param>
+/// <param name="a">The action to run.</param>
+/// <remarks>
+/// Shorthand for <c>Transaction.postWithFailureHandler</c>. See it for the full contract.
+/// </remarks>
+let inline postWithFailureHandlerT onFailure a =
+    Transaction.postWithFailureHandler onFailure a
+
+/// <summary>
 /// Stops listening.
 /// </summary>
 /// <param name="listener">The listener to stop.</param>
@@ -2402,6 +2414,32 @@ let inline calmC cell = Cell.calm cell
 /// updates one time.
 /// </remarks>
 let inline liftAllC f cells = Cell.liftAll f cells
+
+/// <summary>
+/// Merges one stream from each object of the list that a cell holds. The stream of the object
+/// earlier in the list wins.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">The cell that holds the list. Each type that implements IReadOnlyList binds.</param>
+/// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.orElseStreams</c>. See it for the full contract.
+/// </remarks>
+let inline orElseStreamsC selector items = Cell.orElseStreams selector items
+
+/// <summary>
+/// Merges one stream from each object of the collection that a cell holds, and gives each firing of
+/// a transaction in one collection.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">
+/// The cell that holds the collection. Each type that implements IReadOnlyCollection binds.
+/// </param>
+/// <returns>The firings of each transaction in which one or more streams fire.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.mergeStreams</c>. See it for the full contract.
+/// </remarks>
+let inline mergeStreamsC selector items = Cell.mergeStreams selector items
 
 /// <summary>
 /// Unwraps a cell of behaviors into a behavior which follows whichever one is current.
