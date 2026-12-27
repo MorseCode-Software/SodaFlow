@@ -703,7 +703,9 @@ on the order of the merge.
 no references. It is never `Equals`, because with `Equals` a state that compares only an id loses its update. The same
 identity with the same state changes nothing, the same identity with another state is a state write at the spelling of
 the store, and another identity is a replacement, written as a removal and an add of one key in one edit are: a new
-arrival in the spelling of the new item.
+arrival in the spelling of the new item. An overload with an `identityComparer` puts that comparer in the part of the
+edit, and `ResolveSet` asks it in place of `SameInstanceComparer` for the identity only. An identity that it finds equal
+keeps the stored instance and its arrival, and the state still follows the rule of the store.
 
 The sets travel in the `Adds` of the edit, as an internal `SetItems` whose enumeration gives only the adds. A field of
 their own makes every `CollectionEdit` 8 bytes larger. An edit with no sets thus costs one type test in `Resolve`

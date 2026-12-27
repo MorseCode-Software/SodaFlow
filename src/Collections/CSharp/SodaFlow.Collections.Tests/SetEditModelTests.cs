@@ -12,7 +12,8 @@ namespace SodaFlow.Collections.Tests;
 ///     Random edits of Set, SetAll, Add, Remove, and Update against a model, which
 ///     is a dictionary and a list of the keys in the sequence of their arrival. The
 ///     model finds the same identity and the same state by reference, as the store
-///     does. A filter and a sort below the root follow the model also.
+///     does, or the same identity by value for an edit with a comparer of the
+///     identities. A filter and a sort below the root follow the model also.
 /// </summary>
 public sealed class SetEditModelTests
 {
@@ -165,12 +166,14 @@ public sealed class SetEditModelTests
             }
         }
 
-        private void ModelSet(Item<ItemIdentity, ItemState> item)
+        // With byValue, the edit has a comparer of the identities that compares their values. An
+        // identity that is equal by value is then the same, and the model keeps the stored one.
+        private void ModelSet(Item<ItemIdentity, ItemState> item, bool byValue = false)
         {
             int key = item.Identity.Number;
 
             if (!this.items.TryGetValue(key: key, value: out Item<ItemIdentity, ItemState>? current)
-                || !ReferenceEquals(objA: current.Identity, objB: item.Identity))
+                || !(byValue ? current.Identity.Equals(item.Identity) : ReferenceEquals(objA: current.Identity, objB: item.Identity)))
             {
                 this.Arrive(item);
             }
@@ -180,11 +183,11 @@ public sealed class SetEditModelTests
             }
         }
 
-        private void ModelSetAll(IReadOnlyCollection<Item<ItemIdentity, ItemState>> setItems)
+        private void ModelSetAll(IReadOnlyCollection<Item<ItemIdentity, ItemState>> setItems, bool byValue = false)
         {
             foreach (Item<ItemIdentity, ItemState> item in setItems)
             {
-                this.ModelSet(item);
+                this.ModelSet(item: item, byValue: byValue);
             }
 
             HashSet<int> named = [.. setItems.Select(static item => item.Identity.Number)];
@@ -200,21 +203,34 @@ public sealed class SetEditModelTests
             switch (this.random.Next(8))
             {
                 case 0:
-                case 1:
                 {
                     List<Item<ItemIdentity, ItemState>> setItems = this.SetItemsFor(Enumerable.Range(start: 0, count: 1 + this.random.Next(3)).Select(_ => this.RandomKey()));
                     this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Set([.. setItems]));
-                    setItems.ForEach(this.ModelSet);
+                    setItems.ForEach(item => this.ModelSet(item));
 
                     return "Set";
                 }
+                case 1:
+                {
+                    List<Item<ItemIdentity, ItemState>> setItems = this.SetItemsFor(Enumerable.Range(start: 0, count: 1 + this.random.Next(3)).Select(_ => this.RandomKey()));
+                    this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Set(EqualityComparer<ItemIdentity>.Default, [.. setItems]));
+                    setItems.ForEach(item => this.ModelSet(item: item, byValue: true));
+
+                    return "Set with a comparer";
+                }
                 case 2:
                 {
+                    bool byValue = this.random.Next(2) == 0;
                     List<Item<ItemIdentity, ItemState>> setItems = this.SetItemsFor(Enumerable.Range(start: 0, count: this.random.Next(KeySpace)).Select(_ => this.RandomKey()));
-                    this.secondStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.SetAll(setItems));
-                    this.ModelSetAll(setItems);
 
-                    return "SetAll";
+                    this.secondStreamSink.Send(
+                        byValue
+                            ? CollectionEdit<int, ItemIdentity, ItemState>.SetAll(identityComparer: EqualityComparer<ItemIdentity>.Default, items: setItems)
+                            : CollectionEdit<int, ItemIdentity, ItemState>.SetAll(setItems));
+
+                    this.ModelSetAll(setItems: setItems, byValue: byValue);
+
+                    return byValue ? "SetAll with a comparer" : "SetAll";
                 }
                 case 3:
                 {

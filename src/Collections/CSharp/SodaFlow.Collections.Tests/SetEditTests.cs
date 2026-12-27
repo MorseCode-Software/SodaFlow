@@ -640,4 +640,149 @@ public sealed class SetEditTests
             await Assert.That(edit.Adds.Count).IsEqualTo(1);
         }
     }
+
+    /// <summary>
+    ///     The operations that a sort below the root gives, and the identities that
+    ///     an identity cell of key 1 gives, for one edit.
+    /// </summary>
+    private static (List<string> Operations, int IdentityFirings, List<int> Keys, ItemIdentity Identity) Observe(
+        CollectionEdit<int, ItemIdentity, ItemState> edit,
+        ItemIdentity identity)
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) =
+            Create(
+                new Item<ItemIdentity, ItemState>(identity: identity, state: new ItemState(Name: "one", Score: 10)),
+                TestUtil.Item(number: 2, name: "two", score: 20),
+                TestUtil.Item(number: 3, name: "three", score: 30));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(static (_, state) => state.Score);
+        Cell<Maybe<ItemIdentity>> identityCell = collection.IdentityCell(1);
+        List<string> operations = [];
+        int identityFirings = 0;
+
+        IListener operationsListener =
+            sorted.KeyChangesStream.Listen(change =>
+                operations.AddRange(change.Operations.Select(static operation => operation.GetType().Name.Split('`')[0])));
+
+        IListener identityListener = identityCell.Updates().Listen(_ => identityFirings++);
+
+        editsStreamSink.Send(edit);
+        operationsListener.Dispose();
+        identityListener.Dispose();
+
+        return (operations, identityFirings, KeysOf(collection), collection.SnapshotCell.Sample().Identities[1]);
+    }
+
+    /// <summary>
+    ///     With a comparer of the identities, a new identity instance that the
+    ///     comparer finds equal is the same item. The collection keeps the identity
+    ///     that it has, with its arrival, and sets the state. A sort below gives an
+    ///     update and no removal or insert.
+    /// </summary>
+    [Test]
+    public async Task ASetWithAnIdentityComparerKeepsTheIdentityAndTheArrival()
+    {
+        ItemIdentity stored = new(Number: 1, Code: "C1");
+        ItemState state = new(Name: "uno", Score: 10);
+
+        (List<string> operations, int identityFirings, List<int> keys, ItemIdentity identity) =
+            Observe(
+                edit: CollectionEdit<int, ItemIdentity, ItemState>.Set(
+                    identityComparer: EqualityComparer<ItemIdentity>.Default,
+                    new Item<ItemIdentity, ItemState>(identity: new ItemIdentity(Number: 1, Code: "C1"), state: state)),
+                identity: stored);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(identity).IsSameReferenceAs(stored);
+            await Assert.That(keys).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+            await Assert.That(operations).IsEquivalentTo(expected: ["ViewUpdate"], ordering: CollectionOrdering.Matching);
+            await Assert.That(identityFirings).IsEqualTo(0);
+        }
+    }
+
+    /// <summary>
+    ///     With no comparer, the same new identity instance replaces the item. With
+    ///     a comparer that finds the new identity different, it also replaces the
+    ///     item. A sort below gives a removal and an insert.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASetWithANewIdentityThatIsNotTheSameReplacesTheItem(bool withComparer)
+    {
+        ItemIdentity stored = new(Number: 1, Code: "C1");
+
+        // Without the comparer, the identity is equal by Equals. With the comparer, it is not.
+        ItemIdentity fresh = new(Number: 1, Code: withComparer ? "X1" : "C1");
+        Item<ItemIdentity, ItemState> item = new(identity: fresh, state: new ItemState(Name: "uno", Score: 10));
+
+        (List<string> operations, int identityFirings, List<int> keys, ItemIdentity identity) =
+            Observe(
+                edit: withComparer
+                    ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, item)
+                    : CollectionEdit<int, ItemIdentity, ItemState>.Set(item),
+                identity: stored);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(identity).IsSameReferenceAs(fresh);
+            await Assert.That(keys).IsEquivalentTo(expected: [2, 3, 1], ordering: CollectionOrdering.Matching);
+            await Assert.That(operations).IsEquivalentTo(expected: ["ViewRemove", "ViewInsert"], ordering: CollectionOrdering.Any);
+            await Assert.That(identityFirings).IsEqualTo(1);
+        }
+    }
+
+    /// <summary>
+    ///     A refresh through FromSnapshots with a comparer, where each identity and
+    ///     each state is a new instance with the same values, keeps each identity
+    ///     and each arrival, and writes each state. FromSets with a comparer does the
+    ///     same for one item.
+    /// </summary>
+    [Test]
+    public async Task FromSetsAndFromSnapshotsWithAComparerKeepEachIdentity()
+    {
+        StreamSink<Item<ItemIdentity, ItemState>> itemsStreamSink = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
+
+        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> snapshotsStreamSink =
+            Stream.CreateSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems:
+                [
+                    TestUtil.Item(number: 1, name: "one", score: 10),
+                    TestUtil.Item(number: 2, name: "two", score: 20),
+                    TestUtil.Item(number: 3, name: "three", score: 30)
+                ],
+                CollectionEdit<int, ItemIdentity, ItemState>.FromSets(identityComparer: EqualityComparer<ItemIdentity>.Default, itemsStream: itemsStreamSink),
+                CollectionEdit<int, ItemIdentity, ItemState>.FromSnapshots(identityComparer: EqualityComparer<ItemIdentity>.Default, itemsStream: snapshotsStreamSink));
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        int structuralChanges = 0;
+        IListener listener = collection.ItemChangesStream.Listen(change => structuralChanges += change.IsStructural ? 1 : 0);
+
+        snapshotsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), TestUtil.Item(number: 1, name: "one", score: 10), TestUtil.Item(number: 2, name: "two", score: 20)]);
+        Item<ItemIdentity, ItemState> two = TestUtil.Item(number: 2, name: "dos", score: 20);
+        itemsStreamSink.Send(two);
+        listener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> after = collection.SnapshotCell.Sample();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(structuralChanges).IsEqualTo(0);
+            await Assert.That(KeysOf(collection)).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+
+            foreach (int key in new[] { 1, 2, 3 })
+            {
+                await Assert.That(after.Identities[key]).IsSameReferenceAs(before.Identities[key]);
+            }
+
+            await Assert.That(ItemOf(snapshot: after, key: 2).State).IsSameReferenceAs(two.State);
+            await Assert.That(ReferenceEquals(objA: ItemOf(snapshot: after, key: 1).State, objB: ItemOf(snapshot: before, key: 1).State)).IsFalse();
+        }
+    }
 }

@@ -488,6 +488,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             {
                 ResolveSet(
                     keySelector: keySelector,
+                    identityComparer: setItems.SnapshotIdentityComparer,
                     item: item,
                     before: before,
                     named: named,
@@ -529,6 +530,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             {
                 ResolveSet(
                     keySelector: keySelector,
+                    identityComparer: part.IdentityComparer,
                     item: item,
                     before: before,
                     named: named,
@@ -562,7 +564,8 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     ///         The comparer of the store finds the same identity and the same state.
     ///         Two values of a class are the same only when they are one instance.
     ///         Thus, a state whose Equals compares only an id does not lose its
-    ///         update. See SameInstanceComparer.
+    ///         update. See SameInstanceComparer. A set with its own comparer of the
+    ///         identities uses that comparer for the identity only.
     ///     </para>
     ///     <para>
     ///         A state that this code sets takes the spelling of the key in the
@@ -573,6 +576,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     /// </remarks>
     private static void ResolveSet(
         Func<TIdentity, TKey> keySelector,
+        IEqualityComparer<TIdentity>? identityComparer,
         Item<TIdentity, TState> item,
         CollectionSnapshot<TKey, TIdentity, TState> before,
         HashSet<TKey> named,
@@ -600,8 +604,10 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
         if (before.IdentitiesImpl.TryGetKey(equalKey: key, actualKey: out TKey storeKey)
             && before.TryGetHalves(key: storeKey, identity: out TIdentity? identity, state: out TState? state)
-            && SameInstanceComparer<TIdentity>.Instance.Equals(x: identity, y: item.Identity))
+            && (identityComparer ?? SameInstanceComparer<TIdentity>.Instance).Equals(x: identity, y: item.Identity))
         {
+            // The identity in the store stays, with its arrival, also when the comparer of the set
+            // finds a new instance equal to it.
             if (!SameInstanceComparer<TState>.Instance.Equals(x: state, y: item.State))
             {
                 newStates[storeKey] = item.State;

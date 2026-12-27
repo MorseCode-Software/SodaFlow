@@ -23,10 +23,14 @@ internal enum SetKind
 internal readonly struct SetPart<TIdentity, TState>
     where TIdentity : notnull
 {
-    internal SetPart(IReadOnlyCollection<Item<TIdentity, TState>> items, SetKind kind)
+    internal SetPart(
+        IReadOnlyCollection<Item<TIdentity, TState>> items,
+        SetKind kind,
+        IEqualityComparer<TIdentity>? identityComparer)
     {
         this.Items = items;
         this.Kind = kind;
+        this.IdentityComparer = identityComparer;
     }
 
     /// <summary>The items of this part.</summary>
@@ -34,6 +38,12 @@ internal readonly struct SetPart<TIdentity, TState>
 
     /// <summary>The type of this part.</summary>
     internal SetKind Kind { get; }
+
+    /// <summary>
+    ///     The comparer that finds the same identity for a set, or null. With null, a
+    ///     set uses the comparer of the store.
+    /// </summary>
+    internal IEqualityComparer<TIdentity>? IdentityComparer { get; }
 }
 
 /// <summary>
@@ -83,6 +93,7 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
                     }
 
                     this.Snapshot = part.Items;
+                    this.SnapshotIdentityComparer = part.IdentityComparer;
                     break;
                 case SetKind.Set:
                     break;
@@ -100,6 +111,9 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
     ///     this does not name goes out of the collection.
     /// </summary>
     internal IReadOnlyCollection<Item<TIdentity, TState>>? Snapshot { get; }
+
+    /// <summary>The comparer of the identities of <see cref="Snapshot" />, or null.</summary>
+    internal IEqualityComparer<TIdentity>? SnapshotIdentityComparer { get; }
 
     /// <inheritdoc />
     public int Count => this.count;
@@ -127,9 +141,16 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
     /// <summary>The adds of an edit with one part.</summary>
     /// <param name="items">The items of the part.</param>
     /// <param name="kind">The type of the part.</param>
+    /// <param name="identityComparer">
+    ///     The comparer that finds the same identity, or null for the comparer of
+    ///     the store.
+    /// </param>
     /// <returns>The adds of the edit.</returns>
-    internal static SetItems<TIdentity, TState> Of(IReadOnlyCollection<Item<TIdentity, TState>> items, SetKind kind) =>
-        new([new SetPart<TIdentity, TState>(items: items, kind: kind)]);
+    internal static SetItems<TIdentity, TState> Of(
+        IReadOnlyCollection<Item<TIdentity, TState>> items,
+        SetKind kind,
+        IEqualityComparer<TIdentity>? identityComparer) =>
+        new([new SetPart<TIdentity, TState>(items: items, kind: kind, identityComparer: identityComparer)]);
 
     /// <summary>
     ///     The adds of two edits of one transaction, of which one or two have sets.
@@ -157,7 +178,7 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
         }
         else if (adds.Count > 0)
         {
-            parts.Add(new SetPart<TIdentity, TState>(items: adds, kind: SetKind.Add));
+            parts.Add(new SetPart<TIdentity, TState>(items: adds, kind: SetKind.Add, identityComparer: null));
         }
     }
 }

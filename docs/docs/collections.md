@@ -83,7 +83,10 @@ A set compares as the store does, by instance and not by `Equals`: the same stat
 nothing, and a new instance is always written, so a state whose `Equals` compares only an id still
 gets its update. The identity is compared the same way, and an identity that is a new instance
 replaces the item, which is then a new arrival. Keep the identity instance the collection has when
-the identity did not change. A key that a set names and that another edit names in the same
+the identity did not change, or give each of the four an `IEqualityComparer<TIdentity>` first, such
+as `EqualityComparer<AccountId>.Default` for a feed that deserializes new records: an identity that
+the comparer finds equal keeps the item, its identity instance and its place, and only the state is
+set. A key that a set names and that another edit names in the same
 transaction throws, as two adds of one key do. F# has `setEdit`, `setAllEdit`, `fromSets` and
 `fromSnapshots`.
 

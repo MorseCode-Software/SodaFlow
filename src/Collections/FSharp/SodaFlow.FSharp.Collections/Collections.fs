@@ -225,6 +225,37 @@ let setEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TId
 let setAllEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(Array.ofSeq items)
 
+/// <summary>
+///     An edit setting items as <c>setEdit</c> does, with a comparer that finds the same identity.
+/// </summary>
+/// <param name="identityComparer">The comparer that finds the same identity.</param>
+/// <param name="items">The items to set.</param>
+/// <returns>The edit.</returns>
+/// <remarks>
+///     An identity that the comparer finds equal to the identity in the collection is the same item.
+///     The collection then keeps the identity that it has, with its arrival, and sets the state by
+///     the rule of the store. Thus, a source that makes a new identity for each item, such as a
+///     deserializer, does not replace each item. The comparer is not used for the state.
+/// </remarks>
+let setEditWith
+    (identityComparer: IEqualityComparer<'TIdentity>)
+    (items: seq<Item<'TIdentity, 'TState>>)
+    : CollectionEdit<'TKey, 'TIdentity, 'TState> =
+    CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(identityComparer, Array.ofSeq items)
+
+/// <summary>
+///     An edit replacing the content of the collection as <c>setAllEdit</c> does, with a comparer
+///     that finds the same identity, as in <c>setEditWith</c>.
+/// </summary>
+/// <param name="identityComparer">The comparer that finds the same identity.</param>
+/// <param name="items">The full content of the collection.</param>
+/// <returns>The edit.</returns>
+let setAllEditWith
+    (identityComparer: IEqualityComparer<'TIdentity>)
+    (items: seq<Item<'TIdentity, 'TState>>)
+    : CollectionEdit<'TKey, 'TIdentity, 'TState> =
+    CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(identityComparer, Array.ofSeq items)
+
 /// <summary>Lifts a stream of keyed transforms into edits.</summary>
 /// <param name="updatesStream">The stream of keyed transforms.</param>
 /// <returns>The stream of edits.</returns>
@@ -285,6 +316,34 @@ let fromSnapshots
     : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     itemsStream
     |> mapS (fun items -> CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(Array.ofSeq items))
+
+/// <summary>
+///     Lifts a stream of items into edits which set them, with a comparer that finds the same
+///     identity, as in <c>setEditWith</c>.
+/// </summary>
+/// <param name="identityComparer">The comparer that finds the same identity.</param>
+/// <param name="itemsStream">The stream of items to set.</param>
+/// <returns>The stream of edits.</returns>
+let fromSetsWith
+    (identityComparer: IEqualityComparer<'TIdentity>)
+    (itemsStream: Stream<Item<'TIdentity, 'TState>>)
+    : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
+    itemsStream
+    |> mapS (fun item -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(identityComparer, [| item |]))
+
+/// <summary>
+///     Lifts a stream of full contents into edits which replace the content of the collection,
+///     with a comparer that finds the same identity, as in <c>setEditWith</c>.
+/// </summary>
+/// <param name="identityComparer">The comparer that finds the same identity.</param>
+/// <param name="itemsStream">The stream of full contents.</param>
+/// <returns>The stream of edits.</returns>
+let fromSnapshotsWith
+    (identityComparer: IEqualityComparer<'TIdentity>)
+    (itemsStream: Stream<seq<Item<'TIdentity, 'TState>>>)
+    : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
+    itemsStream
+    |> mapS (fun items -> CollectionEdit<'TKey, 'TIdentity, 'TState>.SetAll(identityComparer, Array.ofSeq items))
 
 // --- observation --------------------------------------------------------------------------
 
