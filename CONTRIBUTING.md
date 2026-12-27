@@ -971,8 +971,11 @@ async, bindable, and collections assembly, reaches them through `InternalsVisibl
 even when no public API moved. When that happens, the whole group takes a major version together, and the version
 range on each dependency is what keeps an old wrapper off a newer core. The packing gives each dependency on a package
 of this repository the range from the version it was built against up to, but not including, the next major of that
-package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. The `AddUpperBoundToProjectReferenceVersions` target in
-`src/Directory.Build.props` writes that range, and its comment gives the reason.
+package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. A dependency on a prerelease gets only that one version,
+such as `[7.0.0-beta.1]`, because the internals can change between two prereleases and no check compares them. So the
+packages of a prerelease go out together, and a user moves all of them together. The
+`AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes the range, and its comment gives
+the reason.
 
 The range works in one direction only. It keeps an old wrapper off the next major core, but it lets an old wrapper load
 on any later minor or patch core of the same major. So inside a major, an internal member that a published wrapper
