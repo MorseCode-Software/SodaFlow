@@ -12,36 +12,39 @@ namespace SodaFlow;
 // ReSharper disable once InheritdocConsiderUsage
 public class LoopedStream<T> : Stream<T>
 {
-    private readonly object isAssignedLock = new();
-    private bool isAssigned;
+    // The transaction that made this loop. The block of the loop runs in it, and each value of Id
+    // is for one transaction. Zero is no transaction.
+    private readonly long transactionId = TransactionInternal.GetCurrentTransaction()?.Id ?? 0;
+
+    // Only Loop writes this, and the transaction lock is held there. A different thread can read it.
+    private volatile bool isAssigned;
+
+    private bool blockEnded;
 
     internal LoopedStream()
         : base(new LoopKeepListenersAlive())
     {
     }
 
-    internal bool IsAssigned
-    {
-        get
-        {
-            lock (this.isAssignedLock)
-            {
-                return this.isAssigned;
-            }
-        }
-    }
+    internal bool IsAssigned => this.isAssigned;
+
+    // True while the block of this loop can run. A read of the loop is then a mistake in the block.
+    // After that, no code can define a loop that has no definition. The published wrappers of 6.0.0
+    // to 6.1.1 do not call EndBlock. Thus, the end of the transaction also ends the block.
+    internal bool BlockCanRun =>
+        !this.blockEnded && TransactionInternal.GetCurrentTransaction()?.Id == this.transactionId;
+
+    // Each block form calls this in a finally, thus also after the block or Loop threw.
+    internal void EndBlock() => this.blockEnded = true;
 
     internal void Loop(TransactionInternal transaction, Stream<T> stream)
     {
-        lock (this.isAssignedLock)
+        if (this.isAssigned)
         {
-            if (this.isAssigned)
-            {
-                throw new InvalidOperationException("Loop was looped more than once.");
-            }
-
-            this.isAssigned = true;
+            throw new InvalidOperationException("Loop was looped more than once.");
         }
+
+        this.isAssigned = true;
 
         this.AttachListenerInternal(
             stream.Listen(

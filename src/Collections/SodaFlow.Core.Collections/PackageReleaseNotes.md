@@ -23,6 +23,11 @@ cell stop. When the change found the key of a cell that no code held, and then f
 list of keys to remove. A cell made later for the same key then went out of the router at the next change. It kept its
 value and got no more changes. The router now clears that list at the start of each change.
 
+Fixed: a sort whose key comparer ranks two different keys equal now keeps each key. An example is a comparer that
+ignores case, over keys that the collection compares with their case. Before, the sort kept only one key of such a tie
+when the keys had equal sort values. Now, the keys of such a tie stay in the sequence of their arrival, as a stable sort
+leaves them. Only a tie reads the arrival numbers, thus a sort with no tie costs the same as before.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.

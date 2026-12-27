@@ -1,3 +1,11 @@
+6.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Fixed, a regression in 6.1.1: a Cell.loop or Behavior.loop function that samples its loop too early gives its exception
+again where it runs in the function of an operator or in a handler of listen. On 6.1.1, send did not throw, and the
+operator or the handler got no value after that. The notes of SodaFlow.Core 6.1.2 have the rest.
+
 6.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.

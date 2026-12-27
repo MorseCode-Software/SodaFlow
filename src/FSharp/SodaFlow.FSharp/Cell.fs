@@ -60,9 +60,13 @@ let constantLazy value = CellInternal.ConstantLazyImpl value
 let loop f =
     TransactionInternal.Apply(fun transaction _ ->
         let l = LoopedCell()
-        let struct (s, r) = f l
-        l.Loop(transaction, s)
-        struct (s, r))
+
+        try
+            let struct (s, r) = f l
+            l.Loop(transaction, s)
+            struct (s, r)
+        finally
+            l.EndBlock())
 
 /// <summary>
 ///     Builds a self-referential cell where the caller needs only the cell.

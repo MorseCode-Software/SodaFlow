@@ -70,6 +70,7 @@
         <Compile Include="PerItemCellTests.cs"/>
         <Compile Include="PerKeyRoutingTests.cs"/>
         <Compile Include="SortOrderChangeTests.cs"/>
+        <Compile Include="SortTieTests.cs"/>
         <Compile Include="TestUtil.cs"/>
         <Compile Include="ValueTypePartTests.cs"/>
         <Compile Include="ViewChangeDeltaTests.cs"/>

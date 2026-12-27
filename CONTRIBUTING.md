@@ -360,13 +360,28 @@ object in one block instead. The [Feedback loops](docs/docs/loops.md) page is th
 use.
 
 A `Stream.Loop`, `Cell.Loop`, `Behavior.Loop`, or `ForwardReference` block that throws never closes its loop, and
-nothing can close it later. An operator that the block built and that reads the loop, such as a `Snapshot` of it or a
-`Gate` on it, gives no value when its input fires, and it stops. The other listeners of that input still get every
-value, and later transactions are not affected. Inside, a read of such a loop throws the exception that
-`SwitchFailure.IsLoopNotDefined` recognizes. `SendEntry.Execute` and `ReplayEntry.Execute` in `Stream.cs` catch only
-that exception. The firing then gives no value, as a switch whose outer cell reads such a loop does (see
-`SwitchFailure.SampleOuter`), and the link stops listening. Without that catch, each later firing of the input fails
-its transaction, because no code can define the loop.
+nothing can close it later. An operator that the block built and that reads the loop, such as a `Snapshot` of it, a
+`Gate` on it, or a `Lift` with it, gives no value when its input fires. The other listeners of that input still get
+every value, and later transactions are not affected. Without this, each later firing of the input fails its
+transaction, because no code can define the loop.
+
+A read of a loop with no definition always throws the same exception, and there are two cases.
+
+- **The block still runs.** The read is a mistake in the block, and the caller gets the exception. That is also so
+  where the block runs in a function of the drain, such as the function of a `Map` that builds a page: the exception
+  fails the transaction, and the next send runs the function again.
+- **The block ended.** The loop is dead. `SwitchFailure.LoopNotDefined` records the exception, and
+  `SwitchFailure.IsLoopNotDefined` recognizes it. `SendEntry.Execute` and `ReplayEntry.Execute` in `Stream.cs` catch
+  only that exception, and the link stops listening. For each other entry of the drain, such as the function of a
+  `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry. A switch whose outer cell
+  reads such a loop does the same (see `SwitchFailure.SampleOuter`).
+
+The block forms call `EndBlock` in a `finally`, so a block that returns null, whose close then throws, also ends. A
+wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` therefore also compares the transaction:
+once the transaction that made the loop is over, its block is too.
+
+A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
+transaction that built it, and that read fails the transaction.
 
 ## Listener lifetimes inside the library
 

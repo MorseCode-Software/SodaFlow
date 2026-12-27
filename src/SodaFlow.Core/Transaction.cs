@@ -761,6 +761,12 @@ internal sealed class TransactionInternal
     internal bool TargetsAreActivated => this.phase != Phase.Body;
 
     /// <summary>
+    ///     True while an after-last action waits. An after-last action reads this to
+    ///     find if it is the last one. Its own entry left the queue before it ran.
+    /// </summary>
+    internal bool HasAfterLastActions => this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More != null);
+
+    /// <summary>
     ///     True in the drain. Close sets the phase again after the last phase, but no code of the
     ///     transaction links after that point.
     /// </summary>
@@ -1495,6 +1501,11 @@ internal sealed class TransactionInternal
                 goto Start;
             }
 
+            if (this.CanContinueAfter(transactionException))
+            {
+                goto Start;
+            }
+
             this.Discard(transactionException);
             this.ThrowCauseThenDeferred(transactionException);
 
@@ -1508,6 +1519,20 @@ internal sealed class TransactionInternal
             this.ThrowDeferred();
         }
     }
+
+    // True where an entry of the drain read a loop that no code can define. The entry gives no
+    // value, and the drain continues at the next entry. SendEntry and ReplayEntry catch this for a
+    // link, and stop it. This is for each other entry, such as the function of a Lift. The entry left
+    // the queue before it ran, thus it does not run again. A send that throws stays in the send
+    // queue, and a sample that throws stays in samplesInRun. Those fail the transaction.
+    //
+    // A catch in each entry is on the path of each firing, also of one that does not throw.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool CanContinueAfter(Exception failure) =>
+        this.phase == Phase.TargetsActivated
+        && this.sendQueue is not { Count: > 0 }
+        && samplesInRun == null
+        && SwitchFailure.IsLoopNotDefined(failure);
 
     // A last action or an after-last action can throw, and then a check after it can fail the
     // transaction. The caller then gets the cause first, and then each throw before it. With no
