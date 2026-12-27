@@ -52,6 +52,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Merge(s2)` | `mergeOptions2S (s, s2)` | Combine streams of different types into a tuple of `Maybe<T>` / `option`, one element per stream, set for each stream that fired. Up to eight streams. |
 | `streams.Merge(f)` | `mergeAllS f streams` | Merge a collection of streams. |
 | `streams.OrElse()` | `orElseAllS streams` | Left-biased merge of a collection. |
+| `streams.MergeToList()` | `mergeToListS streams` | Merge a collection of streams and keep every value: one firing per transaction, with the list of the values in the order of the streams. |
 | `s.Hold(initial)` | `holdS initial s` | Turn into a cell remembering the latest value. |
 | `s.HoldLazy(sample)` | `holdLazyS v s` | As above with a `LazySample<T>` initial value. |
 | `s.Snapshot(c)` | `snapshotAndTakeC c s` | On each firing, take the cell's value, discarding the stream's. |

@@ -3093,6 +3093,36 @@ public static class StreamExtensionMethods
     }
 
     /// <summary>
+    ///     Merges a collection of streams of the same type, and keeps the value
+    ///     of each stream that fires.
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the streams.</typeparam>
+    /// <param name="streams">The collection of streams to merge.</param>
+    /// <returns>
+    ///     A stream that fires one time in each transaction in which one or
+    ///     more of the streams fire. The value is the list of their values, in
+    ///     the order of <paramref name="streams" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streams" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
+    /// <remarks>
+    ///     To give each value a transaction of its own, give the result to
+    ///     <see cref="Operational.Split{T, TCollection}(Stream{TCollection})" />.
+    ///     For the streams of a collection that a cell holds, use
+    ///     <see cref="CellExtensionMethods.MergeStreams{TItem, TEvent}" />.
+    /// </remarks>
+    public static Stream<IReadOnlyList<T>> MergeToList<T>(this IEnumerable<Stream<T>> streams)
+    {
+        ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
+
+        return streams.MergeToListImpl<T, Stream<T>>(paramName: nameof(streams));
+    }
+
+    /// <summary>
     ///     Return a stream that only outputs events that have values, removing the
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.

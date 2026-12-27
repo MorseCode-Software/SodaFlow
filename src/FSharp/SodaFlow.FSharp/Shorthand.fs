@@ -1563,6 +1563,18 @@ let inline onceS stream = Stream.once stream
 let inline mergeAllS f streams = Stream.mergeAll f streams
 
 /// <summary>
+/// Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+/// A stream that fires the list of the values of each transaction, in the order of the streams.
+/// </returns>
+/// <remarks>
+/// Shorthand for <c>Stream.mergeToList</c>. See it for the full contract.
+/// </remarks>
+let inline mergeToListS streams = Stream.mergeToList streams
+
+/// <summary>
 /// Merges any number of streams, preferring the earliest where some fire in one transaction.
 /// </summary>
 /// <param name="streams">The streams to merge, in order of preference.</param>

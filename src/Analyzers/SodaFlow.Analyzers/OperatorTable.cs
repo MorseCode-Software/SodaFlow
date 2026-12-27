@@ -262,6 +262,7 @@ internal static class OperatorTable
             "FilterSome",
             "Once",
             "Merge",
+            "MergeToList",
             "OrElse",
             "MergeStreams",
             "OrElseStreams",
@@ -828,7 +829,7 @@ internal static class OperatorTable
             "Snapshot" when ofStreams => OperatorRule.Snapshot,
             "Gate" or "Filter" or "FilterSome" or "Once" when ofStreams =>
                 OperatorRule.StreamFromReceiver,
-            "Merge" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
+            "Merge" or "MergeToList" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
             // The selector runs after the block: at rank zero of the transaction of the call, and at
             // each new collection of the cell. Thus, the two are in FunctionsAfterTheCall also.
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,

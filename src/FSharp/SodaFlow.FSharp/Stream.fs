@@ -1770,6 +1770,25 @@ let mergeAll f (streams: seq<_>) =
     StreamExtensionMethodsInternal.MergeImpl(streams, (Func<_, _, _> f), nameof streams)
 
 /// <summary>
+///     Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+///     A stream that fires one time in each transaction in which one or more of the streams fire. The
+///     value is the list of their values, in the order of <paramref name="streams" />.
+/// </returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
+/// <remarks>
+///     To give each value a transaction of its own, give the result to <c>Operational.split</c>. For the
+///     streams of a collection that a cell holds, use <c>Cell.mergeStreams</c>.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mergeToList (streams: seq<'stream>) : Stream<'a list> when 'stream :> Stream<'a> =
+    StreamExtensionMethodsInternal.MergeToListImpl<'a, 'stream>(streams, nameof streams).MapImpl(Func<_, _> List.ofSeq)
+
+/// <summary>
 ///     Merges any number of streams, preferring the earliest where some fire in one transaction.
 /// </summary>
 /// <param name="streams">The streams to merge, in order of preference.</param>
