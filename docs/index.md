@@ -20,7 +20,7 @@ using Stream = SodaFlow.Stream;
 
 StreamSink<int> s = Stream.CreateSink<int>();
 Cell<int> c = s.Hold(0);
-IListener l = c.Listen(Console.WriteLine);
+IListener l = c.Listen(Console.WriteLine);   // prints 0
 
 s.Send(2);   // prints 2
 s.Send(9);   // prints 9

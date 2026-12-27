@@ -110,7 +110,8 @@ you are reading before you copy an example.
 **C# leans on extension methods.** `Stream<T>` and `Cell<T>` themselves carry almost nothing;
 `Map`, `Hold`, `Snapshot`, `Filter`, `Merge`, `Listen` and the rest are extension methods in
 `SodaFlow.StreamExtensionMethods` and friends. `using SodaFlow;` brings them all into
-scope. Construction goes through static factories: `Stream.CreateSink<T>()`,
+scope. `Maybe`, `Either`, and `Unit` need `using SodaFlow.Functional;`, a package that comes with
+`SodaFlow`. Construction goes through static factories: `Stream.CreateSink<T>()`,
 `Cell.CreateSink(initial)`, `Cell.Constant(value)`.
 
 **F# offers two spellings of most operations.** There are qualified module functions —
