@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
+using SodaFlow.Time;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -259,7 +260,7 @@ public sealed class ManualTimerSystemTests
         RepeatingTimer(timers).Snapshot(behavior: timers.Time, f: static (tick, time) => (tick, time));
 
     // The repeating timer of the Time page, with a period of 5.
-    private static Stream<double> RepeatingTimer(ManualTimerSystem<double> timers) =>
+    private static Stream<double> RepeatingTimer(ITimerSystem<double> timers) =>
         Transaction.Run(() =>
         {
             double first = timers.Time.Sample() + 5.0;
