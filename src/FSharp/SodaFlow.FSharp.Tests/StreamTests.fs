@@ -396,6 +396,49 @@ type ``Stream Tests``() =
             do! Expect.Sequence([ 21; 27 ], out)
         }
 
+    [<Test>]
+    member _.``AccumAll Applies Each Event Of A Transaction In List Order``() =
+        task {
+            let addedStreamSink = sinkS ()
+            let factorsStreamSink = sinkS<string>()
+            let resetsStreamSink = sinkS<unit>()
+            let out = List<_>()
+
+            use _listener =
+                accumAllS
+                    1
+                    [ addedStreamSink |> onS (fun added total -> total + added)
+                      factorsStreamSink |> onS (fun factor total -> total * factor.Length)
+                      resetsStreamSink |> onS (fun () _ -> 0) ]
+                |> listenC out.Add
+
+            runT (fun () ->
+                factorsStreamSink |> sendS "0123456789"
+                addedStreamSink |> sendS 2)
+
+            addedStreamSink |> sendS 1
+            resetsStreamSink |> sendS ()
+            do! Expect.Sequence([ 1; 30; 31; 0 ], out)
+        }
+
+    [<Test>]
+    member _.``AccumAllLazy Starts From A Loop``() =
+        task {
+            let streamSink = sinkS ()
+
+            let struct (_, totalCell) =
+                loopC (fun startCell ->
+                    let totalCell =
+                        accumAllLazyS
+                            (startCell |> sampleLazyC)
+                            [ streamSink |> onS (fun value total -> total + value) ]
+
+                    struct (constantC 5, totalCell))
+
+            streamSink |> sendS 2
+            do! Expect.Equal(7, totalCell |> sampleC)
+        }
+
     // A merge of a list folds the simultaneous values from the first stream in the list, whatever
     // the sequence of the sends. A function that is not associative shows the sequence.
     [<Test>]

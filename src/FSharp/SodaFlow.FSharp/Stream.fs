@@ -1768,3 +1768,50 @@ let mergeAll f (streams: seq<_>) =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let orElseAll (streams: seq<_>) =
     StreamExtensionMethodsInternal.OrElseImpl(streams, nameof streams)
+
+/// <summary>
+///     Makes a stream of changes to a state from a stream of events. Give the result to
+///     <c>accumAll</c>.
+/// </summary>
+/// <param name="f">Given the fired value and the current state, returns the new state.</param>
+/// <param name="stream">The stream of events.</param>
+/// <returns>A stream that fires the change of each event, as a function of the state.</returns>
+let onState (f: 'a -> 'TState -> 'TState) (stream: Stream<'a>) : Stream<'TState -> 'TState> = map f stream
+
+/// <summary>
+///     Folds the events of any number of streams into a cell, with an initial state computed on first
+///     use.
+/// </summary>
+/// <param name="initialState">The lazy state to start from.</param>
+/// <param name="streams">The streams of changes, each one from <c>onState</c>.</param>
+/// <returns>A cell holding the accumulated state.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
+/// <remarks>
+///     This is the lazy version of <c>accumAll</c>, to close a loop where the initial state is not
+///     available now.
+/// </remarks>
+let accumAllLazy (initialState: LazySample<'TState>) (streams: seq<Stream<'TState -> 'TState>>) : Cell<'TState> =
+    streams
+    |> mergeAll (>>)
+    |> accumLazy initialState (fun step state -> step state)
+
+/// <summary>
+///     Folds the events of any number of streams into a cell. The events can have different types.
+/// </summary>
+/// <param name="initialState">The state to start from.</param>
+/// <param name="streams">The streams of changes, each one from <c>onState</c>.</param>
+/// <returns>A cell holding the accumulated state.</returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
+/// <remarks>
+///     The cell updates one time in each transaction in which one or more of the streams fire. Where
+///     two or more of them fire in one transaction, each event changes the state, in the order of
+///     <paramref name="streams" />. Each function gets the state that the function before it gave.
+///
+///     For one stream, use <c>accum</c>.
+/// </remarks>
+let accumAll (initialState: 'TState) (streams: seq<Stream<'TState -> 'TState>>) : Cell<'TState> =
+    streams |> mergeAll (>>) |> accum initialState (fun step state -> step state)

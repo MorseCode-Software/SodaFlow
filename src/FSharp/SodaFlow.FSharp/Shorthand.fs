@@ -1527,6 +1527,44 @@ let inline accumLazyS initialState f stream = Stream.accumLazy initialState f st
 let inline accumS initialState f stream = Stream.accum initialState f stream
 
 /// <summary>
+/// Makes a stream of changes to a state from a stream of events. Give the result to
+/// <c>accumAllS</c>.
+/// </summary>
+/// <param name="f">Given the fired value and the current state, returns the new state.</param>
+/// <param name="stream">The stream of events.</param>
+/// <returns>A stream that fires the change of each event, as a function of the state.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.onState</c>. See it for the full contract.
+/// </remarks>
+let inline onS f stream = Stream.onState f stream
+
+/// <summary>
+/// Folds the events of any number of streams into a cell, with an initial state computed on first use.
+/// </summary>
+/// <param name="initialState">The lazy state to start from.</param>
+/// <param name="streams">The streams of changes, each one from <c>onS</c>.</param>
+/// <returns>A cell holding the accumulated state.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.accumAllLazy</c>. See it for the full contract.
+/// </remarks>
+let inline accumAllLazyS initialState streams =
+    Stream.accumAllLazy initialState streams
+
+/// <summary>
+/// Folds the events of any number of streams into a cell. The events can have different types.
+/// </summary>
+/// <param name="initialState">The state to start from.</param>
+/// <param name="streams">The streams of changes, each one from <c>onS</c>.</param>
+/// <returns>A cell holding the accumulated state.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.accumAll</c>. See it for the full contract.
+///
+/// Where two or more of the streams fire in one transaction, each event changes the state, in the
+/// order of the streams.
+/// </remarks>
+let inline accumAllS initialState streams = Stream.accumAll initialState streams
+
+/// <summary>
 /// Keeps only the first firing.
 /// </summary>
 /// <param name="stream">The stream to read.</param>
