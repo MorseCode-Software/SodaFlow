@@ -285,6 +285,60 @@ public sealed class MapEvictionTests
         await Assert.That(released.Count).IsEqualTo(4);
     }
 
+    // The projection of a Map disposes its own items while it builds the second of three new rows.
+    // The disposal releases the rows that the cache holds. The row that the projection then gives
+    // goes to the callback too, and no row comes after it. Before, that row and each row after it
+    // went into the released cache, and no callback ran for them.
+    [Test]
+    public async Task ADisposalInTheProjectionReleasesEachRowThatItBuilt()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
+        List<string> built = [];
+        List<string> evicted = [];
+        StrongBox<MappedItems<string>?> mappedBox = new(null);
+
+        MappedItems<string> mapped =
+            collection.Map(
+                project: key =>
+                {
+                    if (key == 8)
+                    {
+                        mappedBox.Value?.Dispose();
+                    }
+
+                    string row = "row " + key;
+                    built.Add(row);
+
+                    return row;
+                },
+                onEvicted: evicted.Add);
+
+        mappedBox.Value = mapped;
+
+        using IListener itemsListener = mapped.Items.Updates().Listen(static _ => { });
+
+        editsStreamSink.Send(
+            new CollectionEdit<int, ItemIdentity, ItemState>(
+                updates: new Dictionary<int, Func<ItemState, ItemState>>(),
+                adds: [.. Enumerable.Range(start: 7, count: 3).Select(static number => TestUtil.Item(number: number, name: "item " + number, score: 10 * number))],
+                removes: []));
+
+        mapped.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(evicted.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
+                .IsEquivalentTo(expected: built.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal), ordering: CollectionOrdering.Matching)
+                .Because("each row that the projection built is released one time");
+
+            await Assert.That(built).DoesNotContain("row 9").Because("the projection stops after the disposal");
+            await Assert.That(mapped.Items.Sample()).IsEmpty();
+        }
+    }
+
     // A disposal in a listener cannot send in the transaction of that listener. Its callbacks run
     // after that transaction, as the callbacks of an eviction do. Thus, a callback can send there
     // also.
