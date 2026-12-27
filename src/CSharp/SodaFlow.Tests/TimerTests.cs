@@ -870,33 +870,6 @@ public sealed class TimerTests
             .IsEquivalentTo(expected: [start.AddMinutes(5)], ordering: CollectionOrdering.Matching);
     }
 
-#pragma warning disable CS0618 // The test covers the obsolete constructors until their removal.
-    /// <summary>
-    ///     The two constructors that take no clock keep the local clock until their
-    ///     removal.
-    /// </summary>
-    [Test]
-    public async Task TheObsoleteConstructorsOfTheSystemClockTimerSystemKeepTheLocalClock()
-    {
-        using SystemClockTimerSystem plain = new(static _ =>
-        {
-        });
-
-        using SystemClockTimerSystem withAResolution = new(
-            resolution: TimeSpan.FromMilliseconds(1),
-            handleException: static _ =>
-            {
-            });
-
-        Transaction.RunVoid(static () =>
-        {
-        });
-
-        await Assert.That(plain.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
-        await Assert.That(withAResolution.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
-    }
-#pragma warning restore CS0618
-
     /// <summary>
     ///     The UTC timer system measures time in UTC, and a system clock timer system
     ///     over the local clock in local time. Each value of Time says which.

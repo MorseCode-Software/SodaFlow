@@ -307,25 +307,6 @@ type SystemClockTimerSystem(now: unit -> DateTime, resolution: TimeSpan, handleE
     new(now: unit -> DateTime, handleException: exn -> unit) =
         new SystemClockTimerSystem(now, TimeSpan.Zero, handleException)
 
-    /// <summary>
-    ///     A timer system over <c>DateTime.Now</c> that gives its value in steps of
-    ///     <paramref name="resolution" />.
-    /// </summary>
-    /// <param name="resolution">
-    ///     The step that each value of the clock rounds down to, or <c>TimeSpan.Zero</c> for the
-    ///     value as it is. The constructor refuses a negative step.
-    /// </param>
-    /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
-    [<Obsolete("Reads local time, which moves by an hour at a change of daylight saving time. Use UtcClockTimerSystem, or give the clock: (fun () -> DateTime.Now). The next major version removes this constructor.")>]
-    new(resolution: TimeSpan, handleException: exn -> unit) =
-        new SystemClockTimerSystem((fun () -> DateTime.Now), resolution, handleException)
-
-    /// <summary>A timer system over <c>DateTime.Now</c>.</summary>
-    /// <param name="handleException">Called with any exception raised while waiting for or firing timers.</param>
-    [<Obsolete("Reads local time, which moves by an hour at a change of daylight saving time. Use UtcClockTimerSystem, or give the clock: (fun () -> DateTime.Now). The next major version removes this constructor.")>]
-    new(handleException: exn -> unit) =
-        new SystemClockTimerSystem((fun () -> DateTime.Now), TimeSpan.Zero, handleException)
-
 /// <summary>
 ///     A timer system that measures time with <c>DateTime.UtcNow</c>.
 /// </summary>

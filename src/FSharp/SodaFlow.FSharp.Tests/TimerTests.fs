@@ -415,29 +415,6 @@ type ``System Clock Timer System Tests``() =
             do! Expect.Equal(DateTimeKind.Local, (Behavior.sample local.Time).Kind)
         }
 
-    // The next test covers the obsolete constructors until their removal.
-    #nowarn "44"
-
-    /// The two constructors that take no clock are obsolete. They keep the local clock until their
-    /// removal.
-    [<Test>]
-    member _.``the obsolete constructors of the system clock timer system keep the local clock``() =
-        task {
-            use plainSystem = new SystemClockTimerSystem(fun _ -> ())
-
-            use stepSystem =
-                new SystemClockTimerSystem(TimeSpan.FromMilliseconds 1.0, (fun _ -> ()))
-
-            let plain = plainSystem :> ITimerSystem<DateTime>
-            let step = stepSystem :> ITimerSystem<DateTime>
-            Transaction.run (fun () -> ())
-
-            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample plain.Time).Kind)
-            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample step.Time).Kind)
-        }
-
-    #warnon "44"
-
     // Stop ends the timer thread and waits for it. Thus, a timer set before the stop does not fire
     // after it. A timer set after the stop never fires, and a handle for it tells the caller
     // nothing. Thus, SetTimer throws instead.
