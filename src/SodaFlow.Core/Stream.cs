@@ -132,8 +132,30 @@ public class Stream<T> : ILastAction, IStream<T>
 
     // The handler goes behind one object, which is the action and the listener. Before, a
     // closure, a delegate, and a listener object stood between the node and the handler.
-    internal IListenerInternal ListenImpl(Action<T> handler) =>
-        this.Listen(target: Node<T>.Null, action: new HandlerAction<T>(handler));
+    internal IListenerInternal ListenImpl(Action<T> handler)
+    {
+        HandlerAction<T> action = new(handler);
+
+        try
+        {
+            return this.Listen(target: Node<T>.Null, action: action);
+        }
+        catch
+        {
+            // The call threw, thus the caller has no listener to dispose. See StopTheLinkOfAFailedListen.
+            StopTheLinkOfAFailedListen(action);
+
+            throw;
+        }
+    }
+
+    // A Listen that opened its transaction throws where the handler throws at a firing that the
+    // call sends again, or where a posted handler throws after the commit. The caller then has no
+    // listener, and the link must stop here. Otherwise, it stays until a garbage collection, and
+    // each later send runs the handler again (B185). A Listen in an open transaction does not
+    // throw for its handler, and its caller keeps the listener. A stop of a link that did not link
+    // does nothing.
+    internal static void StopTheLinkOfAFailedListen(IListener listener) => listener.Dispose();
 
     // For a caller that holds the transaction, such as a cell's Listen, which makes the value
     // stream and listens to it in one.

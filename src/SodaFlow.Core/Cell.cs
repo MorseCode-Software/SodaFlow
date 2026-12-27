@@ -89,11 +89,31 @@ public class Cell<T> : Behavior<T>, ICell<T>
     internal Stream<T> ValuesImpl =>
         TransactionInternal.Apply(code: static (transaction, _, cell) => cell.Value(transaction), state: this);
 
-    internal IListenerInternal ListenImpl(Action<T> handler) =>
-        TransactionInternal.Apply(
-            code: static (transaction, _, state) =>
-                state.Self.Value(transaction).ListenImpl(transaction: transaction, handler: state.Handler),
-            state: (Self: this, Handler: handler));
+    // The handler gets the current value in the transaction of the call. A throw there fails that
+    // transaction, and the call stops the link that it made. See StopTheLinkOfAFailedListen.
+    internal IListenerInternal ListenImpl(Action<T> handler)
+    {
+        HandlerAction<T> action = new(handler);
+
+        try
+        {
+            return TransactionInternal.Apply(
+                code: static (transaction, _, state) =>
+                    state.Self.Value(transaction)
+                        .Listen(
+                            target: Node<T>.Null,
+                            transaction: transaction,
+                            action: state.Action,
+                            suppressEarlierFirings: false),
+                state: (Self: this, Action: action));
+        }
+        catch
+        {
+            Stream<T>.StopTheLinkOfAFailedListen(action);
+
+            throw;
+        }
+    }
 
     // This hides the map of the behavior, because the map of a cell is a cell.
     internal new Cell<TResult> MapImpl<TResult>(Func<T, TResult> f) =>
