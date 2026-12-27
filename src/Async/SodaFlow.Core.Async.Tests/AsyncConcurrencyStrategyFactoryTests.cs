@@ -250,6 +250,50 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
             .Throws<ArgumentOutOfRangeException>();
 
     [Test]
+    public async Task DropWhileRunning_ASendWhileOneRunsEndsAsCanceledAndASendAfterTheEndStarts()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener listener = resultsStreamSink.Listen(received.Add);
+
+        AsyncMapStatus<string, string> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.DropWhileRunning<string>(),
+                inputConverter: static v => v);
+
+        sourceStreamSink.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> dropped = status.Execute("b");
+
+        await Assert.That(dropped.IsCanceled).IsTrue().Because("b came while a ran.");
+        await Assert.That(status.Items.Sample().Select(static i => i.Value)).IsEquivalentTo(["a"]);
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => received.Count == 1);
+
+        sourceStreamSink.Send("c");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+        TestUtil.WaitUntil(() => received.Count == 2);
+
+        await Assert.That(op.HasStarted("b")).IsFalse();
+        await Assert.That(received).IsEquivalentTo(expected: ["A", "C"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        listener.Dispose();
+    }
+
+    [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();

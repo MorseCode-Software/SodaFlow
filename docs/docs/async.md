@@ -187,15 +187,18 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
 | `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
+| `DropWhileRunning()` | A firing while one runs is dropped: it never runs, and its `Execute` task is canceled. |
 
 In F# they are `parallelStrategy ()`, `parallelWithLimitStrategy maxConcurrency`,
-`queueStrategy ()`, `switchLatestStrategy ()`, and `queuePerGroupStrategy getGroup`. A per-group
-strategy reads the input, so it goes to `mapAsyncWithInputConverter`, with `id` as the converter,
-in place of `mapAsync`.
+`queueStrategy ()`, `switchLatestStrategy ()`, `dropWhileRunningStrategy ()`, and
+`queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
+`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
 
 `SwitchLatest` is what you almost always want for search-as-you-type. `Parallel(maxConcurrency)`
 is for work that must not all run at once, such as downloads four at a time; a limit of one is the
-same as `Queue()`, and a limit below one throws `ArgumentOutOfRangeException`. `QueuePerGroup` is the
+same as `Queue()`, and a limit below one throws `ArgumentOutOfRangeException`. `DropWhileRunning`
+suits a submit button or a refresh, where a second click while the first is in flight should do
+nothing; a dropped firing sends nothing to `results` or `errors`. `QueuePerGroup` is the
 one to reach for when operations are only mutually exclusive per entity — per user, per
 document, per connection. You supply the function that says which group a firing belongs to:
 

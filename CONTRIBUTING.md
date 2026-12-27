@@ -538,6 +538,11 @@ queue costs no walk. An end frees one slot, which takes the queue's first `Queue
 frees more than one slot while items wait walks the queue from its start, and the pipeline does not make such a call
 today, because each `Running` item that a cancellation ends comes to `OnCanceled` on its own.
 
+`DropWhileRunning` refuses a value the way that the remarks of `Execute` document: `Admit` calls `Cancel()` on the
+incoming item and starts nothing. The item is admitted as `Queued`, the cancel commits with the transaction, and the
+pipeline then ends it as canceled, so it appears in `Items` for that one transaction, and its `Execute` task is
+canceled. A strategy cannot refuse a value before its admission, because `Admit` has no such answer.
+
 When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
 outcome: a throw leaves no decision about it, and a refused list stops the transaction that carries the decision.

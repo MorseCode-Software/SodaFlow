@@ -42,7 +42,10 @@ public sealed class StrategyModelTests
         ParallelWithLimitOfOne,
 
         /// <summary>ParallelWithLimit with a limit of three.</summary>
-        ParallelWithLimitOfThree
+        ParallelWithLimitOfThree,
+
+        /// <summary>A value that comes while a value runs ends as canceled.</summary>
+        DropWhileRunning
     }
 
     [Test]
@@ -51,6 +54,7 @@ public sealed class StrategyModelTests
     [Arguments(Schedule.SwitchLatest)]
     [Arguments(Schedule.ParallelWithLimitOfOne)]
     [Arguments(Schedule.ParallelWithLimitOfThree)]
+    [Arguments(Schedule.DropWhileRunning)]
     public async Task ThePipelineAgreesWithTheModel(Schedule schedule)
     {
         int failedSeeds = 0;
@@ -106,7 +110,7 @@ public sealed class StrategyModelTests
         private int Limit =>
             this.schedule switch
             {
-                Schedule.Queue or Schedule.ParallelWithLimitOfOne => 1,
+                Schedule.Queue or Schedule.ParallelWithLimitOfOne or Schedule.DropWhileRunning => 1,
                 Schedule.ParallelWithLimitOfThree => 3,
                 _ => int.MaxValue
             };
@@ -159,6 +163,7 @@ public sealed class StrategyModelTests
                 Schedule.SwitchLatest => AsyncConcurrencyStrategyFactory.SwitchLatest<string>(),
                 Schedule.ParallelWithLimitOfOne or Schedule.ParallelWithLimitOfThree =>
                     AsyncConcurrencyStrategyFactory.ParallelWithLimit<string>(this.Limit),
+                Schedule.DropWhileRunning => AsyncConcurrencyStrategyFactory.DropWhileRunning<string>(),
                 _ => throw new ArgumentOutOfRangeException(paramName: nameof(this.schedule))
             };
 
@@ -279,6 +284,17 @@ public sealed class StrategyModelTests
                         [.. this.modelTracked.Where(static t => t.Running).Select(static t => t.Value)]);
 
                     this.StartInTheModel(value);
+
+                    return;
+                case Schedule.DropWhileRunning:
+                    if (this.RunningCount == 0)
+                    {
+                        this.StartInTheModel(value);
+                    }
+                    else
+                    {
+                        this.SetTheTaskInTheModel(value: value, outcome: "canceled");
+                    }
 
                     return;
                 case Schedule.Parallel:

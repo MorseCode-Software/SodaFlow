@@ -1987,8 +1987,8 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 
 /// <summary>
 ///     The container of the strategies in the library: Parallel, Queue,
-///     QueuePerGroup, SwitchLatest, and ParallelWithLimit. Each one uses only the
-///     schedule, and not
+///     QueuePerGroup, SwitchLatest, ParallelWithLimit, and DropWhileRunning. Each
+///     one uses only the schedule, and not
 ///     the <c>TInput</c> or the <c>TResult</c> of the call. Thus, each one is
 ///     generic over a <c>TUnit</c> from the caller. QueuePerGroup is generic over
 ///     the input type also, because it calculates a group key from the input. No
