@@ -807,7 +807,7 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
             // The fold reads the store at its construction, thus it does not wait for an edit.
-            let totalCell = collection |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = collection |> unorderedFold (fun _ state -> state.Score) 0 (+) (-)
 
             do! Expect.Equal(15, totalCell |> sampleC)
 
@@ -832,7 +832,7 @@ type ``Collections Tests``() =
 
             let weightedCell =
                 collection
-                |> fold (fun identity state -> identity.Number * 100 + state.Score) 0 (+) (-)
+                |> unorderedFold (fun identity state -> identity.Number * 100 + state.Score) 0 (+) (-)
 
             do! Expect.Equal(315, weightedCell |> sampleC)
 
@@ -849,7 +849,8 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
             let numbersCell =
-                collection |> foldByIdentity (fun identity -> identity.Number) 0 (+) (-)
+                collection
+                |> unorderedFoldByIdentity (fun identity -> identity.Number) 0 (+) (-)
 
             let seen = ResizeArray<int>()
             use _ = numbersCell |> updatesC |> listenS seen.Add
@@ -873,7 +874,7 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 1 ] [ editsStreamSink ]
 
             let high = collection |> filter (fun _ state -> state.Score >= 5)
-            let totalCell = high |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = high |> unorderedFold (fun _ state -> state.Score) 0 (+) (-)
 
             do! Expect.Equal(10, totalCell |> sampleC)
 

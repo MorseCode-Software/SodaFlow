@@ -81,7 +81,7 @@ public static class CollectionFoldExtensionMethods
     ///         the Accounts sample holds a balance in cents for this cause.
     ///     </para>
     /// </remarks>
-    public static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
+    public static Cell<TAccumulate> UnorderedFold<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
         TAccumulate zero,
@@ -136,7 +136,7 @@ public static class CollectionFoldExtensionMethods
     ///     <para>
     ///         This gives the same value as
     ///         <see
-    ///             cref="Fold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
+    ///             cref="UnorderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
     ///         with a select that reads only the identity. For performance, use this
     ///         fold where the select reads only the identity. The cell sends no value
     ///         at an edit of a state.
@@ -145,8 +145,9 @@ public static class CollectionFoldExtensionMethods
     ///         A count of the items, and a count for each group of an identity, are
     ///         the usual examples. The rules of <paramref name="add" />,
     ///         <paramref name="subtract" />, and <paramref name="zero" /> are the
-    ///         rules of Fold. This fold also does not follow the order of a view. The
-    ///         remarks of Fold say what to use for a value that depends on the order.
+    ///         rules of UnorderedFold. This fold also does not follow the order of a
+    ///         view. The remarks of UnorderedFold say what to use for a value that
+    ///         depends on the order.
     ///     </para>
     ///     <para>
     ///         A slice can name a key that stays in its window as a removal and an
@@ -154,6 +155,69 @@ public static class CollectionFoldExtensionMethods
     ///         The cell then sends a value that is equal to its previous value.
     ///     </para>
     /// </remarks>
+    public static Cell<TAccumulate> UnorderedFoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
+        this ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TIdentity, TAccumulate> select,
+        TAccumulate zero,
+        Func<TAccumulate, TAccumulate, TAccumulate> add,
+        Func<TAccumulate, TAccumulate, TAccumulate> subtract)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        // This fold costs less to keep than UnorderedFold. An edit of a state cannot change
+        // an identity, thus this fold reads only the changes that add or remove an
+        // item. The cost of an edit of a state here is one test. The select
+        // receives the identity and not the state, thus it cannot read the state
+        // that it says it does not read.
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));
+        ThrowHelper.ThrowIfNull(argument: subtract, paramName: nameof(subtract));
+
+        return CollectionFoldUtility.FoldByIdentityImpl(
+            collection: collection,
+            select: select,
+            zero: zero,
+            add: add,
+            subtract: subtract);
+    }
+
+    /// <summary>
+    ///     The previous name of
+    ///     <see cref="UnorderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />,
+    ///     which gives the same cell.
+    /// </summary>
+    /// <inheritdoc cref="UnorderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
+    [Obsolete("Use UnorderedFold, which gives the same cell. The new name says that this fold does not follow the order of a view.")]
+    public static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
+        this ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TIdentity, TState, TAccumulate> select,
+        TAccumulate zero,
+        Func<TAccumulate, TAccumulate, TAccumulate> add,
+        Func<TAccumulate, TAccumulate, TAccumulate> subtract)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));
+        ThrowHelper.ThrowIfNull(argument: subtract, paramName: nameof(subtract));
+
+        return CollectionFoldUtility.FoldImpl(
+            collection: collection,
+            select: select,
+            zero: zero,
+            add: add,
+            subtract: subtract);
+    }
+
+    /// <summary>
+    ///     The previous name of
+    ///     <see cref="UnorderedFoldByIdentity{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />,
+    ///     which gives the same cell.
+    /// </summary>
+    /// <inheritdoc cref="UnorderedFoldByIdentity{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
+    [Obsolete("Use UnorderedFoldByIdentity, which gives the same cell. The new name says that this fold does not follow the order of a view.")]
     public static Cell<TAccumulate> FoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
@@ -163,11 +227,6 @@ public static class CollectionFoldExtensionMethods
         where TKey : notnull
         where TIdentity : notnull
     {
-        // This fold costs less to keep than Fold. An edit of a state cannot change
-        // an identity, thus this fold reads only the changes that add or remove an
-        // item. The cost of an edit of a state here is one test. The select
-        // receives the identity and not the state, thus it cannot read the state
-        // that it says it does not read.
         ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
         ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
         ThrowHelper.ThrowIfNull(argument: add, paramName: nameof(add));

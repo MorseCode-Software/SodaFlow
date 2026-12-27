@@ -16,6 +16,55 @@ namespace SodaFlow.Collections.Tests;
 /// </summary>
 public sealed class CollectionFoldTests
 {
+    /// <summary>
+    ///     Fold and FoldByIdentity are the previous names of UnorderedFold and
+    ///     UnorderedFoldByIdentity. Each gives the same cell as its new name, at the
+    ///     start and after each edit.
+    /// </summary>
+    [Test]
+    public async Task ThePreviousNamesGiveTheSameCellsAsTheNewNames()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 5)
+                ]);
+
+        Cell<int> newTotalCell =
+            collection.UnorderedFold(select: static (_, state) => state.Score, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+
+        Cell<int> newNumbersCell =
+            collection.UnorderedFoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+
+#pragma warning disable CS0618 // This test calls the previous names on purpose.
+        Cell<int> oldTotalCell = collection.Fold(select: static (_, state) => state.Score, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+
+        Cell<int> oldNumbersCell =
+            collection.FoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+#pragma warning restore CS0618
+
+        List<(int Total, int Numbers)> oldValues = [(oldTotalCell.Sample(), oldNumbersCell.Sample())];
+        List<(int Total, int Numbers)> newValues = [(newTotalCell.Sample(), newNumbersCell.Sample())];
+
+        editsStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Add(TestUtil.Item(number: 3, name: "c", score: 100)));
+        oldValues.Add((oldTotalCell.Sample(), oldNumbersCell.Sample()));
+        newValues.Add((newTotalCell.Sample(), newNumbersCell.Sample()));
+
+        editsStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Remove(1));
+        oldValues.Add((oldTotalCell.Sample(), oldNumbersCell.Sample()));
+        newValues.Add((newTotalCell.Sample(), newNumbersCell.Sample()));
+
+        (int Total, int Numbers)[] expected = [(15, 3), (115, 6), (105, 5)];
+
+        await Assert.That(newValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(oldValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task FoldOfNoItemsIsZero()
     {
@@ -257,7 +306,7 @@ public sealed class CollectionFoldTests
 
         Cell<int> countCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, _) => 1,
                     zero: 0,
                     add: static (a, b) => a + b,
@@ -382,7 +431,7 @@ public sealed class CollectionFoldTests
 
         Cell<int> countCell =
             Transaction.Run(() =>
-                collection.FoldByIdentity(
+                collection.UnorderedFoldByIdentity(
                     select: static _ => 1,
                     zero: 0,
                     add: static (a, b) => a + b,
@@ -1089,7 +1138,7 @@ public sealed class CollectionFoldTests
             Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>());
 
     private static Cell<int> CountByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.FoldByIdentity(
+        collection.UnorderedFoldByIdentity(
             select: static _ => 1,
             zero: 0,
             add: static (a, b) => a + b,
@@ -1109,7 +1158,7 @@ public sealed class CollectionFoldTests
             editsStream);
 
     private static Cell<int> Total(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.Fold(
+        collection.UnorderedFold(
             select: static (_, state) => state.Score,
             zero: 0,
             add: static (a, b) => a + b,
@@ -1120,7 +1169,7 @@ public sealed class CollectionFoldTests
     ///     identity moves it.
     /// </summary>
     private static Cell<int> Weighted(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.Fold(
+        collection.UnorderedFold(
             select: static (identity, state) => WeightOf(identity: identity, state: state),
             zero: 0,
             add: static (a, b) => a + b,
@@ -1158,7 +1207,7 @@ public sealed class CollectionFoldTests
     ///     <see cref="Weighted" /> gives it.
     /// </summary>
     private static Cell<int> WeightedByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.FoldByIdentity(
+        collection.UnorderedFoldByIdentity(
             select: IdentityWeightOf,
             zero: 0,
             add: static (a, b) => a + b,
