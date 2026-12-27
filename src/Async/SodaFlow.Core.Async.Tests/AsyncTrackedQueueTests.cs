@@ -650,10 +650,10 @@ public sealed class AsyncTrackedQueueTests
 
         // A first growth, so that the code is ready before the measurement.
         TrackedQueue first = QueueOf(manager: manager, count: 128, cancellation: cancellation);
-        _ = first.Add(NewEntry(into: first, sequence: 129, cancellation: cancellation));
+        _ = first.Add(NewQueuedEntry(into: first, sequence: 129, cancellation: cancellation));
 
         TrackedQueue queue = QueueOf(manager: manager, count: 128, cancellation: cancellation);
-        Entry last = NewEntry(into: queue, sequence: 129, cancellation: cancellation);
+        Entry last = NewQueuedEntry(into: queue, sequence: 129, cancellation: cancellation);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         TrackedQueue grown = queue.Add(last);
@@ -697,7 +697,7 @@ public sealed class AsyncTrackedQueueTests
 
             for (int i = 0; i < admissions; i++)
             {
-                next[i] = NewEntry(into: queue, sequence: 201 + i, cancellation: cancellation);
+                next[i] = NewQueuedEntry(into: queue, sequence: 201 + i, cancellation: cancellation);
             }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -726,13 +726,13 @@ public sealed class AsyncTrackedQueueTests
 
         for (int i = 1; i <= count; i++)
         {
-            queue = queue.Add(NewEntry(into: queue, sequence: i, cancellation: cancellation));
+            queue = queue.Add(NewQueuedEntry(into: queue, sequence: i, cancellation: cancellation));
         }
 
         return queue;
     }
 
-    private static Entry NewEntry(TrackedQueue into, int sequence, AsyncItemCancellationSource cancellation) =>
+    private static Entry NewQueuedEntry(TrackedQueue into, int sequence, AsyncItemCancellationSource cancellation) =>
         new(
             value: sequence,
             tracked: new TrackedItem(
