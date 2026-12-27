@@ -627,7 +627,7 @@ internal sealed class EntryPriorityQueue
         }
     }
 
-    private sealed class HeadAndTail(TransactionInternal.Entry? head, TransactionInternal.Entry? tail)
+    private sealed class HeadAndTail(in TransactionInternal.Entry? head, in TransactionInternal.Entry? tail)
     {
         public TransactionInternal.Entry? Head = head;
         public TransactionInternal.Entry? Tail = tail;

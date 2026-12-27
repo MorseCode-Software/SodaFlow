@@ -2189,7 +2189,7 @@ internal sealed class TransactionInternal
 
     // One posted action, with the action to run where the posted one keeps no promise. A readonly
     // struct, because a transaction makes one for each posted action, and the type is private.
-    private readonly struct PostEntry(Action<TransactionInternal> action, Action<Exception>? onFailure)
+    private readonly struct PostEntry(in Action<TransactionInternal> action, in Action<Exception>? onFailure)
     {
         public Action<TransactionInternal> Action { get; } = action;
 

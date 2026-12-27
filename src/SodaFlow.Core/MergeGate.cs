@@ -142,7 +142,7 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
         IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 
-    private readonly struct Firing(int position, int order, TEvent value)
+    private readonly struct Firing(in int position, in int order, in TEvent value)
     {
         internal readonly int Position = position;
         internal readonly int Order = order;

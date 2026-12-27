@@ -1760,19 +1760,13 @@ public class Stream<T> : ILastAction, IStream<T>
         void ILastAction.Discard(TransactionInternal transaction) => this.fired = false;
     }
 
-    private sealed class SendEntry(Stream<T> stream, Node<T>.Target target, T value)
+    private sealed class SendEntry(in Stream<T> stream, in Node<T>.Target target, in T value)
         : TransactionInternal.Entry(target.Node)
     {
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly Stream<T> stream = stream;
 
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly Node<T>.Target target = target;
 
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly T value = value;
 
         public override void Execute(TransactionInternal transaction)
