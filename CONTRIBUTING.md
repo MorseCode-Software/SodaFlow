@@ -825,7 +825,7 @@ the diff is how it finds that the edit did not concern it. A `Filter` in front a
 which is the reason for the advice to put a `Filter` before a `Take` or a `Slice`.
 
 The per-key cells of a window do not pay for those removes and inserts. A key that a removal and then an insert of one
-change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with an equal item,
+change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with the same item,
 fires no cell.
 
 There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the

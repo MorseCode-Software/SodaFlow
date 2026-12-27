@@ -37,6 +37,16 @@ public sealed class ViewChangeIndexTests
     private static readonly CellProjection<Item<ItemIdentity, ItemState>, int> ItemScore =
         new(onPresent: static item => item.State.Score, onAbsent: static () => -1);
 
+    /// <summary>
+    ///     The items that <see cref="View" /> starts with. An edit that gives one of
+    ///     these instances again gives the same part.
+    /// </summary>
+    private static readonly Item<ItemIdentity, ItemState>[] InitialItems =
+    [
+        .. Enumerable.Range(start: 0, count: ItemCount)
+            .Select(static number => TestUtil.Item(number: number, name: $"item {number}", score: number))
+    ];
+
     [Test]
     public async Task AWideChangeWakesTheCellsThatTheScanWould()
     {
@@ -101,26 +111,30 @@ public sealed class ViewChangeIndexTests
         await Assert.That(stateWoke)
             .IsEquivalentTo(
                 expected: named.Where(key =>
-                    !StaysEqual(key: key, equal: static (before, after) => before.State == after.State)),
+                    !StaysTheSame(key: key, same: static (before, after) => ReferenceEquals(objA: before.State, objB: after.State))),
                 ordering: CollectionOrdering.Any);
 
         await Assert.That(itemWoke)
             .IsEquivalentTo(
                 expected: named.Where(key =>
-                    !StaysEqual(key: key, equal: static (before, after) => before.Equals(after))),
+                    !StaysTheSame(
+                        key: key,
+                        same: static (before, after) =>
+                            ReferenceEquals(objA: before.Identity, objB: after.Identity)
+                            && ReferenceEquals(objA: before.State, objB: after.State))),
                 ordering: CollectionOrdering.Any);
 
         await Assert.That(identityWoke)
             .IsEquivalentTo(
                 expected: membershipNamed.Where(key =>
-                    !StaysEqual(key: key, equal: static (before, after) => before.Identity == after.Identity)),
+                    !StaysTheSame(key: key, same: static (before, after) => ReferenceEquals(objA: before.Identity, objB: after.Identity))),
                 ordering: CollectionOrdering.Any);
 
-        // The new item of the replaced key has an equal identity and a different state.
+        // The new item of the replaced key has the same identity and a different state.
         await Assert.That(stateWoke.Contains(ReplacedKey)).IsTrue();
         await Assert.That(identityWoke.Contains(ReplacedKey)).IsFalse();
 
-        // The new item of this key has a different identity and an equal state.
+        // The new item of this key has a different identity and the same state.
         await Assert.That(identityWoke.Contains(IdentityReplacedKey)).IsTrue();
         await Assert.That(itemWoke.Contains(IdentityReplacedKey)).IsTrue();
         await Assert.That(stateWoke.Contains(IdentityReplacedKey)).IsFalse();
@@ -129,17 +143,17 @@ public sealed class ViewChangeIndexTests
 
         await Assert.That(allWoke.Any(static woke => woke.Contains(EqualReplacedKey)))
             .IsFalse()
-            .Because("the replaced key with an equal item stays in the view as it was");
+            .Because("the replaced key with the same item stays in the view as it was");
 
         return;
 
         // A removal and then an insert can name a key that stays in the view. Its cell gives a value only for a
-        // part that is not equal on the two sides of the change.
-        bool StaysEqual(int key, Func<Item<ItemIdentity, ItemState>, Item<ItemIdentity, ItemState>, bool> equal) =>
+        // part that is not the same instance on the two sides of the change.
+        bool StaysTheSame(int key, Func<Item<ItemIdentity, ItemState>, Item<ItemIdentity, ItemState>, bool> same) =>
             membershipNamed.Contains(key)
             && change.Before.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? before)
             && change.After.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? after)
-            && equal(arg1: before, arg2: after);
+            && same(arg1: before, arg2: after);
     }
 
     [Test]
@@ -222,7 +236,7 @@ public sealed class ViewChangeIndexTests
                 adds:
                 [
                     WithOtherIdentity(identityKey),
-                    TestUtil.Item(number: stateKey, name: "replaced", score: stateKey + 1000)
+                    WithOtherState(key: stateKey, name: "replaced", score: stateKey + 1000)
                 ],
                 removes: [identityKey, stateKey]));
 
@@ -285,11 +299,7 @@ public sealed class ViewChangeIndexTests
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
             ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                 keySelector: TestUtil.KeyOf,
-                initialItems:
-                [
-                    .. Enumerable.Range(start: 0, count: ItemCount)
-                        .Select(static number => TestUtil.Item(number: number, name: $"item {number}", score: number))
-                ],
+                initialItems: InitialItems,
                 editsStream);
 
         return CollectionViewUtility.FilterImpl(
@@ -299,9 +309,9 @@ public sealed class ViewChangeIndexTests
 
     /// <summary>
     ///     One edit with updates to the first forty keys, a removal, and an add of a
-    ///     new key. It also replaces <see cref="ReplacedKey" />, it replaces
-    ///     <see cref="EqualReplacedKey" /> with an equal item, and it replaces
-    ///     <see cref="IdentityReplacedKey" /> with a different identity. A
+    ///     new key. It also replaces <see cref="ReplacedKey" /> with a different
+    ///     state, it replaces <see cref="EqualReplacedKey" /> with the same item, and
+    ///     it replaces <see cref="IdentityReplacedKey" /> with a different identity. A
     ///     replacement is a removal and an add of one key in one edit. The view
     ///     reports it as a removal and then an insert.
     /// </summary>
@@ -320,8 +330,8 @@ public sealed class ViewChangeIndexTests
                 adds:
                 [
                     TestUtil.Item(number: ItemCount, name: "new", score: ItemCount),
-                    TestUtil.Item(number: ReplacedKey, name: "replaced", score: ReplacedKey),
-                    TestUtil.Item(number: EqualReplacedKey, name: $"item {EqualReplacedKey}", score: EqualReplacedKey),
+                    WithOtherState(key: ReplacedKey, name: "replaced", score: ReplacedKey),
+                    InitialItems[EqualReplacedKey],
                     WithOtherIdentity(IdentityReplacedKey)
                 ],
                 removes: [50, ReplacedKey, EqualReplacedKey, IdentityReplacedKey]));
@@ -329,10 +339,15 @@ public sealed class ViewChangeIndexTests
 
     /// <summary>
     ///     The item that <see cref="View" /> starts with for the key, with a
-    ///     different code in its identity.
+    ///     different code in its identity, and the same state.
     /// </summary>
     private static Item<ItemIdentity, ItemState> WithOtherIdentity(int key) =>
-        new(
-            identity: new ItemIdentity(Number: key, Code: $"other {key}"),
-            state: new ItemState(Name: $"item {key}", Score: key));
+        new(identity: new ItemIdentity(Number: key, Code: $"other {key}"), state: InitialItems[key].State);
+
+    /// <summary>
+    ///     The item that <see cref="View" /> starts with for the key, with the same
+    ///     identity and a different state.
+    /// </summary>
+    private static Item<ItemIdentity, ItemState> WithOtherState(int key, string name, int score) =>
+        new(identity: InitialItems[key].Identity, state: new ItemState(Name: name, Score: score));
 }
