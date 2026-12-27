@@ -598,10 +598,11 @@ Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for per
 ## Simultaneous edits
 
 Edits arriving from different input streams in the same transaction merge into one change
-event and one cell update. The two cases that would depend on the order of the edits throw: two
-transforms for the same key in one transaction, and two adds of the same key in one transaction.
-Combine the transforms into a single transform before firing, and add
-each key once. Both checks use the collection's key comparer, so under
+event and one cell update. The cases that would depend on the order of the edits throw
+`InvalidOperationException`: two transforms for the same key in one transaction, two adds of the same
+key, and an update and a removal of the same key. Combine the transforms into a single transform
+before firing, add each key once, and leave a key that you remove out of the updates. These checks
+use the collection's key comparer, so under
 `StringComparer.OrdinalIgnoreCase` an update of `"a"` and an update of `"A"` are two transforms
 for one key. Whichever spelling an edit uses, a key keeps the spelling its item arrived with: an
 update or a removal of `"A"` for an item added as `"a"` reports `"a"` in the item change, in the
@@ -609,9 +610,10 @@ snapshot, and in every view. A remove of `"a"` and an add of `"A"` in one transa
 item, and the replacement is a new arrival: the new item is `"A"`, and the removal of the old one
 reports `"a"`.
 
-An update against a key that is not there throws `KeyNotFoundException`; an add of a key that
-is already there throws `InvalidOperationException`; and an edit that resolves to no change at
-all fires nothing.
+An update against a key that is not there throws `KeyNotFoundException`, and an add of a key that
+is already there throws `InvalidOperationException`. A removal of a key that is not there does
+nothing. An edit that names no key, or that only removes keys that are not there, fires nothing. An
+update always fires, even when its transform gives back an equal state.
 
 ## Optionality
 
