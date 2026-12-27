@@ -13,5 +13,5 @@ SodaFlow.FSharp, SodaFlow.Core, and SodaFlow.Async have the version of SodaFlow.
 table of the versions that go together.
 
 You can make the changes of more than one guide in one step, and build once at the end. The
-compiler finds more of them when you stop at the last release before 7.0 first. There, it warns
-about some of the members that 7.0 removes, and it says what to write in their place.
+compiler finds more of them when you first update to the last 6.x release and build there. That
+release warns about some of the members that 7.0 removes, and it says what to write in their place.
