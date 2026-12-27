@@ -300,7 +300,7 @@ ReactiveCollection<Guid, AccountId, AccountState> byHolder = accounts.SortBy(
 Keep the comparer in a field, because two orders are the same order only when they hold the same
 comparer instances, and a view that is handed a different order sorts again. A sort value that
 contains a string, such as a tuple or a record, is compared by its own `IComparable`, which does
-read the culture: give that order a comparer too.
+read the culture: give that order a comparer too. For F#, see [Sorting by a tuple](#sorting-by-a-tuple).
 
 To change what a view sorts by — as clickable column headers need — hold the order in a cell
 and pass it to `SortBy`. A `KeyOrder<TKey, TIdentity, TState>` carries its own sort value type
@@ -662,6 +662,24 @@ the predicate apart, as the C# overload does: `filterCriteriaC` and `filterByIde
 ```fsharp
 let matching = accounts |> filterCriteriaC searchText (fun text identity _ -> identity.Name.Contains text)
 ```
+
+### Sorting by a tuple
+
+`sortBy`, `sortByKey`, and the rest of the sorts with no comparer compare a tuple with the comparison
+of .NET, not with the `compare` of F#. A string in the tuple is then compared by the culture of the
+thread, where `List.sortBy` compares it by ordinal, and an edit from a thread with a different
+culture can throw. Give such an order the F# comparer:
+
+```fsharp
+let byNameThenAge =
+    people
+    |> sortByComparer (fun _ state -> struct (state.Name, state.Age)) LanguagePrimitives.FastGenericComparer false
+```
+
+A sort value that is a plain string, a record, a union, a list, or an option is compared as `compare`
+does.
+
+### Matching the operations of a change
 
 An operation of `keyChangesStream` matches on four cases, and the match is complete:
 
