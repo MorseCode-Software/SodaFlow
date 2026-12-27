@@ -33,13 +33,18 @@ let updates behavior =
 ///     A stream which fires the current value in the transaction of this call, and then the
 ///     updated value on each change.
 /// </returns>
+/// <exception cref="T:System.InvalidOperationException">
+///     No transaction is open. The first firing then has no transaction to occur in.
+/// </exception>
 /// <remarks>
-///     The first firing occurs in the transaction of this call. Thus, a caller must call this in
-///     <c>Transaction.run</c> for a listener to see that firing. A listener that attaches after
-///     that, in a subsequent transaction, does not get it.
+///     The first firing occurs in the transaction of this call. Call this in <c>Transaction.run</c>, and
+///     listen to the stream or connect it to the graph in that transaction. A listener that attaches in
+///     a subsequent transaction does not get that firing. For the changes only, use <c>updates</c>.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let value behavior = OperationalInternal.ValueImpl behavior
+let value behavior =
+    FirstFiring.ThrowIfNoTransaction()
+    OperationalInternal.ValueImpl behavior
 
 /// <summary>
 ///     Gets a stream which fires each element of a fired collection in its own transaction.

@@ -2129,10 +2129,8 @@ let inline updatesC cell = Cell.updates cell
 /// <remarks>
 /// Shorthand for <c>Cell.values</c>. See it for the full contract.
 ///
-/// The first firing occurs in the transaction of this call. Thus, a caller must call this in
-/// <c>Transaction.run</c> for a listener to see that firing. A listener that attaches after that,
-/// in a subsequent transaction, does not get it. This is why most code puts the construction of a
-/// graph in a transaction.
+/// The first firing occurs in the transaction of this call, and the call throws when no transaction
+/// is open. Call this in <c>runT</c>. For the changes only, use <c>updatesC</c>.
 /// </remarks>
 let inline valuesC cell = Cell.values cell
 

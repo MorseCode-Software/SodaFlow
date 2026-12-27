@@ -425,12 +425,14 @@ type ``Behavior Tests``() =
     member _.``Test Cell Values No Transaction``() =
         task {
             let cellSink = sinkC 9
-            let out = List<_>()
-            let listener = cellSink |> valuesC |> listenS out.Add
-            cellSink |> sendC 2
-            cellSink |> sendC 7
-            listener |> unlistenL
-            do! Expect.Sequence([ 2; 7 ], out)
+            do! Expect.Throws<InvalidOperationException>(fun () -> cellSink |> valuesC |> ignore)
+        }
+
+    [<Test>]
+    member _.``Test Value No Transaction``() =
+        task {
+            let behaviorSink = sinkB 9
+            do! Expect.Throws<InvalidOperationException>(fun () -> behaviorSink |> Operational.value |> ignore)
         }
 
     [<Test>]
@@ -577,7 +579,7 @@ type ``Behavior Tests``() =
         task {
             let behaviorSink = sinkB 9
             let out = List<_>()
-            let valueStream = behaviorSink |> Operational.value
+            let valueStream = runT (fun () -> behaviorSink |> Operational.value)
             behaviorSink |> sendB 8
             let listener = valueStream |> listenS out.Add
             behaviorSink |> sendB 2
@@ -591,7 +593,7 @@ type ``Behavior Tests``() =
         task {
             let cellSink = sinkC 9
             let out = List<_>()
-            let valueStream = cellSink |> valuesC
+            let valueStream = runT (fun () -> cellSink |> valuesC)
             cellSink |> sendC 8
             let listener = valueStream |> listenS out.Add
             cellSink |> sendC 2
