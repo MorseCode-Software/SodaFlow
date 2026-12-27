@@ -74,5 +74,9 @@
         <Project Path="Testing/CSharp/SodaFlow.Testing.Tests/SodaFlow.Testing.Tests.csproj"/>
         <Project Path="Testing/CSharp/SodaFlow.Testing/SodaFlow.Testing.csproj"/>
     </Folder>
+    <Folder Name="/Testing/FSharp/">
+        <Project Path="Testing/FSharp/SodaFlow.FSharp.Testing.Tests/SodaFlow.FSharp.Testing.Tests.fsproj"/>
+        <Project Path="Testing/FSharp/SodaFlow.FSharp.Testing/SodaFlow.FSharp.Testing.fsproj"/>
+    </Folder>
     <Project Path="SodaFlow.Core/SodaFlow.Core.csproj"/>
 </Solution>
