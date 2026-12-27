@@ -8,15 +8,17 @@ how parts of the libraries work inside, and how the packages are released. To us
 ## Building and testing
 
 ```bash
-dotnet build src/SodaFlow.slnx
-dotnet test  src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj
+dotnet build src/SodaFlow.slnx --configuration Release
+dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj --configuration Release
 ```
+
+Test in Release, as CI does. Some tests check that a call allocates nothing, and that holds only for optimized code.
 
 A test project runs its tests on each framework it targets. To run them on one framework, name the project and the
 framework:
 
 ```bash
-dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj -f net6.0
+dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj --configuration Release -f net6.0
 ```
 
 Give `-f` with a project and not with the solution. Not every test project targets every framework: the analyzer tests
