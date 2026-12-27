@@ -323,7 +323,7 @@ let inline mapToS value stream = Stream.mapTo value stream
 let inline holdS initialValue stream = Stream.hold initialValue stream
 
 /// <summary>
-/// Holds the most recently fired value in a cell, with an initial value computed on first use.
+/// Holds the most recently fired value in a cell, with an initial value from a lazy sample.
 /// </summary>
 /// <param name="initialValue">The lazy sample the cell holds until the stream first fires.</param>
 /// <param name="stream">The stream to hold.</param>
@@ -1395,7 +1395,7 @@ let inline gateC cell stream = Stream.gate cell stream
 
 /// <summary>
 /// Folds state across firings, firing a value derived from each step, with an initial state
-/// computed on first use.
+/// from a lazy sample.
 /// </summary>
 /// <param name="initialState">The lazy state to start from.</param>
 /// <param name="f">
@@ -1498,7 +1498,7 @@ let inline calmS stream = Stream.calm stream
 let inline debounceS timers deadline stream = Time.debounce timers deadline stream
 
 /// <summary>
-/// Folds state across firings into a cell, with an initial state computed on first use.
+/// Folds state across firings into a cell, with an initial state from a lazy sample.
 /// </summary>
 /// <param name="initialState">The lazy state to start from.</param>
 /// <param name="f">Given the fired value and the current state, returns the new state.</param>
@@ -1574,15 +1574,15 @@ let inline orElseAllS streams = Stream.orElseAll streams
 let inline constantB value = Behavior.constant value
 
 /// <summary>
-/// Creates a behavior with a value that never changes, computed on first use.
+/// Creates a behavior with a value that never changes, from a lazy sample.
 /// </summary>
 /// <param name="value">The lazy value the behavior always has.</param>
 /// <returns>A behavior whose value is always the value of <paramref name="value" />.</returns>
 /// <remarks>
 /// Shorthand for <c>Behavior.constantLazy</c>. See it for the full contract.
 ///
-/// For a constant with a high cost, or that is not available when the code builds the graph.
-/// The code forces the value only at the first sample of the behavior.
+/// For a constant that a loop does not have yet. The library reads the sample one time, in the
+/// transaction that builds the behavior.
 /// </remarks>
 let inline constantLazyB value = Behavior.constantLazy value
 
@@ -1936,15 +1936,15 @@ let inline switchSB behavior = Behavior.switchS behavior
 let inline constantC value = Cell.constant value
 
 /// <summary>
-/// Creates a cell with a value that never changes, computed on first use.
+/// Creates a cell with a value that never changes, from a lazy sample.
 /// </summary>
 /// <param name="value">The lazy value the cell always has.</param>
 /// <returns>A cell whose value is always the value of <paramref name="value" />.</returns>
 /// <remarks>
 /// Shorthand for <c>Cell.constantLazy</c>. See it for the full contract.
 ///
-/// For a constant with a high cost, or that is not available when the code builds the graph.
-/// The code forces the value only at the first sample of the cell.
+/// For a constant that a loop does not have yet. The library reads the sample one time, in the
+/// transaction that builds the cell.
 /// </remarks>
 let inline constantLazyC value = Cell.constantLazy value
 

@@ -27,13 +27,13 @@ open SodaFlow
 let constant value = CellInternal.ConstantImpl value
 
 /// <summary>
-///     Creates a cell with a value that never changes, computed on first use.
+///     Creates a cell with a value that never changes, from a lazy sample.
 /// </summary>
 /// <param name="value">The lazy sample of the value the cell always has.</param>
 /// <returns>A cell whose value is always the value of <paramref name="value" />.</returns>
 /// <remarks>
-///     For a constant with a high cost, or that is not available when the code builds the graph.
-///     The code forces the value only at the first sample of the cell.
+///     For a constant that a loop does not have yet. The library reads the sample one time, in the
+///     transaction that builds the cell.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let constantLazy value = CellInternal.ConstantLazyImpl value

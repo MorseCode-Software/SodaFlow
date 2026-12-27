@@ -27,13 +27,13 @@ open SodaFlow
 let constant value = BehaviorInternal.ConstantImpl value
 
 /// <summary>
-///     Creates a behavior with a value that never changes, computed on first use.
+///     Creates a behavior with a value that never changes, from a lazy sample.
 /// </summary>
 /// <param name="value">The lazy sample of the value the behavior always has.</param>
 /// <returns>A behavior whose value is always the value of <paramref name="value" />.</returns>
 /// <remarks>
-///     For a constant with a high cost, or that is not available when the code builds the graph.
-///     The code forces the value only at the first sample of the behavior.
+///     For a constant that a loop does not have yet. The library reads the sample one time, in the
+///     transaction that builds the behavior.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let constantLazy value = BehaviorInternal.ConstantLazyImpl value
