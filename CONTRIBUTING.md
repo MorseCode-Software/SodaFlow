@@ -608,7 +608,9 @@ not stop the others: the other items are still canceled, and the exception goes 
 A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
 that transaction then fails. Only in that case can a transaction on another thread run between the end of the
 transaction and the cancellation. When the transaction that `Dispose` opens fails before the disposal starts, for
-example because a start hook throws, the pipeline is not disposed, and the next call tries again.
+example because a start hook throws, the pipeline is not disposed, and the next call tries again. Until the disposal
+starts, an end whose two transactions fail is kept and tried again, as on a live pipeline, so a `Queue` pipeline does
+not stop behind it.
 
 A `foreach` over `AsyncItemsSnapshot<TInput>` itself allocates nothing, which is why the page says to use the snapshot
 type itself, for performance. Disposing the status unlinks the pipeline from the source stream, so a later send of the
