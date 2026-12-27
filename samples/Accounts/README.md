@@ -103,7 +103,7 @@ buttons merge into one stream of columns, and a fold over that stream is the who
 
 `Map` hands back a `MappedItems`, which holds the rows and is disposable. Rows are released when
 their key leaves and the bound is exceeded, and the ones that never leave are released when the
-projection is — so the view model puts it in the same list as everything else it owns.
+projection is — so the view model adds it to the same `DisposableGroup` as everything else it owns.
 
 ## A note on how this sample is built
 
