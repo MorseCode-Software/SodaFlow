@@ -64,8 +64,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         bool isReset,
         bool movesKeys,
         bool changesMembership,
-        bool reordersOnly,
-        IEqualityComparer<TKey> keyEqualityComparer)
+        bool reordersOnly)
     {
         this.Before = before;
         this.After = after;
@@ -75,7 +74,6 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         this.MovesKeys = movesKeys;
         this.ChangesMembership = changesMembership;
         this.ReordersOnly = reordersOnly;
-        this.KeyEqualityComparer = keyEqualityComparer;
         this.CheckForms();
     }
 
@@ -160,7 +158,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// </remarks>
     internal bool ReordersOnly { get; }
 
-    internal IEqualityComparer<TKey> KeyEqualityComparer { get; }
+    /// <summary>The comparer of the keys, which the store holds.</summary>
+    internal IEqualityComparer<TKey> KeyEqualityComparer => this.After.IdentitiesImpl.KeyComparer;
 
     /// <summary>True when the change built its index. The tests read this.</summary>
     internal bool IsIndexed => this.index is not null;
