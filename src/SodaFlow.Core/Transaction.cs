@@ -85,6 +85,17 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal const int AfterReleaseDepthLimit = 32;
 
+    /// <summary>
+    ///     The levels below <see cref="AfterReleaseDepthLimit" /> that stay free for
+    ///     the work that follows from the code of a user.
+    /// </summary>
+    /// <remarks>
+    ///     A send can have work after its release that sends again, one level deeper.
+    ///     A PropertyChanged handler with BindingScheduler.Immediate is an example.
+    ///     The number is a decision and not a measurement.
+    /// </remarks>
+    private const int AfterReleaseRoom = 8;
+
     // A coarse lock. SodaFlow holds it for the complete transaction.
     //
     // The library gives one transaction at a time across the process. This is a guarantee and not
@@ -281,6 +292,18 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal static bool IsAtTheAfterReleaseDepthLimit() =>
         threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit;
+
+    /// <summary>
+    ///     True when this thread has fewer free levels than
+    ///     <see cref="AfterReleaseRoom" /> before
+    ///     <see cref="AfterReleaseDepthLimit" />, or exactly that number.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before it starts an operation. Where it
+    ///     is true, the operation starts on the thread pool, where the depth is zero.
+    /// </remarks>
+    internal static bool IsNearTheAfterReleaseDepthLimit() =>
+        threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit - AfterReleaseRoom;
 
     /// <summary>
     ///     Gives the current transaction, or <code>null</code>.

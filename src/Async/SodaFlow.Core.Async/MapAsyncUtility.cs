@@ -4115,11 +4115,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     }
 
     // At the depth limit of the core, the code of the operation before its first await cannot open
-    // a transaction on this thread. Thus, the operation then starts on the thread pool. Each
-    // exception of StartOperation goes to Report, thus no Task faults there. See AsyncMapPool.
+    // a transaction on this thread. Near the limit, that code can send, but the work that follows
+    // from the send cannot. Thus, the operation starts on the thread pool some levels before the
+    // limit. Each exception of StartOperation goes to Report, thus no Task faults there. See
+    // AsyncMapPool.
     private void Launch(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell)
     {
-        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+        if (AsyncMapPool.RunsOnThePoolNearTheLimit(
                 state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
                 work: static state =>
                     state.Self.Launch(toStart: state.ToStart, value: state.Value, trackedCell: state.TrackedCell),

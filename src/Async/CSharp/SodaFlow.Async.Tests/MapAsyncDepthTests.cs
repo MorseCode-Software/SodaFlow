@@ -518,6 +518,101 @@ public sealed class MapAsyncDepthTests
         status.Dispose();
     }
 
+    // B166: a send of the innermost operation has work after its release, and that work sends again,
+    // one level deeper for each send. A PropertyChanged handler with BindingScheduler.Immediate does
+    // this. Before, an operation one level above the limit started on this thread. The send that
+    // followed from its send then threw, and the chain faulted. The start must keep room for 8 such
+    // levels, at each depth.
+    [Test]
+    [Arguments(20)]
+    [Arguments(21)]
+    [Arguments(22)]
+    [Arguments(23)]
+    [Arguments(24)]
+    [Arguments(25)]
+    [Arguments(26)]
+    [Arguments(27)]
+    [Arguments(28)]
+    [Arguments(29)]
+    [Arguments(30)]
+    [Arguments(31)]
+    [Arguments(32)]
+    [Arguments(54)]
+    public async Task AnOperationAtEachDepthHasRoomForSendsThatFollowFromItsSend(int depth)
+    {
+        const int levels = 8;
+
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<int> sent = [];
+        StreamSink<int> sentStreamSink = Stream.CreateSink<int>();
+        using IListener sentListener = sentStreamSink.Listen(sent.Enqueue);
+        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+
+        AsyncMapStatus<int, int> status =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: async (n, factory, _) =>
+                    {
+                        if (n == 0)
+                        {
+                            SendInReleases(level: 1);
+
+                            return factory.FromValue(0);
+                        }
+
+                        int below = await self[0].Execute(n - 1);
+
+                        return factory.FromValue(below + 1);
+                    },
+                    strategy: AsyncConcurrencyStrategy.Parallel());
+
+        self[0] = status;
+
+        Task<int> result = status.Execute(depth);
+
+        await Assert.That(await EndsInTime(result)).IsTrue();
+
+        // A read of Exception observes a fault. Thus, a fault does not go to a later test.
+        await Assert.That(result.Exception).IsNull();
+
+        await Assert.That(sent)
+            .IsEquivalentTo(expected: Enumerable.Range(start: 1, count: levels + 1), ordering: CollectionOrdering.Matching)
+            .Because($"the operation at the end of a chain of {depth} must have room for {levels} levels");
+
+        await Assert.That(unhandled).IsEmpty();
+
+        status.Dispose();
+
+        return;
+
+        // Sends the level, and then does the same one level deeper, in the release of a post that
+        // fails. The throw of that post comes out here, thus this method catches it. A send that
+        // the limit refuses leaves its value out of the record.
+        void SendInReleases(int level)
+        {
+            sentStreamSink.Send(level);
+
+            if (level > levels)
+            {
+                return;
+            }
+
+            InvalidOperationException deeper = new("The test fails this post to go one level deeper.");
+
+            try
+            {
+                Transaction.Post(action: () => throw deeper, onFailure: _ => SendInReleases(level + 1));
+            }
+            catch (Exception)
+            {
+                // The record of the sends is the result.
+            }
+        }
+    }
+
     // The documentation of ListenAsync lets handleException send to a sink. The report of a fault
     // runs after the release of the transaction that sends the fault. Before, at the depth limit,
     // the send in handleException threw. The pipeline gave that throw to the thread pool, and the

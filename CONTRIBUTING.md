@@ -284,8 +284,8 @@ Releases, the `onFailure` actions of `Transaction.Post`, may nest 32 levels deep
 transaction or post on the thread throws `DeferredChainLimitException` before it starts. That last post runs neither its
 action nor its release, the exception comes out of the call that started the first transaction, and every release that
 already waits still runs. Nothing real comes close to that depth. `MapAsync` is the one part of SodaFlow that can go
-that deep, when each operation calls `Execute` before its first `await`, and at the limit it moves that work to the
-thread pool rather than throw; see [Where an operation starts](#where-an-operation-starts).
+that deep, when each operation calls `Execute` before its first `await`, and it moves that work to the thread pool
+before the limit rather than throw; see [Where an operation starts](#where-an-operation-starts).
 
 ### Transaction.OnStart
 
@@ -577,9 +577,10 @@ transaction, so slow work there would stall all of them, and waiting there on an
 would deadlock.
 
 A chain of operations that each call `Execute` before their first `await` goes one level deeper on that thread with
-each call. After 32 levels, the pipeline admits the value on the thread pool instead, so the inner operation starts on
-a pool thread and the chain goes on at any depth. An operation that calls `Execute` with no end never stops on its own:
-it moves to the pool every 32 levels. That is why the Asynchronous work page says that an item which starts as
+each call. After 24 levels, the pipeline starts the inner operation on the thread pool instead, so the chain goes on at
+any depth. The eight levels before the nesting limit are room for the operation itself: its send can release work that
+sends again, one level deeper, as a `PropertyChanged` handler does with `BindingScheduler.Immediate`. An operation that
+calls `Execute` with no end never stops on its own: it moves to the pool every 24 levels. That is why the Asynchronous work page says that an item which starts as
 soon as it is admitted "normally" starts on the thread that sent its value. The limit is the nesting limit of releases
 under [Limits on deferred work](#limits-on-deferred-work).
 
