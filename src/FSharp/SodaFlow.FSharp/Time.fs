@@ -121,14 +121,17 @@ type ITimerSystemImplementation<'T> =
     /// </summary>
     /// <returns>A handle to cancel the timer before it fires.</returns>
     /// <remarks>
-    ///     A time before now fires at the next opportunity, and the timer system does not drop it.
+    ///     Run the callback one time only. A time before now fires at the next opportunity, and the
+    ///     timer system does not drop it.
     /// </remarks>
     abstract member SetTimer: 'T -> (unit -> unit) -> ITimerHandle
     /// <summary>
     ///     Fires each timer scheduled at or before the given time, on the calling thread.
     /// </summary>
     /// <remarks>
-    ///     <c>TimerSystem</c> calls this at the start of each transaction.
+    ///     <c>TimerSystem</c> calls this at the start of each transaction. The callback of a timer
+    ///     opens a transaction. Thus, this method gets a second call before that callback returns.
+    ///     Remove each timer before its callback runs, thus no timer fires two times.
     /// </remarks>
     abstract member RunTimersTo: 'T -> unit
     abstract member Now: 'T
