@@ -45,7 +45,10 @@ public sealed class StrategyModelTests
         ParallelWithLimitOfThree,
 
         /// <summary>A value that comes while a value runs ends as canceled.</summary>
-        DropWhileRunning
+        DropWhileRunning,
+
+        /// <summary>One value runs at a time, and a new value replaces the value that waits.</summary>
+        QueueLatest
     }
 
     [Test]
@@ -55,6 +58,7 @@ public sealed class StrategyModelTests
     [Arguments(Schedule.ParallelWithLimitOfOne)]
     [Arguments(Schedule.ParallelWithLimitOfThree)]
     [Arguments(Schedule.DropWhileRunning)]
+    [Arguments(Schedule.QueueLatest)]
     public async Task ThePipelineAgreesWithTheModel(Schedule schedule)
     {
         int failedSeeds = 0;
@@ -110,7 +114,10 @@ public sealed class StrategyModelTests
         private int Limit =>
             this.schedule switch
             {
-                Schedule.Queue or Schedule.ParallelWithLimitOfOne or Schedule.DropWhileRunning => 1,
+                Schedule.Queue
+                    or Schedule.ParallelWithLimitOfOne
+                    or Schedule.DropWhileRunning
+                    or Schedule.QueueLatest => 1,
                 Schedule.ParallelWithLimitOfThree => 3,
                 _ => int.MaxValue
             };
@@ -164,6 +171,7 @@ public sealed class StrategyModelTests
                 Schedule.ParallelWithLimitOfOne or Schedule.ParallelWithLimitOfThree =>
                     AsyncConcurrencyStrategyFactory.ParallelWithLimit<string>(this.Limit),
                 Schedule.DropWhileRunning => AsyncConcurrencyStrategyFactory.DropWhileRunning<string>(),
+                Schedule.QueueLatest => AsyncConcurrencyStrategyFactory.QueueLatest<string>(),
                 _ => throw new ArgumentOutOfRangeException(paramName: nameof(this.schedule))
             };
 
@@ -295,6 +303,14 @@ public sealed class StrategyModelTests
                     {
                         this.SetTheTaskInTheModel(value: value, outcome: "canceled");
                     }
+
+                    return;
+                case Schedule.QueueLatest:
+                    // QueueLatest cancels each value that waits, and then queues as Queue does.
+                    this.CancelInTheModel(
+                        [.. this.modelTracked.Where(static t => !t.Running).Select(static t => t.Value)]);
+
+                    this.StartOrQueueInTheModel(value);
 
                     return;
                 case Schedule.Parallel:

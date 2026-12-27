@@ -188,19 +188,25 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
 | `DropWhileRunning()` | A firing while one runs is dropped: it never runs, and its `Execute` task is canceled. |
+| `QueueLatest()` | At most one operation runs and one firing waits; a newer firing cancels the waiting one. |
 
 In F# they are `parallelStrategy ()`, `parallelWithLimitStrategy maxConcurrency`,
-`queueStrategy ()`, `switchLatestStrategy ()`, `dropWhileRunningStrategy ()`, and
-`queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
-`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
+`queueStrategy ()`, `switchLatestStrategy ()`, `dropWhileRunningStrategy ()`,
+`queueLatestStrategy ()`, and `queuePerGroupStrategy getGroup`. A per-group strategy reads the
+input, so it goes to `mapAsyncWithInputConverter`, with `id` as the converter, in place of
+`mapAsync`.
 
 `SwitchLatest` is what you almost always want for search-as-you-type. `Parallel(maxConcurrency)`
 is for work that must not all run at once, such as downloads four at a time; a limit of one is the
 same as `Queue()`, and a limit below one throws `ArgumentOutOfRangeException`. `DropWhileRunning`
 suits a submit button or a refresh, where a second click while the first is in flight should do
-nothing; a dropped firing sends nothing to `results` or `errors`. `QueuePerGroup` is the
-one to reach for when operations are only mutually exclusive per entity — per user, per
-document, per connection. You supply the function that says which group a firing belongs to:
+nothing; a dropped firing sends nothing to `results` or `errors`. `QueueLatest` suits auto-save:
+the save in progress finishes, and then only the newest text is saved, where `SwitchLatest` would
+cancel the save in progress.
+
+`QueuePerGroup` is the one to reach for when operations are only mutually exclusive per entity —
+per user, per document, per connection. You supply the function that says which group a firing
+belongs to:
 
 ```csharp
 // Saves to the same document run one at a time and in order. Saves to different

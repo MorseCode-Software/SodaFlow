@@ -385,6 +385,47 @@ type ``MapAsync Tests``() =
         }
 
     [<Test>]
+    member _.``queueLatestStrategy replaces the send that waits with a newer send``() =
+        task {
+            let sourceStreamSink = sinkS<string>()
+            let resultsStreamSink = sinkS<string>()
+            let errorsStreamSink = sinkS<exn>()
+            let op = ControlledOperation<string, string>()
+            let received = List<string>()
+            let listener = resultsStreamSink |> listenS received.Add
+
+            let status =
+                sourceStreamSink
+                |> mapAsync
+                    resultsStreamSink
+                    errorsStreamSink
+                    unexpected
+                    op.Operation
+                    (queueLatestStrategy ())
+                    None
+                    None
+                    true
+
+            sourceStreamSink |> sendS "a"
+            waitUntil (fun () -> op.HasStarted "a")
+
+            let replaced = status.Execute "b"
+            sourceStreamSink |> sendS "c"
+            do! Expect.True(replaced.IsCanceled)
+
+            op.Release("a", "A")
+            waitUntil (fun () -> op.HasStarted "c")
+            op.Release("c", "C")
+            waitUntil (fun () -> received.Count = 2)
+
+            do! Expect.False(op.HasStarted "b")
+            do! Expect.Sequence([ "A"; "C" ], received)
+
+            status.Dispose()
+            listener |> unlistenL
+        }
+
+    [<Test>]
     member _.``queueStrategy runs one at a time in FIFO order``() =
         task {
             let sourceStreamSink = sinkS<string>()

@@ -294,6 +294,107 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
     }
 
     [Test]
+    public async Task QueueLatest_EachNewSendReplacesTheSendThatWaitsAndTheNewestStartsAtTheEnd()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener listener = resultsStreamSink.Listen(received.Add);
+
+        AsyncMapStatus<string, string> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategyFactory.QueueLatest<string>(),
+                inputConverter: static v => v);
+
+        sourceStreamSink.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> b = status.Execute("b");
+        Task<string> c = status.Execute("c");
+        sourceStreamSink.Send("d");
+
+        await Assert.That(b.IsCanceled).IsTrue().Because("c replaced b.");
+        await Assert.That(c.IsCanceled).IsTrue().Because("d replaced c.");
+
+        await Assert.That(status.Items.Sample().Select(static i => i.Value + ":" + i.Status))
+            .IsEquivalentTo(["a:Running", "d:Queued"]);
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("d"));
+        op.Release(input: "d", result: "D");
+        TestUtil.WaitUntil(() => received.Count == 2);
+
+        await Assert.That(op.HasStarted("b") || op.HasStarted("c")).IsFalse();
+        await Assert.That(received).IsEquivalentTo(expected: ["A", "D"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        listener.Dispose();
+    }
+
+    // A send cancels the older item that waits, and the end of that item comes after the transaction
+    // of the cancel. Thus, an end on a different thread can see the queue with that item. The strategy
+    // starts the newest item that no cancel holds, and starts nothing where a cancel holds each item.
+    [Test]
+    public async Task QueueLatest_AnEndStartsNoWaitingItemThatACancelHolds()
+    {
+        List<AsyncItemCancellationSource> sources = [];
+        IStateManager<int> manager = AsyncConcurrencyStrategyFactory.QueueLatest<int>().CreateStateManager();
+
+        QueuedItem older = NewItem(1);
+        QueuedItem newest = NewItem(2);
+        QueuedItem ended = NewItem(0);
+        older.Cancel();
+
+        IReadOnlyList<AsyncToStart<int>> oneHeld = Completed([older, newest]);
+
+        newest.Cancel();
+
+        IReadOnlyList<AsyncToStart<int>> eachHeld = Completed([older, newest]);
+
+        foreach (AsyncItemCancellationSource source in sources)
+        {
+            source.Dispose();
+        }
+
+        await Assert.That(oneHeld.Select(static s => s.Item.Value)).IsEquivalentTo([2]);
+        await Assert.That(eachHeld).IsEmpty();
+
+        return;
+
+        IReadOnlyList<AsyncToStart<int>> Completed(IEnumerable<QueuedItem> waiting)
+        {
+            List<TrackedItem> tracked =
+                [.. waiting.Select(static w => new TrackedItem(item: w, status: AsyncItemStatus.Queued))];
+
+            return Transaction.Run(() =>
+                manager.OnCompleted(item: ended, completion: AsyncCompletion.Succeeded(), tracked: tracked).Next);
+        }
+
+        QueuedItem NewItem(int value)
+        {
+            AsyncItemCancellationSource source = new();
+            sources.Add(source);
+
+            return new QueuedItem(
+                id: Guid.NewGuid(),
+                sequence: value,
+                indexKey: null,
+                value: value,
+                cancellation: source,
+                reportCancelFailure: static e => throw e,
+                endIfQueued: static _ => { });
+        }
+    }
+
+    [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();

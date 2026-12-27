@@ -455,6 +455,7 @@ internal static class OperatorTable
             "Items",
             "Parallel",
             "Queue",
+            "QueueLatest",
             "QueuePerGroup",
             "Report",
             "Status",

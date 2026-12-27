@@ -200,6 +200,7 @@ let private parallelInstance = AsyncConcurrencyStrategyFactory.Parallel()
 let private queueInstance = AsyncConcurrencyStrategyFactory.Queue<unit>()
 let private switchLatestInstance = AsyncConcurrencyStrategyFactory.SwitchLatest()
 let private dropWhileRunningInstance = AsyncConcurrencyStrategyFactory.DropWhileRunning<unit>()
+let private queueLatestInstance = AsyncConcurrencyStrategyFactory.QueueLatest<unit>()
 
 /// <summary>
 ///     Each send starts its own operation immediately. The results come in the sequence of their
@@ -265,6 +266,17 @@ let switchLatestStrategy () : AsyncConcurrencyStrategyBase<unit> = switchLatestI
 let dropWhileRunningStrategy () : AsyncConcurrencyStrategyBase<unit> = dropWhileRunningInstance
 
 /// <summary>
+///     One operation or no operation runs at a time, and only the newest send waits. A send while
+///     an operation runs replaces the send that waits. The replaced send ends as canceled, thus its
+///     <c>Execute</c> Task is canceled. When the operation ends, the send that waits starts.
+/// </summary>
+/// <returns>
+///     A strategy for <c>mapAsync</c>. More than one call can use it, on the conditions of
+///     <c>parallelStrategy</c>.
+/// </returns>
+let queueLatestStrategy () : AsyncConcurrencyStrategyBase<unit> = queueLatestInstance
+
+/// <summary>
 ///     One queue for each group, and each queue operates independently. In one group, a
 ///     subsequent send goes behind the sends before it, as <c>queueStrategy</c> does. Two different
 ///     groups do not wait for each other. This is <c>queuePerGroupStrategy</c> with an explicit
@@ -321,7 +333,8 @@ let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitI
 //   mapAsync                     strategy reads no input     (parallelStrategy, queueStrategy,
 //                                                             switchLatestStrategy,
 //                                                             parallelWithLimitStrategy,
-//                                                             dropWhileRunningStrategy)
+//                                                             dropWhileRunningStrategy,
+//                                                             queueLatestStrategy)
 //   mapAsyncWithInputConverter   strategy reads the input    (queuePerGroupStrategy)
 //
 // There is no function for a 'TInput that is a subtype of the input type of the strategy. F#
@@ -449,7 +462,8 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 ///     <paramref name="errors" />, and <paramref name="strategy" /> selects the time of each run.
 ///     This function is for a strategy that reads no input and no result:
 ///     <c>parallelStrategy</c>, <c>queueStrategy</c>, <c>switchLatestStrategy</c>,
-///     <c>parallelWithLimitStrategy</c>, and <c>dropWhileRunningStrategy</c>.
+///     <c>parallelWithLimitStrategy</c>, <c>dropWhileRunningStrategy</c>, and
+///     <c>queueLatestStrategy</c>.
 /// </summary>
 /// <param name="results">
 ///     The pipeline sends the return value of each operation that succeeded here, in the sequence
@@ -712,8 +726,8 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 ///     Runs <paramref name="handler" /> for each send of <paramref name="source" />, and
 ///     <paramref name="strategy" /> selects the time of each call. This is <c>mapAsync</c> with no
 ///     results. This function is for a strategy that reads no input: <c>parallelStrategy</c>,
-///     <c>queueStrategy</c>, <c>switchLatestStrategy</c>, <c>parallelWithLimitStrategy</c>, and
-///     <c>dropWhileRunningStrategy</c>.
+///     <c>queueStrategy</c>, <c>switchLatestStrategy</c>, <c>parallelWithLimitStrategy</c>,
+///     <c>dropWhileRunningStrategy</c>, and <c>queueLatestStrategy</c>.
 /// </summary>
 /// <param name="handleException">
 ///     It gets each fault of <paramref name="handler" />, after the transaction that records the

@@ -180,6 +180,44 @@ public sealed class AsyncConcurrencyStrategyTests
     }
 
     [Test]
+    public async Task QueueLatest_ASecondSendReplacesTheSendThatWaits()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> resultsStreamSink = Stream.CreateSink<string>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        ControlledOperation<string, string> op = new();
+        List<string> received = [];
+        IListener listener = resultsStreamSink.Listen(received.Add);
+
+        AsyncMapStatus<string, string> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                operation: op.Operation,
+                strategy: AsyncConcurrencyStrategy.QueueLatest());
+
+        sourceStreamSink.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> replaced = status.Execute("b");
+        sourceStreamSink.Send("c");
+
+        await Assert.That(replaced.IsCanceled).IsTrue();
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+        TestUtil.WaitUntil(() => received.Count == 2);
+
+        await Assert.That(op.HasStarted("b")).IsFalse();
+        await Assert.That(received).IsEquivalentTo(expected: ["A", "C"], ordering: CollectionOrdering.Matching);
+
+        status.Dispose();
+        listener.Dispose();
+    }
+
+    [Test]
     public async Task Queue_SecondDoesNotStartUntilFirstCompletes()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();

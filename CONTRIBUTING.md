@@ -543,6 +543,11 @@ incoming item and starts nothing. The item is admitted as `Queued`, the cancel c
 pipeline then ends it as canceled, so it appears in `Items` for that one transaction, and its `Execute` task is
 canceled. A strategy cannot refuse a value before its admission, because `Admit` has no such answer.
 
+`QueueLatest` replaces the waiting value the same way: `Admit` cancels each `Queued` item. That cancel commits with the
+transaction, but the item leaves the queue in a transaction of its own, so an end on another thread can see it in
+between. The start after an end therefore takes the newest `Queued` item whose `IsCancelRequested` is false, rather than
+the first `Queued` item as `Queue` does.
+
 When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
 outcome: a throw leaves no decision about it, and a refused list stops the transaction that carries the decision.
