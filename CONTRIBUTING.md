@@ -706,6 +706,12 @@ hundred bytes for each cell.
 sampled during a transaction still holds its value from before the transaction. `ItemCell` costs one cell, where
 lifting `IdentityCell` and `StateCell` together costs two cells plus a lift.
 
+The `SnapshotCell` of a view holds the `After` of the last change that the view sent, and it starts from the store of
+the root, scoped to the keys of the view. Thus, an edit out of the view sends no snapshot, and the stages above make no
+cell for it. The price is memory: that snapshot points at the whole store of its moment. While the view does not
+change, it keeps that version of the store alive, with each item that left the collection after it. That is at most
+one version of the store for each view whose `SnapshotCell` is alive, thus it does not grow.
+
 The weak cache of `StateCell` is the one member where the split between the core and the language surfaces could
 have cost something. The cache stays in the core and takes the projection from the wrapper, so neither surface pays
 for an extra graph node. It is keyed by the projection as well as the key. Each language surface holds one projection

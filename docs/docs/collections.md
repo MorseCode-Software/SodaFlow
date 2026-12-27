@@ -108,7 +108,7 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 | One item's state | `StateCell(key)` | When that key changes, in the collection you asked |
 | One item's identity | `IdentityCell(key)` | Only when that key enters or leaves the collection you asked |
 | One item, both parts | `ItemCell(key)` | Same as `StateCell` — an item carries the state |
-| What this collection holds | `SnapshotCell` | On every change |
+| What this collection holds | `SnapshotCell` | When this collection changes. An edit that a view does not hold does not reach it |
 | Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
 | How those keys changed | `KeyChangesStream` | Same, as positional operations |
