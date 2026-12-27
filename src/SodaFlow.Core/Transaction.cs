@@ -956,6 +956,18 @@ internal sealed class TransactionInternal
             .Enqueue(new LastEntry(commit: commit, discard: discard, lastAction: null));
 
     /// <summary>
+    ///     Adds an object that commits after all last actions, and that resets
+    ///     itself after all discard actions where the transaction fails.
+    /// </summary>
+    /// <remarks>
+    ///     The same rules apply as for the overload with two delegates. An object
+    ///     costs one allocation where two delegates cost two or more.
+    /// </remarks>
+    internal void AfterLast(ILastAction action) =>
+        (this.afterLastQueue ??= TakeQueue(ref spareAfterLastQueue))
+            .Enqueue(new LastEntry(commit: null, discard: null, lastAction: action));
+
+    /// <summary>
     ///     The outcome of this transaction, for code that runs after it on a
     ///     different thread.
     /// </summary>
@@ -1763,7 +1775,7 @@ internal sealed class TransactionInternal
 
             try
             {
-                e.Discard(transactionException);
+                e.Discard();
             }
             catch (Exception failure)
             {
@@ -2407,9 +2419,8 @@ internal sealed class TransactionInternal
         // frequent path does not allocate a closure and a delegate and also the entry.
         public abstract void Execute(TransactionInternal transaction);
 
-        // A transaction that fails calls this, and not Execute, for each entry that did not run. The
-        // cause is the exception that failed the transaction.
-        public virtual void Discard(Exception cause)
+        // A transaction that fails calls this, and not Execute, for each entry that did not run.
+        public virtual void Discard()
         {
         }
     }
@@ -2437,7 +2448,7 @@ internal sealed class TransactionInternal
 
         public override void Execute(TransactionInternal transaction) => this.action(transaction);
 
-        public override void Discard(Exception cause) => this.discard();
+        public override void Discard() => this.discard();
     }
 
     // A list of a transaction, and its overflow. See LargestQueue. The overflow is on the list and

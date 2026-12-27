@@ -46,7 +46,7 @@ namespace SodaFlow;
 ///         The unknown state is important where a scheduler gives an action to the
 ///         binding thread before the transaction ends. The schedulers in
 ///         SodaFlow.Core.Bindable.ObjectModel send after the outcome is known,
-///         through <see cref="TransactionInternal.AfterLast" />. A scheduler that a
+///         through <see cref="TransactionInternal.AfterLast(System.Action, System.Action)" />. A scheduler that a
 ///         consumer writes can run the action immediately on a different thread,
 ///         and the read keeps the value correct there also.
 ///     </para>

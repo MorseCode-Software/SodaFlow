@@ -262,7 +262,7 @@ internal static partial class BehaviorExtensionMethodsInternal
                     stream: this.owner.outerBehavior.SampleNoTransaction(),
                     suppressEarlierFirings: false);
 
-            public override void Discard(Exception cause)
+            public override void Discard()
             {
                 if (!this.owner.Current.HasListener)
                 {

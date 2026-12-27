@@ -62,7 +62,7 @@ internal abstract class OnceGate
             this.gate.Run(transaction);
         }
 
-        public override void Discard(System.Exception cause)
+        public override void Discard()
         {
             this.gate.queued = false;
             this.gate.Discard();

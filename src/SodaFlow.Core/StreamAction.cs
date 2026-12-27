@@ -21,21 +21,6 @@ internal interface IStreamAction<in T>
 }
 
 /// <summary>
-///     An action that must know of a firing that it did not get. A transaction
-///     queues each firing for each action, and a transaction that fails before
-///     the action runs discards that entry.
-/// </summary>
-internal interface IFailedFiringAction
-{
-    /// <summary>
-    ///     Tells the action that a transaction queued a firing for it, and failed
-    ///     before the action ran.
-    /// </summary>
-    /// <param name="cause">The exception that failed the transaction.</param>
-    void FiringFailed(System.Exception cause);
-}
-
-/// <summary>
 ///     The action of an operator's link, and the listener that the operator's
 ///     output attaches. <c>Listen</c> links it and sets its target.
 /// </summary>
@@ -127,81 +112,90 @@ internal sealed class HandlerAction<T>(in System.Action<T> handler) : StreamActi
 }
 
 /// <summary>
-///     The action of a one-shot listener that gives the outcome of the transaction
-///     of its firing. A transaction that commits gives the value, after the commit.
-///     A transaction that fails gives its exception.
+///     The action of <c>ListenOnce</c>. It gives the first firing to the handler,
+///     in the transaction of that firing, and stops at the commit.
 /// </summary>
 /// <remarks>
-///     <para>
-///         A handler runs in the transaction of the firing, and that transaction
-///         can fail after the handler. Thus, this action gives the value to the
-///         transaction as a posted action. A commit runs it, and a failure runs its
-///         release with the exception of the transaction.
-///     </para>
-///     <para>
-///         A transaction can also fail before this action runs, where an operator
-///         or a different listener throws. The stream fired in that transaction,
-///         thus the action gets the exception through
-///         <see cref="IFailedFiringAction" />.
-///     </para>
-///     <para>
-///         The first firing ends the listener, on each of the two paths. A second
-///         entry of the same transaction then finds no owner and does nothing.
-///     </para>
+///     A transaction that fails did not occur. Thus, it does not use up the
+///     listener, and the next firing goes to the handler. <c>Once</c> has the same
+///     rule. See <c>OnceAction</c>.
 /// </remarks>
 /// <typeparam name="T">The type of the values of the stream.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class OnceWithOutcomeAction<T>(
-    in System.Action<T> onCommitted,
-    in System.Action<System.Exception> onFailed)
-    : StreamAction<T>, IFailedFiringAction
+internal sealed class OnceHandlerAction<T>(in System.Action<T> handler) : StreamAction<T>, ILastAction
+{
+    private readonly System.Action<T> handler = handler;
+    private bool fired;
+
+    /// <inheritdoc />
+    public override void Fire(TransactionInternal transaction, T value)
+    {
+        if (this.fired)
+        {
+            return;
+        }
+
+        // Before the handler. Thus, a handler that throws also clears the flag.
+        this.fired = true;
+        transaction.Last(this);
+        this.handler(value);
+    }
+
+    void ILastAction.Commit(TransactionInternal transaction) => this.Dispose();
+
+    void ILastAction.Discard(TransactionInternal transaction) => this.fired = false;
+}
+
+/// <summary>
+///     The action of the one-shot listener of <c>ListenOnceAsync</c>. It gives the
+///     first firing whose transaction commits, after that commit.
+/// </summary>
+/// <remarks>
+///     A handler runs in the transaction of the firing, and that transaction can
+///     fail after the handler. Thus, this action keeps the value until the
+///     after-last actions, which run only when the transaction committed. A
+///     transaction that fails drops the value, and the listener waits for the next
+///     firing.
+/// </remarks>
+/// <typeparam name="T">The type of the values of the stream.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage - The type documents itself.
+internal sealed class OnceCommittedAction<T>(in System.Action<T> onCommitted) : StreamAction<T>, ILastAction
 {
     private readonly System.Action<T> onCommitted = onCommitted;
-    private readonly System.Action<System.Exception> onFailed = onFailed;
 
-    // The listener that a caller holds, which this action stops at the first firing. It is null
-    // after that. Only a thread that holds the transaction lock reads it or writes it.
+    // The listener that a caller holds, which this action stops at the commit. It also takes the
+    // listener out of the set of its root.
     private IListener? ownerListener;
 
-    /// <summary>Gives this action the listener to stop at the first firing.</summary>
+    // The first firing of the open transaction, and none between two transactions.
+    private MaybeInternal<T> firing;
+
+    /// <summary>Gives this action the listener to stop at the commit.</summary>
     internal void Own(IListener listener) => this.ownerListener = listener;
 
     /// <inheritdoc />
     public override void Fire(TransactionInternal transaction, T value)
     {
-        if (!this.End())
+        if (this.firing.TryGetValue(out _))
         {
             return;
         }
 
-        TransactionInternal.PostImpl(
-            action: static state => state.Self.onCommitted(state.Value),
-            state: (Self: this, Value: value),
-            onFailure: this.onFailed);
+        this.firing = MaybeInternal.Some(value);
+        transaction.AfterLast(this);
     }
 
-    /// <inheritdoc />
-    public void FiringFailed(System.Exception cause)
+    void ILastAction.Commit(TransactionInternal transaction)
     {
-        if (this.End())
+        if (!this.firing.TryGetValue(out T value))
         {
-            this.onFailed(cause);
-        }
-    }
-
-    // Stops the listener, and tells the caller if this call is the first.
-    private bool End()
-    {
-        IListener? listener = this.ownerListener;
-
-        if (listener == null)
-        {
-            return false;
+            return;
         }
 
-        this.ownerListener = null;
-        listener.Dispose();
-
-        return true;
+        this.firing = MaybeInternal<T>.None;
+        this.ownerListener?.Dispose();
+        this.onCommitted(value);
     }
+
+    void ILastAction.Discard(TransactionInternal transaction) => this.firing = MaybeInternal<T>.None;
 }

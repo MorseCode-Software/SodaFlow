@@ -153,23 +153,16 @@ public class Stream<T> : ILastAction, IStream<T>
     }
 
     internal IListener ListenOnceImpl(Action<T> handler) =>
-        this.ListenOnce(
-            listen: static (stream, transaction, action) =>
-                stream.Listen(
-                    target: Node<T>.Null,
-                    transaction: transaction,
-                    action: action,
-                    suppressEarlierFirings: false),
-            handler: handler);
+        this.Listen(target: Node<T>.Null, action: new OnceHandlerAction<T>(handler));
 
-    // The listener below gives the outcome of the transaction of the first firing. The task of
-    // ListenOnceAsync needs it: a value only from a transaction that committed, and the exception
-    // of a transaction that failed. See OnceWithOutcomeAction.
-    internal IRootableListener ListenOnceWithOutcomeRootableImpl(Action<T> onCommitted, Action<Exception> onFailed) =>
+    // The listener gives the value after the commit of its transaction, as the task of
+    // ListenOnceAsync needs. See OnceCommittedAction. The transaction holds the lock until the
+    // action has its listener. Thus, no firing on a different thread finds the action without it.
+    internal IRootableListener ListenOnceRootableImpl(Action<T> onCommitted) =>
         TransactionInternal.Apply(
             code: static IRootableListener (transaction, _, state) =>
             {
-                OnceWithOutcomeAction<T> action = new(onCommitted: state.OnCommitted, onFailed: state.OnFailed);
+                OnceCommittedAction<T> action = new(state.OnCommitted);
 
                 RootableListener listener =
                     new(
@@ -184,61 +177,7 @@ public class Stream<T> : ILastAction, IStream<T>
 
                 return listener;
             },
-            state: (Self: this, OnCommitted: onCommitted, OnFailed: onFailed));
-
-    internal IRootableListener ListenOnceRootableImpl(Action<T> handler) =>
-        this.ListenOnce<IRootableListener>(
-            listen: static (stream, transaction, action) =>
-                new RootableListener(
-                    stream: stream,
-                    listener: stream.Listen(
-                        target: Node<T>.Null,
-                        transaction: transaction,
-                        action: action,
-                        suppressEarlierFirings: false)),
-            handler: handler);
-
-    // The plain and the rootable one-shot listeners do the same thing with a different listener
-    // type. The transaction holds the lock until the listener has a value. Thus, no firing on a
-    // different thread and no firing that Listen sends again can find the listener without its
-    // value. The listen function takes that transaction and does not open a nested one. A nested
-    // transaction costs a closure and a delegate for each call.
-    private TListener ListenOnce<TListener>(
-        Func<Stream<T>, TransactionInternal, Action<TransactionInternal, T>, TListener> listen,
-        Action<T> handler)
-        where TListener : class, IListener =>
-        TransactionInternal.Apply(
-            code: static (transaction, _, state) =>
-                state.Self.ListenOnce(transaction: transaction, listen: state.Listen, handler: state.Handler),
-            state: (Self: this, Listen: listen, Handler: handler));
-
-    private TListener ListenOnce<TListener>(
-        TransactionInternal transaction,
-        Func<Stream<T>, TransactionInternal, Action<TransactionInternal, T>, TListener> listen,
-        Action<T> handler)
-        where TListener : class, IListener
-    {
-        TListener? listener = null;
-
-        TListener listenerToReturn =
-            listen(
-                arg1: this,
-                arg2: transaction,
-                arg3: (_, a) =>
-                {
-                    // The first firing stops the listener. A stopped link gets none of the firings
-                    // that are in the queue or in the loop of Listen, thus no second value comes.
-                    // A firing runs only after listen returns. Thus, listener has its value here.
-                    // ReSharper disable once AccessToModifiedClosure - The assignment below
-                    // gives listener its value after listen returns, and this closure must read
-                    // the value it holds at the time the stream fires.
-                    listener?.Dispose();
-                    handler(a);
-                });
-
-        listener = listenerToReturn;
-        return listenerToReturn;
-    }
+            state: (Self: this, OnCommitted: onCommitted));
 
     // A static lambda with a state: no closure and no delegate for the call that each
     // single-input operator makes. See SendImpl in StreamSink.
@@ -387,14 +326,6 @@ public class Stream<T> : ILastAction, IStream<T>
                 {
                     transaction.InCallback--;
                 }
-            }
-        }
-
-        public override void Discard(Exception cause)
-        {
-            if (this.link is not { IsStopped: true })
-            {
-                (this.action as IFailedFiringAction)?.FiringFailed(cause);
             }
         }
     }
@@ -1809,19 +1740,6 @@ public class Stream<T> : ILastAction, IStream<T>
             finally
             {
                 transaction.InCallback--;
-            }
-        }
-
-        // The stream fired, and the transaction failed before this entry ran. An action that
-        // gives the outcome of that transaction gets the exception here. Each other action
-        // ignores a firing that it did not get.
-        public override void Discard(Exception cause)
-        {
-            if (this.target is { IsActivated: true, IsStopped: false }
-                && this.target.Action.TryGetTarget(out object? action)
-                && action is IFailedFiringAction failed)
-            {
-                failed.FiringFailed(cause);
             }
         }
     }
