@@ -132,6 +132,31 @@ public sealed class CollectionSnapshot<TKey, TIdentity, TState>
     /// <summary>The number of items.</summary>
     public int Count => this.visible?.Count ?? this.IdentitiesImpl.Count;
 
+    /// <summary>
+    ///     Each key with its item, the identity and the state together, in no
+    ///     sequence.
+    /// </summary>
+    /// <remarks>
+    ///     This walks <see cref="Identities" /> and reads the state of each key.
+    ///     For a value that reads only the states, use the pairs of
+    ///     <see cref="States" />, which cost less.
+    /// </remarks>
+    public IEnumerable<KeyValuePair<TKey, Item<TIdentity, TState>>> Items
+    {
+        get
+        {
+            foreach (KeyValuePair<TKey, TIdentity> pair in this.Identities)
+            {
+                if (this.StatesImpl.TryGetState(key: pair.Key, state: out TState? state))
+                {
+                    yield return new KeyValuePair<TKey, Item<TIdentity, TState>>(
+                        key: pair.Key,
+                        value: new Item<TIdentity, TState>(identity: pair.Value, state: state));
+                }
+            }
+        }
+    }
+
     /// <summary>The same two maps, admitting only <paramref name="keys" />.</summary>
     /// <remarks>
     ///     A scope replaces the previous scope and does not add to it. That is

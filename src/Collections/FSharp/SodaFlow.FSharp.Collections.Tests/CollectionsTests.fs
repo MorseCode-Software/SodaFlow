@@ -799,6 +799,32 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
+    member _.``the count of a collection and of a view sends only when the number changes``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20 ] [ editsStreamSink ]
+
+            let allCountCell = collection |> countCell
+
+            let highCountCell =
+                collection |> filter (fun _ state -> state.Score >= 20) |> countCell
+
+            let counts = ResizeArray<int>()
+            use _ = allCountCell |> updatesC |> listenS counts.Add
+
+            do! Expect.Equal(2, allCountCell |> sampleC)
+            do! Expect.Equal(1, highCountCell |> sampleC)
+
+            editsStreamSink |> sendS (updateEdit 2 (fun state -> { state with Score = 30 }))
+            editsStreamSink |> sendS (addEdit [ item 3 "three" 25 ])
+
+            do! Expect.Sequence([ 3 ], counts)
+            do! Expect.Equal(2, highCountCell |> sampleC)
+        }
+
+    [<Test>]
     member _.``a fold starts from the store and follows each edit``() =
         task {
             let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()

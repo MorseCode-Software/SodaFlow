@@ -1,6 +1,8 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using JetBrains.Annotations;
 
 namespace SodaFlow.Collections;
@@ -32,8 +34,9 @@ namespace SodaFlow.Collections;
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+// ReSharper disable InheritdocConsiderUsage - Each summary says what this map gives, which the interface does not.
 [PublicAPI]
-public abstract class StateMap<TKey, TState>
+public abstract class StateMap<TKey, TState> : IReadOnlyDictionary<TKey, TState>
     where TKey : notnull
 {
     /// <summary>
@@ -76,7 +79,48 @@ public abstract class StateMap<TKey, TState>
     /// <param name="key">The key to look for.</param>
     /// <returns><see langword="true" /> when the key is available.</returns>
     public abstract bool ContainsKey(TKey key);
+
+    /// <summary>The state for a key.</summary>
+    /// <param name="key">The key to look up.</param>
+    /// <exception cref="KeyNotFoundException">This version of the map does not have the key.</exception>
+    public TState this[TKey key] =>
+        this.TryGetState(key: key, state: out TState? state)
+            ? state
+            : throw new KeyNotFoundException($"The map does not hold the key {key}.");
+
+    /// <summary>The states in this version of the map, in no particular order.</summary>
+    public IEnumerable<TState> Values => this.Pairs.Select(static pair => pair.Value);
+
+    // ReSharper disable NullableWarningSuppressionIsUsed - With no MaybeNullWhen on this target, a false result gives default!, and no caller reads it.
+#if NET
+    /// <inheritdoc />
+    public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TState value) =>
+        this.TryGetState(key: key, state: out value);
+#else
+    /// <inheritdoc />
+    public bool TryGetValue(TKey key, out TState value)
+    {
+        if (this.TryGetState(key: key, state: out TState? found))
+        {
+            value = found;
+
+            return true;
+        }
+
+        value = default!;
+
+        return false;
+    }
+#endif
+    // ReSharper restore NullableWarningSuppressionIsUsed
+
+    /// <summary>Gives each key with its state, in no sequence.</summary>
+    /// <returns>An enumerator of <see cref="Pairs" />.</returns>
+    public IEnumerator<KeyValuePair<TKey, TState>> GetEnumerator() => this.Pairs.GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
 }
+// ReSharper restore InheritdocConsiderUsage
 
 internal static class ImmutableStateMap<TState>
 {
