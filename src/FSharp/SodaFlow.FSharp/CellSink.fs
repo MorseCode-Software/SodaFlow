@@ -40,7 +40,7 @@ let createWithCoalesce initialValue coalesce =
 /// <param name="a">The value to send.</param>
 /// <param name="cellSink">The cell sink to send it to.</param>
 /// <remarks>
-///     A call from a listener callback throws an exception.
+///     A call from a listener callback or from the function of an operator throws an exception.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let send a (cellSink: CellSink<'T>) = cellSink.SendImpl a

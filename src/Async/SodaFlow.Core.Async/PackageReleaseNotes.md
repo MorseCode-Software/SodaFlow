@@ -13,8 +13,9 @@ Fixed: a Transaction.OnStart hook that threw while MapAsync or ListenAsync attac
 the source. MapAsync threw, but each later value of the source still started an item, and nothing could stop it. A
 throw at the start of the attach now leaves nothing linked.
 
-Fixed: a dispose of a MapAsync or ListenAsync pipeline in the function of Lift, Apply, Merge, or SnapshotLatest failed
-its transaction. Now the pipeline sends its disposal after that transaction, as after a dispose in a listener.
+Fixed: after a dispose of a MapAsync or ListenAsync pipeline in the function of Lift, Apply, Merge, or SnapshotLatest,
+the transaction committed its values, and then threw InvalidOperationException with a message about a last action. Now
+the pipeline sends its disposal after that transaction, as after a dispose in a listener.
 
 6.1.1
 

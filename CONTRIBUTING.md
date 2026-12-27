@@ -907,9 +907,9 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback empties `Items` in the transaction just after, because SodaFlow does
-not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
-thread sees the released rows.
+A dispose of a `MappedItems` from inside a callback, such as a listener or the function of a `Lift`, empties `Items` in
+the transaction just after. SodaFlow does not let a callback send into the transaction it runs in. That transaction
+runs before the lock is let go, so no other thread sees the released rows.
 
 A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
 the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that
