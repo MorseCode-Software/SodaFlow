@@ -57,8 +57,9 @@ type ITimerSystem<'T when 'T: comparison> =
     ///     A behavior giving the current clock time.
     /// </summary>
     /// <remarks>
-    ///     This changes as the timer system sends alarms, and not continuously. Thus, it moves in the
-    ///     steps of the timers, and not with each count of the clock below it.
+    ///     This changes in the first transaction after the clock moves, and in each transaction that
+    ///     sends an alarm. Thus, it moves in the steps of the transactions, and not with each count of
+    ///     the clock below it.
     /// </remarks>
     abstract member Time: Behavior<'T>
     /// <summary>
@@ -73,6 +74,11 @@ type ITimerSystem<'T when 'T: comparison> =
     ///     the alarm that was set and schedules the new alarm. Thus, this is how code sets a timer
     ///     again, and how it cancels a timer. A time before now fires at the next opportunity, and the
     ///     timer system does not drop it.
+    ///
+    ///     A time that is not in order with any other time, such as NaN, throws
+    ///     <c>ArgumentOutOfRangeException</c>. A time after the disposal of the timer system throws
+    ///     <c>ObjectDisposedException</c>. A time that comes in a later transaction fails that
+    ///     transaction.
     /// </remarks>
     abstract member At: Cell<'T option> -> Stream<'T>
 

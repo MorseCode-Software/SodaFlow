@@ -42,9 +42,7 @@ let inline isActiveT () = Transaction.isActive ()
 /// where it needs one. It is for making some operations atomic together.
 ///
 /// Build the graph in one of these, and the graph then keeps the first firing. That is most
-/// important with <c>Cell.values</c>, which always fires immediately. It is also necessary for
-/// <c>Stream.loop</c>, <c>Cell.loop</c> and <c>Behavior.loop</c>. The code must make and close
-/// each of these in one transaction.
+/// important with <c>Cell.values</c>, which always fires immediately.
 /// </remarks>
 let inline runT f = Transaction.run f
 

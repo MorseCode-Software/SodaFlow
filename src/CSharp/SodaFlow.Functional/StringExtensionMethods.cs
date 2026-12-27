@@ -26,7 +26,7 @@ namespace SodaFlow.Functional;
 ///     changes is the shape of the answer.
 ///     It is a <see cref="Maybe{T}" /> that code can map, filter, and put
 ///     together. It replaces a <see cref="bool" /> with an output parameter that
-///     no code can read until the <see cref="bool" />.
+///     code must not read before it tests the <see cref="bool" />.
 ///     The overloads with no <see cref="IFormatProvider" /> parameter use the
 ///     current culture, again to agree with the method below it. Give
 ///     <see cref="CultureInfo.InvariantCulture" /> explicitly for text which is
@@ -630,8 +630,8 @@ public static class StringExtensionMethods
     ///     no value if <paramref name="value" /> does not hold one.
     /// </returns>
     /// <remarks>
-    ///     Wraps <see cref="Guid.TryParse(string,out Guid)" />, so any of the
-    ///     framework's one of the layouts that it recognizes. Use
+    ///     Wraps <see cref="Guid.TryParse(string,out Guid)" />, so the string can be
+    ///     in any of the layouts that it recognizes. Use
     ///     <see cref="TryParseGuidExact(string,string)" /> to insist on one of them.
     /// </remarks>
     [Pure]

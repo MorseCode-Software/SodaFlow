@@ -382,7 +382,7 @@ public static class CellExtensionMethods
     /// <param name="cell">The cell.</param>
     /// <param name="cell2">The second cell.</param>
     /// <param name="cell3">The third cell.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the ternary function applied to the
     ///     input cells' values.
@@ -424,7 +424,7 @@ public static class CellExtensionMethods
     /// <param name="cell2">The second cell.</param>
     /// <param name="cell3">The third cell.</param>
     /// <param name="cell4">The fourth cell.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the quaternary function applied to
     ///     the input cells' values.
@@ -471,7 +471,7 @@ public static class CellExtensionMethods
     /// <param name="cell3">The third cell.</param>
     /// <param name="cell4">The fourth cell.</param>
     /// <param name="cell5">The fifth cell.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the 5-argument function applied to
     ///     the input cells' values.
@@ -522,7 +522,7 @@ public static class CellExtensionMethods
     /// <param name="cell4">The fourth cell.</param>
     /// <param name="cell5">The fifth cell.</param>
     /// <param name="cell6">The sixth cell.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the 6-argument function applied to
     ///     the input cells' values.
@@ -961,7 +961,7 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <param name="cells">The collection of cells.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.
@@ -995,7 +995,7 @@ public static class CellExtensionMethods
     /// <typeparam name="T">The type of the cells.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <param name="cells">The collection of cells.</param>
-    /// <param name="f">The binary function to lift into the cells.</param>
+    /// <param name="f">The function to lift into the cells.</param>
     /// <returns>
     ///     A cell containing values resulting from the function applied to the
     ///     input cells' values.

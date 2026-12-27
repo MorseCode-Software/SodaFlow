@@ -60,7 +60,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<Unit> ToFunc(this Action action)
     {
@@ -88,7 +88,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T, Unit> ToFunc<T>(this Action<T> action)
     {
@@ -117,7 +117,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, Unit> ToFunc<T1, T2>(this Action<T1, T2> action)
     {
@@ -147,7 +147,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, Unit> ToFunc<T1, T2, T3>(this Action<T1, T2, T3> action)
     {
@@ -178,7 +178,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, Unit> ToFunc<T1, T2, T3, T4>(this Action<T1, T2, T3, T4> action)
     {
@@ -210,7 +210,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, Unit> ToFunc<T1, T2, T3, T4, T5>(this Action<T1, T2, T3, T4, T5> action)
     {
@@ -243,7 +243,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, Unit> ToFunc<T1, T2, T3, T4, T5, T6>(
         this Action<T1, T2, T3, T4, T5, T6> action)
@@ -278,7 +278,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7>(
         this Action<T1, T2, T3, T4, T5, T6, T7> action)
@@ -314,7 +314,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8>(
         this Action<T1, T2, T3, T4, T5, T6, T7, T8> action)
@@ -351,7 +351,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8, T9>(
         this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9> action)
@@ -389,7 +389,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8, T9,
         T10>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> action)
@@ -439,7 +439,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7, T8,
         T9, T10, T11>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> action)
@@ -491,7 +491,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, Unit> ToFunc<T1, T2, T3, T4, T5, T6, T7,
         T8, T9, T10, T11, T12>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> action)
@@ -545,7 +545,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, Unit> ToFunc<T1, T2, T3, T4, T5, T6,
         T7, T8, T9, T10, T11, T12, T13>(this Action<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> action)
@@ -601,7 +601,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, Unit> ToFunc<T1, T2, T3, T4, T5,
         T6, T7, T8, T9, T10, T11, T12, T13, T14>(
@@ -660,7 +660,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, Unit> ToFunc<T1, T2, T3,
         T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15>(
@@ -721,7 +721,7 @@ public static class UnitExtensionMethods
     /// </exception>
     /// <remarks>
     ///     This defers nothing. The function from this call runs
-    ///     <paramref name="action" /> at each it is itself called.
+    ///     <paramref name="action" /> each time it is itself called.
     /// </remarks>
     public static Func<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, Unit> ToFunc<T1, T2,
         T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16>(

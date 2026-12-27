@@ -88,6 +88,14 @@ public class TimerSystem<T> : ITimerSystem<T>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="deadline" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="deadline" /> holds a time that is not in order with any
+    ///     other time, such as NaN.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    ///     <paramref name="deadline" /> holds a time, and the timer system is
+    ///     disposed.
+    /// </exception>
     public Stream<T> At(Cell<Maybe<T>> deadline)
     {
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
