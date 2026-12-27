@@ -136,6 +136,95 @@ public sealed class MapAsyncContextTests
         await Assert.That(unhandled).IsEmpty();
     }
 
+    // The operations of 2 and 3 end with no await. Thus, the flush of each of them waits for the step
+    // that started it, which is the flush of the item before it. The result must go out in the context
+    // of its own item also there. An operation with an await can end that way too, where a fast thread
+    // ends it before its caller awaits it.
+    [Test]
+    public async Task AnItemThatEndsAtItsStartGivesItsResultInTheContextOfItsSend()
+    {
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<string> results = [];
+        ConcurrentQueue<string> errors = [];
+        TaskCompletionSource<bool> first = new();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+
+        using IListener resultsListener =
+            resultsStreamSink.Listen(n => results.Enqueue($"{n} {Request.Value}"));
+
+        using IListener errorsListener =
+            errorsStreamSink.Listen(e => errors.Enqueue($"{e.Message} {Request.Value}"));
+
+        using AsyncMapStatus<int, int> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: unhandled.Enqueue,
+                operation: (n, factory, _) =>
+                    n switch
+                    {
+                        1 => AndThen(source: first, result: factory.FromValue(n)),
+                        3 => throw new InvalidOperationException("3"),
+                        _ => Task.FromResult(factory.FromValue(n))
+                    },
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        await SendInARequest(streamSink: sourceStreamSink, value: 1);
+        await SendInARequest(streamSink: sourceStreamSink, value: 2);
+        await SendInARequest(streamSink: sourceStreamSink, value: 3);
+        await SendInARequest(streamSink: sourceStreamSink, value: 4);
+
+        Request.Value = "the test";
+
+        // Each end and each start after this runs on this thread, before this returns.
+        first.SetResult(true);
+
+        await Assert.That(Request.Value).IsEqualTo("the test");
+
+        await Assert.That(results)
+            .IsEquivalentTo(
+                expected: ["1 request 1", "2 request 2", "4 request 4"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(errors).IsEquivalentTo(["3 request 3"]);
+        await Assert.That(unhandled).IsEmpty();
+    }
+
+    // The operation ends in a transaction of the test. Its result cannot go out there, thus the flush
+    // runs after the release of that transaction, on the thread and in the context of the test.
+    [Test]
+    public async Task AnItemThatEndsInATransactionGivesItsResultInTheContextOfItsSend()
+    {
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<string> results = [];
+        TaskCompletionSource<bool> first = new();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+
+        using IListener resultsListener =
+            resultsStreamSink.Listen(n => results.Enqueue($"{n} {Request.Value}"));
+
+        using AsyncMapStatus<int, int> status =
+            sourceStreamSink.MapAsync(
+                results: resultsStreamSink,
+                errors: Stream.CreateSink<Exception>(),
+                handleException: unhandled.Enqueue,
+                operation: (n, factory, _) => AndThen(source: first, result: factory.FromValue(n)),
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        await SendInARequest(streamSink: sourceStreamSink, value: 1);
+
+        Request.Value = "the test";
+
+        Transaction.RunVoid(() => first.SetResult(true));
+
+        await Assert.That(results).IsEquivalentTo(["1 request 1"]);
+        await Assert.That(Request.Value).IsEqualTo("the test");
+        await Assert.That(unhandled).IsEmpty();
+    }
+
     // A context that .NET Framework captures holds the SynchronizationContext of the sender. The
     // operation of an item that waited starts on a different thread, thus it must not get it.
     [Test]

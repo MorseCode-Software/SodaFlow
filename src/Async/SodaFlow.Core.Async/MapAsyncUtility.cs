@@ -1062,8 +1062,9 @@ public sealed class AsyncQueuedItem<TInput>
     // pipeline, thus an item holds one reference and not two.
     private readonly AsyncItemPipeline<TInput> pipeline;
 
-    // The execution context of the send that admitted this item, until the start of the operation. It
-    // is null for an item that a test makes, and where the sender suppressed the flow of its context.
+    // The execution context of the send that admitted this item, until the start of the operation.
+    // Then, the context of the end of the operation, while that end waits for a different step. It is
+    // null for an item that a test makes, and where the sender suppressed the flow of its context.
     private ExecutionContext? context;
 
     // The id of the transaction that asked for a cancel of this item, and zero for none. That
@@ -1298,8 +1299,11 @@ public sealed class AsyncQueuedItem<TInput>
         }
     }
 
-    // Gives the execution context of the admission to the start of the operation, one time. After
-    // the start, this item does not keep the ambient data of the sender alive.
+    // Keeps the execution context of this thread for an end that waits. See TakeContext.
+    internal void KeepTheContext() => this.context = ExecutionContext.Capture();
+
+    // Gives the execution context to the start of the operation, or to its end, one time. After
+    // that, this item does not keep the ambient data of the sender alive.
     internal ExecutionContext? TakeContext()
     {
         ExecutionContext? taken = this.context;
@@ -3031,6 +3035,12 @@ internal static class AsyncMapTrampoline
     [ThreadStatic] private static List<Waiting>? waiting;
 
     /// <summary>
+    ///     True where a step runs on this thread. Then, a call of <see cref="Run" />
+    ///     waits for that step, and runs in the execution context of that step.
+    /// </summary>
+    internal static bool IsRunning => running;
+
+    /// <summary>
     ///     Runs the step now, or after the step that this thread runs now.
     /// </summary>
     /// <remarks>
@@ -4201,19 +4211,32 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
         AsyncMapTrampoline.Run(
             step: static state =>
+            {
+                ExecutionContext? context = state.ToStart.Item.TakeContext();
+
+                // An item that starts at once has its context already, and the call then needs no
+                // second delegate.
+                if (AsyncMapContext.IsCurrent(context))
+                {
+                    state.Self.Start(toStart: state.ToStart, value: state.Value, trackedCell: state.TrackedCell);
+
+                    return;
+                }
+
                 AsyncMapContext.Run(
-                    context: state.ToStart.Item.TakeContext(),
+                    context: context,
                     code: static start =>
-                        FireAndForget(
-                            task: start.Self.StartOperation(
-                                toStart: start.ToStart,
-                                value: start.Value,
-                                trackedCell: start.TrackedCell),
-                            report: start.Self.reportCancelFailure),
-                    state: state),
+                        start.Self.Start(toStart: start.ToStart, value: start.Value, trackedCell: start.TrackedCell),
+                    state: state);
+            },
             state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
             report: static (state, failure) => state.Self.Report(failure));
     }
+
+    private void Start(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell) =>
+        FireAndForget(
+            task: this.StartOperation(toStart: toStart, value: value, trackedCell: trackedCell),
+            report: this.reportCancelFailure);
 
     private async Task StartOperation(
         AsyncToStart<TStrategyInput> toStart,
@@ -4511,7 +4534,19 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         {
             // This end is the only one of its transaction, and Flush opens that transaction.
             List<PendingEnd> alone = [end];
-            this.FlushOnTheTrampoline(ends: alone, sends: sends, trackedCell: trackedCell);
+
+            // An operation that ends before its first await ends below the step that started it. Its
+            // flush then waits for that step, and that step can be the end of a different item. A
+            // flush that does not wait is in the context of its item already.
+            if (sends && AsyncMapTrampoline.IsRunning)
+            {
+                item.KeepTheContext();
+                this.FlushInTheContextOfTheItem(ends: alone, trackedCell: trackedCell);
+            }
+            else
+            {
+                this.FlushOnTheTrampoline(ends: alone, sends: sends, trackedCell: trackedCell);
+            }
 
             return;
         }
@@ -4524,6 +4559,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // must see its own failure, because it ends the items again after a failure.
         if (sends)
         {
+            item.KeepTheContext();
             this.FlushAloneAfterTheRelease(end: end, trackedCell: trackedCell);
 
             return;
@@ -4550,8 +4586,34 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         List<PendingEnd> alone = [end];
 
         TransactionInternal.AfterReleaseImpl(() =>
-            this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
+            this.FlushInTheContextOfTheItem(ends: alone, trackedCell: trackedCell));
     }
+
+    // The flush of one end that sends a result or an error, and that this thread does not run at the
+    // end of the operation. Thus, the item kept the execution context of that end. The listeners of
+    // the result then see the ambient data of the send of this item, as they do where the operation
+    // ends after its first await.
+    private void FlushInTheContextOfTheItem(IReadOnlyList<PendingEnd> ends, Cell<TrackedQueue> trackedCell) =>
+        AsyncMapTrampoline.Run(
+            step: static state =>
+            {
+                ExecutionContext? context = state.Ends[0].Item.TakeContext();
+
+                if (AsyncMapContext.IsCurrent(context))
+                {
+                    state.Self.Flush(ends: state.Ends, sends: true, trackedCell: state.TrackedCell);
+
+                    return;
+                }
+
+                AsyncMapContext.Run(
+                    context: context,
+                    code: static flush =>
+                        flush.Self.Flush(ends: flush.Ends, sends: true, trackedCell: flush.TrackedCell),
+                    state: state);
+            },
+            state: (Self: this, Ends: ends, TrackedCell: trackedCell),
+            report: static (state, failure) => state.Self.Report(failure));
 
     // Flushes now, or after the step that this thread runs now. A throw goes to the caller when the
     // flush runs now, as before. When the flush waits, its caller returned, and the throw goes to

@@ -17,6 +17,25 @@ namespace SodaFlow.Async;
 internal static class AsyncMapContext
 {
     /// <summary>
+    ///     True where the code can run with no change of the context of this thread.
+    /// </summary>
+    /// <remarks>
+    ///     The usual condition: an item starts on the thread of its send, in the same
+    ///     context. On .NET Framework, each capture makes an object, thus a
+    ///     comparison there shows nothing, and this is true only for null.
+    /// </remarks>
+    /// <param name="context">
+    ///     The context, or null for the current one. Capture gives null where the
+    ///     caller suppressed the flow of its context.
+    /// </param>
+    internal static bool IsCurrent(ExecutionContext? context) =>
+#if NET
+        context is null || ReferenceEquals(objA: context, objB: ExecutionContext.Capture());
+#else
+        context is null;
+#endif
+
+    /// <summary>
     ///     Runs <paramref name="code" /> in <paramref name="context" />, and then puts
     ///     the context of this thread back.
     /// </summary>
@@ -43,14 +62,6 @@ internal static class AsyncMapContext
 
 #if NET
         ExecutionContext? current = ExecutionContext.Capture();
-
-        // The usual condition: the item starts on the thread of its send, in the same context.
-        if (ReferenceEquals(objA: context, objB: current))
-        {
-            code(state);
-
-            return;
-        }
 
         // Restore allocates nothing, and ExecutionContext.Run needs a delegate with the state. Where
         // the flow is suppressed here, there is no context to put back, and Run does that work.
