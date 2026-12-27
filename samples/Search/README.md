@@ -48,4 +48,14 @@ A failed search goes to the `failed` stream, which the screen shows. `MapAsync` 
 throw from it would end the process, so `SearchViewModel.Create` takes it from its caller, and each
 head passes a handler that logs the exception with `Trace.TraceError`.
 
+## Testing it
+
+`SearchViewModel.Create` takes the search as an argument, so
+[`SodaFlow.Samples.Search.ViewModels.Tests`](SodaFlow.Samples.Search.ViewModels.Tests) gives it a
+catalog that replies when the test says so. That makes the awkward cases ordinary: a reply that
+arrives after a newer one, or after the box was cleared. Run the tests with
+`dotnet run --project SodaFlow.Samples.Search.ViewModels.Tests`.
+
+## Running it
+
 Run either `SodaFlow.Samples.Search.Wpf` or `SodaFlow.Samples.Search.Avalonia`.
