@@ -12,8 +12,9 @@ that never die leak, also silently. Neither throws.
 
 `Listen` returns an `IListener`. The handler runs for as long as you hold that listener, and no
 longer. The listener keeps the graph that it observes in memory, and nothing but your reference
-keeps the listener. `IListener` is an `IDisposable`, and `Dispose()` stops the handler immediately.
-It takes the place of `unlisten` in Sodium. In F#, `Listener.unlisten` calls it.
+keeps the listener. `IListener` is an `IDisposable`, and `Dispose()` stops the handler for every
+transaction that starts after it. It takes the place of `unlisten` in Sodium. In F#,
+`Listener.unlisten` calls it.
 
 Hold the listener in a field of the object that owns the subscription:
 
@@ -63,6 +64,28 @@ or the listen that needs its value, not from the send that changed the input, an
 commits. So give such a function an answer for every input, for example a `Maybe`. Stateful
 operations such as `Hold` and `Accum` stay connected, because they have to see every update to
 keep their state.
+
+## Releasing what a handler uses
+
+`Dispose()` does not wait for a transaction that another thread is running at that moment, and that
+transaction can still run the handler. Before you release something that the handler uses, dispose the
+listener inside a transaction, which waits for the other one to end:
+
+# [C#](#tab/csharp)
+
+```csharp
+Transaction.RunVoid(() => this.listener.Dispose());
+this.connection.Dispose();
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+runT (fun () -> listener |> unlistenL)
+connection.Dispose()
+```
+
+---
 
 ## Waiting for one firing
 
