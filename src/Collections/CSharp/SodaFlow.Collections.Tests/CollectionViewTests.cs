@@ -40,6 +40,88 @@ public sealed class CollectionViewTests
     private static string Describe(ViewOperation<int> operation) =>
         $"{operation.GetType().Name.Replace(oldValue: "`1", newValue: string.Empty)}:{operation.Key}";
 
+    /// <summary>
+    ///     Applies the operations of a change to a list of keys, in sequence, as a
+    ///     bound list does. An operation that names a different key at its position,
+    ///     or a position out of the list, goes to <paramref name="mismatches" />. A
+    ///     reset goes there too.
+    /// </summary>
+    private static void ApplyTo(
+        List<int> keys,
+        CollectionViewChange<int, ItemIdentity, ItemState> change,
+        List<string> mismatches)
+    {
+        if (change.IsReset)
+        {
+            mismatches.Add("reset");
+
+            return;
+        }
+
+        foreach (ViewOperation<int> operation in change.Operations)
+        {
+            switch (operation)
+            {
+                case ViewInsert<int> insert:
+                    keys.Insert(index: insert.Index, item: insert.Key);
+
+                    break;
+
+                case ViewRemove<int> remove:
+                    if (IsAt(keys: keys, index: remove.Index, operation: operation, mismatches: mismatches))
+                    {
+                        keys.RemoveAt(remove.Index);
+                    }
+
+                    break;
+
+                case ViewMove<int> move:
+                    if (IsAt(keys: keys, index: move.FromIndex, operation: operation, mismatches: mismatches))
+                    {
+                        keys.RemoveAt(move.FromIndex);
+                        keys.Insert(index: move.ToIndex, item: move.Key);
+                    }
+
+                    break;
+
+                case ViewUpdate<int> update:
+                    _ = IsAt(keys: keys, index: update.Index, operation: operation, mismatches: mismatches);
+
+                    break;
+            }
+        }
+    }
+
+    // True when the list holds the key of the operation at the index. Otherwise, the operation goes
+    // to the mismatches.
+    private static bool IsAt(List<int> keys, int index, ViewOperation<int> operation, List<string> mismatches)
+    {
+        if (index >= 0 && index < keys.Count && keys[index] == operation.Key)
+        {
+            return true;
+        }
+
+        mismatches.Add($"{Describe(operation)} at {index}");
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Listens to the identity cell, the state cell, and the item cell of one key
+    ///     of a view. Each value that one of them sends goes to
+    ///     <paramref name="fired" />.
+    /// </summary>
+    private static List<IListener> ListenToTheCellsOf(
+        ReactiveCollection<int, ItemIdentity, ItemState> view,
+        int key,
+        string name,
+        List<string> fired) =>
+    [
+        view.IdentityCell(key).Updates().Listen(_ => fired.Add($"identity of {key} in {name}")),
+        view.StateCell(key).Updates().Listen(_ => fired.Add($"state of {key} in {name}")),
+        view.ItemCell(key).Updates().Listen(_ => fired.Add($"item of {key} in {name}"))
+    ];
+
     [Test]
     public async Task TheRootKeepsTheOrderItemsArrivedIn()
     {
@@ -1020,6 +1102,83 @@ public sealed class CollectionViewTests
         await Assert.That(stateCell.Sample().Match(onSome: static s => s.Score, onNone: static () => -1))
             .IsEqualTo(22)
             .Because("a move above the window carries the new state of the key");
+    }
+
+    /// <summary>
+    ///     An edit outside a window can shift a key in it. The key keeps its item.
+    ///     Thus, a list that applies the operations of the window in sequence is the
+    ///     new window, and no cell of the item of that key sends a value.
+    /// </summary>
+    /// <remarks>
+    ///     This test does not hold the operations themselves. A window can report a
+    ///     key that shifts as a removal and an insert, or with the smallest
+    ///     difference.
+    /// </remarks>
+    [Test]
+    public async Task AKeyThatOnlyShiftsInAWindowSendsNoValueFromTheCellsOfItsItem()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                TestUtil.Item(number: 1, name: "one", score: 10),
+                TestUtil.Item(number: 2, name: "two", score: 20),
+                TestUtil.Item(number: 3, name: "three", score: 30),
+                TestUtil.Item(number: 4, name: "four", score: 40),
+                TestUtil.Item(number: 5, name: "five", score: 50));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> lowestThree =
+            collection.SortBy(static (_, state) => state.Score).Take(3);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> page = collection.Slice(offset: 1, limit: 3);
+
+        List<int> appliedToLowestThree = KeysOf(lowestThree);
+        List<int> appliedToPage = KeysOf(page);
+        List<string> mismatches = [];
+        List<string> fired = [];
+
+        List<IListener> listeners =
+        [
+            lowestThree.KeyChangesStream.Listen(change =>
+                ApplyTo(keys: appliedToLowestThree, change: change, mismatches: mismatches)),
+            page.KeyChangesStream.Listen(change =>
+                ApplyTo(keys: appliedToPage, change: change, mismatches: mismatches)),
+            .. ListenToTheCellsOf(view: lowestThree, key: 2, name: "lowest three", fired: fired),
+            .. ListenToTheCellsOf(view: page, key: 3, name: "page", fired: fired),
+            .. ListenToTheCellsOf(view: page, key: 4, name: "page", fired: fired)
+        ];
+
+        // The new key comes first in the sort, thus keys 1 and 2 shift one position later in the
+        // lowest three. The root puts it last, thus the page does not change.
+        editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 0, name: "zero", score: 5)));
+
+        await Assert.That(KeysOf(lowestThree))
+            .IsEquivalentTo(expected: [0, 1, 2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [2, 3, 4], ordering: CollectionOrdering.Matching);
+
+        // The removal shifts key 2 one position earlier in the lowest three, and keys 3 and 4 one
+        // position earlier in the page.
+        editsStreamSink.Send(TestUtil.Remove(1));
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        await Assert.That(KeysOf(lowestThree))
+            .IsEquivalentTo(expected: [0, 2, 3], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [3, 4, 5], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(appliedToLowestThree)
+            .IsEquivalentTo(expected: KeysOf(lowestThree), ordering: CollectionOrdering.Matching);
+
+        await Assert.That(appliedToPage).IsEquivalentTo(expected: KeysOf(page), ordering: CollectionOrdering.Matching);
+        await Assert.That(mismatches).IsEmpty();
+        await Assert.That(fired).IsEmpty();
     }
 
     [Test]
