@@ -578,7 +578,9 @@ removal arrives as a value containing no value. The core says the same thing as 
 ## Storage
 
 The states of a snapshot are a `StateMap<TKey, TState>`. A `StateMap` never changes once you hold
-it, so a snapshot you keep, such as the `Before` of a change, reads the same later.
+it, so a snapshot you keep, such as the `Before` of a change, reads the same later. It is also an
+`IReadOnlyDictionary<TKey, TState>`, so `snapshot.States[key]` reads the state of one key. To read
+the identity and the state of each item together, use `snapshot.Items`.
 
 ## F#
 
