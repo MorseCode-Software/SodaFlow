@@ -477,10 +477,13 @@ public sealed class WindowOperationTests
 
             HashSet<int> stays = [.. after.Where(before.Contains)];
 
-            foreach ((int key, List<ViewOperation<int>> named) in byKey)
+            foreach (KeyValuePair<int, List<ViewOperation<int>>> pair in byKey)
             {
+                int key = pair.Key;
+                List<ViewOperation<int>> named = pair.Value;
+
                 bool replacement =
-                    named is [ViewRemove<int>, ViewInsert<int>] && replaced.Contains(key);
+                    named.Count == 2 && named[0] is ViewRemove<int> && named[1] is ViewInsert<int> && replaced.Contains(key);
 
                 if (named.Count > 1 && !replacement)
                 {
