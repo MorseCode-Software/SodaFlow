@@ -379,14 +379,14 @@ internal abstract class Node
     // operator has one (G97). The text is made only for the exception that leaves AddLink, thus a
     // cycle that a break solves costs nothing here.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private protected static DependencyCycleException NamedCycle()
+    private protected static DependencyCycleException? NamedCycle()
     {
         Target[]? cycle = unbrokenCycle;
         unbrokenCycle = null;
 
         if (cycle == null)
         {
-            return new DependencyCycleException();
+            return null;
         }
 
         System.Text.StringBuilder message = new(DependencyCycleException.DefaultMessage);
@@ -570,10 +570,13 @@ internal class Node<T> : Node
                     this.RemoveListener(t);
                 }
 
-                // The caller gets the same type of exception, with the operators of the cycle.
-                if (e is DependencyCycleException)
+                // The caller gets the same type of exception, with the operators of the cycle. The try
+                // above links nothing, thus each cycle that it throws comes from the walk, which keeps
+                // the path. Where no path is kept, the caught exception goes on as it is, thus a name
+                // that an inner link gave stays.
+                if (e is DependencyCycleException && NamedCycle() is { } named)
                 {
-                    throw NamedCycle();
+                    throw named;
                 }
 
                 throw;
