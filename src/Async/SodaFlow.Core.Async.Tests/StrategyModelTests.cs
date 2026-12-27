@@ -172,7 +172,7 @@ public sealed class StrategyModelTests
                     AsyncConcurrencyStrategyFactory.ParallelWithLimit<string>(this.Limit),
                 Schedule.DropWhileRunning => AsyncConcurrencyStrategyFactory.DropWhileRunning<string>(),
                 Schedule.QueueLatest => AsyncConcurrencyStrategyFactory.QueueLatest<string>(),
-                _ => throw new ArgumentOutOfRangeException(paramName: nameof(this.schedule))
+                _ => throw new InvalidOperationException(message: $"The model has no schedule {this.schedule}.")
             };
 
         private async Task<MapAsyncResult<int>> Operation(
@@ -244,9 +244,10 @@ public sealed class StrategyModelTests
             this.AdmitInTheModel(value);
         }
 
-        private void EndStep(IReadOnlyList<int> running)
+        // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array that the one caller gives.
+        private void EndStep(int[] running)
         {
-            int value = running[this.random.Next(running.Count)];
+            int value = running[this.random.Next(running.Length)];
             bool fails = this.random.Next(4) == 0;
 
             this.steps.Add(fails ? $"fail {value}" : $"end {value}");
@@ -321,7 +322,7 @@ public sealed class StrategyModelTests
 
                     return;
                 default:
-                    throw new ArgumentOutOfRangeException(paramName: nameof(this.schedule));
+                    throw new InvalidOperationException(message: $"The model has no schedule {this.schedule}.");
             }
         }
 
