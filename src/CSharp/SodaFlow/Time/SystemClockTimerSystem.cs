@@ -42,8 +42,8 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="handleException" /> is null.
     /// </exception>
-    // ReSharper disable once InheritdocConsiderUsage
     [Obsolete(LocalClockMessage)]
+    // ReSharper disable once InheritdocConsiderUsage
     public SystemClockTimerSystem(Action<Exception> handleException)
         : this(now: static () => DateTime.Now, handleException: handleException)
     {
@@ -98,8 +98,8 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="resolution" /> is negative.
     /// </exception>
-    // ReSharper disable once InheritdocConsiderUsage - The base documents a parameter this one does not have.
     [Obsolete(LocalClockMessage)]
+    // ReSharper disable once InheritdocConsiderUsage - The base documents a parameter this one does not have.
     public SystemClockTimerSystem(TimeSpan resolution, Action<Exception> handleException)
         : this(now: static () => DateTime.Now, resolution: resolution, handleException: handleException)
     {
