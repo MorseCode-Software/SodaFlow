@@ -38,24 +38,4 @@ public static class StreamSinkExtensionMethods
 
         streamSink.SendImpl(value);
     }
-
-    /// <summary>
-    ///     Return a reference to this <see cref="StreamSink{T}" /> as a
-    ///     <see cref="Stream{T}" />.
-    /// </summary>
-    /// <typeparam name="T">The type of the stream sink.</typeparam>
-    /// <param name="streamSink">The stream sink.</param>
-    /// <returns>
-    ///     A reference to this <see cref="StreamSink{T}" /> as a
-    ///     <see cref="Stream{T}" />.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="streamSink" /> is null.
-    /// </exception>
-    public static Stream<T> AsStream<T>(this StreamSink<T> streamSink)
-    {
-        ThrowHelper.ThrowIfNull(argument: streamSink, paramName: nameof(streamSink));
-
-        return streamSink;
-    }
 }

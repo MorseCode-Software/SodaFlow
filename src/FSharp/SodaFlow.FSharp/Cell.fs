@@ -466,10 +466,6 @@ let inline calm (cell: Cell<'a>) =
     calmWithCompare (fun (x: 'a) y -> x = y) cell
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private liftAllCollection f (cells: IReadOnlyCollection<'Cell>) =
-    CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let private liftAllSeq f (cells: seq<'Cell>) =
     CellExtensionMethodsInternal.LiftCellsImpl(cells, (Func<_, _> f), nameof cells)
 
@@ -493,10 +489,7 @@ let private liftAllSeq f (cells: seq<'Cell>) =
 ///         Give the function a result for each input.
 ///     </para>
 /// </remarks>
-let liftAll f (cells: seq<'Cell>) =
-    match cells with
-    | :? IReadOnlyCollection<'Cell> as cells -> liftAllCollection f cells
-    | cells -> liftAllSeq f cells
+let liftAll f (cells: seq<'Cell>) = liftAllSeq f cells
 
 /// <summary>
 ///     Unwraps a cell of behaviors into a behavior which follows whichever one is current.
@@ -506,6 +499,20 @@ let liftAll f (cells: seq<'Cell>) =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchB (cell: Cell<'a>) : Behavior<'b> =
     BehaviorExtensionMethodsInternal.SwitchBImpl<'b, 'a> cell
+
+/// <summary>
+///     Gets a behavior from the value of a cell, and follows the behavior of the current value.
+/// </summary>
+/// <param name="selector">Gives the behavior of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A behavior that follows the selected behavior.</returns>
+/// <remarks>
+///     This gives what <c>cell |> Cell.map selector |> Cell.switchB</c> gives. The rules
+///     for the function of that map also apply to the selector.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let switchWithB (selector: 'a -> 'selected) (cell: Cell<'a>) : Behavior<'b> when 'selected :> Behavior<'b> =
+    BehaviorExtensionMethodsInternal.SwitchBImpl<'b, 'selected>(map selector cell)
 
 /// <summary>
 ///     Unwraps a cell of cells into a cell which follows whichever one is current.
@@ -521,6 +528,20 @@ let switchC (cell: Cell<'a>) : Cell<'b> =
     BehaviorExtensionMethodsInternal.SwitchCImpl<'b, 'a> cell
 
 /// <summary>
+///     Gets a cell from the value of a cell, and follows the cell of the current value.
+/// </summary>
+/// <param name="selector">Gives the cell of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A cell that follows the selected cell.</returns>
+/// <remarks>
+///     This gives what <c>cell |> Cell.map selector |> Cell.switchC</c> gives. The rules
+///     for the function of that map also apply to the selector.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let switchWithC (selector: 'a -> 'selected) (cell: Cell<'a>) : Cell<'b> when 'selected :> Cell<'b> =
+    BehaviorExtensionMethodsInternal.SwitchCImpl<'b, 'selected>(map selector cell)
+
+/// <summary>
 ///     Unwraps a cell of streams into a stream which fires whatever the current one fires.
 /// </summary>
 /// <param name="cell">The cell holding a stream.</param>
@@ -532,6 +553,23 @@ let switchC (cell: Cell<'a>) : Cell<'b> =
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let switchS (cell: Cell<'a>) : Stream<'b> =
     BehaviorExtensionMethodsInternal.SwitchSImpl<'b, 'a> cell
+
+/// <summary>
+///     Gets a stream from the value of a cell, and follows the stream of the current value.
+/// </summary>
+/// <param name="selector">Gives the stream of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A stream that fires the firings of the selected stream.</returns>
+/// <remarks>
+///     This gives what <c>cell |> Cell.map selector |> Cell.switchS</c> gives. The rules
+///     for the function of that map also apply to the selector.
+///
+///     In the transaction where the cell changes, the result takes the firing from the stream at the
+///     start of that transaction. It does not use the firing from the new stream.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let switchWithS (selector: 'a -> 'selected) (cell: Cell<'a>) : Stream<'b> when 'selected :> Stream<'b> =
+    BehaviorExtensionMethodsInternal.SwitchSImpl<'b, 'selected>(map selector cell)
 
 /// <summary>
 ///     Merges one stream from each object of the list that a cell holds. Where two or more streams

@@ -18,18 +18,6 @@ internal static class CellExtensionMethodsInternal
         return LiftCellsImpl(inputs: inputs, f: f);
     }
 
-    internal static Cell<TResult> LiftCellsImpl<T, T2, TResult>(
-        this IReadOnlyCollection<T2> c,
-        Func<IReadOnlyList<T>, TResult> f,
-        string paramName)
-        where T2 : Cell<T>
-    {
-        T2[] inputs = [.. c];
-        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
-
-        return LiftCellsImpl(inputs: inputs, f: f);
-    }
-
     // The list lift of BehaviorExtensionMethodsInternal, held in a cell. The array is the lift's
     // own copy, as it is there.
     private static Cell<TResult> LiftCellsImpl<T, T2, TResult>(T2[] inputs, Func<IReadOnlyList<T>, TResult> f)

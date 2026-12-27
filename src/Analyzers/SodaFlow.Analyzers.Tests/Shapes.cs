@@ -65593,6 +65593,51 @@ public static class Shapes
     public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
 
+    // S15867. G91. A switch with a selector is a map and a switch. The selector gives a cell of the loop, thus the switch closes the loop with itself.
+    public static Cell<int> G91SwitchCWithASelectorThatGivesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(1).SwitchC(_ => l.Map(v => v + 1)));
+
+    // S15868. G91. The same with the map and the switch that the selector replaces.
+    public static Cell<int> G91MapAndSwitchCThatGivesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(1).Map(_ => l.Map(v => v + 1)).SwitchC());
+
+    // S15869. G91. The same with SwitchS.
+    public static Cell<int> G91SwitchSWithASelectorThatGivesTheLoop() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant(1).SwitchS(_ => l.Map(v => v + 1))).Hold(0);
+
+    // S15870. G91. The outer cell holds the loop, and the selector is a method by its name.
+    public static Cell<int> G91SwitchSOfTheLoopItself() =>
+        Stream.Loop<int>().WithoutCaptures(l => Cell.Constant<Stream<int>>(l).SwitchS(B134Same)).Hold(0);
+
+    // S15871. G91. A control. The outer cell comes from the loop, and each stream does not. The new stream takes effect at the commit.
+    public static Cell<int> G91SwitchSOfALinkedCell() =>
+        Stream.Loop<int>().WithoutCaptures(l => l.Accum(new B134Row(S), (_, row) => row).SwitchS(row => row.Edits)).Hold(0);
+
+    // S15872. G91. A control. The object reads its own cell back through the reference, and a hold samples it.
+    public static Cell<int> G91SwitchCInAForwardReference() =>
+        ForwardReference<G91Totals>.WithoutCaptures(r => new G91Totals(S.Snapshot(r.SwitchC(x => x.Total), (v, t) => v + t).Hold(0))).Total;
+
+    // S15873. G91. The same reference, but the object defines its cell by the cell that it reads back.
+    public static Cell<int> G91SwitchCInAForwardReferenceThatGivesTheLoop() =>
+        ForwardReference<G91Totals>.WithoutCaptures(r => new G91Totals(r.SwitchC(x => x.Total).Map(v => v + 1))).Total;
+
+    // S15874. G91. The code reads a switch whose selector gives the loop.
+    public static Cell<int> G91SampleOfASwitchCWithASelectorThatGivesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(Cell.Constant(1).SwitchC(_ => l).Sample()));
+
+    // S15875. G91. The selector reads the loop, and the code reads the switch.
+    public static Cell<int> G91SampleOfASwitchCWithASelectorThatReadsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(Cell.Constant(1).SwitchC(_ => Cell.Constant(l.Sample())).Sample()));
+
+    // S15876. G91. The same with SwitchB.
+    public static Cell<int> G91SampleOfASwitchBWithASelectorThatReadsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(Cell.Constant(1).SwitchB(_ => Cell.Constant(l.Sample())).Sample()));
+
+    public sealed class G91Totals(Cell<int> total)
+    {
+        public Cell<int> Total { get; } = total;
+    }
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

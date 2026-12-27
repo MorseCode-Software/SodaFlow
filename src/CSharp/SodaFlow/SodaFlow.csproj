@@ -42,9 +42,6 @@
         <Compile Include="LazySample.cs"/>
         <Compile Include="LazySampleExtensionMethods.cs"/>
         <Compile Include="Listener.cs"/>
-        <Compile Include="LoopedBehaviorExtensionMethods.cs"/>
-        <Compile Include="LoopedCellExtensionMethods.cs"/>
-        <Compile Include="LoopedStreamExtensionMethods.cs"/>
         <Compile Include="Operational.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
