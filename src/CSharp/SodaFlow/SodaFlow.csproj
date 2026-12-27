@@ -31,6 +31,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="AccumBuilder.cs"/>
         <Compile Include="Behavior.cs"/>
         <Compile Include="BehaviorExtensionMethods.cs"/>
         <Compile Include="BehaviorSinkExtensionMethods.cs"/>

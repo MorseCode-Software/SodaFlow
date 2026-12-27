@@ -100,6 +100,54 @@ public static class Cell
     }
 
     /// <summary>
+    ///     Starts the accumulation of a state that events of more than one type
+    ///     change.
+    /// </summary>
+    /// <typeparam name="TState">The type of the accumulated state.</typeparam>
+    /// <param name="initialState">The initial state.</param>
+    /// <returns>
+    ///     A builder. Give each stream to <see cref="AccumBuilder{TState}.On{T}" />,
+    ///     and get the cell from <see cref="AccumBuilder{TState}.ToCell" />.
+    /// </returns>
+    /// <remarks>
+    ///     For one stream, use
+    ///     <see
+    ///         cref="StreamExtensionMethods.Accum{T, TReturn}(Stream{T}, TReturn, Func{T, TReturn, TReturn})" />
+    ///     .
+    /// </remarks>
+    [Pure]
+    public static AccumBuilder<TState> AccumFrom<TState>(TState initialState) =>
+        new(stepsStream => stepsStream.Accum(initialState: initialState, f: static (step, state) => step(state)));
+
+    /// <summary>
+    ///     Starts the accumulation of a state that events of more than one type
+    ///     change, with a lazily evaluated initial state.
+    /// </summary>
+    /// <typeparam name="TState">The type of the accumulated state.</typeparam>
+    /// <param name="initialState">The lazily evaluated initial state.</param>
+    /// <returns>
+    ///     A builder. Give each stream to <see cref="AccumBuilder{TState}.On{T}" />,
+    ///     and get the cell from <see cref="AccumBuilder{TState}.ToCell" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="initialState" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     For one stream, use
+    ///     <see
+    ///         cref="StreamExtensionMethods.AccumLazy{T, TReturn}(Stream{T}, LazySample{TReturn}, Func{T, TReturn, TReturn})" />
+    ///     .
+    /// </remarks>
+    [Pure]
+    public static AccumBuilder<TState> AccumFromLazy<TState>(LazySample<TState> initialState)
+    {
+        ThrowHelper.ThrowIfNull(argument: initialState, paramName: nameof(initialState));
+
+        return new AccumBuilder<TState>(stepsStream =>
+            stepsStream.AccumLazy(initialState: initialState, f: static (step, state) => step(state)));
+    }
+
+    /// <summary>
     ///     Creates a helper to loop over a cell for the specified type.
     /// </summary>
     /// <typeparam name="T">The type of the cell to loop.</typeparam>
