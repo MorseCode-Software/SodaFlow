@@ -176,7 +176,7 @@ public static class Either
     ///     because C# cannot specify one type argument and infer the others in one
     ///     call.
     /// </remarks>
-    public static GetValueAsHelper<T> GetValueAs<T>() => GetValueAsHelper<T>.Instance;
+    internal static GetValueAsHelper<T> GetValueAs<T>() => GetValueAsHelper<T>.Instance;
 
     /// <summary>
     ///     A value marked as belonging in the first position of an either, as produced
@@ -311,8 +311,7 @@ public static class Either
     ///     overloads which do the collapsing.
     /// </summary>
     /// <typeparam name="T">The type that each case of the either becomes.</typeparam>
-    [PublicAPI]
-    public class GetValueAsHelper<T>
+    internal sealed class GetValueAsHelper<T>
     {
         internal static readonly GetValueAsHelper<T> Instance = new();
 

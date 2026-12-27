@@ -87,22 +87,6 @@ public static class MaybeMonad
     }
 
     /// <summary>
-    ///     The return method for the <see cref="Maybe{T}" /> monad, which encapsulates
-    ///     a value of type <typeparamref name="T" /> in an <see cref="Maybe{T}" />
-    ///     monad.
-    /// </summary>
-    /// <param name="value">
-    ///     The value to encapsulate.
-    /// </param>
-    /// <typeparam name="T">
-    ///     The type of the value.
-    /// </typeparam>
-    /// <returns>
-    ///     The <see cref="Maybe{T}" /> which encapsulates <paramref name="value" />.
-    /// </returns>
-    public static Maybe<T> Return<T>(T value) => Maybe.Some(value);
-
-    /// <summary>
     ///     Implements the LINQ select many operation for the <see cref="Maybe{T}" />
     ///     monad.
     /// </summary>
