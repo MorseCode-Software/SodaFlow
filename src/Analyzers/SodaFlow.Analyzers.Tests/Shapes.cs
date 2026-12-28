@@ -1231,12 +1231,12 @@ public static class Shapes
     // S149. Fold of a collection runs select over its items in a lazy sample, for its first value. The fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> FoldSelectReads() =>
         Cell.Loop<int>().WithoutCaptures(l =>
-            Items().Fold(select: (_, state) => state + l.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
+            Items().UnorderedFold(select: (_, state) => state + l.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 
     // S150. The same Fold keeps subtract for an edit after the close.
     public static Cell<int> FoldSubtractReads() =>
         Cell.Loop<int>().WithoutCaptures(l =>
-            Items().Fold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b - l.Sample()));
+            Items().UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b - l.Sample()));
 
     // S151. A Lazy keeps its function. The code forces it after the block.
     public static int LazyForcedAfter()
@@ -13394,11 +13394,11 @@ public static class Shapes
 
     // S3013. Fold samples the snapshot of its collection lazily, at the close of the transaction. Thus, the snapshot of a view with a pending limit reads the placeholder after the loop closes.
     public static Cell<int> R2ApiFoldOfAViewWithAPendingLimit() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).Fold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
 
-    // S3014. FoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
+    // S3014. UnorderedFoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
     public static Cell<int> R2ApiFoldByIdentityOfACollectionFromAPendingCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).FoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).UnorderedFoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S3015. Execute of a bindable action reads its enablement cell before it sends, as CanExecute does.
     public static Cell<int> R2ApiExecuteOfAnActionWithAPendingEnablement() =>
@@ -14643,7 +14643,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -14690,7 +14690,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -15009,7 +15009,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -15056,7 +15056,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -20998,19 +20998,19 @@ public static class Shapes
 
     // S4757. The select of a fold returns a linked cell for each item, for the first value of the fold. The switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldSelectReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => l.Map(v => v + s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => l.Map(v => v + s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4758. The same as the select of a fold, but of a fold by identity.
     public static Cell<int> R4ApiFoldByIdentitySelectReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().FoldByIdentity(select: id => l.Map(v => v + id.Number), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFoldByIdentity(select: id => l.Map(v => v + id.Number), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4759. The select of a fold returns a cell with no link. Thus, the switch of the fold as the close is not a cycle.
     public static Cell<int> R4ApiFoldSelectReturnsAPlainCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => Cell.Constant(s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => Cell.Constant(s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4760. The zero of a fold is a linked cell, and add keeps it. The switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldZeroIsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => Cell.Constant(s), zero: l.Map(v => v), add: (a, _) => a, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => Cell.Constant(s), zero: l.Map(v => v), add: (a, _) => a, subtract: (a, _) => a).SwitchC());
 
     // S4761. The projection of a map of a collection returns a linked cell. The switch of the first item as the close selects it.
     public static Cell<int> R4ApiMappedItemsProjectReturnsALinkedCell() =>
@@ -27810,11 +27810,11 @@ public static class Shapes
 
     // S6460. A fold of a collection that holds a pending cell as a state counts the items. The fold reads the snapshot at construction, which does not sample the cell. Thus, it does not throw.
     public static Cell<int> R4ApiFoldCountOfACollectionWithAPendingCellAsState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).FoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S6461. A fold of a collection takes its first value from the items at construction. The state of the item is a linked cell, and the switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldOfLinkedStatesSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S6462. A collection holds a pending cell as the state of an item. A read of its keys does not sample that cell, thus it does not throw.
     public static Cell<int> R4ApiKeysOfACollectionWithAPendingCellAsState() =>
@@ -27826,7 +27826,7 @@ public static class Shapes
 
     // S6464. The select of a fold samples the state of each item in a lazy sample, for its first value. The state is a map of the placeholder, and the fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> Ab240FoldThatSamplesAPendingState() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 
     // S6465. The switch of the state cell of a key gives the pending cell that the item holds. A sample of the switch in the block samples that cell, thus it throws.
     public static Cell<int> Ab240StateCellOfAPendingStateSwitchedAndSampled() =>
@@ -65592,6 +65592,25 @@ public static class Shapes
     // S15866. B134. The same with MergeStreams, which fires a collection of the cells.
     public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
+
+    // S15867. G89. OrderedFold runs select over its items in a lazy sample, for its first value, as UnorderedFold does. The fold closes the loop, thus that sample reads the fold itself.
+    public static Cell<int> G89OrderedFoldSelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFold(select: (_, state) => state + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15868. G89. OrderedFold also runs combine in that sample for two items or more, thus a read in combine reads the fold itself.
+    public static Cell<int> G89OrderedFoldCombineReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            TwoItems().OrderedFold(select: (_, state) => state, empty: 0, combine: (a, b) => Math.Max(val1: a, val2: b) + l.Sample()));
+
+    // S15869. G89. OrderedFoldByIdentity runs its select in the same sample.
+    public static Cell<int> G89OrderedFoldByIdentitySelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFoldByIdentity(select: id => id.Number + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15870. G89. OrderedFold samples the keys of its view lazily, at the close of the transaction. Thus, a view with a pending limit gives its keys after the loop closes.
+    public static Cell<int> G89OrderedFoldOfAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> best = Items().Take(limitCell: l).OrderedFold(select: (_, state) => state, empty: 0, combine: Math.Max); return S.Snapshot(best, (a, b) => a + b).Hold(0); });
 
     public sealed class B134Row(Stream<int> edits)
     {
