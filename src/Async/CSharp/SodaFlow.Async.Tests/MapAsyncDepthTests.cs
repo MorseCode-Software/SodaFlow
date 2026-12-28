@@ -41,8 +41,9 @@ public sealed class MapAsyncDepthTests
         ConcurrentQueue<Exception> unhandled = [];
 
         // The operation calls Execute on its own pipeline, which is not there before the call that
-        // makes it. Thus, the operation reads it from this array.
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        // makes it. Thus, the operation reads the call from this array. The array holds the overload
+        // with no token, which is the one that this test is for.
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
 
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
@@ -57,13 +58,13 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(0);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await executeOnItself[0](n - 1);
 
                         return factory.FromValue(below + 1);
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = status;
+        executeOnItself[0] = status.Execute;
 
         Task<int> result = status.Execute(depth);
 
@@ -72,7 +73,7 @@ public sealed class MapAsyncDepthTests
             .Because("each level of the chain must end");
 
         await Assert.That(await result).IsEqualTo(depth);
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
         await Assert.That(unhandled).IsEmpty();
 
         status.Dispose();
@@ -117,7 +118,7 @@ public sealed class MapAsyncDepthTests
 
         otherSourceStreamSink.Send(1);
 
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
 
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
@@ -134,13 +135,13 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(0);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await executeOnItself[0](n - 1);
 
                         return factory.FromValue(below + 1);
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = status;
+        executeOnItself[0] = status.Execute;
 
         Task<int> result = status.Execute(depth);
 
@@ -161,8 +162,9 @@ public sealed class MapAsyncDepthTests
     // Dispose did nothing. The next Dispose must stop the pipeline.
     //
     // No operation runs at the depth limit. Thus, the release of a post calls Dispose there. The
-    // hook throws one time, for the first transaction after the test arms it. No other transaction
-    // starts until the pool runs the disposal, because the test waits.
+    // hook throws at each start until the report comes. A hook that threw one time could fail a
+    // transaction of an earlier test: the end of an item can run on a thread of the pool after its
+    // test ended. The disposal then ran with no failure, and no report came.
     [Test]
     public async Task ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain()
     {
@@ -174,7 +176,7 @@ public sealed class MapAsyncDepthTests
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (Volatile.Read(location: ref armed) == 1)
                 {
                     throw failure;
                 }
@@ -183,6 +185,7 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, Task otherCanceled) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
+                Volatile.Write(location: ref armed, value: 0);
                 otherUnhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
@@ -222,7 +225,7 @@ public sealed class MapAsyncDepthTests
         for (int failAt = 0; failAt <= depth; failAt++)
         {
             ConcurrentQueue<Exception> unhandled = [];
-            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
             InvalidOperationException failure = new("The test fails this admission.");
             int failing = failAt;
 
@@ -239,17 +242,17 @@ public sealed class MapAsyncDepthTests
                                 return factory.FromValue(0);
                             }
 
-                            int below = await self[0].Execute(n - 1);
+                            int below = await executeOnItself[0](n - 1);
 
                             return factory.FromValue(below + 1);
                         },
                         strategy: AsyncConcurrencyStrategy.Parallel());
 
-            self[0] = status;
+            executeOnItself[0] = status.Execute;
 
             IListener throwerListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == failing))
                         .Listen(_ => throw failure));
 
@@ -272,7 +275,7 @@ public sealed class MapAsyncDepthTests
             }
 
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             throwerListener.Dispose();
             status.Dispose();
@@ -295,7 +298,7 @@ public sealed class MapAsyncDepthTests
         for (int throwAt = 0; throwAt <= depth; throwAt++)
         {
             ConcurrentQueue<Exception> unhandled = [];
-            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
             InvalidOperationException failure = new("The test throws after this admission.");
             int throwing = throwAt;
             int posts = 0;
@@ -323,19 +326,19 @@ public sealed class MapAsyncDepthTests
                                 return factory.FromValue(0);
                             }
 
-                            int below = await self[0].Execute(n - 1);
+                            int below = await executeOnItself[0](n - 1);
 
                             return factory.FromValue(below + 1);
                         },
                         strategy: AsyncConcurrencyStrategy.Parallel());
 
-            self[0] = status;
+            executeOnItself[0] = status.Execute;
 
             // The first update of the items that holds the value is in the transaction of its
             // admission. Only that transaction posts the action.
             IListener posterListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == throwing))
                         .Listen(_ =>
                         {
@@ -354,7 +357,7 @@ public sealed class MapAsyncDepthTests
             await Assert.That(result.Status).IsEqualTo(TaskStatus.RanToCompletion);
             await Assert.That(await result).IsEqualTo(depth);
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             posterListener.Dispose();
             status.Dispose();
@@ -400,7 +403,7 @@ public sealed class MapAsyncDepthTests
                         },
                         strategy: AsyncConcurrencyStrategy.Queue());
 
-            AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+            Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
             int fanOut = fanOutAt;
             Func<int, Task<int>> executeOnTheQueue = queue.Execute;
 
@@ -423,13 +426,13 @@ public sealed class MapAsyncDepthTests
                                 return factory.FromValue(0);
                             }
 
-                            int above = await self[0].Execute(n + 1);
+                            int above = await executeOnItself[0](n + 1);
 
                             return factory.FromValue(above + 1);
                         },
                         strategy: AsyncConcurrencyStrategy.Parallel());
 
-            self[0] = chain;
+            executeOnItself[0] = chain.Execute;
 
             Task<int> result = chain.Execute(0);
 
@@ -475,7 +478,7 @@ public sealed class MapAsyncDepthTests
         CellSink<int> valueCellSink = Cell.CreateSink(start);
         StreamSink<int> sentStreamSink = Stream.CreateSink<int>();
         using IListener sentListener = sentStreamSink.Listen(sent.Enqueue);
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
 
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
@@ -494,13 +497,13 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(value);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await executeOnItself[0](n - 1);
 
                         return factory.FromValue(below + 1);
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = status;
+        executeOnItself[0] = status.Execute;
 
         Task<int> result = status.Execute(depth);
 
@@ -561,7 +564,7 @@ public sealed class MapAsyncDepthTests
                 handler: (_, _) => Task.FromException(failure),
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
 
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
@@ -578,13 +581,13 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(0);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await executeOnItself[0](n - 1);
 
                         return factory.FromValue(below + 1);
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = status;
+        executeOnItself[0] = status.Execute;
 
         Task<int> result = status.Execute(depth);
 
@@ -649,7 +652,7 @@ public sealed class MapAsyncDepthTests
 
         otherSourceStreamSink.Send(1);
 
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
 
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
@@ -682,13 +685,13 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(0);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await executeOnItself[0](n - 1);
 
                         return factory.FromValue(below + 1);
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = status;
+        executeOnItself[0] = status.Execute;
 
         Task<int> result = status.Execute(depth);
 
@@ -734,7 +737,8 @@ public sealed class MapAsyncDepthTests
     }
 
     // The same disposal at the depth limit, but a start hook fails the transaction of the sends on
-    // the thread pool. That throw has no caller, thus it must go to handleException one time.
+    // the thread pool. That throw has no caller, thus it must go to handleException one time. The
+    // hook throws until that report. See ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain.
     [Test]
     public async Task AFailureOfTheDisposalOfAFailedTransactionOnThePoolGoesToHandleException()
     {
@@ -747,7 +751,7 @@ public sealed class MapAsyncDepthTests
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (Volatile.Read(location: ref armed) == 1)
                 {
                     throw hookFailure;
                 }
@@ -756,12 +760,13 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, _) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
+                Volatile.Write(location: ref armed, value: 0);
                 unhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
 
-        // The transaction that fails is open when the test arms the hook. Thus, the next
-        // transaction is the one that sends the disposal.
+        // The transaction that fails is open when the test arms the hook. Thus, the hook does not run
+        // for it.
         RunInAReleaseAtDepth(
             depth: Limit - 1,
             action: () =>
@@ -952,7 +957,7 @@ public sealed class MapAsyncDepthTests
                     },
                     strategy: AsyncConcurrencyStrategy.Queue());
 
-        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+        Func<int, Task<int>>[] executeOnItself = new Func<int, Task<int>>[1];
         Func<int, Task<int>> executeOnTheQueue = queue.Execute;
 
         AsyncMapStatus<int, int> chain =
@@ -968,7 +973,7 @@ public sealed class MapAsyncDepthTests
                             atTheLimit.Enqueue(v);
                         }
 
-                        Task<int> below = v < levels ? self[0].Execute(v + 1) : Task.FromResult(0);
+                        Task<int> below = v < levels ? executeOnItself[0](v + 1) : Task.FromResult(0);
                         Task<int> queued;
 
                         // The admission of a call is on the thread of the call, in the lock. Thus,
@@ -990,7 +995,7 @@ public sealed class MapAsyncDepthTests
                     },
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
-        self[0] = chain;
+        executeOnItself[0] = chain.Execute;
 
         Task<int> result = chain.Execute(1);
 
@@ -1126,7 +1131,7 @@ public sealed class MapAsyncDepthTests
 
         using IListener throwerListener =
             Transaction.Run(() =>
-                status.Items.Updates()
+                status.ItemsCell.Updates()
                     .Filter(static items => items.Any(static item => item.Value == 7))
                     .Listen(_ => throw failure));
 
@@ -1140,7 +1145,7 @@ public sealed class MapAsyncDepthTests
         await Assert.That(await EndsInTime(admitted)).IsTrue();
         await Assert.That(admitted.IsCanceled).IsTrue();
         await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
         status.Dispose();
     }

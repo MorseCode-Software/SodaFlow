@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 
@@ -8,8 +9,8 @@ namespace SodaFlow.Async;
 ///     The status of a ListenAsync pipeline, without the part that the input type
 ///     decides. It tells if a handler runs, and it is the only handle to stop the
 ///     pipeline. See <see cref="Dispose" />. A caller that does not read
-///     <see cref="AsyncListenStatus{TInput}.Items" /> and does not call Execute
-///     can hold this type, and does not have to name the input type.
+///     <see cref="AsyncListenStatus{TInput}.ItemsCell" /> and does not call
+///     Execute can hold this type, and does not have to name the input type.
 ///     <see cref="AsyncListenStatus{TInput}" /> is the type that ListenAsync
 ///     returns.
 /// </summary>
@@ -29,7 +30,14 @@ public abstract class AsyncListenStatus : IDisposable
 
     /// <summary>
     ///     True while one item or more has Status == Running. An item with the Queued
-    ///     status does not count. See <see cref="AsyncMapStatus.IsRunning" />.
+    ///     status does not count. This cell updates only when its value changes. See
+    ///     <see cref="AsyncMapStatus.IsRunningCell" />.
+    /// </summary>
+    public Cell<bool> IsRunningCell => this.status.IsRunningCell;
+
+    /// <summary>
+    ///     The value of <see cref="IsRunningCell" />. This cell updates at each change
+    ///     of the queue, also when its value stays the same.
     /// </summary>
     public Cell<bool> IsRunning => this.status.IsRunning;
 
@@ -52,7 +60,7 @@ public abstract class AsyncListenStatus : IDisposable
 /// <summary>
 ///     The status of a ListenAsync pipeline, with the Execute methods. ListenAsync
 ///     answers with this type. A caller that wants only
-///     <see cref="AsyncListenStatus.IsRunning" /> and the disposal holds
+///     <see cref="AsyncListenStatus.IsRunningCell" /> and the disposal holds
 ///     <see cref="AsyncListenStatus" />. Thus, the count of the type parameters
 ///     that a caller keeps tells what that caller does with the pipeline, as for
 ///     <see cref="AsyncMapStatus{TInput,TResult}" />.
@@ -72,9 +80,12 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
 
     /// <summary>
     ///     Each value that the pipeline tracks now, Queued or Running. See
-    ///     <see cref="AsyncMapStatus{TInput}.Items" />.
+    ///     <see cref="AsyncMapStatus{TInput}.ItemsCell" />.
     /// </summary>
-    public Cell<AsyncItemsSnapshot<TInput>> Items => this.status.Items;
+    public Cell<AsyncItemsSnapshot<TInput>> ItemsCell => this.status.ItemsCell;
+
+    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
+    public Cell<AsyncItemsSnapshot<TInput>> Items => this.ItemsCell;
 
     /// <summary>
     ///     Puts one value into this pipeline and answers with the Task of that value
@@ -110,17 +121,75 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
     /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
     public Task Execute(Cell<TInput> value) => this.status.Execute(value);
 
+    /// <summary>
+    ///     This is <see cref="Execute(TInput)" /> with a token that cancels
+    ///     this one value. A handler gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="value">The value to put into the pipeline.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the handler of
+    ///     an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of this value alone.</returns>
+    public Task Execute(TInput value, CancellationToken token) => this.status.Execute(value: value, token: token);
+
+    /// <summary>
+    ///     This is <see cref="Execute(Cell{TInput})" /> with a token that cancels
+    ///     this one value. A handler gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="value">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the handler of
+    ///     an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
+    public Task Execute(Cell<TInput> value, CancellationToken token) =>
+        this.status.Execute(value: value, token: token);
+
     // The Execute path for an input that can be missing. This assembly cannot refer to the Maybe
     // type of each language, thus each wrapper adds the public overload and calls this method.
     // `read` runs in the transaction of the send. The Task gives true where `read` gives a value and
     // the handler of that value completes. It gives false where `read` gives no value, and then the
     // pipeline admits nothing. See AsyncMapStatus<TInput, TResult>.ExecuteIfSome.
-    internal Task<bool> ExecuteIfSome(Func<MaybeInternal<TInput>> read)
+    internal Task<bool> ExecuteIfSome(Func<MaybeInternal<TInput>> read, CancellationToken token)
     {
-        ExecuteCompletion<UnitInternal, bool> completion = new(static _ => true);
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<bool>(token);
+        }
+
+        ExecuteCompletion<UnitInternal, bool> completion =
+            ExecuteCompletion<UnitInternal, bool>.Create(toOutput: static _ => true, token: token);
 
         this.status.ExecuteIfSome(read: read, completion: completion, onNone: () => completion.TrySetOutput(false));
 
         return completion.Task;
     }
+
+    // SodaFlow.Async and SodaFlow.FSharp.Async 6.1.0 and 6.1.1 call this overload, and they accept a 6.x core.
+    // Keep it until 7.0.0. See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    [Obsolete(
+        "Give the token. SodaFlow.Async and SodaFlow.FSharp.Async 6.1 call this overload. "
+        + "The next major version removes it.")]
+    internal Task<bool> ExecuteIfSome(Func<MaybeInternal<TInput>> read) =>
+        this.ExecuteIfSome(read: read, token: CancellationToken.None);
 }

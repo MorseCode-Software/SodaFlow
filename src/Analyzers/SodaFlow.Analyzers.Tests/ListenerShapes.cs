@@ -495,7 +495,7 @@ public static class ListenerShapes
         GC.KeepAlive(status);
     }
 
-    // A07. Only IsRunning of the status is kept. The async page says that a cell from the status
+    // A07. Only IsRunningCell of the status is kept. The async page says that a cell from the status
     // holds the pipeline. The rule does not report a call whose result the code reads.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ListenAsyncWhoseIsRunningIsKept(StreamSink<int> s, List<int> seen)
@@ -504,7 +504,7 @@ public static class ListenerShapes
             handleException: static _ => { },
             handler: Work.Into(seen),
             strategy: AsyncConcurrencyStrategy.Parallel())
-            .IsRunning;
+            .IsRunningCell;
         Probe.Fire(s);
         GC.KeepAlive(running);
     }
@@ -581,6 +581,29 @@ public static class ListenerShapes
                 handleException: static _ => { },
                 operation: Work.MapInto(seen),
                 strategy: AsyncConcurrencyStrategy.Parallel()));
+
+    // A13. The form of MapAsync that gives streams returns a pipeline, which is a status.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void MapAsyncToStreamsAsAStatement(StreamSink<int> s, List<int> seen)
+    {
+        s.MapAsync( // SF2001
+            handleException: static _ => { },
+            operation: Work.TaskInto(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+    }
+
+    // A14. A listener of a stream of the pipeline keeps the pipeline.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenToTheResultsOfAPipeline(StreamSink<int> s, List<int> seen)
+    {
+        IListener listener = s.MapAsync(
+                handleException: static _ => { },
+                operation: Work.TaskInto(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel())
+            .ResultsStream.Listen(static _ => { });
+        Probe.Fire(s);
+        GC.KeepAlive(listener);
+    }
 }
 
 public static class Work
@@ -591,6 +614,14 @@ public static class Work
         {
             seen.Add(x);
             return Task.CompletedTask;
+        };
+
+    // The same for the form that gives streams, with the input as the result.
+    public static Func<int, CancellationToken, Task<int>> TaskInto(List<int> seen) =>
+        (x, _) =>
+        {
+            seen.Add(x);
+            return Task.FromResult(x);
         };
 
     // An operation of MapAsync that adds each input to the list.

@@ -784,9 +784,9 @@ public sealed class AsyncTrackedQueueTests
 
         public ControlledOperation<int, int> Operation { get; } = new();
 
-        public string Items => this.status.Items.Sample().ToString();
+        public string Items => this.status.ItemsCell.Sample().ToString();
 
-        public int Count => this.status.Items.Sample().Count;
+        public int Count => this.status.ItemsCell.Sample().Count;
 
         public void Dispose() => this.status.Dispose();
     }

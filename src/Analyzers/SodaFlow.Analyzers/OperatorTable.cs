@@ -280,7 +280,10 @@ internal static class OperatorTable
             "CreateBindableAction",
             "Create",
             "Update",
-            "FromUpdates");
+            "FromUpdates",
+            "ResultsStream",
+            "ErrorsStream",
+            "ProgressStream");
 
     /// <summary>
     ///     The public members of the library with no row, for which the default
@@ -451,7 +454,9 @@ internal static class OperatorTable
             "Construct",
             "FromValue",
             "IsRunning",
+            "IsRunningCell",
             "Items",
+            "ItemsCell",
             "Parallel",
             "Queue",
             "QueuePerGroup",
@@ -459,6 +464,17 @@ internal static class OperatorTable
             "Status",
             "SwitchLatest",
             "UndeliveredError",
+            // The form of MapAsync that gives streams. Each cell of the pipeline has the state of its
+            // inputs. A failure and the options are data. See FiresLater for the two streams.
+            "CancelAllStream",
+            "CancelOnDispose",
+            "CancelWhereStream",
+            "Input",
+            // The state of a MapAsync of a cell. ValueCell has the state of the input cell, because the
+            // state changes in the transaction of the input. A state is data.
+            "Loaded",
+            "Loading",
+            "ValueCell",
             // The data of a custom strategy of MapAsync: an item, a value to start, a step, a result,
             // and an end. Each holds what the pipeline or the strategy gave it, and reads no cell.
             // Match and MatchVoid of an end run one of their functions in the call. Thus, each is in
@@ -489,7 +505,10 @@ internal static class OperatorTable
             // gets, or makes an object of the library from it. The constructor of a timer system
             // also calls Start and Now of its implementation, and the walk follows those calls. The
             // Now of SystemClockTimerSystem calls its function of the time, and the walk follows it.
+            "AsyncFailure",
             "AsyncItem",
+            "AsyncPipelineOptions",
+            "AsyncProgress",
             "BindableFactory",
             "BindableWriteFailure",
             "CollectionEdit",
@@ -710,7 +729,8 @@ internal static class OperatorTable
     ///     the last, and a one-way bindable compares at each refresh. A MapAsync
     ///     pipeline compares each value of <c>cancelMatching</c> with the input of
     ///     each tracked item, when that stream fires, and so does a ListenAsync
-    ///     pipeline. A read in such a comparer is not a read in the block.
+    ///     pipeline. MapAsync of a cell compares as a calm cell does. A read in such a
+    ///     comparer is not a read in the block.
     /// </summary>
     /// <remarks>
     ///     The analyzer does not read this table. The completeness test in the
@@ -722,7 +742,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Calm", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "CreateOneWay", value: ImmutableHashSet.Create("comparer"))
-            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
+            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer", "comparer"))
             .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
 
     /// <summary>
@@ -747,6 +767,15 @@ internal static class OperatorTable
         && parameters.Contains("selector")
         && method.Parameters.Any(static parameter => parameter.Name == "selector")
         && method.Parameters.All(static parameter => parameter.Name != "sortComparer");
+
+    /// <summary>
+    ///     True for a stream of a MapAsync pipeline: its results, its failures, or its progress.
+    ///     The pipeline sends each one in a transaction after that of its input.
+    ///     Thus, the stream has no link to the source of the pipeline, as the
+    ///     result of a defer has none, and the source can come from it.
+    /// </summary>
+    public static bool FiresLater(IPropertySymbol property) =>
+        property.Name is "ResultsStream" or "ErrorsStream" or "ProgressStream";
 
     /// <summary>
     ///     False for an argument of an operator in

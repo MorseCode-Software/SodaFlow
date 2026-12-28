@@ -71,6 +71,11 @@ public sealed class NullArgumentTests
             return Make(name: nameof(ListenStatus), arguments: arguments);
         }
 
+        if (definition == typeof(AsyncPipeline<,>))
+        {
+            return Make(name: nameof(Pipeline), arguments: arguments);
+        }
+
         return definition == typeof(AsyncMapStatus<,>) ? Make(name: nameof(Status), arguments: arguments) : null;
     }
 
@@ -88,6 +93,21 @@ public sealed class NullArgumentTests
 
     private static AsyncConcurrencyStrategy<TInput, TState> Strategy<TInput, TState>() =>
         new UnusedStrategy<TInput, TState>();
+
+    // A pipeline that gives streams, on a stream that never fires. Thus, the operation never runs.
+    private static AsyncPipeline<TInput, TResult> Pipeline<TInput, TResult>() =>
+        Stream.Never<TInput>()
+            .MapAsyncToStreamsImpl(
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                // ReSharper disable once NullableWarningSuppressionIsUsed - The operation never runs.
+                operation: static (_, _) => Task.FromResult<TResult>(default!),
+                strategy: AsyncConcurrencyStrategyFactory.Queue<TInput>(),
+                inputConverter: static v => v,
+                cancelAllStream: null,
+                cancelWhereStream: null,
+                cancelOnDispose: true);
 
     // The status of a map of a stream that never fires. Thus, the operation never runs.
     private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>

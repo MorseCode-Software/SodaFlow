@@ -112,8 +112,8 @@ public class SeveralMergesBenchmarks
             {
                 this.listeners.Add(
                     method == Method.MergeStreams
-                        ? this.rows.Items.MergeStreams(static row => row.Events).Listen(Ignore)
-                        : this.rows.Items.OrElseStreams(static row => row.Events).Listen(Ignore));
+                        ? this.rows.ItemsCell.MergeStreams(static row => row.Events).Listen(Ignore)
+                        : this.rows.ItemsCell.OrElseStreams(static row => row.Events).Listen(Ignore));
             }
         }
 

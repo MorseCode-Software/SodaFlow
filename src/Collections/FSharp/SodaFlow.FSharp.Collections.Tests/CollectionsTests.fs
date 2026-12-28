@@ -524,7 +524,7 @@ type ``Collections Tests``() =
                     incr projections
                     sprintf "row %d" key)
 
-            do! Expect.Sequence([ "row 1"; "row 2" ], List<string>(mapped.Items |> sampleC))
+            do! Expect.Sequence([ "row 1"; "row 2" ], List<string>(mapped.ItemsCell |> sampleC))
             do! Expect.Equal(2, projections.Value)
 
             // An edit that moves no key makes no new object.
@@ -571,10 +571,10 @@ type ``Collections Tests``() =
 
             let merged = ResizeArray<string>()
             let switched = ResizeArray<string>()
-            use _ = mapped.Items |> Cell.orElseStreams selector |> listenS merged.Add
+            use _ = mapped.ItemsCell |> Cell.orElseStreams selector |> listenS merged.Add
 
             use _ =
-                mapped.Items
+                mapped.ItemsCell
                 |> mapC (Seq.map selector >> orElseAllS)
                 |> Cell.switchS
                 |> listenS switched.Add
@@ -623,7 +623,7 @@ type ``Collections Tests``() =
                     incr projections
                     sprintf "row %d" key)
 
-            let first = List<string>(mapped.Items |> sampleC)
+            let first = List<string>(mapped.ItemsCell |> sampleC)
 
             do! Expect.Sequence([ "row 1"; "row 2" ], first)
 
@@ -631,7 +631,7 @@ type ``Collections Tests``() =
             limitCellSink |> sendC 1
             limitCellSink |> sendC 2
 
-            let second = List<string>(mapped.Items |> sampleC)
+            let second = List<string>(mapped.ItemsCell |> sampleC)
 
             do! Expect.Equal(2, projections.Value)
             do! Expect.True(Object.ReferenceEquals(first[1], second[1]), "the same object for key 2")
