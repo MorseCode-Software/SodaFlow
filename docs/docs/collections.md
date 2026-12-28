@@ -423,7 +423,8 @@ receives the identity and the state of each item, as the predicate of `Filter` a
 `SortBy` do.
 
 `Fold` and `FoldByIdentity`, and `fold` and `foldByIdentity` in F#, are the previous names of
-`UnorderedFold` and `UnorderedFoldByIdentity`. They give the same cells. Use the new names.
+`UnorderedFold` and `UnorderedFoldByIdentity`. They give the same cells, and the compiler marks them
+obsolete. Change a call to the new name to clear the warning.
 
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
 `UnorderedFold` cannot express it. Sort the view and read its first key instead. Neither can it
