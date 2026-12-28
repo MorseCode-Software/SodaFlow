@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-windows;net481</TargetFrameworks><OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>14</LangVersion><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);WFO5001;WFAC010;CA1416;CS1591</NoWarn><EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs"/><Compile Include="..\shared\*.cs"/>
+    <PackageReference Include="SodaFlow" Version="6.1.1"/><PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.1"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net481'"><Compile Include="..\shared\net481\*.cs"/></ItemGroup>
+</Project>

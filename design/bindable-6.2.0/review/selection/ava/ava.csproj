@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><LangVersion>14</LangVersion><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS1591;CS0618</NoWarn><EnableDefaultItems>false</EnableDefaultItems><AvaVersion Condition="'$(AvaVersion)'==''">11.3.24</AvaVersion>
+    <BaseIntermediateOutputPath>obj\$(AvaVersion)\</BaseIntermediateOutputPath><OutputPath>bin\$(AvaVersion)\</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs"/><Compile Include="..\shared\*.cs"/>
+    <PackageReference Include="SodaFlow" Version="6.1.1"/><PackageReference Include="SodaFlow.Bindable.ObjectModel" Version="5.1.1"/>
+    <PackageReference Include="Avalonia" Version="$(AvaVersion)"/><PackageReference Include="Avalonia.Headless" Version="$(AvaVersion)"/><PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaVersion)"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(Grid)'!=''"><PackageReference Include="Avalonia.Controls.DataGrid" Version="$(Grid)"/></ItemGroup>
+  <PropertyGroup Condition="'$(Grid)'!=''"><DefineConstants>$(DefineConstants);GRID</DefineConstants></PropertyGroup>
+</Project>
