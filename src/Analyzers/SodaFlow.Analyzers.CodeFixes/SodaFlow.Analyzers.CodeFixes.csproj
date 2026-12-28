@@ -44,6 +44,8 @@
     <ItemGroup>
         <Compile Include="DroppedListenerCodeFixProvider.cs"/>
         <Compile Include="DroppedListener.cs"/>
+        <Compile Include="MemberRenames.cs"/>
+        <Compile Include="ObsoleteRenameCodeFixProvider.cs"/>
     </ItemGroup>
 
 </Project>

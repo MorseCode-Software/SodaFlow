@@ -1041,6 +1041,18 @@ makes itself. `NullElementTests` covers each such C# member, and the F# tests co
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
 at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
 
+### A rename across a major release
+
+A member that a major release renames gets its new name in the minor release before it, and the old name stays beside
+it with `[Obsolete("Use NewName. …")]`. A C# caller then gets CS0618 at each use of the old name. For a rename only,
+where the new member takes the same arguments and gives the same result, add a row to `MemberRenames` in
+`SodaFlow.Analyzers.CodeFixes`: the metadata name of the type that declares the old member, the old name, and the new
+name. `ObsoleteRenameCodeFixProvider` then offers to put in the new name, and its fix of all renames each use in a
+document. A call through an interface binds to the member of the interface, so that interface needs a row of its own.
+`EachRowNamesAnObsoleteMemberAndItsReplacement` fails for a row whose old member is not obsolete or whose new member is
+not there. Do not add a row for an obsolete member whose replacement is a different call: the message must say what to
+write. F# gets FS0044, and no fix.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).

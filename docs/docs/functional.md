@@ -44,7 +44,7 @@ The full set:
 | `MatchVoid(onSome, onNone)` | Both cases, producing nothing. |
 | `MatchSome(onSome)` | Act only when present. |
 | `MatchNone(onNone)` | Act only when absent. |
-| `MatchAsync`, `MatchVoidAsync`, `MatchSomeAsync`, `MatchNoneAsync` | The same, returning `Task`. `MatchAsyncVoid` is obsolete: use `MatchVoidAsync`. |
+| `MatchAsync`, `MatchVoidAsync`, `MatchSomeAsync`, `MatchNoneAsync` | The same, returning `Task`. `MatchAsyncVoid` is obsolete: use `MatchVoidAsync`. In C#, the analyzer offers a fix that puts in the new name. |
 | `Match(state, ...)`, `MatchVoid(state, ...)`, `MatchSome(state, ...)`, `MatchNone(state, ...)` | The same, handing `state` to the function that runs. See [Matching without a closure](#matching-without-a-closure). |
 | `HasValue()` | A plain boolean test, for when matching is overkill. |
 
