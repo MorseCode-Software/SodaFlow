@@ -28,8 +28,6 @@ namespace SodaFlow;
 /// </remarks>
 internal static class PostedListener
 {
-    private static readonly Action NoAction = static () => { };
-
     internal static IListener ListenOnImpl<T>(Stream<T> stream, Action<Action> post, Action<T> handler)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
@@ -66,10 +64,13 @@ internal static class PostedListener
         // The value goes to the post function only when the transaction commits. An after-last
         // action runs after each step of the transaction, still with the lock held. Thus, the
         // queue keeps the sequence of the firings and of the transactions.
+        //
+        // One object for each value is the after-last action and carries the value. Its Run method
+        // is the action that the post function gets. Before, a closure and a delegate made the
+        // commit, a no-op delegate made the discard, and a second closure and delegate made the
+        // posted action.
         internal void Post(T value) =>
-            TransactionInternal.CurrentTransaction().AfterLast(
-                commit: () => this.post(() => this.Run(value)),
-                discard: NoAction);
+            TransactionInternal.CurrentTransaction().AfterLast(new PostedValue(handler: this, value: value));
 
         internal void Stop() => Volatile.Write(location: ref this.isStopped, value: true);
 
@@ -81,6 +82,23 @@ internal static class PostedListener
             }
 
             this.handler(value);
+        }
+
+        // One value on its way to the post function. A failed transaction posts nothing, thus the
+        // discard does nothing.
+        private sealed class PostedValue(in PostedHandler<T> handler, in T value) : ILastAction
+        {
+            private readonly PostedHandler<T> handler = handler;
+
+            private readonly T value = value;
+
+            void ILastAction.Commit(TransactionInternal transaction) => this.handler.post(this.Run);
+
+            void ILastAction.Discard(TransactionInternal transaction)
+            {
+            }
+
+            private void Run() => this.handler.Run(this.value);
         }
     }
 
