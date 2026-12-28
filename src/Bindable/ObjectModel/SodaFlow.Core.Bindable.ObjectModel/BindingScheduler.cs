@@ -499,11 +499,12 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         int ownWaiting = 0;
         JobStack jobs = Jobs;
 
-        foreach (Action action in actions)
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int i = 0; i < actions.Count; i++)
         {
-            if (action.Target is not IPostedRefresh)
+            if (actions[i].Target is not IPostedRefresh)
             {
-                jobs.Waiting.Enqueue(action);
+                jobs.Waiting.Enqueue(actions[i]);
                 ownWaiting++;
             }
         }
