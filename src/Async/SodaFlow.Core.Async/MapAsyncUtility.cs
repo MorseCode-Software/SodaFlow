@@ -518,6 +518,10 @@ public abstract class AsyncMapStatus : IDisposable
 {
     private readonly Action dispose;
 
+    // Null until the first read of IsRunningCell. A calm cell does work at each update of the queue, also
+    // when no code listens to it. Thus, a pipeline whose IsRunningCell no code reads has none.
+    private Cell<bool>? isRunningCell;
+
     // private protected, and not internal: this base is for AsyncMapStatus<TInput> to extend, and
     // an instance of the base alone tracks no items and has no use. AsyncConcurrencyStrategyBase
     // below does the same with an internal constructor.
@@ -525,18 +529,26 @@ public abstract class AsyncMapStatus : IDisposable
         Cell<bool> isRunningCell,
         Action dispose)
     {
-        this.IsRunningCell = isRunningCell;
+        this.EachIsRunningCell = isRunningCell;
         this.dispose = dispose;
     }
 
     /// <summary>
     ///     True while one item or more has Status == Running. An item with the Queued
-    ///     status does not count.
+    ///     status does not count. This cell updates only when its value changes. Thus,
+    ///     each update tells that the pipeline starts to work or stops.
     /// </summary>
-    public Cell<bool> IsRunningCell { get; }
+    public Cell<bool> IsRunningCell => Volatile.Read(ref this.isRunningCell) ?? this.MakeIsRunningCell();
 
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
-    public Cell<bool> IsRunning => this.IsRunningCell;
+    /// <summary>
+    ///     The value of <see cref="IsRunningCell" />. This cell updates at each change
+    ///     of the queue, also when its value stays the same.
+    /// </summary>
+    public Cell<bool> IsRunning => this.EachIsRunningCell;
+
+    // The cell that updates at each change of the queue. This assembly reads it here, because IsRunning is
+    // the old name.
+    internal Cell<bool> EachIsRunningCell { get; }
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
@@ -570,6 +582,14 @@ public abstract class AsyncMapStatus : IDisposable
         // call makes a disposal here sufficient for such a subclass. CA1816 asks for it on each
         // IDisposable type that other types can extend.
         GC.SuppressFinalize(this);
+    }
+
+    // Two threads can make a cell at the same time. The exchange keeps the first one.
+    private Cell<bool> MakeIsRunningCell()
+    {
+        Cell<bool> made = this.EachIsRunningCell.CalmImpl(static (x, y) => x == y);
+
+        return Interlocked.CompareExchange(location1: ref this.isRunningCell, value: made, comparand: null) ?? made;
     }
 }
 

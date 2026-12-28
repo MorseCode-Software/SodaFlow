@@ -610,6 +610,9 @@ that transaction then fails. Only in that case can a transaction on another thre
 transaction and the cancellation. When the transaction that `Dispose` opens fails before the disposal starts, for
 example because a start hook throws, the pipeline is not disposed, and the next call tries again.
 
+`IsRunningCell` of a status is a calm cell, which `IsRunning` is not. A calm cell does work at every update of the queue,
+also when nothing listens to it, so the status makes it at the first read and not at the attach.
+
 A `foreach` over `AsyncItemsSnapshot<TInput>` itself allocates nothing, which is why the page says to use the snapshot
 type itself, for performance. Disposing the status unlinks the pipeline from the source stream, so a later send of the
 source does no work in the pipeline.

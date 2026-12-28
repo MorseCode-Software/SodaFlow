@@ -540,8 +540,8 @@ reads a cancellation stream together with `ItemsCell` or `IsRunningCell` sees th
 with the queue as it was, and the change after it.
 
 The returned status is itself reactive, which makes progress reporting straightforward:
-`IsRunningCell` is a `Cell<bool>`, and `ItemsCell` is a `Cell<AsyncItemsSnapshot<TInput>>`
-describing what is queued and running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever
+`IsRunningCell` is a `Cell<bool>` that updates only when the pipeline starts to work or stops, and
+`ItemsCell` is a `Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever
 you need one; for performance, `foreach` over the snapshot type itself. Bind them directly to your
 UI. Disposing the status stops the pipeline, so a later send of the source starts nothing and leaves
 `ItemsCell` and `IsRunningCell` as they are. With `cancelOnDispose`, disposing also cancels what is
