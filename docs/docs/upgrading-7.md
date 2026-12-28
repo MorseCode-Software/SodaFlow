@@ -54,6 +54,7 @@ to write in each place.
 | `Maybe<IEnumerable<T>>` as the type of the result of `AllSomeOrNone` | `Maybe<IReadOnlyList<T>>`, or `var` | `Maybe<IReadOnlyList<'T>>`, or leave the type out |
 | `value.Ignore()` | `_ = value;`. For a listener, keep it, and dispose it | `ignore value`. For a listener, keep it, and dispose it |
 | `MaybeMonad.Return(value)` | `Maybe.Some(value)` | The same |
+| A type of your own that implements `IMaybe`, `IEither`, or `IEitherOfTwo` to `IEitherOfEight` | Use `Maybe<T>` or an `Either<…>` for the value, wrap your type in one, or define an interface of your own. These interfaces now have an internal member, so a type outside SodaFlow cannot implement them | The same |
 | `Either.GetValueAs<T>().From(either)` | `either.Match<T>(first => first, second => second)`, with one function for each case | `either.Match((fun first -> first :> 'T), (fun second -> second :> 'T))`, with one function for each case |
 | A static call to a removed overload, such as `LoopedCellExtensionMethods.AsCell(loop)`, `CellSinkExtensionMethods.AsCell(sink)`, or `CellExtensionMethods.SwitchC(cell)` | Call it as an extension method, such as `loop.AsCell()`, `sink.AsCell()`, or `cell.SwitchC()` | Not applicable |
 
@@ -62,7 +63,12 @@ to write in each place.
 Some public names now end with the name of their type, as `IsEnabledCell` and `FiringsStream`
 already do. A renamed property stops each use of the old name. A renamed parameter stops only a call
 that names the argument, such as `Merge(stream2, s3: third)`. A call that passes the argument by
-position compiles as before. The analyzer offers a fix that renames each named argument.
+position compiles as before.
+
+In C#, the analyzer has a fix for these renames. Use "Fix all" in the document, the project, or the
+solution, in Visual Studio or Rider. It puts in the new name of each argument in the table, and of
+each argument that 6.0 renamed. It also puts in `IsRunningCell`, `ItemsCell`, `TimeBehavior`, and
+`MatchVoidAsync` where your code uses the old name. F# has no fix: rename by the table.
 
 | Member | Old name | New name |
 | --- | --- | --- |
@@ -108,6 +114,12 @@ The compiler does not find these. Read each, and look for the code that it descr
 - **`DeferredChainLimitException`** comes from the depth of a chain of splits and defers. The
   chains below two items of a split count apart, and the count starts again at each post. A split
   of many items, each of which defers, is at depth two.
+- **`ListenOnce` and `ListenOnceAsync`** (F# `listenOnce` and `listenOnceAsync`) wait for the next
+  firing after a transaction that fails, as `Once` does. Before, the task of `ListenOnceAsync`
+  failed with the exception of that transaction. Now the task does not fail for it, and the sender
+  of the firing gets the exception, as before. The handler of `ListenOnce` runs in the
+  transaction. Thus, it can run for a firing whose transaction then fails, and it runs again at the
+  next firing. Keep that handler free of side effects that a failed transaction cannot undo.
 - **A second send into a stream sink in one transaction** throws `InvalidOperationException` at
   that `Send`, where it threw at the end of `Transaction.Run`. This holds for a sink with no
   function that combines the values. Nothing changes unless your code catches the exception inside
