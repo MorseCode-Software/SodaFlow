@@ -1,4 +1,4 @@
-5.1.3
+5.1.2
 
 Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
 
@@ -7,20 +7,6 @@ WinForms control does after its handle is gone, the exception of the graph was l
 Now, a handler of failed writes gets the exception of the graph at once, and the setter throws the refusal. With no
 handler, the setter throws an AggregateException that holds the exception of the graph first and the refusal second.
 (#512)
-
-5.1.2
-
-Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
-
-Fixed: a list box or a combo box keeps its selection when one transaction gives it a new list and a new selected item.
-Before, the control got the list first, and wrote null because the list did not hold its old item. The null went into
-the graph and replaced the new item. Avalonia also did this where the item came first. Now a value that the view can
-only read updates before a value that the view can write, in the job of one transaction. And while a control applies a
-value, its write to a different value does not reach the graph where that value has an update on its way.
-
-Fixed: a handler of ListenOn and a bindable value that use one SynchronizationContextBindingScheduler run in one job for
-each transaction, as the documentation says. Before, the handler came in a second job, and other work of the message
-loop could run between the two.
 
 5.1.1
 

@@ -1,9 +1,9 @@
-5.1.3
+5.1.2
 
-Requires SodaFlow.Bindable.ObjectModel.Core 5.1.3 or later, which ships in the same release, SodaFlow 6.x, and
+Requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later, which ships in the same release, SodaFlow 6.x, and
 SodaFlow.Functional 4.x.
 
-Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.1.3 or later. That version keeps the exception of the
+Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later. That version keeps the exception of the
 graph where the setter of a two-way value threw and the context then refused the post of its refresh, as a WinForms
 control does after its handle is gone. With no handler of failed writes, the setter then throws an AggregateException,
 and not only the refusal. (#512)
