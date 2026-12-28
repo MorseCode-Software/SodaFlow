@@ -45,7 +45,9 @@ at once, and fails if the analyzer got slower by the median of those runners; se
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
 `dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its numbers are only
 meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
-close to the limit does not settle what CI will decide.
+close to the limit does not settle what CI will decide. While the tree releases a later major than the samples pin, the
+timing skips the samples workload and says so in its summary, but it still compiles the samples against their pinned
+packages, so a real compile error in them still fails it.
 
 To build the documentation site, follow [docs/README.md](docs/README.md).
 
@@ -687,6 +689,28 @@ value. The listener ignores the change of that transaction, because the sample h
 fails publishes no sample. Then the list samples `ItemsCell` and clears the queue in one transaction, thus it applies no
 change two times. After `Dispose`, the job does nothing, and the list keeps its last content for a control that reads it
 while it unbinds.
+
+### The validated value
+
+The `CreateTwoWay` overloads with an `errorsCell` give an `IValidatedBindableValue<T>`. It holds an inner two-way value
+from `ToTwoWayImpl`, with no change to the two-way value, and raises the `PropertyChanged` of that value again, with
+itself as the sender. Thus, an edit whose errors do not change costs what a two-way value costs.
+`ValidatedBindableValueAllocationTests` holds this.
+
+The listener on `errorsCell` runs in the transaction, as the listener of the bindable list does. It keeps the errors as
+the errors of the open transaction, and registers a last action. The commit of that action moves them to the committed
+errors, and asks for a post after the transaction releases its lock. The discard drops them, thus a transaction that
+fails raises nothing. The post has no transaction, thus it comes after the batch of the transaction, and after each post
+that `Immediate` holds for that transaction. The job takes the committed errors, compares their strings with the errors
+that it has, and sets one field before it raises `ErrorsChanged` for `"Value"`.
+
+The errors do not go into the batch. `RunMixedBatch` runs each read-only refresh before the refreshes of writable
+values, thus a refresh of the errors in the batch comes before the value. A control must validate the value that it
+shows. The cost is a second job for each transaction that changes the errors, and a handler of `PropertyChanged` of the
+value reads the errors from before that transaction.
+
+The follow-up is option 2 of the design: a refresh kind that runs after the writable refreshes of the batch. That gives
+one job again, with no change to the API. It changes `BindingScheduler.cs`, thus it waits for the fix of B177 and B192.
 
 ## Reactive collections
 

@@ -20,6 +20,13 @@ internal static partial class BindableCoreExtensionMethods
     /// </remarks>
     internal const int MaxOperationsOfAJob = 64;
 
+    /// <summary>These are cached, thus a job allocates only the arguments of each operation.</summary>
+    private static readonly NotifyCollectionChangedEventArgs ListResetEventArgs =
+        new(NotifyCollectionChangedAction.Reset);
+
+    private static readonly PropertyChangedEventArgs ListCountChangedEventArgs = new(nameof(ICollection.Count));
+    private static readonly PropertyChangedEventArgs ListIndexerChangedEventArgs = new("Item[]");
+
     /// <summary>Shows a list that SodaFlow keeps to a list control.</summary>
     internal static IBindableList<T> ToBindableListImpl<T>(this ReactiveList<T> list, IBindingScheduler scheduler) =>
         new BindableList<T>(list: list, scheduler: scheduler);
@@ -56,13 +63,6 @@ internal static partial class BindableCoreExtensionMethods
     private sealed class BindableList<T>
         : IBindableList<T>, IList, ILastAction, IReadOnlyRefresh
     {
-        /// <summary>These are cached, thus a job allocates only the arguments of each operation.</summary>
-        private static readonly NotifyCollectionChangedEventArgs ResetEventArgs =
-            new(NotifyCollectionChangedAction.Reset);
-
-        private static readonly PropertyChangedEventArgs CountChangedEventArgs = new("Count");
-        private static readonly PropertyChangedEventArgs IndexerChangedEventArgs = new("Item[]");
-
         /// <summary>
         ///     The changes that committed and that no job took. The lock of this queue
         ///     also guards <see cref="uncommitted" />.
@@ -210,11 +210,13 @@ internal static partial class BindableCoreExtensionMethods
 
         void IList.Clear() => throw ReadOnly();
 
+        // ReSharper disable NullableWarningSuppressionIsUsed - IsItem lets null through only when T admits null.
         bool IList.Contains(object? value) =>
             IsItem(value) && Contains(content: this.Content("IList.Contains"), item: (T)value!);
 
         int IList.IndexOf(object? value) =>
             IsItem(value) ? IndexOf(content: this.Content("IList.IndexOf"), item: (T)value!) : -1;
+        // ReSharper restore NullableWarningSuppressionIsUsed
 
         void IList.Insert(int index, object? value) => throw ReadOnly();
 
@@ -241,6 +243,7 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         // A value of an incorrect type is not in the list, as for List<T>.
+        // ReSharper disable once CompareNonConstrainedGenericWithNull - This asks if T admits null.
         private static bool IsItem(object? value) => value is T || (value == null && default(T) == null);
 
         private static bool Contains(IReadOnlyList<T> content, T item) => IndexOf(content: content, item: item) >= 0;
@@ -510,7 +513,7 @@ internal static partial class BindableCoreExtensionMethods
                 {
                 }
 
-                this.CollectionChanged?.Invoke(sender: this, e: ResetEventArgs);
+                this.CollectionChanged?.Invoke(sender: this, e: ListResetEventArgs);
             }
             else
             {
@@ -528,10 +531,10 @@ internal static partial class BindableCoreExtensionMethods
 
             if (this.items.Count != countBefore)
             {
-                this.PropertyChanged?.Invoke(sender: this, e: CountChangedEventArgs);
+                this.PropertyChanged?.Invoke(sender: this, e: ListCountChangedEventArgs);
             }
 
-            this.PropertyChanged?.Invoke(sender: this, e: IndexerChangedEventArgs);
+            this.PropertyChanged?.Invoke(sender: this, e: ListIndexerChangedEventArgs);
         }
 
         /// <summary>
@@ -559,7 +562,7 @@ internal static partial class BindableCoreExtensionMethods
                     this.items.AddRange(change.ResetItems);
                     this.EndTheChangesWhereNoneIsLeft();
 
-                    return ResetEventArgs;
+                    return ListResetEventArgs;
                 }
 
                 if (this.nextOperation < change.Operations.Count)
@@ -599,7 +602,7 @@ internal static partial class BindableCoreExtensionMethods
                             action: NotifyCollectionChangedAction.Add,
                             changedItem: operation.Item,
                             index: operation.Index)
-                        : ResetEventArgs;
+                        : ListResetEventArgs;
                 case ListOperationKind.Remove:
                     this.items.RemoveAt(operation.Index);
 
@@ -608,7 +611,7 @@ internal static partial class BindableCoreExtensionMethods
                             action: NotifyCollectionChangedAction.Remove,
                             changedItem: operation.Item,
                             index: operation.Index)
-                        : ResetEventArgs;
+                        : ListResetEventArgs;
                 case ListOperationKind.Move:
                     this.items.RemoveAt(operation.OldIndex);
                     this.items.Insert(index: operation.Index, item: operation.Item);
@@ -619,7 +622,7 @@ internal static partial class BindableCoreExtensionMethods
                             changedItem: operation.Item,
                             index: operation.Index,
                             oldIndex: operation.OldIndex)
-                        : ResetEventArgs;
+                        : ListResetEventArgs;
                 case ListOperationKind.Replace:
                     this.items[operation.Index] = operation.Item;
 
@@ -629,7 +632,7 @@ internal static partial class BindableCoreExtensionMethods
                             newItem: operation.Item,
                             oldItem: operation.OldItem,
                             index: operation.Index)
-                        : ResetEventArgs;
+                        : ListResetEventArgs;
                 default:
                     throw new InvalidOperationException("A list operation has a kind that this code does not know.");
             }

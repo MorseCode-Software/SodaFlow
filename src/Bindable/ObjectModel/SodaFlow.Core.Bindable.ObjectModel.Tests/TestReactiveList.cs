@@ -96,9 +96,11 @@ internal sealed class TestReactiveList<T>
             this.itemsCellSink.Send(items);
         });
 
+#pragma warning disable CA2263 // The reference assemblies of net472 do not have the generic CreateDelegate.
     private static TDelegate Factory<TDelegate>(Type type, string name)
         where TDelegate : Delegate =>
         (TDelegate)(type.GetMethod(name: name, bindingAttr: Internal)
                     ?? throw new InvalidOperationException($"{type.Name} has no member {name}."))
             .CreateDelegate(typeof(TDelegate));
+#pragma warning restore CA2263
 }

@@ -1,3 +1,9 @@
+// The reference assemblies of net472 do not have the read of the bytes that a thread allocated. Thus,
+// these tests are for the newer targets only, and the file is empty on net472. The list is the same code
+// on each target.
+
+#if NET
+
 using System;
 using System.Collections.Specialized;
 using System.Linq;
@@ -9,9 +15,6 @@ using L = SodaFlow.Bindable.ObjectModel.Tests.TestReactiveList<string>;
 
 namespace SodaFlow.Bindable.ObjectModel.Tests;
 
-#if NET
-// The reference assemblies of net472 do not have the read of the bytes that a thread allocated. Thus,
-// these tests are for the newer target only. The list is the same code on each target.
 /// <summary>
 ///     Holds the bytes of one job of a bindable list on the binding thread: the
 ///     arguments of the event of each operation, and nothing else.
@@ -85,11 +88,9 @@ public sealed class BindableListAllocationTests
     // The bytes of the arguments of one move, as the list makes them.
     private static long BytesOfTheArguments(string item)
     {
-        NotifyCollectionChangedEventArgs? last = null;
-
         for (int index = 0; index < WarmUpJobs; index++)
         {
-            last = new NotifyCollectionChangedEventArgs(
+            _ = new NotifyCollectionChangedEventArgs(
                 action: NotifyCollectionChangedAction.Move,
                 changedItem: item,
                 index: Rows - 1,
@@ -97,7 +98,8 @@ public sealed class BindableListAllocationTests
         }
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        last = new NotifyCollectionChangedEventArgs(
+
+        NotifyCollectionChangedEventArgs last = new(
             action: NotifyCollectionChangedAction.Move,
             changedItem: item,
             index: Rows - 1,

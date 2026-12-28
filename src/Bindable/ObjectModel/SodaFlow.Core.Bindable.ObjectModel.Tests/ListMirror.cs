@@ -137,12 +137,14 @@ internal sealed class ListMirror<T> : IDisposable
                 }
 
                 break;
-            default:
+            case NotifyCollectionChangedAction.Reset:
                 this.Add("Reset");
                 this.items.Clear();
                 this.items.AddRange(this.rows);
 
                 break;
+            default:
+                throw new InvalidOperationException("An event of a bindable list has a known action.");
         }
 
         if (!this.items.SequenceEqual(this.rows))
@@ -153,6 +155,7 @@ internal sealed class ListMirror<T> : IDisposable
         this.Applied?.Invoke(e);
     }
 
+    // ReSharper disable once MergeIntoPattern - A list pattern needs System.Index, which net472 does not have.
     private static T Single(System.Collections.IList? changed) =>
         changed is { Count: 1 } && changed[0] is T item
             ? item

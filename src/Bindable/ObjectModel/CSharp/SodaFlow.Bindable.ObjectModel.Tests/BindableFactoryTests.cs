@@ -723,6 +723,151 @@ public sealed class BindableFactoryTests
     ///     scheduler.
     ///     Thus, the bindable in the test continues to operate.
     /// </summary>
+    // Each member with an errors cell gives the scheduler of the factory to the errors also. The value
+    // gets the errors of the graph, and the view writes into the graph.
+    [Test]
+    [Arguments(Overload.Edits)]
+    [Arguments(Overload.EditsWithAComparer)]
+    [Arguments(Overload.Sink)]
+    [Arguments(Overload.SinkWithAComparer)]
+    public async Task ValidatedTwoWayUsesTheInjectedScheduler(Overload overload)
+    {
+        RecordingScheduler scheduler = new();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink<IReadOnlyList<string>>([]);
+
+        using IValidatedBindableValue<int> b = CreateValidated(
+            factory: new BindableFactory(scheduler),
+            overload: overload,
+            cellSink: cellSink,
+            errorsCell: errorsCellSink,
+            comparer: EqualityComparer<int>.Default);
+
+        List<string> errorsChanged = [];
+        b.ErrorsChanged += (_, e) => errorsChanged.Add(e.PropertyName ?? string.Empty);
+
+        errorsCellSink.Send(["Wrong."]);
+        int postsOfTheErrors = scheduler.Posts;
+        cellSink.Send(1);
+
+        await Assert.That(postsOfTheErrors).IsEqualTo(1);
+        await Assert.That(errorsChanged).IsEquivalentTo(expected: ["Value"], ordering: CollectionOrdering.Matching);
+        await Assert.That(b.HasErrors).IsTrue();
+        await Assert.That(b.Value).IsEqualTo(1);
+        await Assert.That(scheduler.Posts).IsGreaterThan(postsOfTheErrors);
+    }
+
+    [Test]
+    [Arguments(Overload.EditsWithAComparer)]
+    [Arguments(Overload.SinkWithAComparer)]
+    public async Task ValidatedTwoWayUsesTheSuppliedComparer(Overload overload)
+    {
+        CountingComparer comparer = new();
+        CellSink<int> cellSink = Cell.CreateSink(0);
+
+        using IValidatedBindableValue<int> b = CreateValidated(
+            factory: Factory(),
+            overload: overload,
+            cellSink: cellSink,
+            errorsCell: Cell.Constant<IReadOnlyList<string>>([]),
+            comparer: comparer);
+
+        cellSink.Send(1);
+
+        await Assert.That(b.Value).IsEqualTo(1);
+        await Assert.That(comparer.Calls).IsGreaterThan(0);
+    }
+
+    // As for each other two-way member, the value gets the handler of the factory.
+    [Test]
+    [Arguments(Overload.Edits)]
+    [Arguments(Overload.EditsWithAComparer)]
+    [Arguments(Overload.Sink)]
+    [Arguments(Overload.SinkWithAComparer)]
+    public async Task EachValidatedTwoWayValueGetsTheHandlerOfTheFactory(Overload overload)
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        List<BindableWriteFailure> failures = [];
+        BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+
+        // The listeners keep the maps linked, thus a send into a sink runs its map.
+        using IListener cellListener = cellSink.Map(v => v < 0 ? throw defect : v).Listen(static _ => { });
+        using IListener editsListener = editsStreamSink.Map(v => v < 0 ? throw defect : v).Listen(static _ => { });
+
+        using IValidatedBindableValue<int> b = CreateValidated(
+            factory: factory,
+            overload: overload,
+            cellSink: cellSink,
+            errorsCell: Cell.Constant<IReadOnlyList<string>>([]),
+            comparer: EqualityComparer<int>.Default,
+            editsStreamSink: editsStreamSink);
+
+        b.Value = -1;
+
+        object?[] expected = [-1];
+
+        await Assert.That(failures.ConvertAll(static failure => failure.Value))
+            .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments(Overload.EditsWithAComparer)]
+    [Arguments(Overload.SinkWithAComparer)]
+    public async Task ValidatedTwoWayRejectsANullComparer(Overload overload) =>
+        await Assert.That(() => CreateValidated(
+                factory: Factory(),
+                overload: overload,
+                cellSink: Cell.CreateSink(0),
+                errorsCell: Cell.Constant<IReadOnlyList<string>>([]),
+                // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                comparer: null!))
+            .ThrowsExactly<ArgumentNullException>()
+            .WithParameterName("comparer");
+
+    [Test]
+    [Arguments(Overload.Edits)]
+    [Arguments(Overload.EditsWithAComparer)]
+    [Arguments(Overload.Sink)]
+    [Arguments(Overload.SinkWithAComparer)]
+    public async Task ValidatedTwoWayRejectsANullErrorsCell(Overload overload) =>
+        await Assert.That(() => CreateValidated(
+                factory: Factory(),
+                overload: overload,
+                cellSink: Cell.CreateSink(0),
+                // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                errorsCell: null!,
+                comparer: EqualityComparer<int>.Default))
+            .ThrowsExactly<ArgumentNullException>()
+            .WithParameterName("errorsCell");
+
+    // Calls one member with an errors cell. The members with an edits stream sink show the cell sink, and
+    // send the writes of the view into the stream sink.
+    private static IValidatedBindableValue<int> CreateValidated(
+        IBindableFactory factory,
+        Overload overload,
+        CellSink<int> cellSink,
+        Cell<IReadOnlyList<string>> errorsCell,
+        IEqualityComparer<int> comparer,
+        StreamSink<int>? editsStreamSink = null) =>
+        overload switch
+        {
+            Overload.Edits => factory.CreateTwoWay(
+                cell: cellSink,
+                editsStreamSink: editsStreamSink ?? Stream.CreateSink<int>(),
+                errorsCell: errorsCell),
+            Overload.EditsWithAComparer => factory.CreateTwoWay(
+                cell: cellSink,
+                editsStreamSink: editsStreamSink ?? Stream.CreateSink<int>(),
+                comparer: comparer,
+                errorsCell: errorsCell),
+            Overload.Sink => factory.CreateTwoWay(cellSink: cellSink, errorsCell: errorsCell),
+            Overload.SinkWithAComparer =>
+                factory.CreateTwoWay(cellSink: cellSink, comparer: comparer, errorsCell: errorsCell),
+            _ => throw new ArgumentOutOfRangeException(nameof(overload))
+        };
+
     // The list posts each change through the scheduler of the factory, and the control gets one event
     // for each operation.
     [Test]
@@ -772,7 +917,7 @@ public sealed class BindableFactoryTests
                     initialItems: [new Item<int, string>(identity: 1, state: "a")])
                 .Map(project: static key => "row " + key.ToString(CultureInfo.InvariantCulture));
 
-        IBindableFactory factory = new BindableFactory(BindingScheduler.Immediate);
+        BindableFactory factory = new(BindingScheduler.Immediate);
         using IBindableList<object> rows = factory.CreateList(rowsList);
 
         await Assert.That(rows[0]).IsEqualTo("row 1");
@@ -781,6 +926,15 @@ public sealed class BindableFactoryTests
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
     [Test]
     public async Task TheFactoryIsSealed() => await Assert.That(typeof(BindableFactory).IsSealed).IsTrue();
+
+    /// <summary>The four members of the factory that take an errors cell.</summary>
+    public enum Overload
+    {
+        Edits,
+        EditsWithAComparer,
+        Sink,
+        SinkWithAComparer
+    }
 
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class RecordingScheduler : IBindingScheduler
