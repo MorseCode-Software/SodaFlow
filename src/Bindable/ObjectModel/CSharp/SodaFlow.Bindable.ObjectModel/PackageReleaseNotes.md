@@ -1,3 +1,10 @@
+6.0.0
+
+Requires SodaFlow.Bindable.ObjectModel.Core 6.x, SodaFlow 7.x, and SodaFlow.Functional 5.x, which ship in the same
+release.
+
+This is a major release. Each breaking change below starts with BREAKING.
+
 5.1.1
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same

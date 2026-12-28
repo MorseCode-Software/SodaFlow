@@ -1,3 +1,9 @@
+7.0.0
+
+Requires SodaFlow.Core 7.0.0 or later, which ships in the same release.
+
+This is a major release. Each breaking change below starts with BREAKING.
+
 6.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
