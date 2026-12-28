@@ -68,6 +68,7 @@
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
         <Compile Include="TestReactiveList.cs"/>
         <Compile Include="ThreadPerActionScheduler.cs"/>
+        <Compile Include="ValidatedBindableValueAllocationTests.cs"/>
         <Compile Include="ValidatedBindableValueTests.cs"/>
     </ItemGroup>
 
