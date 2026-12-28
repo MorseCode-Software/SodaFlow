@@ -94,6 +94,166 @@ internal static class CodeFixHarness
         return offers;
     }
 
+    /// <summary>
+    ///     Gives each fix that the provider offers, for each diagnostic of the
+    ///     compiler with the given id on the sample, in the order of the source.
+    /// </summary>
+    /// <param name="provider">The code fix provider.</param>
+    /// <param name="source">The sample, which the fixes change.</param>
+    /// <param name="libraries">The library assemblies that the sample references.</param>
+    /// <param name="diagnosticId">The id of the diagnostic of the compiler, such as CS0618.</param>
+    /// <returns>The fixes, each with the sample as the fix leaves it.</returns>
+    /// <remarks>
+    ///     Each result must compile, must have one diagnostic with the id less
+    ///     than the sample, and must have no other warning that the sample did
+    ///     not have.
+    /// </remarks>
+    public static async Task<IReadOnlyList<Offer>> CompilerOffers(
+        CodeFixProvider provider,
+        string source,
+        IEnumerable<Assembly> libraries,
+        string diagnosticId)
+    {
+        Document document = Open(source: source, libraries: libraries, languageVersion: LanguageVersion.Preview);
+
+        Compilation compilation =
+            await document.Project.GetCompilationAsync().ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The sample has no compilation.");
+
+        ThrowOnErrors(compilation: compilation, what: "The sample");
+
+        Diagnostic[] reports = CompilerReports(compilation: compilation, diagnosticId: diagnosticId);
+        string[] warnings = [.. Warnings(compilation).Where(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal))];
+        List<Offer> offers = [];
+
+        for (int report = 0; report < reports.Length; report++)
+        {
+            List<CodeAction> actions = [];
+
+            await provider.RegisterCodeFixesAsync(
+                    new CodeFixContext(
+                        document: document,
+                        diagnostic: reports[report],
+                        registerCodeFix: (action, _) => actions.Add(action),
+                        cancellationToken: CancellationToken.None))
+                .ConfigureAwait(false);
+
+            foreach (CodeAction action in actions)
+            {
+                string what =
+                    $"The fix '{action.Title}' of the {diagnosticId} at line {reports[report].Location.GetLineSpan().StartLinePosition.Line + 1}";
+
+                (string text, int left) = await ApplyToCompiler(
+                        document: document,
+                        action: action,
+                        diagnosticId: diagnosticId,
+                        what: what,
+                        warningsBefore: warnings)
+                    .ConfigureAwait(false);
+
+                if (left != reports.Length - 1)
+                {
+                    throw new InvalidOperationException($"{what} leaves {left} of {reports.Length}:\n{text}");
+                }
+
+                offers.Add(new Offer(report: report, title: action.Title, key: action.EquivalenceKey, result: text));
+            }
+        }
+
+        return offers;
+    }
+
+    /// <summary>
+    ///     Applies the fix of all the diagnostics of the compiler with the given
+    ///     id in the document, as an editor does.
+    /// </summary>
+    /// <param name="provider">The code fix provider.</param>
+    /// <param name="source">The sample, which the fix changes.</param>
+    /// <param name="libraries">The library assemblies that the sample references.</param>
+    /// <param name="diagnosticId">The id of the diagnostic of the compiler.</param>
+    /// <param name="equivalenceKey">The key of the fix.</param>
+    /// <returns>The sample after the fix, and the count of the diagnostics with the id that it leaves.</returns>
+    public static async Task<(string Text, int Left)> CompilerFixAll(
+        CodeFixProvider provider,
+        string source,
+        IEnumerable<Assembly> libraries,
+        string diagnosticId,
+        string equivalenceKey)
+    {
+        Document document = Open(source: source, libraries: libraries, languageVersion: LanguageVersion.Preview);
+
+        Compilation compilation =
+            await document.Project.GetCompilationAsync().ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The sample has no compilation.");
+
+        string[] warnings = [.. Warnings(compilation).Where(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal))];
+
+        FixAllContext context = new(
+            document: document,
+            codeFixProvider: provider,
+            scope: FixAllScope.Document,
+            codeActionEquivalenceKey: equivalenceKey,
+            diagnosticIds: [diagnosticId],
+            fixAllDiagnosticProvider: new CompilerDiagnostics(diagnosticId),
+            cancellationToken: CancellationToken.None);
+
+        CodeAction action =
+            await (provider.GetFixAllProvider() ?? throw new InvalidOperationException("The provider has no fix of all."))
+                .GetFixAsync(context)
+                .ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The fix of all gives no change.");
+
+        return await ApplyToCompiler(
+                document: document,
+                action: action,
+                diagnosticId: diagnosticId,
+                what: $"The fix of all {diagnosticId}",
+                warningsBefore: warnings)
+            .ConfigureAwait(false);
+    }
+
+    // The diagnostics of the compiler with the id, in the order of the source.
+    private static Diagnostic[] CompilerReports(Compilation compilation, string diagnosticId) =>
+    [
+        .. compilation.GetDiagnostics()
+            .Where(diagnostic => diagnostic.Id == diagnosticId)
+            .OrderBy(static diagnostic => diagnostic.Location.SourceSpan.Start)
+    ];
+
+    // The text of the document after the fix, and the count of the diagnostics with the id that it
+    // leaves. The result must compile, and must have no warning with another id that the sample did
+    // not have.
+    private static async Task<(string Text, int Left)> ApplyToCompiler(
+        TextDocument document,
+        CodeAction action,
+        string diagnosticId,
+        string what,
+        IReadOnlyCollection<string> warningsBefore)
+    {
+        ImmutableArray<CodeActionOperation> operations = await action.GetOperationsAsync(CancellationToken.None).ConfigureAwait(false);
+
+        Document result =
+            operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)
+            ?? throw new InvalidOperationException($"{what} removes the document.");
+
+        Compilation compilation =
+            await result.Project.GetCompilationAsync().ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"{what} has no compilation.");
+
+        SourceText text = await result.GetTextAsync().ConfigureAwait(false);
+
+        ThrowOnErrors(compilation: compilation, what: what);
+
+        if (Warnings(compilation)
+                .FirstOrDefault(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal) && !warningsBefore.Contains(warning))
+            is { } added)
+        {
+            throw new InvalidOperationException($"{what} adds a warning: {added}\n{text}");
+        }
+
+        return (text.ToString(), CompilerReports(compilation: compilation, diagnosticId: diagnosticId).Length);
+    }
+
     private static Document Open(string source, IEnumerable<Assembly> libraries, LanguageVersion languageVersion)
     {
         // The references of the analyzer harness: the platform, and the libraries.
@@ -160,6 +320,40 @@ internal static class CodeFixHarness
         compilation.GetDiagnostics()
             .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning)
             .Select(static diagnostic => diagnostic.Id + " " + diagnostic.GetMessage());
+
+    // Gives a fix of all the diagnostics of the compiler with one id. An editor takes them from the
+    // compilation, as this does.
+    private sealed class CompilerDiagnostics(in string diagnosticId) : FixAllContext.DiagnosticProvider
+    {
+        private readonly string diagnosticId = diagnosticId;
+
+        public override async Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken)
+        {
+            Compilation compilation =
+                await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The document has no compilation.");
+
+            SyntaxTree? tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+
+            return CompilerReports(compilation: compilation, diagnosticId: this.diagnosticId)
+                .Where(diagnostic => diagnostic.Location.SourceTree == tree);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken) =>
+            Task.FromResult(Enumerable.Empty<Diagnostic>());
+
+        public override async Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            List<Diagnostic> all = [];
+
+            foreach (Document document in project.Documents)
+            {
+                all.AddRange(await this.GetDocumentDiagnosticsAsync(document: document, cancellationToken: cancellationToken).ConfigureAwait(false));
+            }
+
+            return all;
+        }
+    }
 
     /// <summary>A fix that a provider offers for one report.</summary>
     /// <param name="report">The index of the report, in the order of the source.</param>
