@@ -10,7 +10,9 @@ namespace SodaFlow.Analyzers.Timing;
 ///     Times the loop analyzer of two commits. The target Time-Analyzer of
 ///     build.cake runs the command "measure" for each round in a new process, and
 ///     then the command "compare". The command "compare" can read the rounds of
-///     more than one job, with one "--results" for each job.
+///     more than one job, with one "--results" for each job. Before the rounds,
+///     the target runs the command "skipped-projects" and restores each project
+///     that it writes.
 /// </summary>
 file static class Program
 {
@@ -22,7 +24,9 @@ file static class Program
         {
             "measure" => await Measure(options).ConfigureAwait(false),
             "compare" => Compare(options),
-            _ => throw new ArgumentException("The first argument must be \"measure\" or \"compare\".")
+            "skipped-projects" => SkippedProjects(options),
+            _ => throw new ArgumentException(
+                "The first argument must be \"measure\", \"compare\", or \"skipped-projects\".")
         };
     }
 
@@ -39,7 +43,7 @@ file static class Program
                     })
         ];
 
-        ImmutableArray<Sample> samples =
+        RoundResult result =
             await Measurement.Run(
                     sides: sides,
                     repository: options.One("repository"),
@@ -51,8 +55,31 @@ file static class Program
 
         await File.WriteAllLinesAsync(
                 path: options.One("output"),
-                contents: [Sample.Header, .. samples.Select(static sample => sample.ToLine())])
+                contents: [Sample.Header, .. result.Samples.Select(static sample => sample.ToLine())])
             .ConfigureAwait(false);
+
+        // The file is there also when the round skips no workload. Thus, each round file has a file of
+        // skips next to it.
+        await File.WriteAllLinesAsync(
+                path: options.One("skipped"),
+                contents: [Skip.Header, .. result.Skips.Select(static skip => skip.ToLine())])
+            .ConfigureAwait(false);
+
+        return 0;
+    }
+
+    // Each project of a workload that the timing skips. The target restores them, because the check
+    // of a skipped workload compiles it against the packages that its projects pin.
+    private static int SkippedProjects(Arguments options)
+    {
+        string repository = options.One("repository");
+
+        foreach (string project in Workload.All
+                     .Where(workload => !workload.PackagesBehind(repository).IsEmpty)
+                     .SelectMany(workload => workload.ProjectFiles(repository)))
+        {
+            Console.WriteLine(project);
+        }
 
         return 0;
     }
@@ -72,6 +99,14 @@ file static class Program
                                 .Order(StringComparer.Ordinal)
                                 .SelectMany(static file => File.ReadLines(file).Skip(1))
                                 .Select(Sample.Parse)
+                        ],
+                        Skips:
+                        [
+                            .. Directory.GetFiles(path: folder, searchPattern: "*.skipped")
+                                .Order(StringComparer.Ordinal)
+                                .SelectMany(static file => File.ReadLines(file).Skip(1))
+                                .Select(Skip.Parse)
+                                .Distinct()
                         ]))
         ];
 
@@ -83,6 +118,9 @@ file static class Program
         double thresholdPercent = options.Number("threshold-percent");
         double floorMilliseconds = options.Number("floor-ms");
 
+        // First, because it fails when the jobs do not agree on a skip.
+        ImmutableArray<Skip> skips = Comparison.Skipped(jobs);
+
         ImmutableArray<WorkloadResult> results =
             Comparison.Compare(
                 jobs: jobs,
@@ -92,6 +130,7 @@ file static class Program
         string report =
             Comparison.Report(
                 results: results,
+                skips: skips,
                 thresholdPercent: thresholdPercent,
                 floorMilliseconds: floorMilliseconds);
 
