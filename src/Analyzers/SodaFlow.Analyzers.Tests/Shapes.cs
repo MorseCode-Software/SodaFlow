@@ -13544,6 +13544,22 @@ public static class Shapes
     public static Cell<int> Ag70MapAsyncItemsOfALinkedSourceAsTheClose() =>
         Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = l.Updates().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.ItemsCell.Map(items => items.Count); });
 
+    // S15892. A13. The results of a pipeline come in a transaction after that of its input. Thus, the source of the pipeline can come from them, with no cycle.
+    public static Cell<int> A13ResultsOfAPipelineOfTheLoopAsTheClose() =>
+        Stream.Loop<int>().WithoutCaptures(l => S.OrElse(l).MapAsync(handleException: _ => { }, operation: (v, _) => Task.FromResult(v), strategy: AsyncConcurrencyStrategy.Parallel()).ResultsStream).Hold(0);
+
+    // S15893. A13. The same for the failures.
+    public static Cell<int> A13ErrorsOfAPipelineOfTheLoopAsTheClose() =>
+        Stream.Loop<int>().WithoutCaptures(l => S.OrElse(l).MapAsync(handleException: _ => { }, operation: (v, _) => Task.FromResult(v), strategy: AsyncConcurrencyStrategy.Parallel()).ErrorsStream.Map(f => f.Input)).Hold(0);
+
+    // S15894. A13. The same with the pipeline in a local.
+    public static Cell<int> A13ResultsOfAPipelineInALocalAsTheClose() =>
+        Stream.Loop<int>().WithoutCaptures(l => { AsyncPipeline<int, int> pipeline = S.OrElse(l).MapAsync(handleException: _ => { }, operation: (v, _) => Task.FromResult(v), strategy: AsyncConcurrencyStrategy.Parallel()); return pipeline.ResultsStream; }).Hold(0);
+
+    // S15895. A13. The items of the pipeline are a map of a hold of its source, as those of the form with sinks. Thus, a close with them is a cycle.
+    public static Cell<int> A13ItemsOfAPipelineOfTheLoopAsTheClose() =>
+        Cell.Loop<int>().WithoutCaptures(l => l.Updates().MapAsync(handleException: _ => { }, operation: (v, _) => Task.FromResult(v), strategy: AsyncConcurrencyStrategy.Parallel()).ItemsCell.Map(items => items.Count));
+
     // S3051. IsRunningCell of a map through a task from a source with no link, as the close, has no cycle.
     public static Cell<int> Ag70MapAsyncIsRunningOfAPlainSourceAsTheClose() =>
         Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = S.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.IsRunningCell.Map(r => r ? 1 : 0); });

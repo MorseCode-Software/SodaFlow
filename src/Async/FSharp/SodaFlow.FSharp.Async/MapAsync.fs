@@ -790,6 +790,241 @@ let listenAsyncWithInputConverter
         cancelOnDispose
         source
 
+/// <summary>
+///     The optional parts of a pipeline that the <c>mapAsyncWithOptionsS</c> functions make. Change a
+///     copy of <c>AsyncPipelineOptions.defaults</c>, thus you give only the parts that you change.
+/// </summary>
+/// <typeparam name="TInput">The type of the input values.</typeparam>
+[<NoComparison; NoEquality>]
+type AsyncPipelineOptions<'TInput> =
+    {
+        /// <summary>
+        ///     <c>Some</c> stream where each send cancels each item that the pipeline tracks, Queued
+        ///     or Running, or <c>None</c>. The pipeline does not start a canceled Queued item. A
+        ///     Running operation stops only if it monitors its CancellationToken, and the pipeline
+        ///     never publishes its outcome. After a disposal with <c>CancelOnDispose</c> false, a send
+        ///     still cancels the items that go on to their ends.
+        /// </summary>
+        CancelAllStream: Stream<unit> option
+
+        /// <summary>
+        ///     <c>Some</c> stream where each send gives a function, and cancels each tracked item for
+        ///     which that function gives true, or <c>None</c>. The rules of <c>CancelAllStream</c>
+        ///     apply. Read a key in the value to cancel the items of that key. To cancel one item,
+        ///     compare <c>Id</c> with that of an item from <c>ItemsCell</c>. The function runs in the
+        ///     transaction of the send. A throw from it fails that transaction, and cancels nothing.
+        /// </summary>
+        CancelWhereStream: Stream<AsyncItem<'TInput> -> bool> option
+
+        /// <summary>
+        ///     True when a disposal of the pipeline also cancels each item that the pipeline tracks
+        ///     at that time. With false, those items go on to their ends, the Queued ones also, and
+        ///     the pipeline publishes their outcomes. In each condition, a disposal stops the
+        ///     admission of more values.
+        /// </summary>
+        CancelOnDispose: bool
+    }
+
+/// <summary>The default options of a pipeline.</summary>
+[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
+module AsyncPipelineOptions =
+
+    /// <summary>
+    ///     No cancellation stream, and a disposal that cancels each item that the pipeline tracks.
+    /// </summary>
+    let defaults<'TInput> : AsyncPipelineOptions<'TInput> =
+        { CancelAllStream = None
+          CancelWhereStream = None
+          CancelOnDispose = true }
+
+// The pipeline calls a Func, and a caller here gives an F# function.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private toPredicateStream
+    (cancelWhereStream: Stream<AsyncItem<'TInput> -> bool> option)
+    : Stream<Func<AsyncItem<'TInput>, bool>> =
+    match cancelWhereStream with
+    | Some stream -> stream.MapImpl(Func<_, _>(fun (isToCancel: AsyncItem<'TInput> -> bool) -> Func<_, _> isToCancel))
+    | None -> null
+
+// The functions below give the results and the failures as streams. The functions above send them to
+// two sinks of the caller. A strategy that reads the input has functions of its own here, because
+// parallelStrategy, queueStrategy, and switchLatestStrategy give a strategy of unit.
+//
+//   mapAsyncS          strategy reads no input     (parallelStrategy, queueStrategy,
+//                                                   switchLatestStrategy)
+//   mapAsyncByInputS   strategy reads the input    (queuePerGroupStrategy)
+
+/// <summary>
+///     This is <c>mapAsyncS</c> with options: the streams that cancel items, and the effect of a
+///     disposal.
+/// </summary>
+/// <param name="options">
+///     The cancellation streams, and the effect of a disposal on the items in progress. Change a copy
+///     of <c>AsyncPipelineOptions.defaults</c>.
+/// </param>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that <c>ErrorsStream</c> cannot give, such as one
+///     from a listener of that stream. For one end of an item, it gets three exceptions at the most.
+///     A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for each input. Its token cancels this one item. An operation that
+///     ignores the token continues to its end, and a cancellation then only stops the publication
+///     of its result. The operation can start on a thread other than the thread of the send. Thus,
+///     it must not depend on a synchronization context that it captured.
+/// </param>
+/// <param name="strategy">The control of operations that overlap.</param>
+/// <param name="sourceStream">
+///     The stream of inputs. After a disposal of the pipeline, the pipeline ignores each subsequent
+///     send.
+/// </param>
+/// <returns>
+///     The pipeline, with its results, its failures, the items that it tracks, and <c>Execute</c>. A
+///     disposal of it stops the pipeline. Keep it. When no code holds it, or a part of the graph that
+///     comes from it, the next garbage collection stops the pipeline.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapAsyncWithOptionsS
+    (options: AsyncPipelineOptions<'TInput>)
+    (handleException: exn -> unit)
+    (operation: 'TInput -> CancellationToken -> Task<'TResult>)
+    (strategy: AsyncConcurrencyStrategyBase<unit>)
+    (sourceStream: Stream<'TInput>)
+    : AsyncPipeline<'TInput, 'TResult> =
+    AsyncPipelineUtility.MapAsyncToStreamsImpl<'TInput, 'TResult, unit>(
+        sourceStream,
+        Action<exn> handleException,
+        deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
+        Func<_, _, _> operation,
+        strategy,
+        Func<_, _>(fun (_: 'TInput) -> ()),
+        (options.CancelAllStream |> toUnitInternalStream),
+        (options.CancelWhereStream |> toPredicateStream),
+        options.CancelOnDispose
+    )
+
+/// <summary>
+///     This is <c>mapAsyncByInputS</c> with options: the streams that cancel items, and the effect of
+///     a disposal.
+/// </summary>
+/// <param name="options">
+///     The cancellation streams, and the effect of a disposal on the items in progress. Change a copy
+///     of <c>AsyncPipelineOptions.defaults</c>.
+/// </param>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that <c>ErrorsStream</c> cannot give, such as one
+///     from a listener of that stream. For one end of an item, it gets three exceptions at the most.
+///     A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for each input. Its token cancels this one item. An operation that
+///     ignores the token continues to its end, and a cancellation then only stops the publication
+///     of its result. The operation can start on a thread other than the thread of the send. Thus,
+///     it must not depend on a synchronization context that it captured.
+/// </param>
+/// <param name="strategy">The control of operations that overlap.</param>
+/// <param name="sourceStream">
+///     The stream of inputs. After a disposal of the pipeline, the pipeline ignores each subsequent
+///     send.
+/// </param>
+/// <returns>
+///     The pipeline, with its results, its failures, the items that it tracks, and <c>Execute</c>. A
+///     disposal of it stops the pipeline. Keep it. When no code holds it, or a part of the graph that
+///     comes from it, the next garbage collection stops the pipeline.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapAsyncByInputWithOptionsS
+    (options: AsyncPipelineOptions<'TInput>)
+    (handleException: exn -> unit)
+    (operation: 'TInput -> CancellationToken -> Task<'TResult>)
+    (strategy: AsyncConcurrencyStrategyBase<'TInput>)
+    (sourceStream: Stream<'TInput>)
+    : AsyncPipeline<'TInput, 'TResult> =
+    AsyncPipelineUtility.MapAsyncToStreamsImpl<'TInput, 'TResult, 'TInput>(
+        sourceStream,
+        Action<exn> handleException,
+        deliveryExceptionFactory,
+        endNotRecordedExceptionFactory,
+        Func<_, _, _> operation,
+        strategy,
+        Func<_, _>(fun (v: 'TInput) -> v),
+        (options.CancelAllStream |> toUnitInternalStream),
+        (options.CancelWhereStream |> toPredicateStream),
+        options.CancelOnDispose
+    )
+
+/// <summary>
+///     Runs <paramref name="operation" /> for each send of <paramref name="sourceStream" />, and gives
+///     the results and the failures as the <c>ResultsStream</c> and the <c>ErrorsStream</c> of the
+///     pipeline that it returns. A failure carries its input. This function is for a strategy that
+///     reads no input, such as <c>parallelStrategy</c>, <c>queueStrategy</c>, and
+///     <c>switchLatestStrategy</c>. Where a result must contain a part of a SodaFlow graph, use
+///     <c>mapAsync</c>, because its operation can give a function that makes the result in the
+///     transaction.
+/// </summary>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that <c>ErrorsStream</c> cannot give, such as one
+///     from a listener of that stream. For one end of an item, it gets three exceptions at the most.
+///     A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for each input. Its token cancels this one item. An operation that
+///     ignores the token continues to its end, and a cancellation then only stops the publication
+///     of its result. The operation can start on a thread other than the thread of the send. Thus,
+///     it must not depend on a synchronization context that it captured.
+/// </param>
+/// <param name="strategy">The control of operations that overlap.</param>
+/// <param name="sourceStream">
+///     The stream of inputs. After a disposal of the pipeline, the pipeline ignores each subsequent
+///     send.
+/// </param>
+/// <returns>
+///     The pipeline, with its results, its failures, the items that it tracks, and <c>Execute</c>. A
+///     disposal of it stops the pipeline. Keep it. When no code holds it, or a part of the graph that
+///     comes from it, the next garbage collection stops the pipeline.
+/// </returns>
+let mapAsyncS
+    (handleException: exn -> unit)
+    (operation: 'TInput -> CancellationToken -> Task<'TResult>)
+    (strategy: AsyncConcurrencyStrategyBase<unit>)
+    (sourceStream: Stream<'TInput>)
+    : AsyncPipeline<'TInput, 'TResult> =
+    mapAsyncWithOptionsS AsyncPipelineOptions.defaults handleException operation strategy sourceStream
+
+/// <summary>
+///     This is <c>mapAsyncS</c> for a strategy that reads the input, such as
+///     <c>queuePerGroupStrategy</c>.
+/// </summary>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that <c>ErrorsStream</c> cannot give, such as one
+///     from a listener of that stream. For one end of an item, it gets three exceptions at the most.
+///     A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for each input. Its token cancels this one item. An operation that
+///     ignores the token continues to its end, and a cancellation then only stops the publication
+///     of its result. The operation can start on a thread other than the thread of the send. Thus,
+///     it must not depend on a synchronization context that it captured.
+/// </param>
+/// <param name="strategy">The control of operations that overlap.</param>
+/// <param name="sourceStream">
+///     The stream of inputs. After a disposal of the pipeline, the pipeline ignores each subsequent
+///     send.
+/// </param>
+/// <returns>
+///     The pipeline, with its results, its failures, the items that it tracks, and <c>Execute</c>. A
+///     disposal of it stops the pipeline. Keep it. When no code holds it, or a part of the graph that
+///     comes from it, the next garbage collection stops the pipeline.
+/// </returns>
+let mapAsyncByInputS
+    (handleException: exn -> unit)
+    (operation: 'TInput -> CancellationToken -> Task<'TResult>)
+    (strategy: AsyncConcurrencyStrategyBase<'TInput>)
+    (sourceStream: Stream<'TInput>)
+    : AsyncPipeline<'TInput, 'TResult> =
+    mapAsyncByInputWithOptionsS AsyncPipelineOptions.defaults handleException operation strategy sourceStream
+
 // The C# wrapper adds the same overload for Maybe<'T>, in AsyncMapStatusExtensions. This assembly
 // adds it as an optional type extension, thus it is in scope where this module is open. An
 // intrinsic Execute that applies wins over this member. Thus, where 'TInput is itself an option, a
@@ -876,3 +1111,48 @@ type AsyncListenStatus<'TInput> with
                 | Some v -> MaybeInternal.Some v
                 | None -> MaybeInternal<'TInput>.None)
         )
+
+// The C# wrapper adds the same overload for Maybe<'T>, in AsyncPipelineExtensions. This assembly adds
+// it as an optional type extension, as it does for AsyncMapStatus above.
+type AsyncPipeline<'TInput, 'TResult> with
+
+    /// <summary>
+    ///     Puts the value of a cell into this pipeline only where the cell holds <c>Some</c>, and
+    ///     answers with the Task of that value alone. This method reads the cell in the transaction
+    ///     that puts the value in.
+    ///     <para>
+    ///         Where the cell holds <c>Some</c> at that instant, the pipeline admits its value. The
+    ///         Task then gives <c>Some</c> with the result, and it obeys the rules of
+    ///         <c>Execute</c> for each other condition.
+    ///     </para>
+    ///     <para>
+    ///         Where the cell holds <c>None</c> at that instant, the pipeline admits nothing and
+    ///         the operation does not run. The Task gives <c>None</c>. This method does not wait
+    ///         for the cell to hold <c>Some</c>. A cancellation never gives <c>None</c>, thus
+    ///         <c>None</c> always tells that the cell held <c>None</c>.
+    ///     </para>
+    /// </summary>
+    /// <param name="valueCell">The cell to read.</param>
+    /// <returns>
+    ///     The Task of the value that the cell gives, or a Task that gives <c>None</c> where the
+    ///     cell holds <c>None</c>.
+    /// </returns>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member pipeline.Execute(valueCell: Cell<'TInput option>) : Task<'TResult option> =
+        if isNull valueCell then
+            nullArg (nameof valueCell)
+
+        // The parameter is an inref. See Execute of AsyncMapStatus above.
+        let toOutput = Func<'TResult, 'TResult option> Some
+        let completion = ExecuteCompletion<'TResult, 'TResult option>(&toOutput)
+
+        pipeline.ExecuteIfSome(
+            Func<_>(fun () ->
+                match valueCell.SampleImpl() with
+                | Some v -> MaybeInternal.Some v
+                | None -> MaybeInternal<'TInput>.None),
+            completion,
+            Action(fun () -> completion.TrySetOutput None)
+        )
+
+        completion.Task

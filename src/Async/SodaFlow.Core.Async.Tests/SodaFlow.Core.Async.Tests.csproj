@@ -59,6 +59,7 @@
         <Compile Include="AsyncConcurrencyStrategyFactoryTests.cs"/>
         <Compile Include="AsyncItemsSnapshotTests.cs"/>
         <Compile Include="AsyncMapPoolTests.cs"/>
+        <Compile Include="AsyncPipelineTests.cs"/>
         <Compile Include="AsyncQueuedItemTests.cs"/>
         <Compile Include="AsyncStrategyTestingTests.cs"/>
         <Compile Include="AsyncTrackedQueueTests.cs"/>

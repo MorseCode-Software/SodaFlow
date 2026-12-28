@@ -1028,7 +1028,7 @@ public sealed class MapAsyncImplTests
     [Arguments(false)]
     public async Task Attach_ConnectsTheDisposeCancelTriggerOnlyWhereADisposalCancels(bool cancelOnDispose)
     {
-        AsyncMapExecutionManager<string, string, string> manager =
+        AsyncMapSinkExecutionManager<string, string, string> manager =
             new(
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v,
