@@ -28,7 +28,7 @@ public sealed class MapAsyncStrategyFailureTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("Could not start item, because the start list holds null.");
 
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         pipeline.Source.Send(1);
 
@@ -53,7 +53,7 @@ public sealed class MapAsyncStrategyFailureTests
 
         await AssertTheStrategyReport(pipeline: pipeline, task: task, innerMessage: DefectStrategy.Thrown);
         await Assert.That(pipeline.Received).IsEmpty();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(0);
         await Assert.That(pipeline.Unhandled).IsEmpty();
     }
 
@@ -154,7 +154,7 @@ public sealed class MapAsyncStrategyFailureTests
         await Assert.That(notRecorded.Message).DoesNotContain("listener");
         await Assert.That(notRecorded.Report).IsSameReferenceAs(pipeline.Errors.Single());
         await Assert.That(notRecorded.Report.Message).IsEqualTo(MapAsyncDeliveryExceptionBase.StrategyFailedMessage);
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(1);
     }
 
     // The operation fails, and OnCompleted throws before the send of that error. No listener of the
@@ -193,7 +193,7 @@ public sealed class MapAsyncStrategyFailureTests
 
         // The listen comes after the admission, thus the first update is the end of the item.
         using IListener listener =
-            pipeline.Status.Items.Updates()
+            pipeline.Status.ItemsCell.Updates()
                 .Listen(_ =>
                 {
                     if (Interlocked.Increment(ref throws) == 1)

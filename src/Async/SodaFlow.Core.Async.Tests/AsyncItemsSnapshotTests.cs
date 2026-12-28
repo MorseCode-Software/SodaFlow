@@ -64,12 +64,12 @@ public sealed class AsyncItemsSnapshotTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
                 inputConverter: static v => v);
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 0");
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo("Count = 0");
 
         sourceStreamSink.Send("a");
         sourceStreamSink.Send("b");
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
 
         status.Dispose();
     }
@@ -102,7 +102,7 @@ public sealed class AsyncItemsSnapshotTests
             + string.Join(separator: ", ", values: Enumerable.Range(start: 1, count: 19).Select(static i => $"{i} (Queued)"))
             + ", ...";
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo(expected);
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo(expected);
 
         status.Dispose();
     }

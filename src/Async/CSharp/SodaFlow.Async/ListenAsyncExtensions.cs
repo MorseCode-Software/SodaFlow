@@ -156,7 +156,7 @@ public static partial class AsyncStreamExtensions
     /// <typeparam name="TInput">
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="handler" />, the type in
-    ///     <see cref="AsyncListenStatus{TInput}.Items" />, and the type that
+    ///     <see cref="AsyncListenStatus{TInput}.ItemsCell" />, and the type that
     ///     <paramref name="cancelMatchingStream" /> compares.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
@@ -227,14 +227,14 @@ public static partial class AsyncStreamExtensions
     ///     in the transaction of the send.
     /// </param>
     /// <returns>
-    ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunning is true while one
-    ///     call or more has the Running status. Items gives each tracked value with
-    ///     its status. Execute starts one call and gives a Task that ends with it.
-    ///     That Task also gets the fault of the call, and
+    ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunningCell is true while
+    ///     one call or more has the Running status. ItemsCell gives each tracked value
+    ///     with its status. Execute starts one call and gives a Task that ends with
+    ///     it. That Task also gets the fault of the call, and
     ///     <paramref name="handleException" /> gets the fault too. A disposal of the
     ///     status stops the pipeline. Keep the status. When no code holds it, the next
-    ///     garbage collection stops the pipeline. A caller that reads only IsRunning
-    ///     can keep the status as an <see cref="AsyncListenStatus" />.
+    ///     garbage collection stops the pipeline. A caller that reads only
+    ///     IsRunningCell can keep the status as an <see cref="AsyncListenStatus" />.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="sourceStream" />, <paramref name="handleException" />,
