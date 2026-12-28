@@ -59,9 +59,6 @@ public sealed class MappedItems<TResult> : IDisposable
     /// <summary>One object per key, in the collection's order.</summary>
     public Cell<IReadOnlyList<TResult>> ItemsCell { get; }
 
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
-    public Cell<IReadOnlyList<TResult>> Items => this.ItemsCell;
-
     /// <inheritdoc />
     /// <remarks>
     ///     Releases each object that the projection holds, which is each object that

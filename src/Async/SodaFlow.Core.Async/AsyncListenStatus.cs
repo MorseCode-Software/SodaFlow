@@ -33,9 +33,6 @@ public abstract class AsyncListenStatus : IDisposable
     /// </summary>
     public Cell<bool> IsRunningCell => this.status.IsRunningCell;
 
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
-    public Cell<bool> IsRunning => this.IsRunningCell;
-
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
     ///     stream. The rules of <see cref="AsyncMapStatus.Dispose" /> apply, with
@@ -78,9 +75,6 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
     ///     <see cref="AsyncMapStatus{TInput}.ItemsCell" />.
     /// </summary>
     public Cell<AsyncItemsSnapshot<TInput>> ItemsCell => this.status.ItemsCell;
-
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
-    public Cell<AsyncItemsSnapshot<TInput>> Items => this.ItemsCell;
 
     /// <summary>
     ///     Puts one value into this pipeline and answers with the Task of that value

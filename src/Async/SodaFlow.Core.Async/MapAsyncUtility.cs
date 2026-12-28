@@ -362,9 +362,6 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     ///     transaction. A Running item leaves when its operation ends.
     /// </remarks>
     public Cell<AsyncItemsSnapshot<TInput>> ItemsCell { get; }
-
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
-    public Cell<AsyncItemsSnapshot<TInput>> Items => this.ItemsCell;
 }
 
 /// <summary>
@@ -534,9 +531,6 @@ public abstract class AsyncMapStatus : IDisposable
     ///     status does not count.
     /// </summary>
     public Cell<bool> IsRunningCell { get; }
-
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
-    public Cell<bool> IsRunning => this.IsRunningCell;
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
