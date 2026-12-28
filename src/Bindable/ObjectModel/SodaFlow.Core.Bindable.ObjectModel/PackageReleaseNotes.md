@@ -1,3 +1,13 @@
+5.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
+
+Fixed: when the graph threw on a write of a two-way value and the context then refused the post of its refresh, as a
+WinForms control does after its handle is gone, the exception of the graph was lost. The setter threw only the refusal.
+Now, a handler of failed writes gets the exception of the graph at once, and the setter throws the refusal. With no
+handler, the setter throws an AggregateException that holds the exception of the graph first and the refusal second.
+(#512)
+
 5.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.

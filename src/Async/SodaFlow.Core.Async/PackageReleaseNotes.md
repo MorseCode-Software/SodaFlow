@@ -1,3 +1,47 @@
+6.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release. MapAsync and ListenAsync call members that it
+adds.
+
+Added: IsRunningCell on AsyncMapStatus and AsyncListenStatus, and ItemsCell on AsyncMapStatus<T> and
+AsyncListenStatus<T>. They are the new names of IsRunning and Items, which give the same cells. (#598)
+
+Changed: when the queue of a MapAsync or ListenAsync pipeline grows past 128 items, the pipeline builds its internal
+tree and index in one pass. Before, that one admission allocated about 66 KB, or 141 KB with 8 groups of QueuePerGroup,
+while it held the transaction lock. It now allocates less than 39 KB in both cases. (#569)
+
+Changed: the scheduling behind the three new strategies of SodaFlow.Async and SodaFlow.FSharp.Async. It adds no public
+member to this package. (#575)
+
+Changed: an operation runs in the execution context of the send that gave its value, also where the value waited in a
+queue. Before, an operation that waited ran in the context of the item that ended before it. Thus, Activity.Current, the
+scopes of a logger, the culture, and each AsyncLocal named a different send. Code that read the context of the earlier
+item now reads the context of its own send. The SynchronizationContext does not change: an operation gets the one of the
+thread that starts it. (#584)
+
+Fixed: when Dispose of a MapAsync or ListenAsync pipeline failed before it started, for example because a
+Transaction.OnStart hook threw, an item whose end failed while that Dispose was in progress could be dropped. The
+pipeline stayed live, but the item stayed Running in Items, and a Queue pipeline never started another value. The
+pipeline now keeps such an end and tries it again, as it does on a live pipeline. (#541)
+
+Fixed: in a long chain of operations that each call Execute before their first await, an operation could fail with
+DeferredChainLimitException where its send caused a second send after the transaction, for example from a
+PropertyChanged handler with BindingScheduler.Immediate. Such an operation now starts on the thread pool some levels
+before the limit. (#583)
+
+Fixed: while one long transaction ran, each operation of MapAsync or ListenAsync that ended held a thread of the thread
+pool until that transaction ended. With as many ends as threads, no other work of the process ran. Now one thread at
+most waits with these ends, and the other ends wait in a line and hold no thread. Thus, a call that completes the task
+of an operation, such as TaskCompletionSource.SetResult, can return before the result is on the results stream. An
+operation that ends before its first await gives its result before Send returns, as before, unless an earlier result of
+the same pipeline waits. (#604)
+
+Corrected: the reference page of AsyncMapStatus.Dispose said that a Queued item leaves at its promotion. With
+cancelOnDispose, it leaves immediately after the transaction of the disposal. (#576)
+
+Obsolete: IsRunning and Items of the async statuses. Use IsRunningCell and ItemsCell, which give the same cells. The
+next major version removes the old names. (#599)
+
 6.1.2
 
 Requires SodaFlow.Core 6.1.1 or later.

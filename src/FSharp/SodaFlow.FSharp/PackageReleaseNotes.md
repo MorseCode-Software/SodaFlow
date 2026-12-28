@@ -1,3 +1,48 @@
+6.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release. Stream.now and Stream.mergeToList call members
+that it adds.
+
+Added: switchWithC, switchWithS, and switchWithB take a selector and a cell, and switchWithCB, switchWithSB, and
+switchWithBB take a selector and a behavior. cell |> switchWithC f gives what cell |> mapC f |> switchC gives. In the
+modules, they are Cell.switchWithC and Behavior.switchWithC, and the same for S and B. (#524)
+
+Added: accumAllS initialState streams folds the events of any number of streams into one cell. onS f stream makes each
+of those streams from a stream of events and its function. accumAllLazyS takes a LazySample as the initial state. In the
+module, they are Stream.accumAll, Stream.onState, and Stream.accumAllLazy. (#526)
+
+Added: nowS (Stream.now) and mergeToListS (Stream.mergeToList), the F# forms of Stream.Now and MergeToList of the C#
+package. (#539)
+
+Added: orElseStreamsC, mergeStreamsC, and postWithFailureHandlerT are the short names of Cell.orElseStreams,
+Cell.mergeStreams, and Transaction.postWithFailureHandler. (#548)
+
+Added: TimerSystem has the members Time and At. Thus, code that holds a SecondsTimerSystem or a SystemClockTimerSystem
+needs no upcast to ITimerSystem to use them. (#548)
+
+Added: Time.debounceFor, which takes a TimeSpan for a timer system of DateTime, and Time.debounceForSeconds, which takes
+seconds for SecondsTimerSystem. Time.debounce with a function of the deadline stays. (#553)
+
+Added: the cell expression combines cells, as the lift functions do: cell { let! width = widthCell and! height =
+heightCell in return width * height }. It has no let! that depends on the value of an earlier let!. That is a switch,
+and the compiler refuses it with FS0708. The name cell is new in the module that an open of SodaFlow.FSharp opens.
+(#617)
+
+Fixed: snapshot and its forms, snapshotLatest and its forms, gate, gateB, calmWithEqualityComparer, holdLazy,
+constantLazy, lift2 to lift8, and the lifts of LazySample throw ArgumentNullException at the call for a null cell,
+behavior, lazy sample, or comparer that they keep. Before, the call returned, and a NullReferenceException with no name
+came later. A null listener in Listener.fromList, fromSeq, or append throws ArgumentException. Before, the new listener
+skipped it. (#547)
+
+Obsolete: CellStreamSink.create, CellStreamSink.createWithCoalesce, sinkCS, and sinkWithCoalesceCS. Use
+sinkWithCoalesceS (fun _ last -> last) for sinkCS (), and sinkWithCoalesceS f for sinkWithCoalesceCS f. The compiler
+gives warning FS0044. The next major version removes them. (#560)
+
+Obsolete: the two constructors of SystemClockTimerSystem that take no clock. They read DateTime.Now, which moves by an
+hour at a change of daylight saving time, thus a wait across that change is an hour wrong. Use UtcClockTimerSystem for a
+wait or a deadline. For local time, give the clock: (fun () -> DateTime.Now). They do what they did, and the compiler
+gives warning FS0044. The next major version removes them. (#586)
+
 6.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.

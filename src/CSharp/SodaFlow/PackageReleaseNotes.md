@@ -1,3 +1,109 @@
+6.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release, and SodaFlow.Functional 4.x. Stream.Now,
+MergeToList, and the Split that infers its type argument call members that SodaFlow.Core 6.2.0 adds.
+
+Added: SwitchS, SwitchC, and SwitchB take a selector. cell.SwitchC(static vm => vm.BusyCell) gives what cell.Map(static
+vm => vm.BusyCell).SwitchC() gives. The three are on Behavior, thus they take a cell and a behavior. The loop analyzer
+reads each one as the map and then the switch. (#524)
+
+Added: SwitchS, SwitchC, and SwitchB take a cell or a behavior of sinks, and SwitchB takes a cell of cells. Before, the
+compiler gave CS0411 for them. (#524)
+
+Added: Cell.AccumFrom(initialState) starts the accumulation of a state that events of more than one type change. Give
+each stream and its function to On, and get the cell from ToCell. Where two or more of the streams fire in one
+transaction, each event changes the state, in the order of the calls to On, and the cell updates one time. An Accum over
+an OrElse of the streams keeps only one of those events. Cell.AccumFromLazy takes a LazySample as the initial state.
+(#526)
+
+Added: Operational.Split(stream) infers the type of the elements, for a stream of each class of collection. Before, a
+call had to give the two type arguments, as in Split<int, List<int>>(stream). That form stays, and a stream of a struct
+collection, such as ImmutableArray<T>, still needs it. (#538)
+
+Added: Stream.Now(value) gives a stream that fires the value one time, in the transaction of the call. Use it for a
+first event, such as the command that loads the data of a view model. It throws InvalidOperationException when no
+transaction is open. Cell.Constant(value).Values() gives the same stream in a transaction, and loses the value with no
+error outside one. (#539)
+
+Added: Partition gives one stream for each case of a stream of Either, as a tuple. It has a form for two to eight cases.
+Each stream is the Choose of its case. (#539)
+
+Added: MergeToList merges a collection of streams, and fires one time in each transaction in which one or more of them
+fire, with the list of their values in the order of the streams. OrElse keeps one of those values, and Merge needs a
+function that makes one value of two. (#539)
+
+Added: Debounce takes a quiet time directly. Use stream.Debounce(timers, TimeSpan.FromMilliseconds(300)) with a timer
+system of DateTime, such as UtcClockTimerSystem, or stream.Debounce(timers, 0.3) with SecondsTimerSystem. The form that
+takes a function of the deadline stays, for a deadline that is not a fixed time after the firing. (#553)
+
+Added: Send() with no argument for a StreamSink<Unit>, such as the clicks of a button. (#553)
+
+Added: StreamSink.Create, CellSink.Create, and BehaviorSink.Create make a sink. They do what Stream.CreateSink,
+Cell.CreateSink, and Behavior.CreateSink do, which stay. In a project with implicit usings, the name Stream is ambiguous
+with System.IO.Stream. The new names are not, thus a file that only makes sinks needs no alias. (#559)
+
+Added: the IDE offers the using fix of SF2001 for a top-level statement also. (#565)
+
+Added: the analyzer has three new rules. SF2002, a warning, finds a Send in a function that runs inside a transaction,
+such as a handler of Listen or the function of Map. That call throws at run time, and the IDE has a fix that puts it in
+Transaction.Post. SF2003, a warning, finds an async handler of a listener. Nothing waits for such a handler, and an
+exception after its first await stops the process. SF2004, a warning, finds an async function for Transaction.Run,
+RunVoid, Post, or OnStart, whose transaction ends at the first await. A build that treats warnings as errors can stop on
+such code. Two forms that SF2003 and SF2004 report can be correct: a handler that catches each exception, and a function
+that sends only before its first await. Suppress the rule there with a pragma and the reason. (#568)
+
+Added: a code fix for the compiler's CS0618 on a member of SodaFlow that a release renamed. It puts in the new name, and
+a fix of all renames each use in a document. It covers MatchAsyncVoid of SodaFlow.Functional, which is now
+MatchVoidAsync. (#601)
+
+Added: Transaction.Run also takes a block that returns nothing. Before, that call did not compile, and the code had to
+call RunVoid. RunVoid does not change. (#618)
+
+Changed: the analyzers know UnorderedFold and UnorderedFoldByIdentity as they know Fold and FoldByIdentity. (#519)
+
+Changed: the analyzers know OrderedFold and OrderedFoldByIdentity. (#549)
+
+Changed: the analyzers know CountCell and TryGetValue. (#558)
+
+Changed: SF2001 finds a listener that Transaction.Run gives back and the code drops, as in Transaction.Run(() =>
+s.Listen(handler));. It also finds a new DisposableGroup that takes a listener or a status and that nothing holds. A
+build that treats warnings as errors can stop on such code, which loses its listener at a garbage collection. SF2001
+does not report Transaction.Run(() => group.Add(status)) or Transaction.Run(() => this.status = ...), where the group or
+the field holds the status. (#564)
+
+Changed: a C# compiler older than that of the .NET 8 SDK or Visual Studio 2022 17.8 does not get the analyzer of the
+package. Before, it gave warning CS9057. An IDE opens the page of a rule from the id of its report. (#567)
+
+Changed: the analyzers know Set, SetAll, FromSets, and FromSnapshots. (#570)
+
+Changed: the analyzers treat SodaFlow.Testing and SodaFlow.FSharp.Testing as assemblies of the library. (#574)
+
+Changed: the analyzers know IsRunningCell and ItemsCell as they know IsRunning and Items. (#598)
+
+Fixed: when the token given to ListenOnceAsync(token) canceled the wait, the task ended as canceled, but its
+OperationCanceledException did not carry that token. A caller that recognizes its own cancellation with catch
+(OperationCanceledException e) when (e.CancellationToken == token) did not match. The exception now carries the caller's
+token. A wait with a token that can cancel also allocates about 110 bytes less. (#541)
+
+Fixed: the two fixes of SF2001 in an IDE are correct in four more cases. The field fix keeps the @ of a name that is a
+keyword. It does not give the new field a name that the class already has. The IDE does not offer it in a loop that is
+made with goto. The IDE offers the using fix only where code follows the call in its block, and not where a goto jumps
+over the new declaration. (#563)
+
+Fixed: the loop analyzer does not become slow for code that makes many objects from each other in a loop block or a
+ForwardReference, as a view model that is composed by hand does. Before, a block of 16 such objects could add 40 seconds
+to a build. (#566)
+
+Obsolete: CellStreamSink<T>, Cell.CreateStreamSink, and AsStreamSink. They do what they did, and the compiler gives
+warning CS0618. Use a StreamSink<T>: StreamSink.Create<T>((_, last) => last) keeps the last value of a transaction, as
+Cell.CreateStreamSink<T>() does. A build with warnings as errors must change. The next major version removes them.
+(#560)
+
+Obsolete: the two constructors of SystemClockTimerSystem that take no clock. They read DateTime.Now, which moves by an
+hour at a change of daylight saving time, thus a wait across that change is an hour wrong. Use UtcClockTimerSystem for a
+wait or a deadline. For local time, give the clock: now: () => DateTime.Now. They do what they did, and the compiler
+gives warning CS0618. The next major version removes them. (#586)
+
 6.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release, and SodaFlow.Functional 4.x.

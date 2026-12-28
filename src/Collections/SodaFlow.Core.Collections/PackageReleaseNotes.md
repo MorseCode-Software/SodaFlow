@@ -1,3 +1,47 @@
+3.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
+
+Added: StateMap<TKey, TState> is an IReadOnlyDictionary<TKey, TState>, so snapshot.States[key], TryGetValue, and Values
+work. CollectionSnapshot.Items gives each key with its identity and state together.
+ReactiveCollection.Create(keySelector, initialItems, addsStream, removesStream, updatesStream) creates a collection from
+typed streams of adds, removes, and updates, and infers the types. (#558)
+
+Added: CollectionEdit.Set, SetAll, FromSets, and FromSnapshots. A Set adds an item, or sets the state of a key that is
+there, so a feed of whole items needs no test of whether the key exists. A SetAll also removes each key that it does not
+name, for a full refresh. An overload of each takes an IEqualityComparer<TIdentity>, so a feed that makes a new identity
+instance at each message keeps the items in place. (#570)
+
+Changed: for the types and in the two cases that the fix of the per-key cells of a view below names, such a cell now
+fires for each edit that writes the key, also when the edit writes a value equal to the old one. An ordinary update
+already did that. A key that no edit writes makes no cell fire, as before. Use Calm on the cell to skip equal values.
+(#521)
+
+Changed: a CollectionViewChange that your code keeps now also keeps the edit of its transaction in memory. (#521)
+
+Changed: a Take or a Slice reports only the keys that enter its window, leave it, or move in it. A key that only shifts
+gets no operation, and an edit that does not reach the window reports nothing. At Take(5000) over 20,000 items, an edit
+drops from about 250 KB to about 9 KB and from about 700 µs to about 13 µs. (#571)
+
+Fixed: with a key comparer that finds two spellings of a key equal, an edit that replaced an item in another spelling
+and kept its state object left the previous spelling in States. Each other part of the snapshot had the new spelling.
+States now has the new spelling too. (#514)
+
+Fixed: a projection function of Map that disposed its own MappedItems left the row that it gave, and each row after it
+in the same change, with no call of onEvicted. Each row that the projection builds is now released, and the projection
+builds no more rows after the disposal. (#514)
+
+Fixed: a per-key cell of a view, such as StateCell, IdentityCell, or ItemCell, now shows each state and each identity
+that an edit writes, for every type. Before, a cell of a value type that holds a reference could keep the old value, and
+so could a cell of any value type on .NET Framework. That occurred when Equals told that the old value and the new value
+were equal, in two cases. In one case, the edit also moved the key in a window. In the other case, the edit came in the
+transaction of a new order, predicate, or page. (#521)
+
+Fixed: a Slice or a Take whose offset or limit cell sends the bounds that it has sends nothing. (#571)
+
+Obsolete: Items of MappedItems<TResult>. Use ItemsCell, which gives the same cell. The next major version removes it.
+(#599)
+
 3.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.

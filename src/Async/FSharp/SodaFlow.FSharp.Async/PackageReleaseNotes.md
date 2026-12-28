@@ -1,3 +1,11 @@
+6.2.0
+
+Requires SodaFlow.Async.Core 6.2.0 or later and SodaFlow.FSharp 6.x. SodaFlow.Async.Core 6.2.0, which ships in the same
+release, adds the strategies that the functions below give.
+
+Added: parallelWithLimitStrategy maxConcurrency, dropWhileRunningStrategy (), and queueLatestStrategy (), which behave
+like the C# strategies of the same names. (#575)
+
 6.1.1
 
 Requires SodaFlow.Async.Core 6.1.1 or later, which ships in the same release, and SodaFlow.FSharp 6.x.

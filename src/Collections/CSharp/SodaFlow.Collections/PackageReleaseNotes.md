@@ -1,3 +1,23 @@
+3.2.0
+
+Requires SodaFlow.Collections.Core 3.2.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
+release. OrderedFold, OrderedFoldByIdentity, and CountCell call members that SodaFlow.Collections.Core 3.2.0 adds.
+
+Added: UnorderedFold and UnorderedFoldByIdentity. They are the new names of Fold and FoldByIdentity, and give the same
+cells. The new names say that these folds do not follow the order of a view. Fold and FoldByIdentity still work. Use the
+new names. (#519)
+
+Added: OrderedFold and OrderedFoldByIdentity. They combine the values of the items of a view in the order of the view,
+with one function that must be associative and need not be commutative. A maximum, a minimum, the first item that
+matches, and text in the order of a view are examples. An edit costs about log n calls of the function. (#549)
+
+Added: CountCell(), a cell of the number of items that fires only when the number changes. (#558)
+
+Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
+SodaFlow.Collections.Core. (#571)
+
+Obsolete: Fold and FoldByIdentity. Use UnorderedFold and UnorderedFoldByIdentity, which give the same cells. (#599)
+
 3.1.1
 
 Requires SodaFlow.Collections.Core 3.1.1 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.

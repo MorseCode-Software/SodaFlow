@@ -1,3 +1,72 @@
+6.2.0
+
+Changed: a loop block that returns null throws InvalidOperationException that says so, and not NullReferenceException.
+(#531)
+
+Changed: each stream uses 8 bytes less memory. (#546)
+
+Changed: the message of DependencyCycleException names each operator of the cycle, the type of its values, and the
+method of the function where the operator has one. It starts with the same sentence as before. (#550)
+
+Changed: ListenOn allocates 72 bytes less for each value. A value now costs the same as a Listen whose handler queues
+the work by hand. (#556)
+
+Fixed: an alarm could fire late, or not until another transaction started, when the clock moved. If the clock went back
+just after a timer fired, for example at the end of daylight saving time, the alarm waited for a transaction from other
+code. Now it fires when the moved clock reaches its time. If the clock jumped forward past a deadline while the timer
+thread waited, for example at the start of daylight saving time, the alarm could come up to 1,000 seconds late. While a
+timer is set, the timer thread now checks the clock at least every 10 seconds. (#520)
+
+Fixed: a timer system whose clock threw at its first read made the constructor throw, but left a background thread that
+read the clock again and again, with hundreds of thousands of calls to the handler each second. The constructor now
+stops that thread, and the timer thread waits one second after each exception from the clock. (#520)
+
+Fixed: a switch whose selector builds a cell from a loop that a failed loop block left made each later transaction fail,
+until a garbage collection. A read of such a loop in the sample phase now gives no value, as it does in the drain, and
+the transaction commits. Each later read of that cell throws the same exception. (#531)
+
+Fixed: where the caller catches the throw of a loop block and the transaction goes on, a Gate, AccumLazy, Lift, Apply,
+or SwitchC that the block built no longer fails that transaction. (#531)
+
+Fixed: a Lift, Merge, SnapshotLatest, or Apply that reads a loop of a failed loop block threw and caught an exception at
+each later firing of its inputs. It now stops its inputs after the first such read. (#531)
+
+Fixed: a Listen or ListenOn call whose handler or post function threw at the current value left its link in the graph
+until a garbage collection. Each later send then ran the handler again and failed, for every other listener too. The
+call now removes its link before it throws. (#532)
+
+Fixed: an alarm from At or Debounce that the program stopped using kept its timer until the deadline, with about 300
+bytes. With far deadlines, such as session timeouts or reminders, and alarms that come and go with rows or requests, the
+memory grew until those deadlines passed. The timer is now canceled after the garbage collector takes the alarm. A
+custom timer implementation can then get Cancel on a thread of the library with no transaction open, so its Cancel must
+be safe on any thread. (#535)
+
+Fixed: a stream with no listener whose unlink could not be queued, for example at an out-of-memory error, never unlinked
+from its inputs after that. The unlink is now queued before it is marked as queued. (#537)
+
+Fixed: the library kept an internal list as large as the largest transaction for the life of the process, which grew
+with the number of listeners that fired in one transaction. (#546)
+
+Fixed: a Map or a Lift of a cell with no listener kept the value from when it stopped following its input, beside its
+current value, for the life of the cell. (#546)
+
+Fixed: on a UI thread, a window procedure no longer runs in the middle of a transaction of that thread while SodaFlow
+waits for one of its inner locks, for example because a different thread disposes a listener. A Send there joined the
+open transaction, or threw InvalidOperationException with a message about a callback. The wait for a transaction of a
+different thread still lets the window answer, as before. (#581)
+
+Fixed: after a SwitchS selected a stream below itself while nothing listened, a second Listen on that stream gave a
+listener that got nothing, also after the selection was correct. That Listen now throws DependencyCycleException again,
+and a Listen after the correction gets each value. (#595)
+
+Fixed: an alarm fired two times when a custom ITimerSystemImplementation ran the callback of its timer two times. The
+test clock that the documentation showed before did this where two alarms were due at one advance. The timer system now
+ignores each call of a callback after the first. (#607)
+
+Obsolete: CellStreamSink<T>. It does what it did, and the compiler gives warning CS0618. Use a StreamSink<T>:
+StreamSink.Create<T>((_, last) => last) keeps the last value of a transaction, as Cell.CreateStreamSink<T>() does. A
+build with warnings as errors must change. The next major version removes it. (#560)
+
 6.1.2
 
 Fixed, a regression in 6.1.1: a loop block that samples its loop too early gives its exception again where the block

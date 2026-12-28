@@ -1,3 +1,9 @@
+4.2.0
+
+Fixed: TryParseDefinedEnum gives no value for a list of members. "Monday,Tuesday".TryParseDefinedEnum<DayOfWeek>() gave
+Wednesday, because Enum.TryParse reads the comma as a separator and combines the values of the two names. TryParseEnum
+does not change. (#523)
+
 4.1.1
 
 Changed: only the documentation of MatchAsync, BindAsync, and Maybe.CompareTo, which is shorter. The code is as in

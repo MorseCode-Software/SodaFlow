@@ -1,3 +1,22 @@
+6.2.0
+
+Requires SodaFlow.Async.Core 6.2.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x. SodaFlow.Async.Core 6.2.0, which
+ships in the same release, adds the strategies that Parallel with a limit, DropWhileRunning, and QueueLatest give.
+
+Added: AsyncConcurrencyStrategy.QueuePerGroup takes the group function, and an optional comparer for the group keys.
+QueuePerGroup(static (SaveRequest request) => request.DocumentId) infers the type of the input and the type of the key.
+(#527)
+
+Added: three concurrency strategies for MapAsync and ListenAsync. AsyncConcurrencyStrategy.Parallel(maxConcurrency) runs
+at most that many operations at once and queues the rest in order. DropWhileRunning() ignores a value that arrives while
+an operation runs: the value never runs, and its Execute task is canceled. QueueLatest() lets the running operation
+finish, then runs only the newest value that arrived in the meantime, and cancels the values it replaced. They fit
+limited downloads, submit buttons, and auto-save. (#575)
+
+Obsolete: QueuePerGroup<TInput>() with no argument, and QueuePerGroupHelper<TInput>. They do what they did, and the
+compiler gives warning CS0618. A build with warnings as errors must change to the new form. The next major version
+removes them. (#527)
+
 6.1.1
 
 Requires SodaFlow.Async.Core 6.1.1 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.
