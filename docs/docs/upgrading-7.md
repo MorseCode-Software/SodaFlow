@@ -38,6 +38,7 @@ calls one of them:
 - `AsCell`, `AsStream`, and `AsBehavior` on a sink or a loop, and `AsBehavior` on a cell, are gone.
   A call binds to the form on `Cell`, `Stream`, or `Behavior`.
 - `SwitchS`, `SwitchC`, and `SwitchB` on a cell are gone. A call binds to the form on `Behavior`.
+- F# `Listener.append` has a type parameter for each of its two listeners.
 
 ## Changes that stop your code from compiling
 
@@ -54,6 +55,8 @@ to write in each place.
 | `Maybe<IEnumerable<T>>` as the type of the result of `AllSomeOrNone` | `Maybe<IReadOnlyList<T>>`, or `var` | `Maybe<IReadOnlyList<'T>>`, or leave the type out |
 | `value.Ignore()` | `_ = value;`. For a listener, keep it, and dispose it | `ignore value`. For a listener, keep it, and dispose it |
 | `MaybeMonad.Return(value)` | `Maybe.Some(value)` | The same |
+| F# `sortBy`, `orderBy`, `thenBy`, `sortByKey`, `orderByKey`, and their identity and descending forms, with a sort value or a key whose type has no `comparison` constraint | Not applicable | Give a comparer: `sortByComparer`, `sortByIdentityComparer`, `sortByKeyWith`, `orderByComparer`, `orderByIdentityComparer`, `orderByKeyWith`, `thenByWith`, or `thenByIdentityWith`. A generic function of yours that calls one of the others needs `when 'T: comparison` |
+| F# `Listener.append<IListener>`, with a type argument | Not applicable | Remove the type argument: `Listener.append` |
 | `collection.Fold(...)` and `collection.FoldByIdentity(...)` | `UnorderedFold` and `UnorderedFoldByIdentity`, with the same arguments. 6.2.0 has the new names and warns at the old ones | `unorderedFold` and `unorderedFoldByIdentity` in place of `fold` and `foldByIdentity` |
 | A type of your own that implements `IMaybe`, `IEither`, or `IEitherOfTwo` to `IEitherOfEight` | Use `Maybe<T>` or an `Either<…>` for the value, wrap your type in one, or define an interface of your own. These interfaces now have an internal member, so a type outside SodaFlow cannot implement them | The same |
 | `Either.GetValueAs<T>().From(either)` | `either.Match<T>(first => first, second => second)`, with one function for each case | `either.Match((fun first -> first :> 'T), (fun second -> second :> 'T))`, with one function for each case |
@@ -132,6 +135,10 @@ The compiler does not find these. Read each, and look for the code that it descr
   a `List<T>`. The type of the property is `IReadOnlyList<TResult>`, as before. Code that casts the
   value to `List<T>` fails: read it through `IReadOnlyList<TResult>`. `MappedItems<TResult>` now
   derives from `ReactiveList<TResult>`.
+- **An F# sort with no comparer** (`sortBy`, `orderBy`, `thenBy`, `sortByKey`, and the rest)
+  compares as `compare` does, so it gives the order of `List.sortBy`. A tuple with a string in it
+  was sorted by the culture of the thread, and is now sorted by ordinal. To keep the order of a
+  culture, give the sort a comparer that uses it. C# does not change.
 - **The `SnapshotCell` of a view** (F# `snapshotCell`) sends only when the view changes. An edit of
   an item that the view does not hold does not reach it, nor any stage that reads it. To hear each
   edit, listen to the `SnapshotCell` of the collection that you edit.
