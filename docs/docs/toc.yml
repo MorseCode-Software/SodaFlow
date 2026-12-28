@@ -30,6 +30,8 @@
       href: async.md
     - name: Data binding
       href: bindable.md
+    - name: Show a list and its errors
+      href: lists-and-validation.md
     - name: Reactive collections
       href: collections.md
     - name: Maybe, Either and Unit

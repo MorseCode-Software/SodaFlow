@@ -1181,13 +1181,20 @@ let sliceC (offsetCell: Cell<int>) (limitCell: Cell<int>) (upstream: ReactiveCol
 ///     object from <c>stateCell</c> and <c>identityCell</c>, and the object then follows its own
 ///     item.
 ///     <para />
+///     The result keeps its rows by the operations of the view, thus an edit costs the size of the
+///     change. A list control that binds to <c>CreateList</c> of this result gets one event for
+///     each insert, removal, or move, and keeps its rows and its selection.
+///     <para />
 ///     <c>MappedItems.DefaultRetainedBeyondTheView</c> limits the objects that this code keeps.
 ///     Use <c>mapRetaining</c> to set that limit, and <c>mapWith</c> to set it and to get a message
 ///     at each removal.
 /// </remarks>
 /// <param name="project">Builds the object for one key.</param>
 /// <param name="collection">The collection or view to project.</param>
-/// <returns>The projected objects, and the means to release them.</returns>
+/// <returns>
+///     The projected objects, and the means to release them. Bind a list control to
+///     <c>CreateList</c> of a bindable factory with this result, and read <c>ItemsCell</c> in the graph.
+/// </returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let map (project: 'TKey -> 'TResult) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     CollectionViewUtility.MapImpl(collection, Func<_, _> project, MappedItems.DefaultRetainedBeyondTheView, null)
@@ -1211,7 +1218,10 @@ let map (project: 'TKey -> 'TResult) (collection: ReactiveCollection<'TKey, 'TId
 /// <param name="onEvicted">This receives an object whose key this code removed.</param>
 /// <param name="project">Builds the object for one key.</param>
 /// <param name="collection">The collection or view to project.</param>
-/// <returns>The projected objects, and the means to release them.</returns>
+/// <returns>
+///     The projected objects, and the means to release them. Bind a list control to
+///     <c>CreateList</c> of a bindable factory with this result, and read <c>ItemsCell</c> in the graph.
+/// </returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapWith
     (retainedBeyondTheView: int)
@@ -1233,7 +1243,10 @@ let mapWith
 /// <param name="retainedBeyondTheView">The number of keys that left to keep objects for.</param>
 /// <param name="project">Builds the object for one key.</param>
 /// <param name="collection">The collection or view to project.</param>
-/// <returns>The projected objects, and the means to release them.</returns>
+/// <returns>
+///     The projected objects, and the means to release them. Bind a list control to
+///     <c>CreateList</c> of a bindable factory with this result, and read <c>ItemsCell</c> in the graph.
+/// </returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapRetaining
     (retainedBeyondTheView: int)
