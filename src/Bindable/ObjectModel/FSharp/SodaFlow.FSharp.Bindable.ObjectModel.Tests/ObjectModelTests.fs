@@ -43,6 +43,14 @@ let private executeThenDisable (command: ICommand) (parameter: obj) (enabledCell
 let private fromAGenericFunction<'T> (streamSink: StreamSink<'T>) : IBindableAction<'T> =
     immediate.CreateBindableAction streamSink
 
+/// A rule of the graph, which gives a new array at each call.
+let private validate (text: string) : IReadOnlyList<string> =
+    if text.Length < 3 then [| "Too short." |] else [||]
+
+/// The errors of a value, as a binding reads them.
+let private errorsOf (value: IValidatedBindableValue<string>) =
+    value.GetErrors "Value" |> Seq.cast<string> |> String.concat ","
+
 /// Makes the cell true, and then calls the command.
 let private enableThenExecute (command: ICommand) (parameter: obj) (enabledCellSink: CellSink<bool>) =
     enabledCellSink |> sendC true
@@ -386,6 +394,91 @@ type ``Object Model Tests``() =
             do!
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     immediate.CreateList(Unchecked.defaultof<ReactiveList<string>>) |> ignore)
+        }
+
+    // Each member with an errors cell gives the errors of the graph through the scheduler of the factory,
+    // in a job after the job of the value. A wrong value from the view stays.
+    [<Test>]
+    member _.``two way with an errors cell shows the errors after the value``() =
+        task {
+            let scheduler = RecordingScheduler()
+            let factory = BindableFactory.create scheduler
+            let editsStreamSink = sinkS<string>()
+            let nameCell = editsStreamSink |> holdS "Alice"
+            let cellSink = sinkC "Bob"
+
+            use fromEdits =
+                factory.CreateTwoWay(nameCell, editsStreamSink, nameCell |> mapC validate)
+
+            use fromSink = factory.CreateTwoWay(cellSink, cellSink |> mapC validate)
+            let log = List<string>()
+
+            for value in [ fromEdits; fromSink ] do
+                value.PropertyChanged.Add(fun e -> log.Add(sprintf "%s %s" e.PropertyName value.Value))
+                value.ErrorsChanged.Add(fun _ -> log.Add(sprintf "Errors %s %b" (errorsOf value) value.HasErrors))
+
+            fromEdits.Value <- "Al"
+            fromSink.Value <- "Bo"
+            do! Expect.Equal("Al", nameCell |> sampleC)
+
+            do! Expect.Sequence([ "Value Al"; "Errors Too short. true"; "Value Bo"; "Errors Too short. true" ], log)
+
+            do! Expect.True(scheduler.Posts >= 4)
+        }
+
+    // The two members with a comparer give it to the value.
+    [<Test>]
+    member _.``two way with a comparer and an errors cell uses the comparer``() =
+        task {
+            let mutable calls = 0
+
+            let comparer =
+                { new IEqualityComparer<string> with
+                    member _.Equals(x, y) =
+                        calls <- calls + 1
+                        System.String.Equals(x, y)
+
+                    member _.GetHashCode value = value.GetHashCode() }
+
+            let editsStreamSink = sinkS<string>()
+            let nameCell = editsStreamSink |> holdS "Alice"
+            let cellSink = sinkC "Bob"
+
+            use fromEdits =
+                immediate.CreateTwoWay(nameCell, editsStreamSink, comparer, nameCell |> mapC validate)
+
+            use fromSink = immediate.CreateTwoWay(cellSink, comparer, cellSink |> mapC validate)
+            editsStreamSink |> sendS "Al"
+            let afterTheEdit = calls
+            cellSink |> sendC "Bo"
+            do! Expect.True(afterTheEdit > 0)
+            do! Expect.True(calls > afterTheEdit)
+            do! Expect.Equal("Too short.", errorsOf fromEdits)
+            do! Expect.True(fromSink.HasErrors)
+        }
+
+    // The implementation checks the errors cell of each member.
+    [<Test>]
+    member _.``two way rejects a null errors cell``() =
+        task {
+            let noErrorsCell = Unchecked.defaultof<Cell<IReadOnlyList<string>>>
+            let comparer = EqualityComparer<int>.Default
+
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    immediate.CreateTwoWay(sinkC 0, noErrorsCell) |> ignore)
+
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    immediate.CreateTwoWay(sinkC 0, comparer, noErrorsCell) |> ignore)
+
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    immediate.CreateTwoWay(sinkC 0, sinkS<int>(), noErrorsCell) |> ignore)
+
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    immediate.CreateTwoWay(sinkC 0, sinkS<int>(), comparer, noErrorsCell) |> ignore)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.

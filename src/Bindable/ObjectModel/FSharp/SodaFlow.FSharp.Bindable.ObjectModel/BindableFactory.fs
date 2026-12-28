@@ -70,6 +70,73 @@ type IBindableFactory =
     abstract CreateTwoWay<'T> : cellSink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
     /// <summary>
+    ///     Shows a cell as a two-way bindable property with its errors, and sends the writes of the view into
+    ///     <c>editsStreamSink</c>. The default equality comparer of <c>'T</c> tells if a value changed.
+    /// </summary>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the graph refuses it. The errors
+    ///     arrive in a job after the job of the value. That is a second job for the transaction, where each other
+    ///     bindable gives one job for each transaction and scheduler. Thus, a handler of <c>PropertyChanged</c> of
+    ///     <c>Value</c> that reads the errors gets the errors from before that transaction. Use one errors cell for
+    ///     each validated property. A rule over two fields puts its error in the errors cell of the property that
+    ///     shows it.
+    /// </remarks>
+    abstract CreateTwoWay<'T> :
+        cell: Cell<'T> * editsStreamSink: StreamSink<'T> * errorsCell: Cell<IReadOnlyList<string>> ->
+            IValidatedBindableValue<'T>
+
+    /// <summary>
+    ///     Shows a cell as a two-way bindable property with its errors, and sends the writes of the view into
+    ///     <c>editsStreamSink</c>. The comparer tells if a value changed.
+    /// </summary>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the graph refuses it. The errors
+    ///     arrive in a job after the job of the value. That is a second job for the transaction, where each other
+    ///     bindable gives one job for each transaction and scheduler. Thus, a handler of <c>PropertyChanged</c> of
+    ///     <c>Value</c> that reads the errors gets the errors from before that transaction. Use one errors cell for
+    ///     each validated property. A rule over two fields puts its error in the errors cell of the property that
+    ///     shows it.
+    /// </remarks>
+    abstract CreateTwoWay<'T> :
+        cell: Cell<'T> *
+        editsStreamSink: StreamSink<'T> *
+        comparer: IEqualityComparer<'T> *
+        errorsCell: Cell<IReadOnlyList<string>> ->
+            IValidatedBindableValue<'T>
+
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property with its errors. The view is the only writer, and the
+    ///     sink holds the value that is the authority. The default equality comparer of <c>'T</c> tells if a value
+    ///     changed.
+    /// </summary>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the graph refuses it. The errors
+    ///     arrive in a job after the job of the value. That is a second job for the transaction, where each other
+    ///     bindable gives one job for each transaction and scheduler. Thus, a handler of <c>PropertyChanged</c> of
+    ///     <c>Value</c> that reads the errors gets the errors from before that transaction. Use one errors cell for
+    ///     each validated property. A rule over two fields puts its error in the errors cell of the property that
+    ///     shows it.
+    /// </remarks>
+    abstract CreateTwoWay<'T> :
+        cellSink: CellSink<'T> * errorsCell: Cell<IReadOnlyList<string>> -> IValidatedBindableValue<'T>
+
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property with its errors. The view is the only writer, and the
+    ///     sink holds the value that is the authority. The comparer tells if a value changed.
+    /// </summary>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the graph refuses it. The errors
+    ///     arrive in a job after the job of the value. That is a second job for the transaction, where each other
+    ///     bindable gives one job for each transaction and scheduler. Thus, a handler of <c>PropertyChanged</c> of
+    ///     <c>Value</c> that reads the errors gets the errors from before that transaction. Use one errors cell for
+    ///     each validated property. A rule over two fields puts its error in the errors cell of the property that
+    ///     shows it.
+    /// </remarks>
+    abstract CreateTwoWay<'T> :
+        cellSink: CellSink<'T> * comparer: IEqualityComparer<'T> * errorsCell: Cell<IReadOnlyList<string>> ->
+            IValidatedBindableValue<'T>
+
+    /// <summary>
     ///     Shows a list, such as the result of <c>map</c>, to a list control. The control gets each
     ///     change by position, on the binding thread. Bind <c>ItemsSource</c> to it, with no <c>.Value</c>.
     /// </summary>
@@ -124,7 +191,9 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
         member this.CreateOneWay(cell, comparer) =
             BindableCoreExtensionMethods.ToOneWayImpl(cell, scheduler, comparer |> Option.defaultValue null)
 
-        member this.CreateTwoWay(cell, editsStreamSink, comparer) =
+        member this.CreateTwoWay
+            (cell: Cell<'T>, editsStreamSink: StreamSink<'T>, comparer: IEqualityComparer<'T> option)
+            : ITwoWayBindableValue<'T> =
             BindableCoreExtensionMethods.ToTwoWayImpl(
                 cell,
                 editsStreamSink,
@@ -133,13 +202,53 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
                 handler
             )
 
-        member this.CreateTwoWay(cellSink, comparer) =
+        member this.CreateTwoWay
+            (cellSink: CellSink<'T>, comparer: IEqualityComparer<'T> option)
+            : ITwoWayBindableValue<'T> =
             BindableCoreExtensionMethods.ToTwoWayImpl(
                 cellSink,
                 scheduler,
                 comparer |> Option.defaultValue null,
                 handler
             )
+
+        member this.CreateTwoWay
+            (cell: Cell<'T>, editsStreamSink: StreamSink<'T>, errorsCell: Cell<IReadOnlyList<string>>)
+            : IValidatedBindableValue<'T> =
+            BindableCoreExtensionMethods.ToValidatedTwoWayImpl(
+                cell,
+                editsStreamSink,
+                errorsCell,
+                scheduler,
+                null,
+                handler
+            )
+
+        member this.CreateTwoWay
+            (
+                cell: Cell<'T>,
+                editsStreamSink: StreamSink<'T>,
+                comparer: IEqualityComparer<'T>,
+                errorsCell: Cell<IReadOnlyList<string>>
+            ) : IValidatedBindableValue<'T> =
+            BindableCoreExtensionMethods.ToValidatedTwoWayImpl(
+                cell,
+                editsStreamSink,
+                errorsCell,
+                scheduler,
+                comparer,
+                handler
+            )
+
+        member this.CreateTwoWay
+            (cellSink: CellSink<'T>, errorsCell: Cell<IReadOnlyList<string>>)
+            : IValidatedBindableValue<'T> =
+            BindableCoreExtensionMethods.ToValidatedTwoWayImpl(cellSink, errorsCell, scheduler, null, handler)
+
+        member this.CreateTwoWay
+            (cellSink: CellSink<'T>, comparer: IEqualityComparer<'T>, errorsCell: Cell<IReadOnlyList<string>>)
+            : IValidatedBindableValue<'T> =
+            BindableCoreExtensionMethods.ToValidatedTwoWayImpl(cellSink, errorsCell, scheduler, comparer, handler)
 
         member this.CreateList(list) =
             BindableCoreExtensionMethods.ToBindableListImpl(list, scheduler)
