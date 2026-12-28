@@ -217,7 +217,7 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
     // or the errors keeps the pipeline, as the cells of the status do.
     private sealed class PipelineStreamSink<T> : StreamSink<T>
     {
-        // ReSharper disable once UnusedAutoPropertyAccessor.Global - This only keeps the pipeline.
+        // ReSharper disable once UnusedAutoPropertyAccessor.Local - This only keeps the pipeline.
         internal object? Pipeline { get; set; }
     }
 }
