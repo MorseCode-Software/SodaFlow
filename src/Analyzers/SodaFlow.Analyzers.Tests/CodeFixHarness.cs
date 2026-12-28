@@ -123,7 +123,10 @@ internal static class CodeFixHarness
         ThrowOnErrors(compilation: compilation, what: "The sample");
 
         Diagnostic[] reports = CompilerReports(compilation: compilation, diagnosticId: diagnosticId);
-        string[] warnings = [.. Warnings(compilation).Where(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal))];
+
+        string[] warnings =
+            [.. Warnings(compilation).Where(warning => !HasTheId(warning: warning, diagnosticId: diagnosticId))];
+
         List<Offer> offers = [];
 
         for (int report = 0; report < reports.Length; report++)
@@ -140,8 +143,8 @@ internal static class CodeFixHarness
 
             foreach (CodeAction action in actions)
             {
-                string what =
-                    $"The fix '{action.Title}' of the {diagnosticId} at line {reports[report].Location.GetLineSpan().StartLinePosition.Line + 1}";
+                int line = reports[report].Location.GetLineSpan().StartLinePosition.Line + 1;
+                string what = $"The fix '{action.Title}' of the {diagnosticId} at line {line}";
 
                 (string text, int left) = await ApplyToCompiler(
                         document: document,
@@ -186,7 +189,8 @@ internal static class CodeFixHarness
             await document.Project.GetCompilationAsync().ConfigureAwait(false)
             ?? throw new InvalidOperationException("The sample has no compilation.");
 
-        string[] warnings = [.. Warnings(compilation).Where(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal))];
+        string[] warnings =
+            [.. Warnings(compilation).Where(warning => !HasTheId(warning: warning, diagnosticId: diagnosticId))];
 
         FixAllContext context = new(
             document: document,
@@ -197,10 +201,11 @@ internal static class CodeFixHarness
             fixAllDiagnosticProvider: new CompilerDiagnostics(diagnosticId),
             cancellationToken: CancellationToken.None);
 
+        FixAllProvider fixAll =
+            provider.GetFixAllProvider() ?? throw new InvalidOperationException("The provider has no fix of all.");
+
         CodeAction action =
-            await (provider.GetFixAllProvider() ?? throw new InvalidOperationException("The provider has no fix of all."))
-                .GetFixAsync(context)
-                .ConfigureAwait(false)
+            await fixAll.GetFixAsync(context).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The fix of all gives no change.");
 
         return await ApplyToCompiler(
@@ -211,6 +216,10 @@ internal static class CodeFixHarness
                 warningsBefore: warnings)
             .ConfigureAwait(false);
     }
+
+    // True when the warning, as Warnings gives it, has the id.
+    private static bool HasTheId(string warning, string diagnosticId) =>
+        warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal);
 
     // The diagnostics of the compiler with the id, in the order of the source.
     private static Diagnostic[] CompilerReports(Compilation compilation, string diagnosticId) =>
@@ -230,7 +239,8 @@ internal static class CodeFixHarness
         string what,
         IReadOnlyCollection<string> warningsBefore)
     {
-        ImmutableArray<CodeActionOperation> operations = await action.GetOperationsAsync(CancellationToken.None).ConfigureAwait(false);
+        ImmutableArray<CodeActionOperation> operations =
+            await action.GetOperationsAsync(CancellationToken.None).ConfigureAwait(false);
 
         Document result =
             operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)
@@ -245,7 +255,8 @@ internal static class CodeFixHarness
         ThrowOnErrors(compilation: compilation, what: what);
 
         if (Warnings(compilation)
-                .FirstOrDefault(warning => !warning.StartsWith(value: diagnosticId + " ", comparisonType: StringComparison.Ordinal) && !warningsBefore.Contains(warning))
+                .FirstOrDefault(warning =>
+                    !HasTheId(warning: warning, diagnosticId: diagnosticId) && !warningsBefore.Contains(warning))
             is { } added)
         {
             throw new InvalidOperationException($"{what} adds a warning: {added}\n{text}");
@@ -327,7 +338,9 @@ internal static class CodeFixHarness
     {
         private readonly string diagnosticId = diagnosticId;
 
-        public override async Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken)
+        public override async Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(
+            Document document,
+            CancellationToken cancellationToken)
         {
             Compilation compilation =
                 await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false)
@@ -339,16 +352,22 @@ internal static class CodeFixHarness
                 .Where(diagnostic => diagnostic.Location.SourceTree == tree);
         }
 
-        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken) =>
+        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(
+            Project project,
+            CancellationToken cancellationToken) =>
             Task.FromResult(Enumerable.Empty<Diagnostic>());
 
-        public override async Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        public override async Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(
+            Project project,
+            CancellationToken cancellationToken)
         {
             List<Diagnostic> all = [];
 
             foreach (Document document in project.Documents)
             {
-                all.AddRange(await this.GetDocumentDiagnosticsAsync(document: document, cancellationToken: cancellationToken).ConfigureAwait(false));
+                all.AddRange(
+                    await this.GetDocumentDiagnosticsAsync(document: document, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false));
             }
 
             return all;

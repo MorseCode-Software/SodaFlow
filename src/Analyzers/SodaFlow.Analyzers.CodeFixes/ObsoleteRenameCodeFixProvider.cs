@@ -58,7 +58,9 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
 
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
-            if (NameAt(root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)) is not { } name
+            if (NameAt(root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)) is not
+                {
+                } name
                 || Member(model: model, name: name, cancellation: cancellation) is not { } member
                 || MemberRenames.NewName(member) is not { } newName
                 || member.ContainingType.GetMembers(newName).IsEmpty)
@@ -69,7 +71,8 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
             context.RegisterCodeFix(
                 action: CodeAction.Create(
                     title: $"Use {newName}",
-                    createChangedDocument: _ => Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
+                    createChangedDocument: _ =>
+                        Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
                     equivalenceKey: Key),
                 diagnostic: diagnostic);
         }
@@ -99,7 +102,9 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
     private static Document Rename(Document document, SyntaxNode root, SimpleNameSyntax name, string newName)
     {
         SyntaxToken old = name.Identifier;
-        SyntaxToken renamed = SyntaxFactory.Identifier(leading: old.LeadingTrivia, text: newName, trailing: old.TrailingTrivia);
+
+        SyntaxToken renamed =
+            SyntaxFactory.Identifier(leading: old.LeadingTrivia, text: newName, trailing: old.TrailingTrivia);
 
         return document.WithSyntaxRoot(root.ReplaceToken(oldToken: old, newToken: renamed));
     }

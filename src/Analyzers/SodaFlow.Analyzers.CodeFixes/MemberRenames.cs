@@ -25,7 +25,9 @@ public static class MemberRenames
     public static IReadOnlyList<MemberRename> All { get; } = Rows();
 
     private static readonly Dictionary<(string Type, string Member), string> NewNames =
-        All.ToDictionary(keySelector: static row => (row.Type, row.OldName), elementSelector: static row => row.NewName);
+        All.ToDictionary(
+            keySelector: static row => (row.Type, row.OldName),
+            elementSelector: static row => row.NewName);
 
     /// <summary>
     ///     Gives the new name of a member, or null when the table has no row for it.
