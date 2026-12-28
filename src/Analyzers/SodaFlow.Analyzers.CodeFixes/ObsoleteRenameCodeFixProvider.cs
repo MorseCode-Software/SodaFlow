@@ -112,17 +112,39 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
     }
 
     // The row of a member that the type before the dot no longer has. The name binds to nothing,
-    // thus the type of the expression before the dot gives the row. The type must have a member
-    // with the new name.
+    // thus the type of the expression before the dot gives the row.
     private static MemberRename?
         RowOfRemoved(SemanticModel model, SimpleNameSyntax name, CancellationToken cancellation) =>
         name.Parent is MemberAccessExpressionSyntax access
         && access.Name == name
         && model.GetTypeInfo(expression: access.Expression, cancellationToken: cancellation).Type is { } type
-        && MemberRenames.RowOfRemoved(type: type, oldName: name.Identifier.ValueText) is { } row
+            ? RowOnTheType(model: model, name: name, type: type)
+              ?? RowOfAnExtension(model: model, name: name, type: type)
+            : null;
+
+    // The row of the type, of a base type, or of an interface. The type must have a member with the
+    // new name.
+    private static MemberRename? RowOnTheType(SemanticModel model, SimpleNameSyntax name, ITypeSymbol type) =>
+        MemberRenames.RowOfRemoved(type: type, oldName: name.Identifier.ValueText) is { } row
         && !model.LookupSymbols(position: name.SpanStart, container: type, name: row.NewName).IsEmpty
             ? row
             : null;
+
+    // The row of an extension method names its static class, and not the type before the dot. Thus,
+    // the new name must be an extension method that applies to that type, at that place.
+    private static MemberRename? RowOfAnExtension(
+        SemanticModel model,
+        SimpleNameSyntax name,
+        INamespaceOrTypeSymbol type) =>
+        MemberRenames.RowsOf(name.Identifier.ValueText)
+            .Where(row => model.Compilation.GetTypeByMetadataName(row.Type) is { IsStatic: true })
+            .FirstOrDefault(row => model
+                .LookupSymbols(
+                    position: name.SpanStart,
+                    container: type,
+                    name: row.NewName,
+                    includeReducedExtensionMethods: true)
+                .Any(static symbol => symbol is IMethodSymbol { ReducedFrom: not null }));
 
     private static Document Rename(Document document, SyntaxNode root, SimpleNameSyntax name, string newName)
     {

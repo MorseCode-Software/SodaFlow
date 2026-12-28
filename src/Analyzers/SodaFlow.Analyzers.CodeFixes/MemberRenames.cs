@@ -25,6 +25,8 @@ public static class MemberRenames
 
     private const string Maps = "SodaFlow.Async.AsyncMapStatus";
 
+    private const string Folds = "SodaFlow.Collections.CollectionFoldExtensionMethods";
+
     private static readonly string[] EitherInterfaces = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
     /// <summary>Gets each rename, in the order of the table.</summary>
@@ -69,6 +71,11 @@ public static class MemberRenames
 
         return null;
     }
+
+    /// <summary>Gives each row of the old name, in the order of the table.</summary>
+    /// <param name="oldName">The name after the dot.</param>
+    /// <returns>The rows.</returns>
+    internal static IEnumerable<MemberRename> RowsOf(string oldName) => All.Where(row => row.OldName == oldName);
 
     private static IEnumerable<ITypeSymbol> BaseTypes(ITypeSymbol type)
     {
@@ -117,6 +124,8 @@ public static class MemberRenames
         new(type: "SodaFlow.Async.AsyncMapStatus`1", oldName: "Items", newName: "ItemsCell"),
         new(type: "SodaFlow.Async.AsyncListenStatus`1", oldName: "Items", newName: "ItemsCell"),
         new(type: "SodaFlow.Collections.MappedItems`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: Folds, oldName: "Fold", newName: "UnorderedFold"),
+        new(type: Folds, oldName: "FoldByIdentity", newName: "UnorderedFoldByIdentity"),
 
         // 7.0.0 renames these, with no obsolete form, because one is a member of an interface (G73).
         new(type: "SodaFlow.Time.ITimerSystem`1", oldName: "Time", newName: "TimeBehavior"),

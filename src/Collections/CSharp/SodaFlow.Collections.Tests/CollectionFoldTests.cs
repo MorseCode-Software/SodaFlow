@@ -257,7 +257,7 @@ public sealed class CollectionFoldTests
 
         Cell<int> countCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, _) => 1,
                     zero: 0,
                     add: static (a, b) => a + b,
@@ -382,7 +382,7 @@ public sealed class CollectionFoldTests
 
         Cell<int> countCell =
             Transaction.Run(() =>
-                collection.FoldByIdentity(
+                collection.UnorderedFoldByIdentity(
                     select: static _ => 1,
                     zero: 0,
                     add: static (a, b) => a + b,
@@ -497,7 +497,7 @@ public sealed class CollectionFoldTests
     ///     A view can also name one key in <c>Added</c> and in <c>Removed</c>.
     ///     A replacement on a sorted view does that, and so does a key that moves
     ///     in a window. The fold must then not subtract that key two times. At each
-    ///     step, the fold gives what <c>FoldByIdentity</c> gives.
+    ///     step, the fold gives what <c>UnorderedFoldByIdentity</c> gives.
     /// </summary>
     [Test]
     public async Task AHandWrittenFoldByIdentityReadsEachKeyOfAReset()
@@ -1089,7 +1089,7 @@ public sealed class CollectionFoldTests
             Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>());
 
     private static Cell<int> CountByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.FoldByIdentity(
+        collection.UnorderedFoldByIdentity(
             select: static _ => 1,
             zero: 0,
             add: static (a, b) => a + b,
@@ -1109,7 +1109,7 @@ public sealed class CollectionFoldTests
             editsStream);
 
     private static Cell<int> Total(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.Fold(
+        collection.UnorderedFold(
             select: static (_, state) => state.Score,
             zero: 0,
             add: static (a, b) => a + b,
@@ -1120,7 +1120,7 @@ public sealed class CollectionFoldTests
     ///     identity moves it.
     /// </summary>
     private static Cell<int> Weighted(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.Fold(
+        collection.UnorderedFold(
             select: static (identity, state) => WeightOf(identity: identity, state: state),
             zero: 0,
             add: static (a, b) => a + b,
@@ -1158,7 +1158,7 @@ public sealed class CollectionFoldTests
     ///     <see cref="Weighted" /> gives it.
     /// </summary>
     private static Cell<int> WeightedByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>
-        collection.FoldByIdentity(
+        collection.UnorderedFoldByIdentity(
             select: IdentityWeightOf,
             zero: 0,
             add: static (a, b) => a + b,
