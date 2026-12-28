@@ -81,6 +81,8 @@ internal sealed class GroupFold<TGroup, TKey, TIdentity, TState, TAccumulate>(
                 });
 
         return DerivedCollection.CreateRoot(
+            // A group is its own identity.
+            keySelector: static group => group,
             keyEqualityComparer: this.groupSelector.EqualityComparer,
             initial: initial,
             stepsStream: stepsStream);

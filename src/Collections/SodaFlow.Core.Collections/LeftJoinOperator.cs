@@ -112,6 +112,7 @@ internal sealed class LeftJoinOperator<TKey, TIdentity, TState, TOtherKey, TOthe
                 });
 
         return DerivedCollection.CreateRoot(
+            keySelector: collection.Root.KeySelector,
             keyEqualityComparer: this.keyEqualityComparer,
             initial: initial,
             stepsStream: stepsStream);

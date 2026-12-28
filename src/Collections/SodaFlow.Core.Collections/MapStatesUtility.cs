@@ -72,6 +72,7 @@ internal static class MapStatesUtility
                 });
 
         return DerivedCollection.CreateRoot(
+            keySelector: collection.Root.KeySelector,
             keyEqualityComparer: collection.Root.KeyEqualityComparer,
             initial: initial,
             itemChangesStream: itemChangesStream,

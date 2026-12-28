@@ -26,6 +26,7 @@ internal static class DerivedCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
     /// <param name="initial">The first content.</param>
     /// <param name="itemChangesStream">
@@ -33,6 +34,7 @@ internal static class DerivedCollection
     /// </param>
     /// <param name="snapshotCell">The content, which is the <c>After</c> of the last change.</param>
     internal static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState>(
+        Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initial,
         Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream,
@@ -50,6 +52,7 @@ internal static class DerivedCollection
                 .HoldLazyImpl(initial.MapImpl(static snapshot => snapshot.Identities));
 
         return new RootCollection<TKey, TIdentity, TState>(
+            keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             itemChangesStream: itemChangesStream,
             snapshotCell: snapshotCell,
@@ -64,10 +67,12 @@ internal static class DerivedCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TKept">The type of the value that the operator keeps.</typeparam>
+    /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
     /// <param name="initial">The first content.</param>
     /// <param name="stepsStream">The changes, each with the content after it.</param>
     internal static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState, TKept>(
+        Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         LazySample<DerivedContent<TKey, TIdentity, TState, TKept>> initial,
         Stream<DerivedStep<TKey, TIdentity, TState, TKept>> stepsStream)
@@ -80,6 +85,7 @@ internal static class DerivedCollection
             initial.MapImpl(static content => content.Snapshot);
 
         return CreateRoot(
+            keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             initial: initialSnapshot,
             itemChangesStream: itemChangesStream,
