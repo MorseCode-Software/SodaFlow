@@ -909,9 +909,10 @@ public static class CollectionViewExtensionMethods
     ///     when the objects are large.
     /// </param>
     /// <returns>
-    ///     The projected objects and the path to release them. Bind to
-    ///     <c>ItemsCell</c>, and dispose this object with the other resources of the
-    ///     caller.
+    ///     The projected objects and the path to release them. Bind a list control to
+    ///     <c>CreateList</c> of a bindable factory with this object, and read
+    ///     <c>ItemsCell</c> in the graph. Dispose this object with the other
+    ///     resources of the caller.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="collection" /> or <paramref name="project" /> is null.
@@ -944,9 +945,16 @@ public static class CollectionViewExtensionMethods
     /// <remarks>
     ///     <para>
     ///         This is the last step of a chain and not one more stage in one. The
-    ///         result is a cell of projected objects and not a collection, because a
+    ///         result is a list of projected objects and not a collection, because a
     ///         projection has no identity and no state for a subsequent stage to
     ///         filter on or to sort on.
+    ///     </para>
+    ///     <para>
+    ///         The result keeps its rows by the operations of the view. Thus, an edit
+    ///         costs the size of the change, and not the size of the view.
+    ///         <c>ListChangesStream</c> gives each change by position. A list control
+    ///         that binds to <c>CreateList</c> of this result gets one event for each
+    ///         insert, removal, or move, and keeps its rows and its selection.
     ///     </para>
     ///     <para>
     ///         <paramref name="project" /> runs one time for each key and this code
@@ -998,9 +1006,10 @@ public static class CollectionViewExtensionMethods
     ///     when the objects are large.
     /// </param>
     /// <returns>
-    ///     The projected objects and the path to release them. Bind to
-    ///     <c>ItemsCell</c>, and dispose this object with the other resources of the
-    ///     caller.
+    ///     The projected objects and the path to release them. Bind a list control to
+    ///     <c>CreateList</c> of a bindable factory with this object, and read
+    ///     <c>ItemsCell</c> in the graph. Dispose this object with the other
+    ///     resources of the caller.
     /// </returns>
     public static MappedItems<TResult> Map<TKey, TIdentity, TState, TResult>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
