@@ -3635,6 +3635,9 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // these fails with no report. Thus, an end that fails at each retry does not fill the handler.
     private const int ReportsForAFailedEnd = 3;
 
+    // The value of disposeState after the body of the disposal ran. See disposeState.
+    private const int DisposeStateBodyRan = 2;
+
     private readonly Stream<UnitInternal>? cancelAllStream;
 
     // The disposal sends a stream that never fires into this sink. The admissions read the source
@@ -3746,11 +3749,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // here, thus their handlers capture only this manager.
     private Cell<TrackedQueue>? trackedCell;
 
-    // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The
-    // IsDisposed property is different, because each thread can call Dispose with no transaction open.
-    // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
-    // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
-    // AllowAnotherDisposal.
+    // 0 is active, 1 is a disposal in progress, and 2 is a disposal whose body ran. This makes a
+    // second call of Dispose safe. The IsDisposed property is different, because each thread can
+    // call Dispose with no transaction open. Thus, this field needs its own thread-safe test with
+    // Interlocked, and does not use the sequence that SodaFlow gives. A disposal that does not
+    // start sets it back to 0. See AllowAnotherDisposal. Keep and TryFailedEndsAgain test for 2,
+    // because a kept end must stay while the disposal can still fail before its body.
     private int disposeState;
 
     // The canceled ends that this transaction made, and the transaction they belong to. A
@@ -4402,6 +4406,10 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             code: static (transaction, _, self) =>
             {
                 self.IsDisposed = true;
+
+                // From here, the pipeline stays disposed. Thus, Keep drops an end, and the next retry
+                // is the last one.
+                Volatile.Write(location: ref self.disposeState, value: DisposeStateBodyRan);
 
                 // The last retry of each kept end. See Keep.
                 self.TryFailedEndsAfterThisTransaction();
@@ -5317,13 +5325,15 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             }
         }
 
-        if (Volatile.Read(ref this.disposeState) != 0)
-        {
-            return;
-        }
-
+        // The test is in the lock. The body of the disposal sets 2 before it reads the list in the
+        // lock. Thus, either the disposal tries this end one time, or this end does not go in.
         lock (this.failedEnds)
         {
+            if (Volatile.Read(ref this.disposeState) == DisposeStateBodyRan)
+            {
+                return;
+            }
+
             this.failedEnds.Add(new FailedEnd(ends: ends, sends: sends, trackedCell: trackedCell, report: report));
         }
     }
@@ -5393,7 +5403,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // come in that wait.
     private void TryFailedEndAgain(FailedEnd end, object turn)
     {
-        bool last = Volatile.Read(ref this.disposeState) != 0;
+        bool last = Volatile.Read(ref this.disposeState) == DisposeStateBodyRan;
 
         try
         {
