@@ -80,6 +80,13 @@ The compiler does not find these. Read each, and look for the code that it descr
 - **`DeferredChainLimitException`** comes from the depth of a chain of splits and defers. The
   chains below two items of a split count apart, and the count starts again at each post. A split
   of many items, each of which defers, is at depth two.
+- **A second send into a stream sink in one transaction** throws `InvalidOperationException` at
+  that `Send`, where it threw at the end of `Transaction.Run`. This holds for a sink with no
+  function that combines the values. Nothing changes unless your code catches the exception inside
+  the transaction. Such code now keeps the first value, where the transaction failed. To fail the
+  transaction as before, let the exception go out of the block. To keep both values, make the sink
+  with a function that combines them: `Stream.CreateSink(coalesce)` in C#, or
+  `StreamSink.createWithCoalesce` in F#.
 - **The `SnapshotCell` of a view** (F# `snapshotCell`) sends only when the view changes. An edit of
   an item that the view does not hold does not reach it, nor any stage that reads it. To hear each
   edit, listen to the `SnapshotCell` of the collection that you edit.
