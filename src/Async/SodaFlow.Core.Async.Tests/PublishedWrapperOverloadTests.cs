@@ -44,6 +44,7 @@ public sealed class PublishedWrapperOverloadTests
         await Assert.That(await status.ExecuteIfSome(static () => MaybeInternal.Some(7))).IsTrue();
         await Assert.That(await status.ExecuteIfSome(static () => MaybeInternal<int>.None)).IsFalse();
 
+        // ReSharper disable once AccessToDisposedClosure - The assertion ends before the disposal.
         await Assert.That(() => status.ExecuteIfSome(static () => MaybeInternal.Some(-1)))
             .ThrowsExactly<InvalidOperationException>();
 
