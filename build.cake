@@ -74,6 +74,26 @@ var inspectionDirectory = Directory("./inspection");
 // Deliberately not inspectionDirectory: that one is cleaned at the start of every inspection,
 // which is exactly what must not happen to this.
 var inspectionCacheDirectory = Directory("./.inspectcode-cache");
+// The size in bytes above which inspectcode leaves a C# file out of the usage analysis of the
+// solution. Such a file still gets its local findings. But the analysis does not see its uses of
+// other members, and it does not look for unused declarations in it. Thus a member that only this
+// file uses is reported as never used, and an unused member of the file is not reported. The report
+// does not tell about this. Measurements with inspectcode 2026.2.1 (G126) found that a file of
+// 300,001 bytes was in the analysis, and a file of 303,001 bytes was not. Comment lines count.
+// The settings PerformanceThresholdSettings/AnalysisFileSizeThreshold and ContentFileThreshold
+// did not change the limit when the solution .DotSettings file set them. A severity in the same
+// file had an effect. The guard also applies the limit to F# files as a precaution. F# was not
+// measured.
+const long InspectedFileSizeLimit = 300_000;
+
+// Each compiled file that can be larger than the limit, with the reason. See VerifyInspectedFileSizes.
+var largeFilesThatTheInspectionMayLeaveOut = new Dictionary<string, string>(StringComparer.Ordinal)
+{
+    ["src/Analyzers/SodaFlow.Analyzers.Tests/LoopReadAnalyzerTests.Expected.cs"] =
+        "it holds only the dictionary of the rules that each shape of the analyzer tests expects. It uses no "
+        + "member of the repository, and it declares only that dictionary.",
+};
+
 // Where Time-Analyzer puts the worktree of its baseline, the analyzer files, and the results.
 var timingDirectory = Directory("./analyzer-timing");
 var timingResults = timingDirectory + Directory("results");
@@ -140,6 +160,7 @@ Task("Build")
     .Description("Builds the solution.")
     .IsDependentOn("Verify-Inspection-Settings")
     .IsDependentOn("Verify-Compile-Items")
+    .IsDependentOn("Verify-Inspected-File-Sizes")
     .IsDependentOn("Verify-FSharp-Format")
     .IsDependentOn("Restore")
     .Does(() =>
@@ -831,6 +852,8 @@ Task("Verify-FSharp-Format")
 // gate never sees them. A finding nothing makes anyone act on is one the editor and CI disagree about.
 void RunInspection(FilePath solutionPath, FilePath reportPath, string description)
 {
+    VerifyInspectedFileSizes(solutionPath);
+
     // The cache for the settings in force. inspectcode creates a cache directory itself, but only
     // after deciding it is usable; making it first keeps a first run on a clean tree from differing
     // from every run after it.
@@ -944,6 +967,99 @@ DirectoryPath InspectionCacheFor()
         string.Join(", ", ordered.Select(input => root.GetRelativePath(input).FullPath)));
 
     return current;
+}
+
+Task("Verify-Inspected-File-Sizes")
+    .Description("Checks that inspectcode can analyze the use of each compiled source file.")
+    .Does(() => VerifyInspectedFileSizes(solution));
+
+// Fails when a C# or F# file that a project of the solution compiles is larger than
+// InspectedFileSizeLimit, and is not in largeFilesThatTheInspectionMayLeaveOut. Above the limit,
+// inspectcode leaves the file out of the usage analysis with no message, and the report is then
+// wrong for the other files. The fix is to split the file, by type or by partial class. The check
+// reads the files that git tracks under the folder of the solution, and the Compile items of the
+// projects there.
+void VerifyInspectedFileSizes(FilePath solutionPath)
+{
+    var root = MakeAbsolute(Directory(".")).FullPath;
+    var folder = System.IO.Path.GetRelativePath(root, MakeAbsolute(solutionPath).GetDirectory().FullPath);
+
+    var tracked = GitLines(
+            new ProcessArgumentBuilder()
+                .Append("-c")
+                .Append("core.quotepath=off")
+                .Append("ls-files")
+                .Append("--")
+                .AppendQuoted(folder),
+            exitCodes: new[] { 0 })
+        .Where(path => path.Length > 0)
+        .ToList();
+
+    var compiled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    foreach (var project in tracked.Where(path =>
+                 path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+                 || path.EndsWith(".fsproj", StringComparison.OrdinalIgnoreCase)))
+    {
+        var projectPath = System.IO.Path.Combine(root, project);
+        var directory = System.IO.Path.GetDirectoryName(projectPath);
+
+        foreach (var include in XDocument.Load(projectPath)
+                     .Descendants()
+                     .Where(element => element.Name.LocalName == "Compile")
+                     .Select(element => element.Attribute("Include")?.Value ?? string.Empty))
+        {
+            foreach (var part in include
+                         .Split(';')
+                         .Select(part => part.Trim())
+                         .Where(part => part.Length > 0 && !part.Contains("$(")))
+            {
+                compiled.Add(System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, part.Replace('\\', '/'))));
+            }
+        }
+    }
+
+    var sourceExtensions = new[] { ".cs", ".fs", ".fsi" };
+    var tooLarge = new List<string>();
+
+    foreach (var path in tracked.Where(path =>
+                 sourceExtensions.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+    {
+        var fullPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, path));
+        var size = new System.IO.FileInfo(fullPath).Length;
+
+        if (size <= InspectedFileSizeLimit || !compiled.Contains(fullPath))
+        {
+            continue;
+        }
+
+        if (largeFilesThatTheInspectionMayLeaveOut.TryGetValue(path, out var reason))
+        {
+            Information(
+                "{0} has {1:N0} bytes, more than {2:N0}. It can, because {3}",
+                path,
+                size,
+                InspectedFileSizeLimit,
+                reason);
+            continue;
+        }
+
+        tooLarge.Add($"{path}: {size:N0} bytes");
+    }
+
+    foreach (var line in tooLarge)
+    {
+        Error("  {0}", line);
+    }
+
+    if (tooLarge.Count > 0)
+    {
+        throw new Exception(
+            $"{tooLarge.Count} compiled source file(s) above {InspectedFileSizeLimit:N0} bytes, listed above. Above "
+            + "that size, inspectcode leaves a file out of the usage analysis with no message: a member that only "
+            + "the file uses is reported as never used, and nothing in the file is reported as unused. Split the "
+            + "file, by type or by partial class. See InspectedFileSizeLimit.");
+    }
 }
 
 // One inspectcode run over one solution, writing SARIF at every severity.
