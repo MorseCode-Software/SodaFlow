@@ -1185,6 +1185,86 @@ let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollec
     MapStatesUtility.MapStatesImpl(collection, Func<_, _, _> f)
 
 /// <summary>
+///     Puts each item into the group that a function gives. The groups compare with their default
+///     equality comparer.
+/// </summary>
+/// <param name="groupSelector">
+///     Gives the group of an item. It must give the same group for the same item each time.
+/// </param>
+/// <param name="collection">The collection or view to group.</param>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let groupBy
+    (groupSelector: 'TIdentity -> 'TState -> 'TGroup)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>(
+        collection,
+        Func<_, _, _> groupSelector,
+        EqualityComparer<'TGroup>.Default
+    )
+
+/// <summary>
+///     Puts each item into the group that a function gives, with an equality comparer for the
+///     groups.
+/// </summary>
+/// <remarks>
+///     With a comparer that ignores case, two spellings are one group. The group keeps the spelling
+///     of its first member until it has no member.
+/// </remarks>
+/// <param name="groupEqualityComparer">The equality comparer for the groups.</param>
+/// <param name="groupSelector">
+///     Gives the group of an item. It must give the same group for the same item each time.
+/// </param>
+/// <param name="collection">The collection or view to group.</param>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let groupByWith
+    (groupEqualityComparer: IEqualityComparer<'TGroup>)
+    (groupSelector: 'TIdentity -> 'TState -> 'TGroup)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>(
+        collection,
+        Func<_, _, _> groupSelector,
+        groupEqualityComparer
+    )
+
+/// <summary>
+///     A collection with one item for each group that has a member. The key of the item and its
+///     identity are the group, and its state is the folded value of the members of the group.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A group enters the result with its first member and leaves it with its last one, also
+///         where its value is <c>zero</c> before that. An edit that moves an item to a different
+///         group changes the two groups in one change.
+///     </para>
+///     <para>
+///         The groups are in the sequence in which each one got its first member. A group that left
+///         and comes back goes to the end. Put a sort after this operator for a different order.
+///     </para>
+///     <para>
+///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of
+///         <c>unorderedFold</c>.
+///     </para>
+/// </remarks>
+/// <param name="select">The part of an item that this fold adds, from its identity and its state.</param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="groups">The groups to fold.</param>
+/// <returns>The collection of the groups.</returns>
+let unorderedFoldGroups
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (groups: CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>)
+    =
+    groups.UnorderedFold(Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>
 ///     One object per key, in this collection's order, so a list can bind to something stable.
 /// </summary>
 /// <remarks>

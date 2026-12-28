@@ -1,5 +1,6 @@
 module SodaFlow.FSharp.Collections.Tests.DerivedCollectionTests
 
+open System
 open System.Collections.Generic
 open SodaFlow
 open SodaFlow.FSharp
@@ -43,4 +44,44 @@ type ``Derived Collection Tests``() =
             do! Expect.Sequence([ 3; 1 ], keysOf labels)
             do! Expect.Equal(Some "ink 70", labels |> stateCell 1 |> sampleC)
             do! Expect.Equal(None, labels |> stateCell 2 |> sampleC)
+        }
+
+    [<Test>]
+    member _.``unorderedFoldGroups gives one item for each group that has a member``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+
+            let totals =
+                createSales [ editsStreamSink ]
+                |> groupBy (fun _ sale -> sale.Region)
+                |> unorderedFoldGroups (fun _ sale -> sale.Amount) 0 (+) (-)
+
+            use _listener = totals |> keysCell |> listenC ignore
+            do! Expect.Sequence([ "EU"; "US" ], keysOf totals)
+            do! Expect.Equal(Some 14, totals |> stateCell "EU" |> sampleC)
+
+            editsStreamSink
+            |> sendS (updateEdit 1 (fun sale -> { sale with Region = "EU" }))
+
+            do! Expect.Sequence([ "EU" ], keysOf totals)
+            do! Expect.Equal(Some 21, totals |> stateCell "EU" |> sampleC)
+        }
+
+    [<Test>]
+    member _.``groupByWith compares the groups with its comparer``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+
+            let counts =
+                createSales [ editsStreamSink ]
+                |> groupByWith StringComparer.OrdinalIgnoreCase (fun _ sale -> sale.Region)
+                |> unorderedFoldGroups (fun _ _ -> 1) 0 (+) (-)
+
+            use _listener = counts |> keysCell |> listenC ignore
+
+            editsStreamSink
+            |> sendS (updateEdit 1 (fun sale -> { sale with Region = "eu" }))
+
+            do! Expect.Sequence([ "EU" ], keysOf counts)
+            do! Expect.Equal(Some 3, counts |> stateCell "eu" |> sampleC)
         }
