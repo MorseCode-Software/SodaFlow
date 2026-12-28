@@ -692,6 +692,10 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
 
+    void IEither.Seal()
+    {
+    }
+
     /// <summary>
     ///     Runs one of the two functions depending on which case is held, and returns
     ///     its result.
@@ -1415,6 +1419,10 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the three functions depending on which case is held, and
@@ -2334,6 +2342,10 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the four functions depending on which case is held, and returns
@@ -3515,6 +3527,10 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the five functions depending on which case is held, and returns
@@ -4933,6 +4949,10 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the six functions depending on which case is held, and returns
@@ -6606,6 +6626,10 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the seven functions depending on which case is held, and
@@ -8554,6 +8578,10 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     }
 
     object IEither.GetValueAsObject() => Either.GetValueAs<object>().From(this);
+
+    void IEither.Seal()
+    {
+    }
 
     /// <summary>
     ///     Runs one of the eight functions depending on which case is held, and

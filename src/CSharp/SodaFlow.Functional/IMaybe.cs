@@ -14,10 +14,16 @@ namespace SodaFlow.Functional;
 ///     value surfaced as <see cref="object" />. Prefer <see cref="Maybe{T}" />
 ///     itself wherever the type is known, for performance. This interface also
 ///     loses the type of the value.
+///     Only <see cref="Maybe{T}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 public interface IMaybe
 {
+    // Keeps the implementations in this library. A type in another assembly cannot implement an
+    // internal member. Thus, a later release can add a member to this interface without a break.
+    internal void Seal();
+
     /// <summary>
     ///     Runs one function when there is a value, and a different one when there is
     ///     none.
