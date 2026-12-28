@@ -1295,6 +1295,127 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
     }
 
+    // The user picks "a". A listener of the selection posts work, which runs after the write on the
+    // thread of the write: a new list without "a", and the selection "y". The setter marks that
+    // update as the answer to its write, because it comes on the thread of the write. The refresh
+    // of the write comes first, thus the selector shows "y" before it gets the list.
+    [Test]
+    public async Task AnUpdateThatAPostOfTheWriteMakesKeepsItsSelection()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false);
+        bool posted = false;
+
+        using IListener selectedListener = selectedCellSink.Updates()
+            .Listen(selected =>
+            {
+                if (selected != "a" || posted)
+                {
+                    return;
+                }
+
+                posted = true;
+
+                Transaction.Post(() =>
+                {
+                    itemsCellSink.Send(["x", "y"]);
+                    selectedCellSink.Send("y");
+                });
+            });
+
+        selector.Pick("a");
+        context.RunAll();
+
+        await Assert.That(posted).IsTrue();
+        await Assert.That(selector.Selected).IsEqualTo("y");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("y");
+    }
+
+    // The same update as above, from a different thread. The setter marks it as an update of the
+    // graph.
+    [Test]
+    public async Task AnUpdateFromADifferentThreadKeepsItsSelection()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
+        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false);
+
+        selector.Pick("a");
+
+        Thread updateThread = new(() => Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(["x", "y"]);
+            selectedCellSink.Send("y");
+        }));
+
+        updateThread.Start();
+        updateThread.Join();
+        context.RunAll();
+
+        await Assert.That(selector.Selected).IsEqualTo("y");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("y");
+    }
+
+    // One transaction gives a new text and a new count. The handler of the count writes a text that
+    // it makes from the count, in the item that applies the two. The graph gets that write, in each
+    // order of the two values.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AWriteFromTheHandlerOfADifferentValueGoesToTheGraph(bool textFirst)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<string> textCellSink = Cell.CreateSink("t0");
+        CellSink<int> countCellSink = Cell.CreateSink(0);
+        ITwoWayBindableValue<string> textValue;
+        ITwoWayBindableValue<int> countValue;
+
+        if (textFirst)
+        {
+            textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+            countValue = countCellSink.ToTwoWayImpl(scheduler: scheduler);
+        }
+        else
+        {
+            countValue = countCellSink.ToTwoWayImpl(scheduler: scheduler);
+            textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+        }
+
+        using (textValue)
+        using (countValue)
+        {
+            string shownText = textValue.Value;
+
+            // ReSharper disable AccessToDisposedClosure - The context runs the handlers before the disposals.
+            textValue.PropertyChanged += (_, _) => shownText = textValue.Value;
+            countValue.PropertyChanged += (_, _) => textValue.Value = $"count {countValue.Value}";
+            // ReSharper restore AccessToDisposedClosure
+
+            Transaction.RunVoid(() =>
+            {
+                textCellSink.Send("t1");
+                countCellSink.Send(2);
+            });
+
+            context.RunAll();
+
+            await Assert.That(textCellSink.Sample()).IsEqualTo("count 2");
+            await Assert.That(shownText).IsEqualTo("count 2");
+        }
+    }
+
     /// <summary>A list control with one selected item, as a list box is.</summary>
     private sealed class Selector
     {
