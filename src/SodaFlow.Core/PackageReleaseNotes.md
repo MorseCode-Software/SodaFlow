@@ -8,6 +8,11 @@ Fixed: after a loop block throws, a Lift, Merge, SnapshotLatest, Apply, or switc
 each later send into its input throw. 6.1.1 fixed this for the operators with one input. The same holds after a block
 that returns null.
 
+Fixed: two switches that changed places in one transaction, where one of them had no listener, failed when the outer
+cell of one switch came after a chain of operations. The transaction did not end and used memory until
+OutOfMemoryException, while it held the lock of the transactions, or it threw a false DependencyCycleException. Now each
+switch follows its new selection. A selection that makes a real cycle still throws DependencyCycleException.
+
 6.1.1
 
 Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample
