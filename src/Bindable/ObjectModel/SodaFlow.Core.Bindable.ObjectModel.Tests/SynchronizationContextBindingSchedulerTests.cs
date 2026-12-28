@@ -121,6 +121,28 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
 
+    // The scheduler uses the list of a batch that ran again for the next transaction. The next batch
+    // must hold only the posts of its own transaction.
+    [Test]
+    public async Task ABatchAfterABatchThatRanHoldsOnlyItsOwnActions()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        List<int> order = [];
+
+        Transaction.RunVoid(() =>
+        {
+            scheduler.Post(() => order.Add(1));
+            scheduler.Post(() => order.Add(2));
+        });
+
+        context.RunAll();
+        Transaction.RunVoid(() => scheduler.Post(() => order.Add(3)));
+        context.RunAll();
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task APostWithNoTransactionOpenIsAnItemOfItsOwn()
     {
