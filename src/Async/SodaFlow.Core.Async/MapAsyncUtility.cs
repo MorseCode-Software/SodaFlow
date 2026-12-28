@@ -68,6 +68,7 @@ public enum AsyncItemStatus
 ///     comparison does not read <see cref="Id" />.
 /// </remarks>
 [PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage - The type documents itself.
 public readonly struct AsyncItem<TInput> : IEquatable<AsyncItem<TInput>>
 {
     // The number of the item, above one bit that is 1 for Running. The two are in the four bytes that the
@@ -131,6 +132,7 @@ public readonly struct AsyncItem<TInput> : IEquatable<AsyncItem<TInput>>
     ///     <see langword="true" /> if the two have equal values and equal statuses.
     ///     Otherwise, <see langword="false" />.
     /// </returns>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what this comparison reads.
     public bool Equals(AsyncItem<TInput> other) =>
         this.Status == other.Status && EqualityComparer<TInput>.Default.Equals(x: this.Value, y: other.Value);
 
