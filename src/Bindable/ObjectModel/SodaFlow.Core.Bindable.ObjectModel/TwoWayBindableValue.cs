@@ -49,7 +49,7 @@ internal static partial class BindableCoreExtensionMethods
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class TwoWayBindableValue<T>
-        : BindableValueBase, ITwoWayBindableValue<T>, ILastAction, IPostedRefresh
+        : BindableValueBase, ITwoWayBindableValue<T>, ILastAction, IWritableRefresh
     {
         private readonly IEqualityComparer<T> comparer;
 
@@ -213,6 +213,19 @@ internal static partial class BindableCoreExtensionMethods
                 // holds a refresh, that test does not run. If the setter writes the cached value
                 // before it reads the sample, a subsequent read writes the sample over the write.
                 this.ResolveInitialValue();
+
+                // A control can write this value while it applies a different value of the graph. An
+                // example is a list box: it gets a new list that does not hold its selected item, and
+                // it writes null. Where this value also has an update on its way, the control did not
+                // see that update, and the write is not from the user. Thus, the graph does not get it.
+                // The cached value takes it, because the control shows it. The refresh then finds that
+                // the two disagree, and gives the control the value of the graph.
+                if (Volatile.Read(ref this.refreshPosted) != 0 && this.IsApplyingUpdates)
+                {
+                    this.cachedValue = value;
+
+                    return;
+                }
 
                 // This code can discard a write when the cached value is equal, but only while
                 // that cached value is the value of the cell. The cached value is a record of the
@@ -405,7 +418,11 @@ internal static partial class BindableCoreExtensionMethods
             transaction.Last(this);
 
             // One delegate for the life of this object. Before, each refresh allocated one.
-            this.Scheduler.Post(this.refreshFromCell);
+            SynchronizationContextBindingScheduler.PostRefresh(
+                scheduler: this.Scheduler,
+                refresh: this.refreshFromCell,
+                transaction: transaction,
+                kind: RefreshKind.WritableValue);
         }
 
         // See OneWayBindableValue.PostRefreshWithNoTransaction. The setter gets to this path.
@@ -413,7 +430,11 @@ internal static partial class BindableCoreExtensionMethods
         {
             try
             {
-                this.Scheduler.Post(this.refreshFromCell);
+                SynchronizationContextBindingScheduler.PostRefresh(
+                    scheduler: this.Scheduler,
+                    refresh: this.refreshFromCell,
+                    transaction: null,
+                    kind: RefreshKind.WritableValue);
             }
             catch
             {

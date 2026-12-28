@@ -18,6 +18,11 @@ for each other forever. Use ListenOn for such a listener, which runs it with no 
 Fixed: Thread.Interrupt of a thread that waits for a transaction of a different thread no longer removes values of that
 transaction. The thread that waited still gets its ThreadInterruptedException.
 
+Fixed: two switches that changed places in one transaction, where one of them had no listener, failed when the outer
+cell of one switch came after a chain of operations. The transaction did not end and used memory until
+OutOfMemoryException, while it held the lock of the transactions, or it threw a false DependencyCycleException. Now each
+switch follows its new selection. A selection that makes a real cycle still throws DependencyCycleException.
+
 6.1.1
 
 Fixed: a cell from AccumLazy, or a stream from CollectLazy, kept its initial LazySample for its life, and the sample

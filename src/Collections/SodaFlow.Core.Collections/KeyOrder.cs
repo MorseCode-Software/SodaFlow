@@ -162,8 +162,8 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>The order.</returns>
@@ -292,8 +292,8 @@ public abstract class KeyOrder<TKey, TIdentity, TState>
     /// <param name="selector">Projects the sort value from an identity.</param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>The order.</returns>

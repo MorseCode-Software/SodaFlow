@@ -20,3 +20,30 @@ internal interface IPostedRefresh
     /// </summary>
     void Dropped();
 }
+
+/// <summary>
+///     The refresh of a value that no view writes. A batch runs it before the
+///     refresh of each value that a view can write. See
+///     <see cref="SynchronizationContextBindingScheduler" />.
+/// </summary>
+// ReSharper disable once InheritdocConsiderUsage - The summary says when a batch runs this refresh.
+internal interface IReadOnlyRefresh : IPostedRefresh;
+
+/// <summary>
+///     The refresh of a value that a view can write. See
+///     <see cref="IReadOnlyRefresh" />.
+/// </summary>
+// ReSharper disable once InheritdocConsiderUsage - The summary says which values have this refresh.
+internal interface IWritableRefresh : IPostedRefresh;
+
+/// <summary>
+///     The kind of bindable that posts a refresh. A batch reads it when it gets
+///     the refresh, thus a batch in the correct sequence needs no test of each
+///     action when it runs.
+/// </summary>
+internal enum RefreshKind
+{
+    ReadOnlyValue,
+    WritableValue,
+    Command
+}

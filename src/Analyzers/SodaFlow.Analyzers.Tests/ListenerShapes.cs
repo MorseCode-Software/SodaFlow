@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow;
 using SodaFlow.Async;
+using SodaFlow.Bindable.ObjectModel;
+using SodaFlow.Functional;
 
 namespace SodaFlow.Analyzers.ListenerShapes;
 
@@ -506,6 +508,79 @@ public static class ListenerShapes
         Probe.Fire(s);
         GC.KeepAlive(running);
     }
+
+    // A08. A group takes a status from a local. Add gives back the status that the group holds, thus the
+    // statement drops nothing.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddAStatusFromALocalToAGroup(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        AsyncMapStatus status = s.MapAsync(
+            results: Stream.CreateSink<int>(),
+            errors: Stream.CreateSink<Exception>(),
+            handleException: static _ => { },
+            operation: Work.MapInto(seen),
+            strategy: AsyncConcurrencyStrategy.Parallel());
+        group.Add(status);
+        Probe.Fire(s);
+        GC.KeepAlive(group);
+    }
+
+    // A09. A group takes the status of ListenAsync from the call.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void AddTheStatusOfACallToAGroup(StreamSink<int> s, List<int> seen)
+    {
+        DisposableGroup group = new();
+        group.Add(
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
+        Probe.Fire(s);
+        GC.KeepAlive(group);
+    }
+
+    // A10. Sample gives back the status that the cell holds.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void SampleACellOfAStatus(StreamSink<int> s, List<int> seen)
+    {
+        Cell<AsyncMapStatus<int, int>> cell = Cell.Constant(
+            s.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: static _ => { },
+                operation: Work.MapInto(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
+        cell.Sample();
+        Probe.Fire(s);
+        GC.KeepAlive(cell);
+    }
+
+    // A11. ValueOr gives back the status that the maybe holds. Functional is not the library, thus the
+    // rule does not read the call.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ValueOrOfAMaybeOfAStatus(StreamSink<int> s, List<int> seen)
+    {
+        Maybe<AsyncListenStatus<int>> maybe = Maybe.Some(
+            s.ListenAsync(
+                handleException: static _ => { },
+                handler: Work.Into(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
+        maybe.ValueOr(maybe.ValueOrDefault()!);
+        Probe.Fire(s);
+        GC.KeepAlive(maybe);
+    }
+
+    // A12. Transaction.Run gives back the status that its function makes, and nothing else holds it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void TransactionRunOfAStatus(StreamSink<int> s, List<int> seen) =>
+        Transaction.Run( // SF2001
+            () => s.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: static _ => { },
+                operation: Work.MapInto(seen),
+                strategy: AsyncConcurrencyStrategy.Parallel()));
 }
 
 public static class Work

@@ -3380,13 +3380,22 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // that. It is internal because a test reads its listeners.
     internal StreamSink<UnitInternal> DisposeCancelTrigger { get; } = StreamInternal.CreateSinkImpl<UnitInternal>();
 
-    internal AsyncMapStatus<TInput, TResult> Attach(Stream<TInput> sourceStream)
+    // The attach is one transaction. Before, the link to the source and each listener of a cancellation
+    // had a transaction of their own. Between them, a second thread sent a value, which started, and then
+    // sent a cancellation that no listener got. That item then ran to its end. In one transaction, no
+    // other transaction can come between the link to the source and the listeners. A static lambda
+    // passes this and the source as the state, thus Attach captures nothing.
+    internal AsyncMapStatus<TInput, TResult> Attach(Stream<TInput> sourceStream) =>
+        TransactionInternal.Apply(
+            code: static (transaction, _, state) =>
+                state.Self.AttachInTransaction(transaction: transaction, sourceStream: state.Source),
+            state: (Self: this, Source: sourceStream));
+
+    private AsyncMapStatus<TInput, TResult> AttachInTransaction(
+        TransactionInternal transaction,
+        Stream<TInput> sourceStream)
     {
-        Cell<TrackedQueue> trackedCell =
-            TransactionInternal.Apply(
-                code: static (transaction, _, state) =>
-                    state.Self.BuildTrackedCell(transaction: transaction, sourceStream: state.Source),
-                state: (Self: this, Source: sourceStream));
+        Cell<TrackedQueue> trackedCell = this.BuildTrackedCell(transaction: transaction, sourceStream: sourceStream);
 
         // Snapshot puts each send on a cancellation stream with the value of `tracked` from
         // the start of that transaction. Thus, a cancellation and an admission in one transaction
@@ -3491,8 +3500,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             executeIfSome: this.ExecuteIfSome);
     }
 
-    // The cell that holds the queue, built in the transaction that attaches the source. A static
-    // lambda passes this and the source as the state, thus Attach captures nothing.
+    // The cell that holds the queue, built in the transaction that attaches the source.
     //
     // CurrentQueue reads this cell at the first edit of each transaction. The loop is necessary
     // because the transform below is upstream of the cell and reads it. The block gets the source
