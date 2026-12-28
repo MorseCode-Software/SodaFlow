@@ -31,8 +31,8 @@ public sealed class BindableListAllocationTests
     [Test]
     [Arguments(1)]
     [Arguments(10)]
-    [Arguments(64)]
-    [Arguments(65)]
+    [Arguments(256)]
+    [Arguments(257)]
     public async Task AJobAllocatesTheArgumentsOfEachOperationAndNothingElse(int operations)
     {
         QueueingContext context = new();

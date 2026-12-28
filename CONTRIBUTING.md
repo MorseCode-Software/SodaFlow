@@ -673,7 +673,7 @@ a nested message loop runs the job in that transaction. Then the job posts again
 lock, as a one-way value does.
 
 The job applies each operation to its copy and then raises its event, as `ObservableCollection` does. Thus, a handler
-that reads the list sees the state of that event. A job with more than `MaxOperationsOfAJob` (64) operations, or with a
+that reads the list sees the state of that event. A job with more than `MaxOperationsOfAJob` (256) operations, or with a
 reset, applies each one with no event and raises one `Reset`. A control does work for each event, and builds each row
 that it shows again at a reset. Action 12 of the check on a real control sets the number. The number is internal, and
 not a parameter of `CreateList`. After the events, the job raises `"Count"`, where the count changed, and `"Item[]"`.

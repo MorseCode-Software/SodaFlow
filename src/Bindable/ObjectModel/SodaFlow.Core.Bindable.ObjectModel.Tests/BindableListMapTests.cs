@@ -122,7 +122,10 @@ public sealed class BindableListMapTests
 
                 case < 25:
                 {
-                    int edits = random.Next(minValue: 10, maxValue: 130);
+                    // A rare burst above the limit of a job, and otherwise one below it.
+                    int edits = random.Next(15) == 0
+                        ? BindableCoreExtensionMethods.MaxOperationsOfAJob + random.Next(minValue: 1, maxValue: 40)
+                        : random.Next(minValue: 10, maxValue: 130);
 
                     Transaction.RunVoid(() =>
                     {

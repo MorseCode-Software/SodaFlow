@@ -16,9 +16,10 @@ internal static partial class BindableCoreExtensionMethods
     /// <remarks>
     ///     A control does work for each event, and a reset makes it build each row
     ///     that it shows again. Action 12 of the check on a real control sets this
-    ///     number.
+    ///     number. In WPF, 256 single events cost less than one reset. In Avalonia,
+    ///     they cost the same as one reset from 64 events on.
     /// </remarks>
-    internal const int MaxOperationsOfAJob = 64;
+    internal const int MaxOperationsOfAJob = 256;
 
     /// <summary>These are cached, thus a job allocates only the arguments of each operation.</summary>
     private static readonly NotifyCollectionChangedEventArgs ListResetEventArgs =

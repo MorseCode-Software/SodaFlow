@@ -99,10 +99,10 @@ public sealed class BindableListTests
     // A job raises each operation up to the limit. Above it, the job applies them with no event and
     // raises one reset. The operations of two transactions in one job count together.
     [Test]
-    [Arguments(1, 64)]
-    [Arguments(1, 65)]
-    [Arguments(2, 32)]
-    [Arguments(2, 33)]
+    [Arguments(1, 256)]
+    [Arguments(1, 257)]
+    [Arguments(2, 128)]
+    [Arguments(2, 129)]
     public async Task AJobAboveTheLimitRaisesOneReset(int transactions, int operationsOfEach)
     {
         QueueingScheduler scheduler = new();
