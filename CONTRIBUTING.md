@@ -398,7 +398,8 @@ wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` ther
 once the transaction that made the loop is over, its block is too.
 
 A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
-transaction that built it, and that read fails the transaction.
+transaction that built it, and that read fails the transaction. A function that the block left, such as the selector of
+a switch, can build such a cell again in each later transaction, and each of those transactions fails too.
 
 ## Listener lifetimes inside the library
 
