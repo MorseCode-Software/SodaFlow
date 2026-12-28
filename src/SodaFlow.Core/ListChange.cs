@@ -38,7 +38,7 @@ public enum ListOperationKind
 [PublicAPI]
 public readonly struct ListOperation<T>
 {
-    private ListOperation(ListOperationKind kind, int index, int oldIndex, T item, T oldItem)
+    private ListOperation(ListOperationKind kind, int index, int oldIndex, T item, T? oldItem)
     {
         this.Kind = kind;
         this.Index = index;
@@ -69,16 +69,16 @@ public readonly struct ListOperation<T>
     ///     For a replacement, the item that left the position. For each other kind,
     ///     the default.
     /// </summary>
-    public T OldItem { get; }
+    public T? OldItem { get; }
 
     internal static ListOperation<T> Insert(int index, T item) =>
-        new(kind: ListOperationKind.Insert, index: index, oldIndex: index, item: item, oldItem: default!);
+        new(kind: ListOperationKind.Insert, index: index, oldIndex: index, item: item, oldItem: default);
 
     internal static ListOperation<T> Remove(int index, T item) =>
-        new(kind: ListOperationKind.Remove, index: index, oldIndex: index, item: item, oldItem: default!);
+        new(kind: ListOperationKind.Remove, index: index, oldIndex: index, item: item, oldItem: default);
 
     internal static ListOperation<T> Move(int oldIndex, int index, T item) =>
-        new(kind: ListOperationKind.Move, index: index, oldIndex: oldIndex, item: item, oldItem: default!);
+        new(kind: ListOperationKind.Move, index: index, oldIndex: oldIndex, item: item, oldItem: default);
 
     internal static ListOperation<T> Replace(int index, T oldItem, T item) =>
         new(kind: ListOperationKind.Replace, index: index, oldIndex: index, item: item, oldItem: oldItem);

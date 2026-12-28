@@ -62,6 +62,7 @@ public sealed class ListChangeTests
     {
         ListChange<string> change = ListChange<string>.Reset([]);
 
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The test gives a null list on purpose.
         await Assert.That(() => change.ApplyTo(null!)).ThrowsExactly<ArgumentNullException>();
     }
 

@@ -845,7 +845,7 @@ internal static class CollectionViewUtility
                                 cache.ChangeFor(keys: keys, keyMoves: keyMoves)));
 
                 return (
-                    Cell: changesStream.HoldImpl(cache.FirstChange).MapImpl(cache.ItemsAt),
+                    Cell: changesStream.HoldImpl(cache.CommittedChange).MapImpl(cache.ItemsAt),
                     Stream: changesStream);
             });
 

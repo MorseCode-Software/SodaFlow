@@ -1,3 +1,7 @@
+// The reference assemblies of net472 do not have the read of the bytes that a thread allocated, and the
+// numbers below are for .NET 10. Thus, these tests are for net10.0 only, and the file is empty on each
+// other target.
+#if NET10_0_OR_GREATER
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,9 +11,6 @@ using TUnit.Core;
 
 namespace SodaFlow.Collections.Tests;
 
-#if NET10_0_OR_GREATER
-// The reference assemblies of net472 do not have the read of the bytes that a thread allocated, and the
-// numbers below are for .NET 10. Thus, these tests are for net10.0 only.
 /// <summary>
 ///     Holds the bytes of the paths of <c>Map</c> that must not allocate more: each
 ///     test measures the path with <c>Map</c> and the same view with no
@@ -129,10 +130,14 @@ public sealed class MapAllocationTests
     public async Task AMoveInAPageCostsNoMoreThanBefore()
     {
         long forTheView =
-            BytesOfTheView(makeView: stream => Sorted(editsStream: stream, count: 1_000).Take(50), makeEdit: Move);
+            BytesOfTheView(
+                makeView: static stream => Sorted(editsStream: stream, count: 1_000).Take(50),
+                makeEdit: Move);
 
         long forTheMap =
-            BytesOfTheMap(makeView: stream => Sorted(editsStream: stream, count: 1_000).Take(50), makeEdit: Move);
+            BytesOfTheMap(
+                makeView: static stream => Sorted(editsStream: stream, count: 1_000).Take(50),
+                makeEdit: Move);
 
         await Assert.That(forTheMap - forTheView).IsLessThanOrEqualTo(MoveInAPageBefore);
     }

@@ -35,13 +35,13 @@ public sealed class MapListChangeTests
             ListOperationKind.Insert => $"insert {operation.Item.Key} at {operation.Index}",
             ListOperationKind.Remove => $"remove {operation.Item.Key} at {operation.Index}",
             ListOperationKind.Move => $"move {operation.Item.Key} from {operation.OldIndex} to {operation.Index}",
-            _ => $"replace {operation.OldItem.Key} with {operation.Item.Key} at {operation.Index}"
+            _ => $"replace {operation.OldItem?.Key} with {operation.Item.Key} at {operation.Index}"
         };
 
     private static string Describe(ListChange<Row> change) =>
         change.IsReset
-            ? $"reset to {string.Join(", ", change.ResetItems.Select(static row => row.Key))}"
-            : string.Join("; ", change.Operations.Select(Describe));
+            ? $"reset to {string.Join(separator: ", ", values: change.ResetItems.Select(static row => row.Key))}"
+            : string.Join(separator: "; ", values: change.Operations.Select(Describe));
 
     private static string Describe(ViewOperation<int> operation) =>
         operation switch
@@ -71,7 +71,12 @@ public sealed class MapListChangeTests
 
         using IListener viewListener =
             sortedCollection.KeyChangesStream.Listen(change =>
-                viewChanges.Add(string.Join("; ", change.Operations.Where(static operation => operation is not ViewUpdate<int>).Select(Describe))));
+                viewChanges.Add(
+                    string.Join(
+                        separator: "; ",
+                        values: change.Operations
+                            .Where(static operation => operation is not ViewUpdate<int>)
+                            .Select(Describe))));
 
         using IListener listListener = rows.ListChangesStream.Listen(change => listChanges.Add(Describe(change)));
 
@@ -346,7 +351,7 @@ public sealed class MapListChangeTests
         // transaction, or takes the items that an earlier read built. The model check below covers
         // the first path.
         using IListener probeListener =
-            rows.ListChangesStream.Snapshot(rows.ItemsCell, static (_, items) => KeysOf(items))
+            rows.ListChangesStream.Snapshot(cell: rows.ItemsCell, f: static (_, items) => KeysOf(items))
                 .Listen(keys => sampled = keys);
 
         editsStreamSink.Send(TestUtil.Score(key: 1, score: 35));
@@ -369,7 +374,9 @@ public sealed class MapListChangeTests
 
         using MappedItems<Row> rows = sortedCollection.Map(static key => new Row(key));
         List<int> listened = [];
-        Cell<string> joinedCell = rows.ItemsCell.Map(static items => string.Join(",", items.Select(static row => row.Key)));
+        Cell<string> joinedCell =
+            rows.ItemsCell.Map(static items =>
+                string.Join(separator: ",", values: items.Select(static row => row.Key)));
         List<string> joined = [];
 
         editsStreamSink.Send(TestUtil.Score(key: 5, score: 5));
@@ -410,7 +417,7 @@ public sealed class MapListChangeTests
         await Assert.That(diffs).IsGreaterThan(0).Because("the edits include changes by operations");
     }
 
-    private static (int Resets, int Diffs) RunTheModel(int seed, List<string> failures)
+    private static (int Resets, int Diffs) RunTheModel(int seed, ICollection<string> failures)
     {
         Random random = new(Seed: seed);
 
@@ -491,7 +498,8 @@ public sealed class MapListChangeTests
         IReadOnlyList<Row>? probed = null;
 
         using IListener probeListener =
-            rows.ListChangesStream.Snapshot(rows.ItemsCell, static (_, items) => items).Listen(items => probed = items);
+            rows.ListChangesStream.Snapshot(cell: rows.ItemsCell, f: static (_, items) => items)
+                .Listen(items => probed = items);
 
         int nextKey = 1_000;
 
@@ -537,7 +545,8 @@ public sealed class MapListChangeTests
             if (!items.SequenceEqual(mirror))
             {
                 failures.Add(
-                    $"seed {seed}, step {step}: [{string.Join(", ", KeysOf(mirror))}] for [{string.Join(", ", KeysOf(items))}]");
+                    $"seed {seed}, step {step}: [{string.Join(separator: ", ", values: KeysOf(mirror))}] "
+                    + $"for [{string.Join(separator: ", ", values: KeysOf(items))}]");
             }
 
             if (!KeysOf(items).SequenceEqual(viewKeys))
@@ -645,7 +654,6 @@ public sealed class MapListChangeTests
                 {
                     limitCellSink.Send(newLimit);
                 }
-
             });
     }
 
@@ -656,19 +664,14 @@ public sealed class MapListChangeTests
             return change.ResetItems.Count;
         }
 
-        int count = countBefore;
-
-        foreach (ListOperation<Row> operation in change.Operations)
-        {
-            count += operation.Kind switch
-            {
-                ListOperationKind.Insert => 1,
-                ListOperationKind.Remove => -1,
-                _ => 0
-            };
-        }
-
-        return count;
+        return countBefore
+            + change.Operations.Sum(static operation =>
+                operation.Kind switch
+                {
+                    ListOperationKind.Insert => 1,
+                    ListOperationKind.Remove => -1,
+                    _ => 0
+                });
     }
 
     /// <summary>The object of one row. The tests compare rows by reference.</summary>

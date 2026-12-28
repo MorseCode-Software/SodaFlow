@@ -294,6 +294,7 @@ public sealed class OrElseStreamsTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    // ReSharper disable once SuggestBaseTypeForParameter - Each caller has a projection, and the helper is for one.
     private static WeakReference MergeAndDrop(MappedItems<Row> rows, Sinks sinks)
     {
         Stream<string> mergeStream = rows.ItemsCell.OrElseStreams(static row => row.EventsStreamSink);

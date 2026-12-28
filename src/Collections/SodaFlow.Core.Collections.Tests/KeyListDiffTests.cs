@@ -23,6 +23,10 @@ namespace SodaFlow.Collections.Tests;
 /// </remarks>
 public sealed class KeyListDiffTests
 {
+    // The keys of the test of the limit: a removal, two inserts, and two moves.
+    private static readonly int[] Before = [1, 2, 3, 4];
+    private static readonly int[] After = [4, 3, 1, 5, 6];
+
     [Test]
     public async Task TheOperationsGiveTheNewKeysInTheCanonicalOrderWithTheFewestMoves()
     {
@@ -49,7 +53,8 @@ public sealed class KeyListDiffTests
                     maxOperations: int.MaxValue,
                     operations: out IReadOnlyList<KeyListOperation> operations);
 
-            string because = $"[{string.Join(", ", before)}] to [{string.Join(", ", after)}]";
+            string because =
+                $"[{string.Join(separator: ", ", values: before)}] to [{string.Join(separator: ", ", values: after)}]";
 
             if (!made)
             {
@@ -68,10 +73,15 @@ public sealed class KeyListDiffTests
                         applied.RemoveAt(operation.Index);
                         break;
                     case ListOperationKind.Move:
+                    {
                         int key = applied[operation.OldIndex];
                         applied.RemoveAt(operation.OldIndex);
                         applied.Insert(index: operation.Index, item: key);
+
                         break;
+                    }
+                    case ListOperationKind.Insert:
+                    case ListOperationKind.Replace:
                     default:
                         applied.Insert(index: operation.Index, item: after[operation.Index]);
                         break;
@@ -80,7 +90,7 @@ public sealed class KeyListDiffTests
 
             if (!applied.SequenceEqual(after))
             {
-                failures.Add($"[{string.Join(", ", applied)}] for {because}");
+                failures.Add($"[{string.Join(separator: ", ", values: applied)}] for {because}");
             }
 
             if (!IsCanonical(operations: operations, before: before, after: after))
@@ -127,12 +137,11 @@ public sealed class KeyListDiffTests
     {
         KeyListDiff<int> diff = new(EqualityComparer<int>.Default);
 
-        // A removal, two inserts, and two moves.
         bool result =
             diff.TryDiff(
-                oldList: new[] { 1, 2, 3, 4 },
-                oldKeys: new HashSet<int> { 1, 2, 3, 4 },
-                newList: new[] { 4, 3, 1, 5, 6 },
+                oldList: Before,
+                oldKeys: [.. Before],
+                newList: After,
                 maxOperations: maxOperations,
                 operations: out IReadOnlyList<KeyListOperation> operations);
 
@@ -148,7 +157,7 @@ public sealed class KeyListDiffTests
 
         _ = diff.TryDiff(
             oldList: Enumerable.Range(start: 1, count: 50).ToList(),
-            oldKeys: Enumerable.Range(start: 1, count: 50).ToHashSet(),
+            oldKeys: [.. Enumerable.Range(start: 1, count: 50)],
             newList: Enumerable.Range(start: 2, count: 50).ToList(),
             maxOperations: 64,
             operations: out IReadOnlyList<KeyListOperation> operations);
@@ -195,7 +204,7 @@ public sealed class KeyListDiffTests
 
     // The removals from the highest index down, then the moves by descending target, then the
     // inserts by ascending index. The target of a move is the position of its key in the new keys.
-    private static bool IsCanonical(IReadOnlyList<KeyListOperation> operations, List<int> before, List<int> after)
+    private static bool IsCanonical(IEnumerable<KeyListOperation> operations, List<int> before, IList<int> after)
     {
         List<int> applied = [.. before];
         int phase = 0;
@@ -237,6 +246,10 @@ public sealed class KeyListDiffTests
 
                     break;
                 }
+                case ListOperationKind.Insert:
+                case ListOperationKind.Replace:
+                default:
+                    break;
             }
 
             bool inSequence = phase == 2 ? position > last : position < last;

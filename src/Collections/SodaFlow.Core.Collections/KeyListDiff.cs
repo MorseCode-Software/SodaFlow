@@ -141,6 +141,7 @@ internal sealed class KeyListDiff<TKey>
         }
     }
 
+    // ReSharper disable once SuggestBaseTypeForParameter - A call on the set costs less than one on an interface.
     private bool Diff<TOld, TNew>(TOld oldList, HashSet<TKey> oldKeys, TNew newList, int maxOperations)
         where TOld : IReadOnlyList<TKey>
         where TNew : IReadOnlyList<TKey>
@@ -326,28 +327,26 @@ internal sealed class KeyListDiff<TKey>
             return true;
         }
 
-        // The old list starts inside the new one.
-        int entered = firstKept;
-
-        if (!this.IsRun(longer: newList, start: entered, shorter: oldList))
+        // The old list starts inside the new one, after the keys that entered at the top.
+        if (!this.IsRun(longer: newList, start: firstKept, shorter: oldList))
         {
             return false;
         }
 
         // No key before the run is in the old list. Thus, the old list keeps no key out of the run.
-        int stays = Math.Min(val1: newCount - entered, val2: oldCount);
+        int stays = Math.Min(val1: newCount - firstKept, val2: oldCount);
 
         for (int index = oldCount - 1; index >= stays; index--)
         {
             this.operations.Add(new KeyListOperation(kind: ListOperationKind.Remove, index: index, oldIndex: index));
         }
 
-        for (int index = 0; index < entered; index++)
+        for (int index = 0; index < firstKept; index++)
         {
             this.operations.Add(new KeyListOperation(kind: ListOperationKind.Insert, index: index, oldIndex: index));
         }
 
-        for (int index = entered + stays; index < newCount; index++)
+        for (int index = firstKept + stays; index < newCount; index++)
         {
             this.operations.Add(new KeyListOperation(kind: ListOperationKind.Insert, index: index, oldIndex: index));
         }

@@ -30,6 +30,7 @@ public sealed class MapEvictionTests
 
     // A listener of the items throws while it is on. It runs after the projection, in the drain, thus
     // it fails a transaction after its projection ran.
+    // ReSharper disable once SuggestBaseTypeForParameter - Each caller has a projection, and the helper is for one.
     private static IListener FailWhile(MappedItems<string> mapped, Func<bool> on) =>
         mapped.ItemsCell.Updates()
             .Listen(_ =>

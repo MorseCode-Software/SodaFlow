@@ -66,6 +66,7 @@ public sealed class MappedItems<TResult> : ReactiveList<TResult>, IDisposable
     ///     The list is built at a read: a sample, or a listener or a cell that reads
     ///     this cell. A state edit that moves no key does not change it.
     /// </remarks>
+    // ReSharper disable once InheritdocConsiderUsage - This says when the list is built, and the base does not.
     public override Cell<IReadOnlyList<TResult>> ItemsCell { get; }
 
     /// <summary>
@@ -86,6 +87,7 @@ public sealed class MappedItems<TResult> : ReactiveList<TResult>, IDisposable
     ///         commit, in the sequence of the transactions.
     ///     </para>
     /// </remarks>
+    // ReSharper disable once InheritdocConsiderUsage - This says which transactions give a change.
     public override Stream<ListChange<TResult>> ListChangesStream { get; }
 
     /// <inheritdoc />
@@ -194,13 +196,13 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     ///     The largest number of rows on each side of a reset of the view that this
     ///     code diffs. A larger reset gives a reset of the list.
     /// </summary>
-    internal const int MaxRowsToDiff = 1024;
+    private const int MaxRowsToDiff = 1024;
 
     /// <summary>
     ///     The largest number of operations that a diff of a reset gives. A diff with
     ///     more gives a reset of the list.
     /// </summary>
-    internal const int MaxOperationsOfADiff = 64;
+    private const int MaxOperationsOfADiff = 64;
 
     /// <summary>The keys no longer in the view, most recently departed at the front.</summary>
     private readonly LinkedList<TKey> departed = new();
@@ -249,9 +251,6 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     /// </summary>
     private readonly List<Step> steps = [];
 
-    /// <summary>The change that the last committed transaction gave, or the first value.</summary>
-    private ListChange<TResult> committedChange;
-
 
     /// <summary>
     ///     The sample of the keys from before the first transaction. The first need
@@ -299,8 +298,8 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
         this.inView = new HashSet<TKey>(keyEqualityComparer);
         this.diff = new KeyListDiff<TKey>(keyEqualityComparer);
         this.rowKeys = new RowKeys(this);
-        this.committedChange = ListChange<TResult>.FromOperations(operations: [], count: 0);
-        this.lastChange = this.committedChange;
+        this.CommittedChange = ListChange<TResult>.FromOperations(operations: [], count: 0);
+        this.lastChange = this.CommittedChange;
     }
 
     private enum StepKind
@@ -312,10 +311,11 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     }
 
     /// <summary>
-    ///     The value that <see cref="ItemsAt" /> reads before the first change. It is
-    ///     the first value of the cell that holds the changes.
+    ///     The change that the last committed transaction gave. Before the first
+    ///     change, it is the first value of the cell that holds the changes, and
+    ///     <see cref="ItemsAt" /> reads it.
     /// </summary>
-    internal ListChange<TResult> FirstChange => this.committedChange;
+    internal ListChange<TResult> CommittedChange { get; private set; }
 
     /// <summary>
     ///     Sets the sample that builds the first rows. The caller makes it in the
@@ -513,7 +513,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     void ILastAction.Commit(TransactionInternal transaction)
     {
         this.isQueued = false;
-        this.committedChange = this.lastChange;
+        this.CommittedChange = this.lastChange;
 
         // A release in the same transaction emptied the cache.
         if (this.released)
@@ -595,7 +595,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     void ILastAction.Discard(TransactionInternal transaction)
     {
         this.isQueued = false;
-        this.lastChange = this.committedChange;
+        this.lastChange = this.CommittedChange;
         this.UndoTheSteps();
 
         if (!this.released)
@@ -615,7 +615,8 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
         }
     }
 
-    private static IReadOnlyList<TResult> ValuesOf(List<MappedRow<TKey, TResult>> source)
+    // ReSharper disable once SuggestBaseTypeForParameter - A call on the list costs less than one on an interface.
+    private static TResult[] ValuesOf(List<MappedRow<TKey, TResult>> source)
     {
         if (source.Count == 0)
         {
@@ -705,6 +706,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
             }
         }
 
+        // ReSharper disable once UseCollectionExpression - For an interface, that puts the array in one more object.
         return this.operations.Count == 0
             ? null
             : ListChange<TResult>.FromOperations(operations: this.operations.ToArray(), count: this.rows.Count);
@@ -718,9 +720,10 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     // diff reads a key more than one time. Thus, this code reads each key one time, into a buffer.
     private ListChange<TResult>? ChangeForReset(IReadOnlyList<TKey> viewKeys)
     {
+        // ReSharper disable once InlineTemporaryVariable - The local reads the field one time, and not at each key.
         List<TKey> keys = this.resetKeys;
 
-        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        // ReSharper disable once ForCanBeConvertedToForeach, LoopCanBeConvertedToQuery - A for loop makes no enumerator.
         for (int index = 0; index < viewKeys.Count; index++)
         {
             keys.Add(viewKeys[index]);
@@ -770,6 +773,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
         return ListChange<TResult>.Reset(items);
     }
 
+    // ReSharper disable once SuggestBaseTypeForParameter - A call on the list costs less than one on an interface.
     private ListChange<TResult>? ChangeForDiff(List<TKey> keys, IReadOnlyList<KeyListOperation> steps)
     {
         if (steps.Count == 0)
@@ -799,7 +803,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
                             item: this.MoveRow(fromIndex: step.OldIndex, toIndex: step.Index).Value));
 
                     break;
-                default:
+                case ListOperationKind.Insert:
                 {
                     TKey key = keys[step.Index];
                     MappedRow<TKey, TResult> row = new(key: key, value: this.ObjectFor(key));
@@ -808,9 +812,13 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
 
                     break;
                 }
+                case ListOperationKind.Replace:
+                default:
+                    throw new InvalidOperationException("A diff of keys gives no replacement.");
             }
         }
 
+        // ReSharper disable once UseCollectionExpression - For an interface, that puts the array in one more object.
         return ListChange<TResult>.FromOperations(operations: this.operations.ToArray(), count: this.rows.Count);
     }
 
@@ -1110,6 +1118,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
 
     /// <summary>The keys of the rows, as a list, for the diff. It reads the rows of its owner.</summary>
     /// <param name="owner">The cache whose rows it reads.</param>
+    // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
     private sealed class RowKeys(in MappedItemCache<TKey, TResult> owner) : IReadOnlyList<TKey>
     {
         private readonly MappedItemCache<TKey, TResult> owner = owner;
@@ -1120,7 +1129,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
 
         public IEnumerator<TKey> GetEnumerator()
         {
-            // ReSharper disable once ForCanBeConvertedToForeach - The rows change at each step, and the index reads them.
+            // ReSharper disable once ForCanBeConvertedToForeach, LoopCanBeConvertedToQuery - The index reads the rows.
             for (int index = 0; index < this.owner.rows.Count; index++)
             {
                 yield return this.owner.rows[index].Key;
