@@ -54,6 +54,7 @@ to write in each place.
 | `Maybe<IEnumerable<T>>` as the type of the result of `AllSomeOrNone` | `Maybe<IReadOnlyList<T>>`, or `var` | `Maybe<IReadOnlyList<'T>>`, or leave the type out |
 | `value.Ignore()` | `_ = value;`. For a listener, keep it, and dispose it | `ignore value`. For a listener, keep it, and dispose it |
 | `MaybeMonad.Return(value)` | `Maybe.Some(value)` | The same |
+| `collection.Fold(...)` and `collection.FoldByIdentity(...)` | `UnorderedFold` and `UnorderedFoldByIdentity`, with the same arguments. 6.2.0 has the new names and warns at the old ones | `unorderedFold` and `unorderedFoldByIdentity` in place of `fold` and `foldByIdentity` |
 | A type of your own that implements `IMaybe`, `IEither`, or `IEitherOfTwo` to `IEitherOfEight` | Use `Maybe<T>` or an `Either<…>` for the value, wrap your type in one, or define an interface of your own. These interfaces now have an internal member, so a type outside SodaFlow cannot implement them | The same |
 | `Either.GetValueAs<T>().From(either)` | `either.Match<T>(first => first, second => second)`, with one function for each case | `either.Match((fun first -> first :> 'T), (fun second -> second :> 'T))`, with one function for each case |
 | A static call to a removed overload, such as `LoopedCellExtensionMethods.AsCell(loop)`, `CellSinkExtensionMethods.AsCell(sink)`, or `CellExtensionMethods.SwitchC(cell)` | Call it as an extension method, such as `loop.AsCell()`, `sink.AsCell()`, or `cell.SwitchC()` | Not applicable |
@@ -127,6 +128,10 @@ The compiler does not find these. Read each, and look for the code that it descr
   transaction as before, let the exception go out of the block. To keep both values, make the sink
   with a function that combines them: `Stream.CreateSink(coalesce)` in C#, or
   `StreamSink.createWithCoalesce` in F#.
+- **`ItemsCell` of the result of `Map`** (a `MappedItems<TResult>`) gives an array, where it gave
+  a `List<T>`. The type of the property is `IReadOnlyList<TResult>`, as before. Code that casts the
+  value to `List<T>` fails: read it through `IReadOnlyList<TResult>`. `MappedItems<TResult>` now
+  derives from `ReactiveList<TResult>`.
 - **The `SnapshotCell` of a view** (F# `snapshotCell`) sends only when the view changes. An edit of
   an item that the view does not hold does not reach it, nor any stage that reads it. To hear each
   edit, listen to the `SnapshotCell` of the collection that you edit.
