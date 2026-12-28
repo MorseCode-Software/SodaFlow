@@ -121,6 +121,11 @@ library serves the atomicity of a transaction.
 Atomicity does not come from the order of the listeners. Each node of the dependency graph has a rank, updates
 propagate in rank order within the transaction, and nothing fires until everything it depends on has settled.
 
+A rank only rises. Two streams that take turns as each other's source, through a switch, get higher ranks at each turn,
+and the queue of a transaction keeps some memory for each rank, for the life of the process (O72). That is accepted: it
+is little memory at the speed of a user, and a rank that can also fall changes the order of a drain, which is a large
+change for a rare graph.
+
 There is no `Merge` that fires twice, because two firings in one transaction is what the model forbids. Being made to
 state the resolution is the point rather than an inconvenience: it surfaces a decision that the caller was making
 implicitly anyway. The `coalesce` argument of `Stream.CreateSink` has the same reason. Without it, a second send in one
