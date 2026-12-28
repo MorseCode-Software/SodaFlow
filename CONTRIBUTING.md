@@ -45,7 +45,9 @@ at once, and fails if the analyzer got slower by the median of those runners; se
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
 `dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its numbers are only
 meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
-close to the limit does not settle what CI will decide.
+close to the limit does not settle what CI will decide. While the tree releases a later major than the samples pin, the
+timing skips the samples workload and says so in its summary, but it still compiles the samples against their pinned
+packages, so a real compile error in them still fails it.
 
 To build the documentation site, follow [docs/README.md](docs/README.md).
 
