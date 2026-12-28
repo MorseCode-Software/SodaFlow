@@ -67,17 +67,17 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
                 {
                 } name
                 || (diagnostic.Id == NoSuchMemberId
-                    ? NewNameOfRemoved(model: model, name: name, cancellation: cancellation)
-                    : NewNameOfObsolete(model: model, name: name, cancellation: cancellation)) is not { } newName)
+                    ? RowOfRemoved(model: model, name: name, cancellation: cancellation)
+                    : RowOfObsolete(model: model, name: name, cancellation: cancellation)) is not { } row)
             {
                 continue;
             }
 
             context.RegisterCodeFix(
                 action: CodeAction.Create(
-                    title: $"Use {newName}",
+                    title: row.Title,
                     createChangedDocument: _ =>
-                        Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
+                        Task.FromResult(Rename(document: document, root: root, name: name, newName: row.NewName)),
                     equivalenceKey: Key),
                 diagnostic: diagnostic);
         }
@@ -95,52 +95,54 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
             _ => null
         };
 
-    // The new name of the obsolete member that the name binds to. An overload that the compiler
-    // cannot choose still has a candidate, and the candidates of one name have one type.
-    private static string? NewNameOfObsolete(SemanticModel model, ExpressionSyntax name, CancellationToken cancellation)
+    // The row of the obsolete member that the name binds to. An overload that the compiler cannot
+    // choose still has a candidate, and the candidates of one name have one type.
+    private static MemberRename? RowOfObsolete(
+        SemanticModel model,
+        ExpressionSyntax name,
+        CancellationToken cancellation)
     {
         SymbolInfo info = model.GetSymbolInfo(expression: name, cancellationToken: cancellation);
 
         return (info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is { } member
-               && MemberRenames.NewName(member) is { } newName
-               && !member.ContainingType.GetMembers(newName).IsEmpty
-            ? newName
+               && MemberRenames.RowOf(member) is { } row
+               && !member.ContainingType.GetMembers(row.NewName).IsEmpty
+            ? row
             : null;
     }
 
-    // The new name of a member that the type before the dot no longer has. The name binds to
-    // nothing, thus the type of the expression before the dot gives the row.
-    private static string?
-        NewNameOfRemoved(SemanticModel model, SimpleNameSyntax name, CancellationToken cancellation) =>
+    // The row of a member that the type before the dot no longer has. The name binds to nothing,
+    // thus the type of the expression before the dot gives the row.
+    private static MemberRename?
+        RowOfRemoved(SemanticModel model, SimpleNameSyntax name, CancellationToken cancellation) =>
         name.Parent is MemberAccessExpressionSyntax access
         && access.Name == name
         && model.GetTypeInfo(expression: access.Expression, cancellationToken: cancellation).Type is { } type
-            ? NewNameOnTheType(model: model, name: name, type: type)
-              ?? NewNameOfAnExtension(model: model, name: name, type: type)
+            ? RowOnTheType(model: model, name: name, type: type)
+              ?? RowOfAnExtension(model: model, name: name, type: type)
             : null;
 
     // The row of the type, of a base type, or of an interface. The type must have a member with the
     // new name.
-    private static string? NewNameOnTheType(SemanticModel model, SimpleNameSyntax name, ITypeSymbol type) =>
-        MemberRenames.NewNameOfRemoved(type: type, oldName: name.Identifier.ValueText) is { } newName
-        && !model.LookupSymbols(position: name.SpanStart, container: type, name: newName).IsEmpty
-            ? newName
+    private static MemberRename? RowOnTheType(SemanticModel model, SimpleNameSyntax name, ITypeSymbol type) =>
+        MemberRenames.RowOfRemoved(type: type, oldName: name.Identifier.ValueText) is { } row
+        && !model.LookupSymbols(position: name.SpanStart, container: type, name: row.NewName).IsEmpty
+            ? row
             : null;
 
     // The row of an extension method names its static class, and not the type before the dot. Thus,
     // the new name must be an extension method that applies to that type, at that place.
-    private static string? NewNameOfAnExtension(
+    private static MemberRename? RowOfAnExtension(
         SemanticModel model,
         SimpleNameSyntax name,
         INamespaceOrTypeSymbol type) =>
         MemberRenames.RowsOf(name.Identifier.ValueText)
             .Where(row => model.Compilation.GetTypeByMetadataName(row.Type) is { IsStatic: true })
-            .Select(static row => row.NewName)
-            .FirstOrDefault(newName => model
+            .FirstOrDefault(row => model
                 .LookupSymbols(
                     position: name.SpanStart,
                     container: type,
-                    name: newName,
+                    name: row.NewName,
                     includeReducedExtensionMethods: true)
                 .Any(static symbol => symbol is IMethodSymbol { ReducedFrom: not null }));
 
