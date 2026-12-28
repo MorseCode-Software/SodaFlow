@@ -868,11 +868,9 @@ file sealed class CancelableExecuteCompletion<TResult, TOutput>(
 
     private void Register()
     {
-        // A local, because a call on a readonly field of a struct type copies the struct also.
-        CancellationToken callerToken = this.token;
-
         CancellationTokenRegistration made =
-            callerToken.Register(
+            // ReSharper disable once PossiblyImpureMethodCallOnReadonlyVariable - Register changes nothing in the token.
+            this.token.Register(
                 callback: static state =>
                     (state as CancelableExecuteCompletion<TResult, TOutput>)?.item?.CancelForTheCaller(),
                 state: this);
