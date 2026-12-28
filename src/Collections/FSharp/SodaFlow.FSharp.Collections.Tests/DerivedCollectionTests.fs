@@ -85,3 +85,29 @@ type ``Derived Collection Tests``() =
             do! Expect.Sequence([ "EU" ], keysOf counts)
             do! Expect.Equal(Some 3, counts |> stateCell "eu" |> sampleC)
         }
+
+    [<Test>]
+    member _.``group and groupC give the members of a group as a view``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+            let selectedCellSink = sinkC None
+
+            let byRegion =
+                createSales [ editsStreamSink ] |> groupBy (fun _ sale -> sale.Region)
+
+            let european = byRegion |> group "EU"
+            let selected = byRegion |> groupC selectedCellSink
+            use _europeanListener = european |> keysCell |> listenC ignore
+            use _selectedListener = selected |> keysCell |> listenC ignore
+
+            do! Expect.Sequence([ 3; 2 ], keysOf european)
+            do! Expect.Sequence([], keysOf selected)
+
+            selectedCellSink |> sendC (Some "US")
+
+            editsStreamSink
+            |> sendS (updateEdit 2 (fun sale -> { sale with Region = "US" }))
+
+            do! Expect.Sequence([ 3 ], keysOf european)
+            do! Expect.Sequence([ 1; 2 ], keysOf selected)
+        }

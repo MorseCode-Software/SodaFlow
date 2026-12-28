@@ -1192,7 +1192,7 @@ let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollec
 ///     Gives the group of an item. It must give the same group for the same item each time.
 /// </param>
 /// <param name="collection">The collection or view to group.</param>
-/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>, <c>group</c>, and <c>groupC</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let groupBy
     (groupSelector: 'TIdentity -> 'TState -> 'TGroup)
@@ -1217,7 +1217,7 @@ let groupBy
 ///     Gives the group of an item. It must give the same group for the same item each time.
 /// </param>
 /// <param name="collection">The collection or view to group.</param>
-/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>, <c>group</c>, and <c>groupC</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let groupByWith
     (groupEqualityComparer: IEqualityComparer<'TGroup>)
@@ -1263,6 +1263,39 @@ let unorderedFoldGroups
     (groups: CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>)
     =
     groups.UnorderedFold(Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>The members of one group, as a view in the order of the collection.</summary>
+/// <remarks>
+///     An edit can move an item to a different group. The item then leaves the view of the one group
+///     and enters the view of the other in the transaction of the edit.
+/// </remarks>
+/// <param name="key">The group.</param>
+/// <param name="groups">The groups.</param>
+/// <returns>
+///     The view. It is empty while the group has no member, and it gets the members that come to
+///     the group later.
+/// </returns>
+let group (key: 'TGroup) (groups: CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>) = groups.Group key
+
+/// <summary>
+///     The members of the group that a cell gives, as a view in the order of the collection.
+/// </summary>
+/// <remarks>
+///     A different group resets the view. A value of the cell with the group that the view has does
+///     nothing.
+/// </remarks>
+/// <param name="groupCell">The group of the view, such as the group that a user selects.</param>
+/// <param name="groups">The groups.</param>
+/// <returns>The view. It is empty while the cell gives <c>None</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let groupC (groupCell: Cell<'TGroup option>) (groups: CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>) =
+    groups.GroupImpl(
+        groupCell
+        |> mapC (fun group ->
+            match group with
+            | Some value -> MaybeInternal.Some value
+            | None -> MaybeInternal<'TGroup>.None)
+    )
 
 /// <summary>
 ///     One object per key, in this collection's order, so a list can bind to something stable.
