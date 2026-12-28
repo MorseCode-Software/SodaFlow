@@ -53,10 +53,12 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
         Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
         Cell<OrderedKeys<TKey, TIdentity, TState>> currentKeysCell,
         Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCell,
+        KeyMoves<TKey> keyMoves,
         Stream<CollectionViewChange<TKey, TIdentity, TState>> keyChangesStream)
     {
         this.source = source;
         this.KeysCell = keysCell;
+        this.KeyMoves = keyMoves;
         this.CurrentKeysCell = currentKeysCell;
         this.KeyChangesStream = keyChangesStream;
         this.snapshotCellFactory = snapshotCell;
@@ -71,6 +73,9 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     /// <inheritdoc />
     public override Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
+
+    /// <inheritdoc />
+    internal override KeyMoves<TKey> KeyMoves { get; }
 
     /// <inheritdoc />
     public override Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell =>

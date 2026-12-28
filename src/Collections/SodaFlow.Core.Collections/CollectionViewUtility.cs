@@ -121,9 +121,12 @@ internal static class CollectionViewUtility
                     return (Cell: keysCell, Captures: resultsStream);
                 });
 
+        KeyMoves<TKey> keyMoves = new();
+
         return new ViewStage<TKey, TIdentity, TState>(
             source: collection,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell, keyMoves: keyMoves),
+            keyMoves: keyMoves,
             currentKeysCell: keysCell,
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
@@ -674,9 +677,12 @@ internal static class CollectionViewUtility
                     return (Cell: keysCell, Captures: resultsStream);
                 });
 
+        KeyMoves<TKey> keyMoves = new();
+
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell, keyMoves: keyMoves),
+            keyMoves: keyMoves,
             currentKeysCell: keysCell,
             // The cell above it is behind the keys of this stage, and this code builds it
             // only when other code reads it.
@@ -718,17 +724,32 @@ internal static class CollectionViewUtility
     ///         starts from the value of the loop cell, thus the construction builds
     ///         the keys of the stage one time and not two times.
     ///     </para>
+    ///     <para>
+    ///         The node that omits those results also records the operations of each
+    ///         result that it passes, in <paramref name="keyMoves" />. A projection
+    ///         reads them at each update of this cell. A second node on the results,
+    ///         for the projection only, costs 80 bytes at each state edit, as a
+    ///         measurement on .NET 10 showed.
+    ///     </para>
     /// </remarks>
     private static Cell<OrderedKeys<TKey, TIdentity, TState>> PublishedKeys<TKey, TIdentity, TState>(
         Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream,
-        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior)
+        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior,
+        KeyMoves<TKey> keyMoves)
         where TKey : notnull
         where TIdentity : notnull =>
         resultsStream
-            .ChooseInternal(static result =>
-                result.MovesKeys
-                    ? MaybeInternal.Some(result.Keys)
-                    : MaybeInternal<OrderedKeys<TKey, TIdentity, TState>>.None)
+            .ChooseInternal(result =>
+            {
+                if (!result.MovesKeys)
+                {
+                    return MaybeInternal<OrderedKeys<TKey, TIdentity, TState>>.None;
+                }
+
+                keyMoves.Record(operations: result.Operations, isReset: result.IsReset);
+
+                return MaybeInternal.Some(result.Keys);
+            })
             .HoldLazyImpl(stateKeysBehavior.SampleLazyImpl());
 
     /// <summary>
@@ -757,14 +778,24 @@ internal static class CollectionViewUtility
     #region Map
 
     /// <summary>
-    ///     One object for each key, in the order of the collection. This code builds
-    ///     the list again only at a move of the keys.
+    ///     One object for each key, in the order of the collection. This code keeps
+    ///     the rows by the operations of the view, and builds the list only for a
+    ///     reader.
     /// </summary>
     /// <remarks>
-    ///     The projection runs one time for each key and this code keeps the object.
-    ///     Thus, a collection whose items changed, and whose members and order did not
-    ///     change, gives the same objects in the same sequence. That stops a new build
-    ///     of a bound list at a change to the value of one row.
+    ///     <para>
+    ///         The projection runs one time for each key and this code keeps the object.
+    ///         Thus, a collection whose items changed, and whose members and order did
+    ///         not change, gives the same objects in the same sequence. That stops a new
+    ///         build of a bound list at a change to the value of one row.
+    ///     </para>
+    ///     <para>
+    ///         The rows follow the internal changes of the view that move a key,
+    ///         through the node of <c>KeysCell</c>. That node records the operations
+    ///         of each change that it passes. The rows do not follow
+    ///         <c>KeyChangesStream</c>, which also sends each state edit, and a
+    ///         listener there costs more at each state edit.
+    ///     </para>
     /// </remarks>
     internal static MappedItems<TResult> MapImpl<TKey, TIdentity, TState, TResult>(
         ReactiveCollection<TKey, TIdentity, TState> collection,
@@ -792,17 +823,31 @@ internal static class CollectionViewUtility
         // The disposal sends here.
         StreamSink<UnitInternal> releasesStreamSink = new();
 
-        // One transaction, thus the first value and the first update use one version of the keys.
-        Cell<IReadOnlyList<TResult>> itemsCell =
+        // One transaction, thus the first rows and the first change use one version of the keys. The
+        // first rows come from the keys before the transaction, and the sample phase of the
+        // transaction builds them. A change in the transaction builds them first, and then applies
+        // its operations to them.
+        //
+        // The cell of the items maps the cell of the changes, and that map runs only for a reader.
+        // The cell of the changes keeps the stream linked, thus the rows follow the view with no
+        // reader also.
+        (Cell<IReadOnlyList<TResult>> itemsCell, Stream<ListChange<TResult>> listChangesStream) =
             TransactionInternal.RunImpl(() =>
-                releasesStreamSink.MapToImpl<IReadOnlyList<TResult>>([])
-                    .OrElseImpl(collection.KeysCell.UpdatesImpl.MapImpl(cache.ProjectUnlessReleased).FilterSomeInternal())
-                    .HoldLazyImpl(
-                        collection.KeysCell.SampleLazyMappedImpl(keys =>
-                            cache.ProjectUnlessReleased(keys)
-                                .Match(
-                                    onSome: static projected => projected,
-                                    onNone: static () => []))));
+            {
+                cache.SetInitialRows(collection.KeysCell.SampleLazyMappedImpl(cache.Initialize));
+
+                KeyMoves<TKey> keyMoves = collection.KeyMoves;
+
+                Stream<ListChange<TResult>> changesStream =
+                    releasesStreamSink.MapImpl(_ => cache.ChangeForRelease())
+                        .OrElseImpl(
+                            collection.KeysCell.UpdatesImpl.ChooseInternal(keys =>
+                                cache.ChangeFor(keys: keys, keyMoves: keyMoves)));
+
+                return (
+                    Cell: changesStream.HoldImpl(cache.FirstChange).MapImpl(cache.ItemsAt),
+                    Stream: changesStream);
+            });
 
         // The release runs at the call and not in the graph. The transaction stops a change of the
         // keys on a different thread during the release. The cache is empty before the first eviction
@@ -831,6 +876,7 @@ internal static class CollectionViewUtility
         // that send must wait for the release of the lock.
         return new MappedItems<TResult>(
             itemsCell: itemsCell,
+            listChangesStream: listChangesStream,
             dispose: () =>
                 TransactionInternal.Apply(
                     code: static (transaction, _, state) =>

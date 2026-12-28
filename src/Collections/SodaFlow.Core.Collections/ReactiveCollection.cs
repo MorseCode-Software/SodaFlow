@@ -114,6 +114,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </remarks>
     public abstract Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
 
+    /// <summary>
+    ///     The operations of the last change that moved a key of this collection.
+    ///     The node of <see cref="KeysCell" /> records them, thus they belong to the
+    ///     update of that cell in the same transaction.
+    /// </summary>
+    /// <remarks>
+    ///     A projection reads them at each update of <see cref="KeysCell" />, and a
+    ///     state edit then costs it nothing. A projection that listens to
+    ///     <see cref="KeyChangesStream" /> gets each state edit also, and a second
+    ///     node on the results of the stage costs more at each state edit.
+    /// </remarks>
+    internal abstract KeyMoves<TKey> KeyMoves { get; }
+
     /// <summary>What this collection holds, at one logical version.</summary>
     public abstract Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell { get; }
 
@@ -568,6 +581,32 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         caches[projection] = created;
 
         return created;
+    }
+}
+
+/// <summary>
+///     The operations of the last change of a stage that moved a key, as the node
+///     of its keys recorded them.
+/// </summary>
+/// <remarks>
+///     A transaction writes this before the update of the keys in the same
+///     transaction, and no other transaction runs between the two. It keeps the
+///     operations and not the change, thus it keeps no snapshot of the store.
+/// </remarks>
+/// <typeparam name="TKey">The type of the keys.</typeparam>
+internal sealed class KeyMoves<TKey>
+    where TKey : notnull
+{
+    /// <summary>The operations of the change, in sequence. Empty on a reset.</summary>
+    internal IReadOnlyList<ViewOperation<TKey>> Operations { get; private set; } = [];
+
+    /// <summary>Whether the change was a reset. Then read the keys of the update.</summary>
+    internal bool IsReset { get; private set; }
+
+    internal void Record(IReadOnlyList<ViewOperation<TKey>> operations, bool isReset)
+    {
+        this.Operations = operations;
+        this.IsReset = isReset;
     }
 }
 
