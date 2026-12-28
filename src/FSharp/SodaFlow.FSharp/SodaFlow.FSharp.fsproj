@@ -53,6 +53,7 @@
         <Compile Include="Stream.fs"/>
         <Compile Include="Operational.fs"/>
         <Compile Include="Time.fs"/>
+        <Compile Include="ListChangePatterns.fs"/>
         <Compile Include="Shorthand.fs"/>
     </ItemGroup>
 

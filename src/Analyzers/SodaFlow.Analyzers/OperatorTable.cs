@@ -383,6 +383,17 @@ internal static class OperatorTable
             "KeysCell",
             "ShapeCell",
             "SnapshotCell",
+            // The stream of a list that SodaFlow keeps, as the result of Map. It has the state of the list,
+            // as ItemsCell has.
+            "ListChangesStream",
+            // The parts of a change of such a list, and of one of its operations. Each is data that holds
+            // what the list gave it. ApplyTo writes the change into a list of the caller, and reads no cell.
+            // Count, Index, IsReset, Item, and Operations are above.
+            "ApplyTo",
+            "Kind",
+            "OldIndex",
+            "OldItem",
+            "ResetItems",
             // The cell of a bindable, and the members of a bindable action, which CreateBindableAction
             // gives their own state. An event of a bindable keeps its handler and reads no cell. The
             // walk reads the handler after the transaction, where the bindable raises the event.

@@ -62,6 +62,7 @@
         <Compile Include="KeepListenersAlive.cs"/>
         <Compile Include="LazySample.cs"/>
         <Compile Include="LiftOutput.cs"/>
+        <Compile Include="ListChange.cs"/>
         <Compile Include="Listener.cs"/>
         <Compile Include="LoopedBehavior.cs"/>
         <Compile Include="LoopedCell.cs"/>
@@ -79,6 +80,7 @@
         <Compile Include="PendingReads.cs"/>
         <Compile Include="PostedListener.cs"/>
         <Compile Include="PublishedWrappers.cs"/>
+        <Compile Include="ReactiveList.cs"/>
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
