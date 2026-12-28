@@ -214,10 +214,11 @@ public sealed class StringExtensionMethodsTests
         await Assert.That("green".TryParseDefinedEnum<Color>(true)).IsEqualTo(Maybe.Some(Color.Green));
     }
 
-#if NET
+#if NET8_0_OR_GREATER
     // The reference assemblies of net472 do not have the read of the bytes that a thread allocated.
-    // Thus, this test is for the newer targets only. The other targets do not have the generic
-    // Enum.IsDefined, and the check boxes the value there.
+    // Thus, this test is for the newer targets only. The other builds of the library do not have the
+    // generic Enum.IsDefined, and the check boxes the value there. The net6.0 tests run the
+    // netstandard2.0 build of the library, thus the test is not for them.
     //
     // The check with a boxed value is the control. It shows that the measurement can see an
     // allocation. The control reads the type from a local. With a typeof argument, CA2263 asks for

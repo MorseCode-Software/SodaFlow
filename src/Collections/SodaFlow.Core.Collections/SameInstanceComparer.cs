@@ -1,8 +1,14 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-#if NET
+#if !NETFRAMEWORK
 using System;
+#endif
+
+#if NET
 using System.Runtime.InteropServices;
+
+#elif NETSTANDARD
+using System.Reflection;
 #endif
 
 namespace SodaFlow.Collections;
@@ -28,8 +34,10 @@ namespace SodaFlow.Collections;
 ///         the value. Bytes of padding that differ cause a write, which is
 ///         harmless. A value type that holds references is never equal, because
 ///         the garbage collector can move an object between the two reads. On
-///         .NET Framework and .NET Standard, which cannot tell a type with no
-///         references, each value type is never equal.
+///         .NET Framework, which cannot tell a type with no references, each value
+///         type is never equal. The netstandard2.0 build asks the runtime, one time
+///         for each type. A runtime that cannot tell gives the answer of .NET
+///         Framework.
 ///     </para>
 ///     <para>
 ///         This comparer also does not call Equals of the type. Thus, a write costs
@@ -49,17 +57,20 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
 
     /// <summary>
     ///     True when this comparer compares two values of the type by their bytes.
-    ///     That is a value type with no references, on .NET 6 and later.
+    ///     That is a value type with no references, on each runtime but .NET
+    ///     Framework.
     /// </summary>
     /// <remarks>The JIT makes this property a constant for each type.</remarks>
     internal static bool ComparesBytes =>
 #if NET
         typeof(T).IsValueType && !RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+#elif NETSTANDARD
+        Layout.HasNoReferences;
 #else
         false;
 #endif
 
-#if NET
+#if !NETFRAMEWORK
     /// <inheritdoc />
     /// <remarks>
     ///     The JIT removes each test of the type and of its size, thus a value type
@@ -89,9 +100,11 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     ///         comparison then costs a call.
     ///     </para>
     /// </remarks>
+    // ReSharper disable NullableWarningSuppressionIsUsed - A value type is not null, and netstandard2.0 has no AllowNull on Equals.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool HaveSameValue(ref T? x, ref T? y) =>
-        EqualsComparesBytes ? EqualityComparer<T>.Default.Equals(x: x, y: y) : HaveSameBytes(x: ref x, y: ref y);
+        EqualsComparesBytes ? EqualityComparer<T>.Default.Equals(x: x!, y: y!) : HaveSameBytes(x: ref x, y: ref y);
+    // ReSharper restore NullableWarningSuppressionIsUsed
 #else
     /// <inheritdoc />
     /// <remarks>The JIT removes the test of the type, thus a value type gets no box.</remarks>
@@ -101,7 +114,7 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     /// <inheritdoc />
     public int GetHashCode(T obj) => typeof(T).IsValueType ? 0 : RuntimeHelpers.GetHashCode(obj);
 
-#if NET
+#if !NETFRAMEWORK
     /// <summary>True when the default Equals of the type compares its bytes.</summary>
     private static bool EqualsComparesBytes =>
         typeof(T) == typeof(int)
@@ -122,7 +135,8 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     ///     A type of 1, 2, 4, or 8 bytes compares as one integer. A type of 12
     ///     bytes compares as an integer of 8 bytes and one of 4 bytes, and a type
     ///     of 16 bytes as two integers of 8 bytes. Each other size compares as a
-    ///     span of bytes.
+    ///     span of bytes, or on netstandard2.0, which cannot make a span of a
+    ///     reference, as integers of 8 bytes and then single bytes.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HaveSameBytes(ref T? x, ref T? y)
@@ -142,10 +156,52 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
             16 => ((Read<ulong>(source: ref left, offset: 0) ^ Read<ulong>(source: ref right, offset: 0))
                     | (Read<ulong>(source: ref left, offset: 8) ^ Read<ulong>(source: ref right, offset: 8)))
                 == 0,
+#if NET
             _ => MemoryMarshal.CreateReadOnlySpan(reference: ref left, length: Unsafe.SizeOf<T>())
                 .SequenceEqual(MemoryMarshal.CreateReadOnlySpan(reference: ref right, length: Unsafe.SizeOf<T>()))
+#else
+            _ => HaveSameBytes(left: ref left, right: ref right, length: Unsafe.SizeOf<T>())
+#endif
         };
     }
+#if NETSTANDARD
+
+    /// <summary>True when the bytes at the two places are the same, over the length.</summary>
+    private static bool HaveSameBytes(ref byte left, ref byte right, int length)
+    {
+        int offset = 0;
+
+        for (; offset + sizeof(ulong) <= length; offset += sizeof(ulong))
+        {
+            if (Read<ulong>(source: ref left, offset: offset) != Read<ulong>(source: ref right, offset: offset))
+            {
+                return false;
+            }
+        }
+
+        for (; offset < length; offset++)
+        {
+            if (Unsafe.Add(source: ref left, elementOffset: offset)
+                != Unsafe.Add(source: ref right, elementOffset: offset))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The answer of the runtime for the type, read one time. The static field
+    ///     of a generic class has one value for each type, and the JIT reads it as
+    ///     a constant after the first use.
+    /// </summary>
+    private static class Layout
+    {
+        internal static readonly bool HasNoReferences =
+            typeof(T).IsValueType && !RuntimeReferences.Contain(typeof(T));
+    }
+#endif
 
     /// <summary>Reads an integer at the offset in bytes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -154,3 +210,43 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
         Unsafe.ReadUnaligned<TInteger>(source: ref Unsafe.Add(source: ref source, elementOffset: offset));
 #endif
 }
+#if NETSTANDARD
+
+/// <summary>
+///     Asks the runtime whether a type holds references, where the runtime can
+///     tell. .NET Core 2.0 and later have the method that answers. netstandard2.0
+///     does not have it, thus this code finds it by reflection, one time.
+/// </summary>
+file static class RuntimeReferences
+{
+    // The method of the runtime, or null where the runtime does not have it, as on an old Mono.
+    private static readonly MethodInfo? IsReferenceOrContainsReferences =
+        typeof(RuntimeHelpers).GetMethod(
+            name: "IsReferenceOrContainsReferences",
+            bindingAttr: BindingFlags.Public | BindingFlags.Static);
+
+    /// <summary>
+    ///     True when the type is a reference or holds one, and also when the runtime
+    ///     cannot tell. The careful answer keeps the comparison of .NET Framework.
+    /// </summary>
+    internal static bool Contain(Type type)
+    {
+        if (IsReferenceOrContainsReferences is not { IsGenericMethodDefinition: true } method)
+        {
+            return true;
+        }
+
+        try
+        {
+            return method.MakeGenericMethod(type).Invoke(obj: null, parameters: null) is not false;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+                                              or NotSupportedException
+                                              or TargetInvocationException
+                                              or ArgumentException)
+        {
+            return true;
+        }
+    }
+}
+#endif

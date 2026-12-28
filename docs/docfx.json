@@ -11,8 +11,8 @@
         "misleads an F# reader. Their /// comments reach an editor through the XML documentation",
         "files instead. See docs/fsharp-api.md.",
         "",
-        "TargetFramework is pinned because every project here multi-targets net472, net6.0,",
-        "net8.0, and netstandard2.0. Without pinning, DocFX builds each of them and emits",
+        "TargetFramework is pinned because every project here multi-targets net472, net8.0,",
+        "and netstandard2.0. Without pinning, DocFX builds each of them and emits",
         "duplicate members."
       ],
       "src": [
@@ -33,7 +33,7 @@
       ],
       "dest": "api",
       "properties": {
-        "TargetFramework": "net6.0",
+        "TargetFramework": "net8.0",
         "Configuration": "Release"
       },
       "memberLayout": "separatePages",

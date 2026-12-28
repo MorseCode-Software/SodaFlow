@@ -8,8 +8,8 @@
 
              Not net6.0. A project reference resolves to the nearest target of each library,
              which for net10.0 here is net8.0, so the net10.0 jobs measure the net8.0 build - the
-             one a consumer on .NET 8 or later gets - and the net6.0 build of the libraries is not
-             benchmarked. A net6.0 target here would measure it, but it costs six warnings - its
+             one a consumer on .NET 8 or later gets - and the netstandard2.0 build, which a consumer
+             on .NET 6 or .NET 7 gets, is not benchmarked. A net6.0 target here would measure it, but it costs six warnings - its
              own end-of-life notice, and BenchmarkDotNet's dependencies declining to claim support
              for it.
 
