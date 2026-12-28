@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +31,7 @@ public sealed class MapAsyncWithProgressTests
                 ? sourceStreamSink.MapAsync<string, int, string, string>(
                     handleException: TestUtil.Unexpected,
                     operation: reports.Run,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static value => value))
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string value) => value))
                 : sourceStreamSink.MapAsync<string, int, string>(
                     handleException: TestUtil.Unexpected,
                     operation: reports.Run,

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -201,7 +201,7 @@ public sealed class CancellationArgumentTests
                     errors: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
                     operation: recorder.Operation,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v),
                     cancelAll: cancelAll,
                     cancelMatching: cancelMatching,
                     cancelOnDispose: cancelOnDispose,
@@ -212,7 +212,7 @@ public sealed class CancellationArgumentTests
                     errors: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
                     operation: recorder.Operation,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<char>().Create(static v => v),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (char v) => v),
                     inputConverter: static v => v[0],
                     cancelAll: cancelAll,
                     cancelMatching: cancelMatching,
@@ -231,7 +231,7 @@ public sealed class CancellationArgumentTests
                 sourceStream.ListenAsync(
                     handleException: TestUtil.Unexpected,
                     handler: recorder.Handler,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v),
                     cancelAll: cancelAll,
                     cancelMatching: cancelMatching,
                     cancelOnDispose: cancelOnDispose,
@@ -240,7 +240,7 @@ public sealed class CancellationArgumentTests
                 sourceStream.ListenAsync(
                     handleException: TestUtil.Unexpected,
                     handler: recorder.Handler,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<char>().Create(static v => v),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (char v) => v),
                     inputConverter: static v => v[0],
                     cancelAll: cancelAll,
                     cancelMatching: cancelMatching,

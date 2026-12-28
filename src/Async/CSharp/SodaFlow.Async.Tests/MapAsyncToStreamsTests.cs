@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -216,7 +216,7 @@ public sealed class MapAsyncToStreamsTests
                 ? sourceStreamSink.MapAsync(
                     handleException: TestUtil.Unexpected,
                     operation: op.Run,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(static value => value),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (int value) => value),
                     options: options)
                 : sourceStreamSink.MapAsync(
                     handleException: TestUtil.Unexpected,
@@ -519,14 +519,14 @@ public sealed class MapAsyncToStreamsTests
         using AsyncPipeline<string, string> byInput = sourceStreamSink.MapAsync(
             handleException: TestUtil.Unexpected,
             operation: op.Run,
-            strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static value => value[0]));
+            strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string value) => value[0]));
 
         ControlledTask<string, string> baseOp = new();
 
         using AsyncPipeline<string, string> byBase = sourceStreamSink.MapAsync(
             handleException: TestUtil.Unexpected,
             operation: baseOp.Run,
-            strategy: AsyncConcurrencyStrategy.QueuePerGroup<object>().Create(static value => $"{value}".Length));
+            strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (object value) => $"{value}".Length));
 
         sourceStreamSink.Send("a1");
         sourceStreamSink.Send("a2");

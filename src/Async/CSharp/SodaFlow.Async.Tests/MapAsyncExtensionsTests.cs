@@ -287,8 +287,7 @@ public sealed class MapAsyncExtensionsTests
 
                     return factory.FromValue(0);
                 },
-                strategy: AsyncConcurrencyStrategy.QueuePerGroup<IndexedValue>()
-                    .Create(static value => value.Index % 7),
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (IndexedValue value) => value.Index % 7),
                 cancelAll: cancelAllStreamSink);
 
         List<WeakReference> weak = SendValuesThatOnlyThePipelineKeeps(sourceStreamSink: sourceStreamSink, count: count);

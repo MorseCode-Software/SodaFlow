@@ -1,4 +1,4 @@
-// Some shapes call a method that is conditional on the symbol that this directive defines.
+﻿// Some shapes call a method that is conditional on the symbol that this directive defines.
 #define AB167_ON
 
 using System;
@@ -17742,7 +17742,7 @@ public static class Shapes
 
     // S3940. The group function of a queue per group runs at each firing of the source. Thus, a pipeline with a group function that samples the placeholder can show IsRunningCell in the block.
     public static Cell<int> R3ApiQueuePerGroupFunctionThatReadsIsNotRunAtConstruction() =>
-        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = Stream.CreateSink<int>().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(getGroup: v => v + l.Sample())); return S.Hold(status.IsRunningCell.Sample() ? 1 : 0); });
+        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = Stream.CreateSink<int>().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.QueuePerGroup((int v) => v + l.Sample())); return S.Hold(status.IsRunningCell.Sample() ? 1 : 0); });
 
     // S3941. The eviction handler of a map of a collection runs only after a transaction that evicts an object or disposes the map. Thus, a handler that samples the placeholder does not make a read of the items throw.
     public static Cell<int> R3ApiMappedItemsEvictionHandlerThatReadsIsNotRunByARead() =>

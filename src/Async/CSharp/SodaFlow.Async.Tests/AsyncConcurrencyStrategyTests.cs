@@ -254,9 +254,24 @@ public sealed class AsyncConcurrencyStrategyTests
 
     // The helper only carries the type of the input to Create. Its constructor is private, thus no
     // code can derive from it, and the sealed modifier says so.
+#pragma warning disable CS0618 // The tests cover the obsolete helper until its removal.
     [Test]
     public async Task QueuePerGroupHelperIsSealed() =>
         await Assert.That(typeof(AsyncConcurrencyStrategy.QueuePerGroupHelper<string>).IsSealed).IsTrue();
+
+    // The obsolete form gives the strategy that the form with the group function gives.
+    [Test]
+    public async Task QueuePerGroupHelperGivesTheSameStrategy()
+    {
+        AsyncConcurrencyStrategyBase<string> helperStrategy =
+            AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v[0]);
+
+        AsyncConcurrencyStrategyBase<string> strategy =
+            AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v[0]);
+
+        await Assert.That(helperStrategy.GetType()).IsEqualTo(strategy.GetType());
+    }
+#pragma warning restore CS0618 // The tests cover the obsolete helper until its removal.
 
     [Test]
     public async Task QueuePerGroup_DifferentGroupsRunConcurrentlyButSameGroupSerializes()
@@ -269,7 +284,7 @@ public sealed class AsyncConcurrencyStrategyTests
         IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncConcurrencyStrategyBase<string> strategy =
-            AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]);
+            AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v.Split('-')[0]);
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsync(
@@ -314,7 +329,7 @@ public sealed class AsyncConcurrencyStrategyTests
         IListener listener = resultsStreamSink.Listen(received.Add);
 
         AsyncConcurrencyStrategyBase<string> strategy =
-            AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]);
+            AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v.Split('-')[0]);
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsync(
@@ -364,7 +379,7 @@ public sealed class AsyncConcurrencyStrategyTests
         ControlledOperation<string, string> op = new();
 
         AsyncConcurrencyStrategyBase<string> strategy =
-            AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]);
+            AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v.Split('-')[0]);
 
         using AsyncMapStatus<string> status =
             sourceStreamSink.MapAsync(
@@ -425,8 +440,7 @@ public sealed class AsyncConcurrencyStrategyTests
         StrongBox<int> groupReads = new(0);
 
         AsyncConcurrencyStrategyBase<string> strategy =
-            AsyncConcurrencyStrategy.QueuePerGroup<string>()
-                .Create(v =>
+            AsyncConcurrencyStrategy.QueuePerGroup((string v) =>
                 {
                     Interlocked.Increment(ref groupReads.Value);
                     return v.Split('-')[0];

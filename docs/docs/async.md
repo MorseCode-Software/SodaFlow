@@ -274,7 +274,7 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | `Parallel()` | Every firing starts its own operation immediately; results arrive in completion order. |
 | `Parallel(maxConcurrency)` | At most `maxConcurrency` operations run at a time; the rest queue and run in order. |
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
-| `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
+| `QueuePerGroup(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
 | `DropWhileRunning()` | A firing while one runs is dropped: it never runs, and its `Execute` task is canceled. |
 | `QueueLatest()` | At most one operation runs and one firing waits; a newer firing cancels the waiting one. |
@@ -302,9 +302,8 @@ belongs to:
 AsyncPipeline<SaveRequest, SaveReceipt> saves = requestsStream.MapAsync(
     handleException: ReportUnhandled,
     operation: SaveAsync,
-    strategy: AsyncConcurrencyStrategy
-        .QueuePerGroup<SaveRequest>()
-        .Create(static request => request.DocumentId));
+    strategy: AsyncConcurrencyStrategy.QueuePerGroup(
+        static (SaveRequest request) => request.DocumentId));
 ```
 
 The function must return the same group every time it is given the same input.
@@ -631,9 +630,8 @@ and closing the application lets the saves in flight finish:
 AsyncPipeline<SaveRequest, SaveReceipt> saves = requestsStream.MapAsync(
     handleException: ReportUnhandled,
     operation: SaveAsync,
-    strategy: AsyncConcurrencyStrategy
-        .QueuePerGroup<SaveRequest>()
-        .Create(static request => request.DocumentId),
+    strategy: AsyncConcurrencyStrategy.QueuePerGroup(
+        static (SaveRequest request) => request.DocumentId),
     options: new AsyncPipelineOptions<SaveRequest>
     {
         // A Stream<int> with the id of each document that closes.
@@ -724,9 +722,8 @@ calls the inner one, and the inner strategy decides when each save actually runs
 AsyncPipeline<SaveRequest, SaveReceipt> saver = requestsStream.MapAsync(
     handleException: ReportUnhandled,
     operation: SaveAsync,
-    strategy: AsyncConcurrencyStrategy
-        .QueuePerGroup<SaveRequest>()
-        .Create(static request => request.DocumentId));
+    strategy: AsyncConcurrencyStrategy.QueuePerGroup(
+        static (SaveRequest request) => request.DocumentId));
 
 // The outer pipeline: its operation drives the inner one and awaits each save.
 AsyncPipeline<Batch, BatchReceipt> batcher = batchesStream.MapAsync(

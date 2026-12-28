@@ -504,7 +504,7 @@ public sealed class ListenAsyncExtensionsTests
 
                     return Task.CompletedTask;
                 },
-                strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v.Split('-')[0]));
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v.Split('-')[0]));
 
         sourceStreamSink.Send("a-1");
         sourceStreamSink.Send("b-1");
@@ -532,7 +532,7 @@ public sealed class ListenAsyncExtensionsTests
 
                     return v == 1 ? gate.Task : Task.CompletedTask;
                 },
-                strategy: AsyncConcurrencyStrategy.QueuePerGroup<string>().Create(static v => v),
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (string v) => v),
                 inputConverter: static v => v % 2 == 0 ? "even" : "odd");
 
         sourceStreamSink.Send(1);

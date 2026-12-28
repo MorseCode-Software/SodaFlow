@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
@@ -54,7 +54,7 @@ public sealed class MapAsyncContextTests
                     errors: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: Operation,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(static _ => 0))
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (int _) => 0))
                 : sourceStreamSink.MapAsync(
                     results: resultsStreamSink,
                     errors: Stream.CreateSink<Exception>(),

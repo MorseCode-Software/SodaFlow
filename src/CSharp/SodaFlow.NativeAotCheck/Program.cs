@@ -293,8 +293,9 @@ internal static class Program
     private static bool MapAsyncQueuePerGroup()
     {
         AsyncConcurrencyStrategyBase<string> strategy =
-            AsyncConcurrencyStrategy.QueuePerGroup<string>()
-                .Create(getGroup: static value => value[0], groupComparer: EqualityComparer<char>.Default);
+            AsyncConcurrencyStrategy.QueuePerGroup(
+                getGroup: static (string value) => value[0],
+                groupComparer: EqualityComparer<char>.Default);
 
         IReadOnlyList<string> results =
             RunMapAsync(

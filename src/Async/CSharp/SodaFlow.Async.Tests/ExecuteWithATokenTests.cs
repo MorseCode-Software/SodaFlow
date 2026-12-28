@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -335,7 +335,7 @@ public sealed class ExecuteWithATokenTests
             .MapAsync(
                 handleException: TestUtil.Unexpected,
                 operation: static (_, _) => Task.FromResult(1),
-                strategy: AsyncConcurrencyStrategy.QueuePerGroup<object>().Create(static _ => 0));
+                strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (object _) => 0));
 
         using CancellationTokenSource source = new();
         CancellationToken token = source.Token;
