@@ -606,6 +606,36 @@ the value. When it fails, for example because a listener on `Items` throws, `han
 and then the task is canceled. When it commits and something after the commit throws, such as a posted action, the value
 is admitted: `handleException` gets the exception, and the task finishes with the item.
 
+### Where an end waits for the lock
+
+The end of an operation opens a transaction, on the thread that completed the operation. That is usually a thread of
+the pool. If each end waited for the transaction lock there, one long transaction would hold as many threads of the pool
+as there are ends, and then no other work of the process would run. So one end at a time has the turn to wait, over all
+pipelines of the process. `AsyncMapPool` holds that turn. An end that does not get it goes into a line and gives its
+thread back.
+
+The end with the turn passes it on as the first work inside its transaction, while it holds the lock. The oldest end in
+the line then gets it, on a thread of the pool. So the line has one waiting thread at most, and it does not stop for
+what follows after a release, such as an operation that blocks before its first `await`. Each transaction of a failed
+end takes a turn of its own, for the same reason. The pool passes the turn after a unit that did not, for example
+because a start hook threw before the body, so a failure does not stop the line.
+
+An end leaves the line in the sequence in which it came, and no later end of its pipeline goes past it. An end in the
+line keeps its execution context.
+
+One kind of end does not take the turn: an end below a transaction of its own thread, such as the end of an operation
+with no `await` in the send of its value, or the end of a queued item in the send of its cancellation. That thread
+waited for the lock a moment before, for the send itself. The end waits in the same way, so the result is there when the
+send returns, and such ends do not fill the line. When an earlier end of the same pipeline is in the line, the end goes
+behind it, which keeps the results in sequence.
+
+The line has a price under overload. The lock is not fair, and the ends that wait in the line compete for it with one
+thread. While several threads send without pause, the ends come after the sends, and `Items` grows until the senders
+slow down.
+
+The core does not know about the turn, and it has no way to try the lock. An earlier design of the bindables added one,
+with a hand-off to the thread that released the lock, and each transaction paid for it.
+
 ### Cancellation and status
 
 A cancellation takes effect in two steps. At the commit, the pipeline records the cancellation, so a running item does
