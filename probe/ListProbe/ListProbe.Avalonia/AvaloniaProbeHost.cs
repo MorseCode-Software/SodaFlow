@@ -82,6 +82,16 @@ public sealed class AvaloniaProbeHost : IProbeHost
             new Binding("Value") { Source = scenario.SelectedValue, Mode = BindingMode.TwoWay });
     }
 
+    public void BindControl(Scenario scenario, ControlCollection items)
+    {
+        this.Unbind();
+        CountingListBox box = this.left;
+        box.ItemsSource = items;
+        box.Bind(
+            SelectingItemsControl.SelectedItemProperty,
+            new Binding("Value") { Source = scenario.SelectedValue, Mode = BindingMode.TwoWay });
+    }
+
     public void BindPlain(Side side, IList list)
     {
         this.Unbind();
@@ -222,7 +232,7 @@ public sealed class AvaloniaProbeHost : IProbeHost
             ? container.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()
             : null;
 
-    private CountingListBox Box(Side side) => side == Side.Left ? this.left : this.right;
+    private CountingListBox Box(Side side) => side == Side.Right ? this.right : this.left;
 
     private void Error(string message)
     {

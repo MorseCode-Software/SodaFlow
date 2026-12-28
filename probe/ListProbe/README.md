@@ -38,8 +38,42 @@ step passes where no error occurred: its numbers are for the comparison. Action 
 limit of 64: the time and the bytes of k single `Add` events against one `Reset`, for k of 1, 8, 32, 64, and 128, at
 200 and 10,000 rows, through a plain list.
 
-At the end the app writes a summary file (the failures first, then every line) and exits with 0 only where each step
-passed. The first argument is the path of the summary; without one, it goes to the current directory.
+Actions 1, 3, 5, and 9 also run on two controls, which use the left box with a plain `ObservableCollection` and no
+SodaFlow: `Control` gets the same `Insert`, `RemoveAt`, and `Move` that the bindable list raised for the step, and
+`ControlReset` (action 3 only) gets a replacement of its content and one `Reset` for each of them. Their lines start
+with `CONTROL` and give the reason that the left side would fail, or "as the left side expects". They count toward no
+result. Thus, a loss on the left that the control also shows is the behavior of the control, and not of SodaFlow.
+
+At the end the app writes a summary file and exits. The first argument is the path of the summary; without one, it
+goes to the current directory. `--timeout-minutes=N` sets the watchdog (default 10 minutes; a headless Avalonia run
+took 11 seconds in a Linux container).
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Each step of the CreateList side (and of the right side) passed. |
+| 1 | A step failed. |
+| 2 | The run threw an exception outside a step (the console shows it). |
+| 3 | The watchdog stopped a run that did not finish in time. |
+
+### What a failure prints
+
+A step that fails prints one line, with the reason before the bar and the numbers after it:
+
+```
+FAIL A3 Left 200 rows, the selected row: the selection was lost | events [Move 85 88 row 86]; containers made 0, ...
+```
+
+The summary file starts with the head, the time, and `passed N, failed M`, then one `FAILED <step>: <reason>` line for
+each failure, then (for a timeout) `TIMEOUT after N min`, and then every line of the run. The last console line of a
+run is `passed N, failed M; summary in <path>`, or `TIMEOUT after N min`.
+
+### The desktop
+
+The focus and typed-text checks need an interactive, unlocked desktop, with the probe window in front for the whole
+run. Do not lock the screen, use the machine, or run it in a service or a disconnected remote session: the focus then
+moves away, and the focus checks fail. The headless Avalonia head needs no desktop.
 
 ## Build and run on Windows
 
@@ -65,7 +99,7 @@ dotnet run --project ListProbe.Avalonia -c Release -- listprobe-avalonia.txt; "e
 dotnet run --project ListProbe.Avalonia -c Release -- --headless listprobe-avalonia-headless.txt; "exit $LASTEXITCODE"
 ```
 
-Keep the window in front while a head runs: the focus checks need an active window. The net481 head reads the
+The net481 head reads the
 allocations of the application domain, not of the UI thread, thus its bytes are an upper bound.
 
 Also run the Accounts sample once with its WPF head switched to `CreateList` (a local change); this probe does not
@@ -74,7 +108,11 @@ do that.
 ## What was checked where
 
 On Linux, `dotnet build ListProbe.Wpf -p:EnableWindowsTargeting=true` builds both WPF heads, and the Avalonia head
-builds and runs headless. A headless run of this commit passed 48 steps and failed 5, all on the left, all platform
-behavior of Avalonia 11.3 with no display: the move of the selected row loses the selection (actions 3 and 5), and an
-insert above the realized rows re-prepares each container and loses the focus of a text box (actions 1 and 9). The
-WPF heads did not run.
+builds and runs headless (11 seconds of wall clock, Release). A headless run passed 48 steps and failed 5, all on the
+left: the move of the selected row loses the selection (actions 3 and 5), and an insert above the realized rows
+re-prepares each container and loses the focus of a text box (actions 1 and 9). The control, a plain
+`ObservableCollection` with the same operations, loses the same things in the same steps, thus these are the behavior
+of the Avalonia 11.3 list box, and not of SodaFlow. On the control of action 3, a `Reset` in place of each `Move` loses
+the selection and the focus in each of the three steps, and re-prepares all 43 containers, while a `Move` loses the
+selection only where the selected row itself moves. The WPF heads did not run. A run with `--timeout-minutes=0.05`
+stopped with `TIMEOUT after 0.05 min` and exit code 3.

@@ -19,12 +19,15 @@ public static class Program
 
     internal static string SummaryPath { get; private set; } = string.Empty;
 
+    internal static TimeSpan Limit { get; private set; } = ProbeRunner.DefaultLimit;
+
     [STAThread]
     public static int Main(string[] args)
     {
         Headless = args.Contains("--headless");
-        string[] paths = [.. args.Where(static argument => !argument.StartsWith("--", StringComparison.Ordinal))];
-        SummaryPath = Path.GetFullPath(paths.Length > 0 ? paths[0] : Headless ? "listprobe-avalonia-headless.txt" : "listprobe-avalonia.txt");
+        Limit = ProbeRunner.LimitFrom(args);
+        SummaryPath = Path.GetFullPath(
+            ProbeRunner.PathFrom(args) ?? (Headless ? "listprobe-avalonia-headless.txt" : "listprobe-avalonia.txt"));
         AppBuilder builder = AppBuilder.Configure<ProbeApplication>();
 
         builder = Headless
@@ -52,7 +55,7 @@ public static class Program
 
                     try
                     {
-                        exitCode = await new ProbeRunner(host).RunAsync(SummaryPath);
+                        exitCode = await new ProbeRunner(host, Limit).RunAsync(SummaryPath);
                     }
                     catch (Exception e)
                     {

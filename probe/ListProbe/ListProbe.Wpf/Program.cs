@@ -15,14 +15,17 @@ public static class Program
     {
         Application application = new() { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         WpfProbeHost host = new();
-        string summaryPath = Path.GetFullPath(args.Length > 0 ? args[0] : $"listprobe-{(host.Name.Contains("481") ? "wpf-net481" : "wpf-net10")}.txt");
+        string summaryPath = Path.GetFullPath(
+            ProbeRunner.PathFrom(args) ?? $"listprobe-{(host.Name.Contains("481") ? "wpf-net481" : "wpf-net10")}.txt");
+
+        TimeSpan limit = ProbeRunner.LimitFrom(args);
         int exitCode = 2;
 
         host.Window.Loaded += async (_, _) =>
         {
             try
             {
-                exitCode = await new ProbeRunner(host).RunAsync(summaryPath);
+                exitCode = await new ProbeRunner(host, limit).RunAsync(summaryPath);
             }
             catch (Exception e)
             {

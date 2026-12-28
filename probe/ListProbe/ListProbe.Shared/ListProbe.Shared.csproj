@@ -13,6 +13,7 @@
 
     <ItemGroup>
         <Compile Include="Allocation.cs"/>
+        <Compile Include="ControlCollection.cs"/>
         <Compile Include="IProbeHost.cs"/>
         <Compile Include="JobMeter.cs"/>
         <Compile Include="Polyfills.cs"/>

@@ -19,9 +19,16 @@ public sealed class ProbeReport
 
     public void Line(string line)
     {
-        Console.WriteLine(line);
-        this.text.AppendLine(line);
+        lock (this.text)
+        {
+            Console.WriteLine(line);
+            this.text.AppendLine(line);
+        }
     }
+
+    /// <summary>A line of a control, which counts toward no result.</summary>
+    public void Control(string name, string? wouldFail, string numbers) =>
+        this.Line($"CONTROL {name}: {(wouldFail == null ? "as the left side expects" : wouldFail)} | {numbers}");
 
     public void Result(string name, string? failure, string numbers)
     {
@@ -38,7 +45,7 @@ public sealed class ProbeReport
         this.Line($"FAIL {name}: {failure} | {numbers}");
     }
 
-    public void Write(string path, string head)
+    public void Write(string path, string head, string? last = null)
     {
         StringBuilder summary = new();
         summary.AppendLine($"ListProbe {head}");
@@ -50,8 +57,18 @@ public sealed class ProbeReport
             summary.AppendLine("FAILED " + failure);
         }
 
+        if (last != null)
+        {
+            summary.AppendLine(last);
+        }
+
         summary.AppendLine();
-        summary.Append(this.text);
+
+        lock (this.text)
+        {
+            summary.Append(this.text);
+        }
+
         File.WriteAllText(path, summary.ToString());
     }
 }

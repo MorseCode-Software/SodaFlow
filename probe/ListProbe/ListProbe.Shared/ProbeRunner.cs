@@ -21,8 +21,20 @@ namespace ListProbe;
 ///     text stayed where the step expects that. On the right, the old binding, a
 ///     step passes where no error occurred. Its numbers are for the comparison.
 /// </remarks>
-public sealed class ProbeRunner(IProbeHost host)
+public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
 {
+    /// <summary>
+    ///     The longest run before the watchdog writes the summary and exits with 3. A
+    ///     headless run of Avalonia took 11 seconds here, and a WPF run shows each step
+    ///     on screen. Thus, 10 minutes is far more than 3 times a run.
+    /// </summary>
+    public static readonly TimeSpan DefaultLimit = TimeSpan.FromMinutes(10);
+
+    // The actions that also run on the control, a plain observable collection with the same operations.
+    private static readonly int[] ControlActions = [1, 3, 5, 9];
+
+    private readonly TimeSpan limit = limit ?? DefaultLimit;
+
     private static readonly int[] TableSizes = [200, 10_000];
     private static readonly int[] TableBursts = [1, 8, 32, 64, 128];
 
@@ -30,6 +42,47 @@ public sealed class ProbeRunner(IProbeHost host)
     {
         Allocation.Start();
         ProbeReport report = new();
+        ManualResetEventSlim finished = new();
+
+        // A thread of its own, thus a UI thread that hangs cannot stop it.
+        Thread watchdog = new(() =>
+        {
+            if (finished.Wait(this.limit))
+            {
+                return;
+            }
+
+            string line = $"TIMEOUT after {this.limit.TotalMinutes:0.##} min";
+            report.Line(line);
+
+            try
+            {
+                report.Write(summaryPath, host.Name, line);
+            }
+            finally
+            {
+                Environment.Exit(3);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "ListProbe watchdog"
+        };
+
+        watchdog.Start();
+
+        try
+        {
+            return await this.RunAllAsync(summaryPath, report);
+        }
+        finally
+        {
+            finished.Set();
+        }
+    }
+
+    private async Task<int> RunAllAsync(string summaryPath, ProbeReport report)
+    {
         SynchronizationContext context =
             SynchronizationContext.Current ?? throw new InvalidOperationException("Run the probe on the UI thread.");
 
@@ -43,11 +96,16 @@ public sealed class ProbeRunner(IProbeHost host)
 
             foreach (ProbePart part in action.Parts)
             {
-                foreach (Side side in new[] { Side.Left, Side.Right })
+                foreach (Side side in SidesOf(action))
                 {
                     try
                     {
                         await this.RunPartAsync(action, part, side, factory, meter, report);
+                    }
+                    catch (Exception e) when (side is Side.Control or Side.ControlReset)
+                    {
+                        report.Control($"A{action.Number} {side} {part.Name}", "threw " + e, string.Empty);
+                        host.Unbind();
                     }
                     catch (Exception e)
                     {
@@ -75,7 +133,19 @@ public sealed class ProbeRunner(IProbeHost host)
     {
         using Scenario scenario = new(factory, part.Rows, part.Shape);
         scenario.KeepOnly(side);
-        host.Bind(side, scenario);
+        ControlCollection? control = null;
+
+        if (side is Side.Control or Side.ControlReset)
+        {
+            control = new ControlCollection(scenario.Rows, resetsEachChange: side == Side.ControlReset);
+            scenario.Rows.CollectionChanged += (_, e) => control.Apply(e, scenario.Rows);
+            host.BindControl(scenario, control);
+        }
+        else
+        {
+            host.Bind(side, scenario);
+        }
+
         await host.IdleAsync();
         host.ScrollToIndex(side, part.FirstIndex);
         await host.IdleAsync();
@@ -105,7 +175,9 @@ public sealed class ProbeRunner(IProbeHost host)
                 await host.IdleAsync();
             }
 
-            if (side == Side.Left)
+            // The copy follows the bindable list on each side that has one. On a control, the copy comes before
+            // the control in the handlers, thus a copy that throws stops the control.
+            if (side != Side.Right)
             {
                 scenario.StartMirror();
             }
@@ -142,11 +214,16 @@ public sealed class ProbeRunner(IProbeHost host)
 
             string? failure = host.Errors != errors ? "error: " + host.LastError : null;
 
-            if (failure == null && side == Side.Left)
+            if (failure == null && side != Side.Right)
             {
                 failure = check(events)
-                    ?? (scenario.Disagreements != 0 ? $"{scenario.Disagreements} events where the copy was not the list" : null)
-                    ?? (!scenario.Mirror.SequenceEqual(scenario.Rows) ? "the copy is not the list after the step" : null)
+                    ?? (side == Side.Left && scenario.Disagreements != 0
+                        ? $"{scenario.Disagreements} events where the copy was not the list"
+                        : null)
+                    ?? (side == Side.Left && !scenario.Mirror.SequenceEqual(scenario.Rows)
+                        ? "the copy is not the list after the step"
+                        : null)
+                    ?? (control != null && !control.SequenceEqual(scenario.Rows) ? "the control is not the list" : null)
                     ?? (made > step.MostMade ? $"made {made} containers, more than {step.MostMade}" : null)
                     ?? (step.MostPrepared >= 0 && prepared > step.MostPrepared ? $"prepared {prepared} containers" : null)
                     ?? (step.KeepsSelection && !selectionKept ? "the selection was lost" : null)
@@ -154,7 +231,14 @@ public sealed class ProbeRunner(IProbeHost host)
                     ?? (step.KeepsText && !textKept ? "the typed text was lost" : null);
             }
 
-            report.Result($"A{action.Number} {side} {part.Name}, {step.Name}", failure, numbers);
+            if (control != null)
+            {
+                report.Control($"A{action.Number} {side} {part.Name}, {step.Name}", failure, numbers);
+            }
+            else
+            {
+                report.Result($"A{action.Number} {side} {part.Name}, {step.Name}", failure, numbers);
+            }
         }
 
         host.Unbind();
@@ -212,6 +296,44 @@ public sealed class ProbeRunner(IProbeHost host)
         await host.IdleAsync();
 
         return (stopwatch.Elapsed.TotalMilliseconds, bytes, made);
+    }
+
+    /// <summary>The limit of the watchdog: --timeout-minutes=N, or <see cref="DefaultLimit" />.</summary>
+    public static TimeSpan LimitFrom(IEnumerable<string> args)
+    {
+        const string prefix = "--timeout-minutes=";
+
+        foreach (string argument in args)
+        {
+            if (argument.StartsWith(prefix, StringComparison.Ordinal)
+                && double.TryParse(argument.Substring(prefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out double minutes)
+                && minutes > 0)
+            {
+                return TimeSpan.FromMinutes(minutes);
+            }
+        }
+
+        return DefaultLimit;
+    }
+
+    /// <summary>The first argument that is not an option: the path of the summary, or null.</summary>
+    public static string? PathFrom(IEnumerable<string> args) =>
+        args.FirstOrDefault(static argument => !argument.StartsWith("--", StringComparison.Ordinal));
+
+    private static IEnumerable<Side> SidesOf(ProbeAction action)
+    {
+        yield return Side.Left;
+        yield return Side.Right;
+
+        if (ControlActions.Contains(action.Number))
+        {
+            yield return Side.Control;
+        }
+
+        if (action.Number == 3)
+        {
+            yield return Side.ControlReset;
+        }
     }
 
     private static int IndexOf(IReadOnlyList<RowViewModel> items, RowViewModel row)

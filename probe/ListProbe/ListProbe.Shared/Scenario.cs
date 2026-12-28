@@ -178,7 +178,7 @@ public sealed class Scenario : IDisposable
     /// </summary>
     public void KeepOnly(Side side)
     {
-        if (side == Side.Left)
+        if (side != Side.Right)
         {
             this.RowsValue.Dispose();
 

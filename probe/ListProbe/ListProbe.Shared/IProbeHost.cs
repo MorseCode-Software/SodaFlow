@@ -3,11 +3,18 @@ using System.Threading.Tasks;
 
 namespace ListProbe;
 
-/// <summary>Which list box: the left one binds CreateList, the right one CreateOneWay of ItemsCell.</summary>
+/// <summary>
+///     Which binding: the left box binds CreateList, the right box CreateOneWay of
+///     ItemsCell. The two controls use the left box with a plain observable
+///     collection that gets the operations of the bindable list (Control), or a reset
+///     for each of them (ControlReset). A control counts toward no result.
+/// </summary>
 public enum Side
 {
     Left,
-    Right
+    Right,
+    Control,
+    ControlReset
 }
 
 /// <summary>The instruments that a UI head gives the probe. Each member runs on the UI thread.</summary>
@@ -21,6 +28,13 @@ public interface IProbeHost
 
     /// <summary>Binds the list box of the side to the scenario, and unbinds the other one.</summary>
     void Bind(Side side, Scenario scenario);
+
+    /// <summary>
+    ///     Binds the left list box to the control collection, and its selected item to
+    ///     the selected value of the scenario. The members that take a control side
+    ///     read the left box.
+    /// </summary>
+    void BindControl(Scenario scenario, ControlCollection items);
 
     /// <summary>Binds the list box of the side to a plain list, for action 12.</summary>
     void BindPlain(Side side, IList list);
