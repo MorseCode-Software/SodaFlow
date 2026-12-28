@@ -138,6 +138,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     private readonly SynchronizationContext context;
 
     private const int FirstBatchCapacity = 4;
+    private const int LargestKeptScratch = 1024;
 
     // The four kinds of job, one delegate each for the life of this scheduler. Each kind has a callback
     // of its own, thus a batch needs no field for it.
@@ -146,10 +147,14 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     private readonly SendOrPostCallback runRefreshes;
     private readonly SendOrPostCallback runMixedBatch;
 
-    // The refreshes of bindables on the stack of the binding thread. A handler can run a nested
-    // message loop, which can run a job inside a job, thus this is a count. Only the binding thread
-    // touches it.
-    private int runningRefreshes;
+    // The batch that runs, and the index of its first action that did not start. A handler can open a
+    // dialog, whose message loop runs jobs inside this one. Such a job finds here the older actions,
+    // and runs them first. Only the binding thread touches these fields and the scratch below.
+    private List<Action>? runningBatch;
+    private int nextAction;
+
+    // The scratch of PutReadOnlyFirst. It is empty between two calls.
+    private List<Action> writableAndOther = [];
 
     // One delegate each for the life of this scheduler. Before, each batch made one.
     private readonly Action sendBatch;
@@ -171,7 +176,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.bindingThreadId = Environment.CurrentManagedThreadId;
         this.sendBatch = this.SendBatch;
         this.sendBatchLast = this.SendBatchLast;
-        this.runAction = RunAction;
+        this.runAction = this.RunAction;
         this.runRefresh = this.RunRefresh;
         this.runRefreshes = this.RunRefreshes;
         this.runMixedBatch = this.RunMixedBatch;
@@ -180,10 +185,14 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     /// <summary>
     ///     True while the binding thread runs the refresh of a bindable. It is false
     ///     in each other action, such as a handler of <c>ListenOn</c>: a handler can
-    ///     open a dialog, and the user writes values in it. Read this on the binding
-    ///     thread.
+    ///     open a dialog, and the user writes values in it. It is also false in a
+    ///     refresh after a job ran inside it, because a dialog is open then. Read
+    ///     this on the binding thread.
     /// </summary>
-    internal bool IsRefreshing => this.runningRefreshes > 0;
+    internal bool IsRefreshing { get; private set; }
+
+    // A job on the stack that can have actions behind it, or a refresh whose state a new job must end.
+    private bool IsInJob => this.runningBatch != null || this.IsRefreshing;
 
     // ReSharper disable once InheritdocConsiderUsage
     /// <summary>
@@ -294,25 +303,53 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.batch!.Add(action);
     }
 
-    private static void RunAction(object? state) => (state as Action)?.Invoke();
+    private void RunAction(object? state)
+    {
+        if (state is not Action action)
+        {
+            return;
+        }
+
+        if (this.IsInJob)
+        {
+            this.RunEach([action]);
+
+            return;
+        }
+
+        action();
+    }
 
     private void RunRefresh(object? state)
     {
-        this.runningRefreshes++;
+        if (state is not Action action)
+        {
+            return;
+        }
+
+        if (this.IsInJob)
+        {
+            this.RunEach([action]);
+
+            return;
+        }
+
+        this.IsRefreshing = true;
 
         try
         {
-            (state as Action)?.Invoke();
+            action();
         }
         finally
         {
-            this.runningRefreshes--;
+            this.IsRefreshing = false;
         }
     }
 
     // Runs each action of one item, also after an action throws. The binding thread then gets each
     // change of the transaction. The throw leaves the item after that, as the contract on Post
-    // requires.
+    // requires. RunEach does the same for each batch. This loop is for a batch of refreshes, which is
+    // the usual one, and it tests no action.
     private void RunRefreshes(object? state)
     {
         if (state is not List<Action> actions)
@@ -320,18 +357,25 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             return;
         }
 
+        if (this.IsInJob)
+        {
+            this.RunEach(actions);
+
+            return;
+        }
+
         List<ExceptionDispatchInfo>? failures = null;
 
-        // The loop catches each throw, thus the count goes down on each path with no finally. The try is
+        // The loop catches each throw, thus the state goes back on each path with no finally. The try is
         // here and not in Run, because a method with a try does not inline.
-        this.runningRefreshes++;
+        this.IsRefreshing = true;
+        this.runningBatch = actions;
 
-        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
-        for (int i = 0; i < actions.Count; i++)
+        for (this.nextAction = 0; this.nextAction < actions.Count;)
         {
             try
             {
-                actions[i]();
+                actions[this.nextAction++]();
             }
             catch (Exception e)
             {
@@ -339,7 +383,8 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             }
         }
 
-        this.runningRefreshes--;
+        this.runningBatch = null;
+        this.IsRefreshing = false;
 
         if (failures != null)
         {
@@ -349,13 +394,6 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
     // As RunRefreshes, for a batch that also has other actions, or that has the refresh of a read-only
     // value after one of a writable value.
-    //
-    // A control answers a new list with a write of its selected item, where the new list does not
-    // hold the item that it has. A control also refuses a selected item that its list does not hold,
-    // and writes null. Thus, the list comes first. The first pass runs the actions before the first
-    // refresh of a writable value, and each refresh of a read-only value. The second pass runs the
-    // others. Each action then finds at least the refreshes that came before it in the sequence of
-    // the posts.
     private void RunMixedBatch(object? state)
     {
         if (state is not List<Action> actions)
@@ -363,50 +401,86 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             return;
         }
 
-        List<ExceptionDispatchInfo>? failures = null;
-        int firstWritable = actions.Count;
+        this.PutReadOnlyFirst(actions);
+        this.RunEach(actions);
+    }
 
-        for (int i = 0; i < actions.Count; i++)
+    // Moves each refresh of a read-only value before the first refresh of a writable value. The other
+    // actions keep their sequence. Each action then finds at least the refreshes that came before it
+    // in the sequence of the posts.
+    //
+    // A control answers a new list with a write of its selected item, where the new list does not
+    // hold the item that it has. A control also refuses a selected item that its list does not hold,
+    // and writes null. Thus, the list comes first.
+    private void PutReadOnlyFirst(List<Action> actions)
+    {
+        int next = actions.FindIndex(static action => action.Target is IWritableRefresh);
+
+        if (next < 0)
+        {
+            return;
+        }
+
+        for (int i = next; i < actions.Count; i++)
         {
             Action action = actions[i];
 
-            if (firstWritable == actions.Count && action.Target is IWritableRefresh)
+            if (action.Target is IReadOnlyRefresh)
             {
-                firstWritable = i;
+                actions[next++] = action;
             }
-
-            if (i < firstWritable || action.Target is IReadOnlyRefresh)
+            else
             {
-                this.RunMixed(action: action, failures: ref failures);
+                this.writableAndOther.Add(action);
             }
         }
 
-        for (int i = firstWritable; i < actions.Count; i++)
+        foreach (Action action in this.writableAndOther)
         {
-            if (actions[i].Target is not IReadOnlyRefresh)
-            {
-                this.RunMixed(action: actions[i], failures: ref failures);
-            }
+            actions[next++] = action;
         }
+
+        this.writableAndOther.Clear();
+
+        if (this.writableAndOther.Capacity > LargestKeptScratch)
+        {
+            this.writableAndOther = [];
+        }
+    }
+
+    // Runs a batch of any actions. Where a job is on the stack, a message loop runs in its action,
+    // because a dialog is open. The rest of the batch of that job is older than this one. Thus,
+    // it runs here first, and does not wait until the dialog closes.
+    private void RunEach(List<Action> actions)
+    {
+        List<ExceptionDispatchInfo>? failures = null;
+        List<Action>? outerBatch = this.runningBatch;
+
+        if (outerBatch != null)
+        {
+            actions.InsertRange(
+                index: 0,
+                collection: outerBatch.GetRange(index: this.nextAction, count: outerBatch.Count - this.nextAction));
+        }
+
+        this.runningBatch = actions;
+
+        for (this.nextAction = 0; this.nextAction < actions.Count;)
+        {
+            Action action = actions[this.nextAction++];
+
+            this.IsRefreshing = action.Target is IPostedRefresh;
+            Run(action: action, failures: ref failures);
+        }
+
+        this.IsRefreshing = false;
+        this.runningBatch = outerBatch;
+        this.nextAction = outerBatch?.Count ?? 0;
 
         if (failures != null)
         {
             ThrowEach(failures);
         }
-    }
-
-    private void RunMixed(Action action, ref List<ExceptionDispatchInfo>? failures)
-    {
-        if (action.Target is not IPostedRefresh)
-        {
-            Run(action: action, failures: ref failures);
-
-            return;
-        }
-
-        this.runningRefreshes++;
-        Run(action: action, failures: ref failures);
-        this.runningRefreshes--;
     }
 
     private static void ThrowEach(List<ExceptionDispatchInfo> failures)

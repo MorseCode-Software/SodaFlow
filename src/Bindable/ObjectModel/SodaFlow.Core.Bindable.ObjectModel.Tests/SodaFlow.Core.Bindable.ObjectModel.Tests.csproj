@@ -58,6 +58,7 @@
         <Compile Include="BindingSchedulerTests.cs"/>
         <Compile Include="DisposableGroupTests.cs"/>
         <Compile Include="ImmediateSchedulerChainTests.cs"/>
+        <Compile Include="ModalDialogTests.cs"/>
         <Compile Include="QueueingScheduler.cs"/>
         <Compile Include="SingleWriterSlotTests.cs"/>
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
