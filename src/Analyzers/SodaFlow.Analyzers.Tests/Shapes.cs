@@ -65654,6 +65654,14 @@ public static class Shapes
     public static Cell<int> G105LeftJoinWithAViewWithAPendingLimit() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().LeftJoin(Items().Take(limitCell: l), (_, state) => state, (_, state, _) => state).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
+    // S15930. G105. A union runs its function for a key of the two sides for its first value. A read of the union in the block then reads the placeholder.
+    public static Cell<int> G105UnionFunctionReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().Union(TwoItems(), (first, _) => new Item<ItemId, int>(identity: first.Identity, state: l.Sample())).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15931. G105. A control. The union keeps a view with a pending limit, and samples it lazily, thus the loop closes first.
+    public static Cell<int> G105UnionWithAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().Union(Items().Take(limitCell: l), (first, _) => first).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;
