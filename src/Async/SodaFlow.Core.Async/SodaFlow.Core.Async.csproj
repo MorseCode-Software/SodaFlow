@@ -32,8 +32,13 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
+        <Compile Include="AsyncFailure.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
+        <Compile Include="AsyncMapSinkExecutionManager.cs"/>
+        <Compile Include="AsyncPipeline.cs"/>
+        <Compile Include="AsyncPipelineExecutionManager.cs"/>
+        <Compile Include="AsyncPipelineUtility.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
