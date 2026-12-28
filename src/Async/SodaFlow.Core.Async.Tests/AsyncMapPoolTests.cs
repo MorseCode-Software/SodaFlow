@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using JetBrains.Annotations;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -322,5 +324,204 @@ public sealed class AsyncMapPoolTests
 
         await Assert.That(ran)
             .IsEquivalentTo(expected: ["admission 1", "admission 2"], ordering: CollectionOrdering.Matching);
+    }
+
+    // One unit has the turn, and the next one gets it only when the unit before it passed it. Thus, no
+    // more than one work item for the line is on the pool.
+    [Test]
+    public async Task TheTurnGoesToOneUnitAtATimeInTheSequenceOfTheLine()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        object first = new();
+        object second = new();
+        object third = new();
+
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+        await Assert.That(pool.TryTakeTheTurn(second)).IsFalse();
+
+        pool.WaitForTheTurn(turn: second, work: () => ran.Add("second"), onFailure: TestUtil.Unexpected);
+        pool.WaitForTheTurn(turn: third, work: () => ran.Add("third"), onFailure: TestUtil.Unexpected);
+
+        await Assert.That(posted.Count).IsEqualTo(0);
+
+        pool.PassTheTurn(first);
+
+        await Assert.That(posted.Count).IsEqualTo(1);
+
+        // The unit does not pass the turn, thus the pool passes it after the work.
+        posted[0]();
+
+        await Assert.That(ran).IsEquivalentTo(expected: ["second"], ordering: CollectionOrdering.Matching);
+        await Assert.That(posted.Count).IsEqualTo(2);
+        await Assert.That(pool.TryTakeTheTurn(first)).IsFalse();
+
+        posted[1]();
+
+        await Assert.That(ran).IsEquivalentTo(expected: ["second", "third"], ordering: CollectionOrdering.Matching);
+        await Assert.That(posted.Count).IsEqualTo(2);
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+    }
+
+    // The unit passes the turn in its work, as an end does when it has the transaction lock. The next
+    // unit then starts before the work ends, and the pass after the work must not take its turn.
+    [Test]
+    public async Task ASecondPassOfOneTurnDoesNotPassTheTurnOfADifferentUnit()
+    {
+        List<Action> posted = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        object first = new();
+        object second = new();
+        object third = new();
+        int postedInTheWork = 0;
+
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+
+        pool.WaitForTheTurn(
+            turn: second,
+            work: () =>
+            {
+                pool.PassTheTurn(second);
+                postedInTheWork = posted.Count;
+            },
+            onFailure: TestUtil.Unexpected);
+
+        pool.WaitForTheTurn(turn: third, work: static () => { }, onFailure: TestUtil.Unexpected);
+        pool.PassTheTurn(first);
+        pool.PassTheTurn(first);
+        posted[0]();
+
+        await Assert.That(postedInTheWork).IsEqualTo(2);
+        await Assert.That(pool.TryTakeTheTurn(first)).IsFalse();
+
+        posted[1]();
+
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+    }
+
+    // The holder passes the turn after the test of the second unit, and before that unit is in the
+    // line. The holder then finds no unit, thus the second unit must give the turn to itself.
+    [Test]
+    public async Task AUnitThatComesAsTheLineEndsGetsTheTurn()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        object first = new();
+        object second = new();
+
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+        await Assert.That(pool.TryTakeTheTurn(second)).IsFalse();
+
+        pool.PassTheTurn(first);
+        pool.WaitForTheTurn(turn: second, work: () => ran.Add("second"), onFailure: TestUtil.Unexpected);
+
+        await Assert.That(posted.Count).IsEqualTo(1);
+
+        posted[0]();
+
+        await Assert.That(ran).IsEquivalentTo(expected: ["second"], ordering: CollectionOrdering.Matching);
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+    }
+
+    [Test]
+    public async Task AUnitThatThrowsInTheLineGoesToItsOnFailureAndPassesTheTurn()
+    {
+        List<Action> posted = [];
+        List<string> ran = [];
+        List<Exception> failed = [];
+        AsyncMapPool pool = new(post: posted.Add);
+        InvalidOperationException failure = new("The test fails this end.");
+        object first = new();
+
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+
+        pool.WaitForTheTurn(turn: new object(), work: () => throw failure, onFailure: failed.Add);
+        pool.WaitForTheTurn(turn: new object(), work: () => ran.Add("third"), onFailure: TestUtil.Unexpected);
+        pool.PassTheTurn(first);
+        posted[0]();
+        posted[1]();
+
+        await Assert.That(failed).IsEquivalentTo(expected: new Exception[] { failure });
+        await Assert.That(ran).IsEquivalentTo(expected: ["third"], ordering: CollectionOrdering.Matching);
+        await Assert.That(pool.TryTakeTheTurn(first)).IsTrue();
+    }
+
+    // Many threads come to the line while it goes empty and fills again. Each unit runs one time, and
+    // no two of them have the turn together.
+    [Test]
+    public async Task NoUnitIsLostWhereManyThreadsComeToTheLine()
+    {
+        const int threadCount = 8;
+        const int unitsForEach = 20_000;
+
+        UnitWatch watch = new();
+
+        AsyncMapPool pool =
+            new(post: static run =>
+                ThreadPool.QueueUserWorkItem(callBack: static state => (state as Action)?.Invoke(), state: run));
+
+        Thread[] threads = [.. Enumerable.Range(start: 0, count: threadCount).Select(_ => new Thread(Come))];
+
+        foreach (Thread thread in threads)
+        {
+            thread.Start();
+        }
+
+        foreach (Thread thread in threads)
+        {
+            thread.Join();
+        }
+
+        TestUtil.WaitUntil(condition: () => watch.Ran == threadCount * unitsForEach, timeoutMs: 60_000);
+
+        await Assert.That(watch.Together).IsEqualTo(0);
+
+        return;
+
+        void Come()
+        {
+            for (int i = 0; i < unitsForEach; i++)
+            {
+                object turn = new();
+
+                if (pool.TryTakeTheTurn(turn))
+                {
+                    watch.Run(() => pool.PassTheTurn(turn));
+                }
+                else
+                {
+                    pool.WaitForTheTurn(
+                        turn: turn,
+                        work: () => watch.Run(() => pool.PassTheTurn(turn)),
+                        onFailure: TestUtil.Unexpected);
+                }
+            }
+        }
+    }
+
+    // Counts the units, and the units that have the turn while a different unit has it.
+    private sealed class UnitWatch
+    {
+        private int inTheTurn;
+        private int ran;
+        private int together;
+
+        public int Ran => Volatile.Read(ref this.ran);
+
+        public int Together => Volatile.Read(ref this.together);
+
+        public void Run([InstantHandle] Action passTheTurn)
+        {
+            if (Interlocked.Increment(ref this.inTheTurn) != 1)
+            {
+                Interlocked.Increment(ref this.together);
+            }
+
+            Interlocked.Decrement(ref this.inTheTurn);
+            passTheTurn();
+            Interlocked.Increment(ref this.ran);
+        }
     }
 }

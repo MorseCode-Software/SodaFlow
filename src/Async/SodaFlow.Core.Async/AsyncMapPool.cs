@@ -37,6 +37,19 @@ namespace SodaFlow.Async;
 ///         Thus, an end of one pipeline also goes before the admissions of a
 ///         different pipeline.
 ///     </para>
+///     <para>
+///         This class also gives the turn to wait for the transaction lock with an
+///         end. Before, each end waited for the lock on the thread that completed
+///         its operation. While one long transaction held the lock, the ends then
+///         held each thread of the pool. Now, only the thread with the turn waits.
+///         An end that does not get the turn goes into a line, and its thread is
+///         free. The thread with the turn passes it on when it has the lock, and
+///         the oldest end in the line then gets it, on a thread of the pool. Thus,
+///         one thread at most waits, and the code of a user that runs after the
+///         release does not stop the ends in the line. An end that follows from a
+///         transaction of its own thread does not take the turn. The pipeline
+///         gives the cause.
+///     </para>
 /// </remarks>
 internal sealed class AsyncMapPool
 {
@@ -48,9 +61,21 @@ internal sealed class AsyncMapPool
             ThreadPool.QueueUserWorkItem(callBack: static state => (state as Action)?.Invoke(), state: run));
 
     private readonly ConcurrentQueue<WorkUnit> ends = new();
+
+    // The ends that wait for the turn, with the oldest one first.
+    private readonly ConcurrentQueue<WorkUnit> line = new();
     private readonly ConcurrentQueue<WorkUnit> others = new();
     private readonly Action<Action> post;
     private readonly Action runOne;
+
+    // The object of the unit that has the turn, or null. Only the thread that gives, takes, or
+    // passes the turn writes it. A different thread can read an old value, but never its own object,
+    // because no two units have the same object.
+    private object? turnHolder;
+
+    // The units that have the turn or wait in the line. A unit goes into the line before it counts
+    // itself. Thus, where a count is more than one, the line holds a unit for it.
+    private int turns;
 
     /// <summary>
     ///     Makes an instance that gives its work items to <paramref name="post" />.
@@ -74,7 +99,9 @@ internal sealed class AsyncMapPool
     /// <param name="onFailure">Gets a throw from <paramref name="work" />. It must not throw.</param>
     internal void RunEnd(Action work, Action<Exception> onFailure)
     {
-        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
+        this.ends.Enqueue(
+            new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture(), turn: null));
+
         this.post(this.runOne);
     }
 
@@ -89,8 +116,78 @@ internal sealed class AsyncMapPool
     /// </param>
     internal void Run(Action work, Action<Exception> onFailure)
     {
-        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
+        this.others.Enqueue(
+            new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture(), turn: null));
+
         this.post(this.runOne);
+    }
+
+    /// <summary>
+    ///     Takes the turn to wait for the transaction lock, where no end has it or
+    ///     waits for it.
+    /// </summary>
+    /// <remarks>
+    ///     The caller must call <see cref="PassTheTurn" /> when it has the lock, and
+    ///     again after the transaction, which can fail before its body runs. The
+    ///     second call then does nothing where the first one ran.
+    /// </remarks>
+    /// <param name="turn">The object of this one turn. No other turn has it.</param>
+    /// <returns>True where the caller has the turn.</returns>
+    internal bool TryTakeTheTurn(object turn)
+    {
+        if (Interlocked.CompareExchange(location1: ref this.turns, value: 1, comparand: 0) != 0)
+        {
+            return false;
+        }
+
+        this.turnHolder = turn;
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Puts work in the line. The work runs on a thread of the pool, in the
+    ///     execution context of this call, when each unit before it passed the turn.
+    /// </summary>
+    /// <remarks>
+    ///     The work has the turn when it starts. This class passes the turn after the
+    ///     work, where the work did not. Thus, a unit that fails does not stop the
+    ///     units after it.
+    /// </remarks>
+    /// <param name="turn">The object of this one turn. No other turn has it.</param>
+    /// <param name="work">The work, with no transaction open.</param>
+    /// <param name="onFailure">Gets a throw from <paramref name="work" />. It must not throw.</param>
+    internal void WaitForTheTurn(object turn, Action work, Action<Exception> onFailure)
+    {
+        this.line.Enqueue(
+            new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture(), turn: turn));
+
+        // The last unit can pass the turn between the test of the caller and this count. It then found
+        // no unit to give the turn to. Thus, the first unit that counts itself gives the turn.
+        if (Interlocked.Increment(ref this.turns) == 1)
+        {
+            this.GiveTheTurnToTheOldest();
+        }
+    }
+
+    /// <summary>
+    ///     Gives the turn to the oldest unit in the line, or to no unit. This does
+    ///     nothing where <paramref name="turn" /> does not have the turn.
+    /// </summary>
+    /// <param name="turn">The object that the caller took the turn with.</param>
+    internal void PassTheTurn(object turn)
+    {
+        if (!ReferenceEquals(objA: this.turnHolder, objB: turn))
+        {
+            return;
+        }
+
+        this.turnHolder = null;
+
+        if (Interlocked.Decrement(ref this.turns) != 0)
+        {
+            this.GiveTheTurnToTheOldest();
+        }
     }
 
     /// <summary>
@@ -180,6 +277,18 @@ internal sealed class AsyncMapPool
             message: "A work item of the MapAsync pool found no unit to run. Each call adds one unit and then posts one work item, thus this is a defect in SodaFlow.",
             innerException: failure);
 
+    private void GiveTheTurnToTheOldest()
+    {
+        if (!this.line.TryDequeue(out WorkUnit oldest))
+        {
+            throw NoUnit(failure: null);
+        }
+
+        this.turnHolder = oldest.Turn;
+        this.ends.Enqueue(oldest);
+        this.post(this.runOne);
+    }
+
     // Each call above adds one unit and then posts one work item, and each work item takes one unit.
     // An end that comes after the test of the ends below posts a work item of its own. That work item
     // takes an end first. Thus, a work item that finds no end always finds an admission.
@@ -187,7 +296,17 @@ internal sealed class AsyncMapPool
     {
         if (this.ends.TryDequeue(out WorkUnit end))
         {
-            RunAlone(end);
+            try
+            {
+                RunAlone(end);
+            }
+            finally
+            {
+                if (end.Turn is { } turn)
+                {
+                    this.PassTheTurn(turn);
+                }
+            }
 
             return;
         }
@@ -237,11 +356,18 @@ internal sealed class AsyncMapPool
 
     // The pool gives a work item the execution context of the call that posted it. A work item can
     // take the unit of a different call. Thus, each unit keeps the context of its own call.
-    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure, in ExecutionContext? context)
+    private readonly struct WorkUnit(
+        in Action work,
+        in Action<Exception> onFailure,
+        in ExecutionContext? context,
+        in object? turn)
     {
         private readonly Action work = work;
         private readonly Action<Exception> onFailure = onFailure;
         private readonly ExecutionContext? context = context;
+
+        // The object of the turn that this unit waits for, or null for a unit that needs no turn.
+        public object? Turn { get; } = turn;
 
         // On .NET Framework, one captured context can run one time. Thus, Run takes a copy, and Fail
         // can use the initial one. A later runtime makes no copy.
