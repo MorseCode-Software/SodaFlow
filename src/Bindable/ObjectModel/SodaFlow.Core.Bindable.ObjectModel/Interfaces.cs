@@ -159,6 +159,39 @@ public interface ITwoWayBindableValue<T> : IReadableBindableValue<T>, IWritableB
 }
 
 /// <summary>
+///     A two-way value with its errors, which a binding reads through
+///     <see cref="INotifyDataErrorInfo" />. The errors are the errors of the
+///     property <c>"Value"</c>.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The graph decides the errors. A wrong value stays in the cell, unless the
+///         graph refuses it. Thus, the view keeps the text that the user typed.
+///     </para>
+///     <para>
+///         The errors arrive in a job after the job of the value. That is a second
+///         job for the transaction, where each other bindable gives one job for each
+///         transaction and scheduler. Thus, a handler of
+///         <see cref="INotifyPropertyChanged.PropertyChanged" /> of <c>Value</c> that
+///         reads <see cref="INotifyDataErrorInfo.GetErrors" /> or
+///         <see cref="INotifyDataErrorInfo.HasErrors" /> gets the errors from before
+///         that transaction.
+///     </para>
+///     <para>
+///         Use one errors cell for each validated property. A rule over two fields
+///         puts its error in the errors cell of the property that shows it.
+///     </para>
+///     <para>
+///         <c>GetErrors</c> gives the errors for <see langword="null" />, for an empty
+///         name, and for <c>"Value"</c>. It gives no errors for each other name. Only
+///         the binding thread reads the errors, as for <c>Value</c>.
+///     </para>
+/// </remarks>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public interface IValidatedBindableValue<T> : ITwoWayBindableValue<T>, INotifyDataErrorInfo;
+
+/// <summary>
 ///     An <see cref="ICommand" /> that moves its <c>CommandParameter</c> to the
 ///     stream. A <see cref="Cell{T}" /> of <see cref="bool" /> controls when the
 ///     command is available.

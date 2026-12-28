@@ -81,6 +81,107 @@ public interface IBindableFactory
     ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, IEqualityComparer<T> comparer);
 
     /// <summary>
+    ///     Shows a cell as a two-way bindable property with its errors, and sends the
+    ///     writes of the view into <paramref name="editsStreamSink" />. The default
+    ///     equality comparer of <typeparamref name="T" /> tells if a value changed.
+    /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    /// <param name="editsStreamSink">The sink that gets the writes of the view.</param>
+    /// <param name="errorsCell">The errors of the value, which the graph decides.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="errorsCell" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the
+    ///     graph refuses it. The errors arrive in a job after the job of the value.
+    ///     That is a second job for the transaction, where each other bindable gives
+    ///     one job for each transaction and scheduler. Thus, a handler of
+    ///     <c>PropertyChanged</c> of <c>Value</c> that reads the errors gets the
+    ///     errors from before that transaction. Use one errors cell for each
+    ///     validated property. A rule over two fields puts its error in the errors
+    ///     cell of the property that shows it.
+    /// </remarks>
+    IValidatedBindableValue<T> CreateTwoWay<T>(
+        Cell<T> cell,
+        StreamSink<T> editsStreamSink,
+        Cell<IReadOnlyList<string>> errorsCell);
+
+    /// <summary>
+    ///     Shows a cell as a two-way bindable property with its errors, and sends the
+    ///     writes of the view into <paramref name="editsStreamSink" />.
+    /// </summary>
+    /// <param name="cell">The cell that the property shows.</param>
+    /// <param name="editsStreamSink">The sink that gets the writes of the view.</param>
+    /// <param name="comparer">Tells if a value changed.</param>
+    /// <param name="errorsCell">The errors of the value, which the graph decides.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="comparer" /> or <paramref name="errorsCell" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the
+    ///     graph refuses it. The errors arrive in a job after the job of the value.
+    ///     That is a second job for the transaction, where each other bindable gives
+    ///     one job for each transaction and scheduler. Thus, a handler of
+    ///     <c>PropertyChanged</c> of <c>Value</c> that reads the errors gets the
+    ///     errors from before that transaction. Use one errors cell for each
+    ///     validated property. A rule over two fields puts its error in the errors
+    ///     cell of the property that shows it.
+    /// </remarks>
+    IValidatedBindableValue<T> CreateTwoWay<T>(
+        Cell<T> cell,
+        StreamSink<T> editsStreamSink,
+        IEqualityComparer<T> comparer,
+        Cell<IReadOnlyList<string>> errorsCell);
+
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property with its errors. The view
+    ///     is the only writer, and the sink holds the value that is the authority.
+    ///     The default equality comparer of <typeparamref name="T" /> tells if a value
+    ///     changed.
+    /// </summary>
+    /// <param name="cellSink">The sink that the property shows and writes.</param>
+    /// <param name="errorsCell">The errors of the value, which the graph decides.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="errorsCell" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the
+    ///     graph refuses it. The errors arrive in a job after the job of the value.
+    ///     That is a second job for the transaction, where each other bindable gives
+    ///     one job for each transaction and scheduler. Thus, a handler of
+    ///     <c>PropertyChanged</c> of <c>Value</c> that reads the errors gets the
+    ///     errors from before that transaction. Use one errors cell for each
+    ///     validated property. A rule over two fields puts its error in the errors
+    ///     cell of the property that shows it.
+    /// </remarks>
+    IValidatedBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, Cell<IReadOnlyList<string>> errorsCell);
+
+    /// <summary>
+    ///     Shows a cell sink as a two-way bindable property with its errors. The view
+    ///     is the only writer, and the sink holds the value that is the authority.
+    /// </summary>
+    /// <param name="cellSink">The sink that the property shows and writes.</param>
+    /// <param name="comparer">Tells if a value changed.</param>
+    /// <param name="errorsCell">The errors of the value, which the graph decides.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="comparer" /> or <paramref name="errorsCell" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     The graph decides the errors. A wrong value stays in the cell, unless the
+    ///     graph refuses it. The errors arrive in a job after the job of the value.
+    ///     That is a second job for the transaction, where each other bindable gives
+    ///     one job for each transaction and scheduler. Thus, a handler of
+    ///     <c>PropertyChanged</c> of <c>Value</c> that reads the errors gets the
+    ///     errors from before that transaction. Use one errors cell for each
+    ///     validated property. A rule over two fields puts its error in the errors
+    ///     cell of the property that shows it.
+    /// </remarks>
+    IValidatedBindableValue<T> CreateTwoWay<T>(
+        CellSink<T> cellSink,
+        IEqualityComparer<T> comparer,
+        Cell<IReadOnlyList<string>> errorsCell);
+
+    /// <summary>
     ///     Shows a list, such as the result of <c>Map</c>, to a list control. The control
     ///     gets each change by position, on the binding thread, and keeps the rows, the
     ///     selection, and the scroll position of each item that stays.

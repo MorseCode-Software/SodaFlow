@@ -164,6 +164,89 @@ public sealed class BindableFactory : IBindableFactory
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="editsStreamSink" />, or
+    ///     <paramref name="errorsCell" /> is null.
+    /// </exception>
+    public IValidatedBindableValue<T> CreateTwoWay<T>(
+        Cell<T> cell,
+        StreamSink<T> editsStreamSink,
+        Cell<IReadOnlyList<string>> errorsCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsCell, paramName: nameof(errorsCell));
+
+        return cell.ToValidatedTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            errorsCell: errorsCell,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cell" />, <paramref name="editsStreamSink" />,
+    ///     <paramref name="comparer" />, or <paramref name="errorsCell" /> is null.
+    /// </exception>
+    public IValidatedBindableValue<T> CreateTwoWay<T>(
+        Cell<T> cell,
+        StreamSink<T> editsStreamSink,
+        IEqualityComparer<T> comparer,
+        Cell<IReadOnlyList<string>> errorsCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+        ThrowHelper.ThrowIfNull(argument: errorsCell, paramName: nameof(errorsCell));
+
+        return cell.ToValidatedTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            errorsCell: errorsCell,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cellSink" /> or <paramref name="errorsCell" /> is null.
+    /// </exception>
+    public IValidatedBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, Cell<IReadOnlyList<string>> errorsCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cellSink, paramName: nameof(cellSink));
+        ThrowHelper.ThrowIfNull(argument: errorsCell, paramName: nameof(errorsCell));
+
+        return cellSink.ToValidatedTwoWayImpl(
+            errorsCell: errorsCell,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="cellSink" />, <paramref name="comparer" />, or
+    ///     <paramref name="errorsCell" /> is null.
+    /// </exception>
+    public IValidatedBindableValue<T> CreateTwoWay<T>(
+        CellSink<T> cellSink,
+        IEqualityComparer<T> comparer,
+        Cell<IReadOnlyList<string>> errorsCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: cellSink, paramName: nameof(cellSink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+        ThrowHelper.ThrowIfNull(argument: errorsCell, paramName: nameof(errorsCell));
+
+        return cellSink.ToValidatedTwoWayImpl(
+            errorsCell: errorsCell,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <inheritdoc />
     public IBindableList<T> CreateList<T>(ReactiveList<T> list)
     {
         ThrowHelper.ThrowIfNull(argument: list, paramName: nameof(list));
