@@ -6,5 +6,5 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 SF2002 | SodaFlow.Callbacks | Warning | Send is in a function that runs inside a transaction
-SF2003 | SodaFlow.Callbacks | Info | The handler of a listener is an async function
-SF2004 | SodaFlow.Callbacks | Info | The function of a transaction is an async function
+SF2003 | SodaFlow.Callbacks | Warning | The handler of a listener is an async function
+SF2004 | SodaFlow.Callbacks | Warning | The function of a transaction is an async function

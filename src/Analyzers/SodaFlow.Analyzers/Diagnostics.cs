@@ -120,8 +120,9 @@ internal static class Diagnostics
             isEnabledByDefault: true,
             helpLinkUri: CallbacksPage);
 
-    // Infos, and not warnings as SF2002 is. Code with one of these can be correct: a handler can catch each exception,
-    // and a function can send only before its first await.
+    // SF2003 and SF2004 are warnings although code that they find can be correct: a handler can catch each exception,
+    // and a function can send only before its first await. An info shows only in the editor, thus a user can miss the
+    // mistake. Correct code suppresses the rule.
     public static readonly DiagnosticDescriptor AsyncListener =
         new(
             id: "SF2003",
@@ -130,7 +131,7 @@ internal static class Diagnostics
             "Nothing waits for the async handler of '{0}'. An exception after its first await stops the process. Use "
             + "ListenAsync of SodaFlow.Async.",
             category: CallbacksCategory,
-            defaultSeverity: DiagnosticSeverity.Info,
+            defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             helpLinkUri: CallbacksPage);
 
@@ -142,7 +143,7 @@ internal static class Diagnostics
             "The transaction of '{0}' ends at the first await of this async function. The code after that await runs "
             + "outside the transaction.",
             category: CallbacksCategory,
-            defaultSeverity: DiagnosticSeverity.Info,
+            defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
             helpLinkUri: CallbacksPage);
 

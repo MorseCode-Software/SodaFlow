@@ -102,7 +102,7 @@ internal sealed class CallbackAnalyzerTests
     [Arguments("s.Listen(x => Save(x));", "")]
     [Arguments("s.Map(async x => { await Save(x); return x; });", "")]
     [Arguments("s.Listen(x => { Func<Task> save = async () => await Save(x); });", "")]
-    public async Task AnAsyncFunctionGetsAnInfo(string statement, string expected)
+    public async Task AnAsyncFunctionGetsAWarning(string statement, string expected)
     {
         IReadOnlyList<Diagnostic> reports =
             await Reports(
@@ -129,7 +129,7 @@ internal sealed class CallbackAnalyzerTests
                     values: reports.Select(static report => $"{report.Id} {NameIn(report.GetMessage())}")))
             .IsEqualTo(expected);
 
-        await Assert.That(reports.All(static report => report.Severity == DiagnosticSeverity.Info)).IsTrue();
+        await Assert.That(reports.All(static report => report.Severity == DiagnosticSeverity.Warning)).IsTrue();
     }
 
     // The name between the quotation marks of a message.
