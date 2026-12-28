@@ -227,6 +227,50 @@ public sealed class SynchronizationContextBindingSchedulerTests
         oneWay.Dispose();
     }
 
+    // The same for a two-way value. With this scheduler, the refresh registers no discard. The batch
+    // of the failed transaction clears the flag when it runs, thus the next update posts again.
+    [Test]
+    public async Task ATwoWayValueShowsTheCommittedValueAfterATransactionThatFails()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+
+        using ITwoWayBindableValue<int> twoWay = sourceCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        int initial = twoWay.Value;
+        int notifications = 0;
+        twoWay.PropertyChanged += (_, _) => notifications++;
+
+        // A listener added after the listener of the value, thus it runs after that listener and
+        // after the post.
+        using (sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph")))
+        {
+            try
+            {
+                sourceCellSink.Send(5);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        int items = context.Count;
+        context.RunAll();
+        int shownAfterTheFailure = twoWay.Value;
+        int notificationsAfterTheFailure = notifications;
+
+        sourceCellSink.Send(7);
+        context.RunAll();
+
+        await Assert.That(initial).IsEqualTo(1);
+        await Assert.That(items).IsEqualTo(1).Because("the batch still goes to the context on a failure");
+        await Assert.That(shownAfterTheFailure).IsEqualTo(1);
+        await Assert.That(notificationsAfterTheFailure).IsEqualTo(0);
+        await Assert.That(twoWay.Value).IsEqualTo(7);
+        await Assert.That(notifications).IsEqualTo(1);
+    }
+
     // The same for the copy of the enablement that CanExecute answers from.
     [Test]
     public async Task ACommandReportsTheCommittedEnablementAfterATransactionThatFails()
