@@ -377,10 +377,10 @@ internal static partial class BindableCoreExtensionMethods
         ///     The flag is cleared before the job takes the errors, and the two are full
         ///     fences. Thus, where a post finds the flag set, the job in the queue takes
         ///     the errors of that commit. A post after the clear puts a new job in the
-        ///     queue. The committed
-        ///     errors are always errors of a transaction that committed. Thus, a job in a
-        ///     nested message loop, in an open transaction, takes no errors of that
-        ///     transaction. That transaction posts again at its commit.
+        ///     queue. The committed errors are always errors of a transaction that
+        ///     committed. Thus, a job in a nested message loop, in an open transaction,
+        ///     takes no errors of that transaction. That transaction posts again at its
+        ///     commit.
         /// </remarks>
         private void Refresh()
         {
