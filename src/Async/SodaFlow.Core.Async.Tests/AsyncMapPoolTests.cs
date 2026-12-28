@@ -161,14 +161,16 @@ public sealed class AsyncMapPoolTests
         List<string> failed = [];
         AsyncMapPool pool = new(post: posted.Add);
         InvalidOperationException failure = new("The test fails the start of this transaction.");
+        int thread = Environment.CurrentManagedThreadId;
         bool fail = true;
 
         pool.Run(work: () => ran.Add("admission 1"), onFailure: _ => failed.Add("admission 1"));
         pool.Run(work: () => ran.Add("admission 2"), onFailure: _ => failed.Add("admission 2"));
 
+        // The hook runs for each transaction of the process, thus it acts only on this thread.
         using (Transaction.OnStart(() =>
                {
-                   if (fail)
+                   if (fail && Environment.CurrentManagedThreadId == thread)
                    {
                        fail = false;
 
@@ -227,9 +229,17 @@ public sealed class AsyncMapPoolTests
         pool.Run(work: static () => { }, onFailure: TestUtil.Unexpected);
         posted[0]();
 
+        int thread = Environment.CurrentManagedThreadId;
         Exception? thrown;
 
-        using (Transaction.OnStart(() => throw failure))
+        // The hook runs for each transaction of the process, thus it acts only on this thread.
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       throw failure;
+                   }
+               }))
         {
             thrown = await Assert.That(() => posted[0]()).ThrowsExactly<InvalidOperationException>();
         }
@@ -253,11 +263,13 @@ public sealed class AsyncMapPoolTests
         pool.Run(work: () => ran.Add("admission 1"), onFailure: TestUtil.Unexpected);
         posted[0]();
 
+        int thread = Environment.CurrentManagedThreadId;
         Exception? thrown;
 
+        // The hook runs for each transaction of the process, thus it acts only on this thread.
         using (Transaction.OnStart(() =>
                {
-                   if (add)
+                   if (add && Environment.CurrentManagedThreadId == thread)
                    {
                        add = false;
 

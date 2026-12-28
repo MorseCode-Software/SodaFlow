@@ -162,8 +162,9 @@ public sealed class MapAsyncDepthTests
     // Dispose did nothing. The next Dispose must stop the pipeline.
     //
     // No operation runs at the depth limit. Thus, the release of a post calls Dispose there. The
-    // hook throws one time, for the first transaction after the test arms it. No other transaction
-    // starts until the pool runs the disposal, because the test waits.
+    // hook throws at each start until the report comes. A hook that threw one time could fail a
+    // transaction of an earlier test: the end of an item can run on a thread of the pool after its
+    // test ended. The disposal then ran with no failure, and no report came.
     [Test]
     public async Task ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain()
     {
@@ -175,7 +176,7 @@ public sealed class MapAsyncDepthTests
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (Volatile.Read(location: ref armed) == 1)
                 {
                     throw failure;
                 }
@@ -184,6 +185,7 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, Task otherCanceled) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
+                Volatile.Write(location: ref armed, value: 0);
                 otherUnhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
@@ -735,7 +737,8 @@ public sealed class MapAsyncDepthTests
     }
 
     // The same disposal at the depth limit, but a start hook fails the transaction of the sends on
-    // the thread pool. That throw has no caller, thus it must go to handleException one time.
+    // the thread pool. That throw has no caller, thus it must go to handleException one time. The
+    // hook throws until that report. See ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain.
     [Test]
     public async Task AFailureOfTheDisposalOfAFailedTransactionOnThePoolGoesToHandleException()
     {
@@ -748,7 +751,7 @@ public sealed class MapAsyncDepthTests
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (Volatile.Read(location: ref armed) == 1)
                 {
                     throw hookFailure;
                 }
@@ -757,12 +760,13 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, _) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
+                Volatile.Write(location: ref armed, value: 0);
                 unhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
 
-        // The transaction that fails is open when the test arms the hook. Thus, the next
-        // transaction is the one that sends the disposal.
+        // The transaction that fails is open when the test arms the hook. Thus, the hook does not run
+        // for it.
         RunInAReleaseAtDepth(
             depth: Limit - 1,
             action: () =>
