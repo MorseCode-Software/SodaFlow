@@ -219,6 +219,23 @@ public static class CallbackShapes
     {
         Other.Listen(x => b.Send(x));
     }
+
+    // C22. Transaction.Run with an action in a handler joins the transaction of the handler.
+    public static void SendInARunOfAnActionInAListener(StreamSink<int> a, StreamSink<int> b)
+    {
+        using IListener listener = a.Listen(x => Transaction.Run(() => b.Send(x))); // SF2002
+        a.Send(1);
+    }
+
+    // C23. A send in the action of Transaction.Run.
+    public static void SendInATransactionOfAnAction(StreamSink<int> a, StreamSink<int> b)
+    {
+        Transaction.Run(() =>
+        {
+            a.Send(1);
+            b.Send(2);
+        });
+    }
 }
 
 public static class Other

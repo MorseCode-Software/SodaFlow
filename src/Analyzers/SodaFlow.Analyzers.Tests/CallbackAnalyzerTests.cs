@@ -97,8 +97,12 @@ internal sealed class CallbackAnalyzerTests
     [Arguments("Transaction.Post(async () => await Save(1));", "SF2004 Post")]
     [Arguments("Transaction.OnStart(async () => await Save(1));", "SF2004 OnStart")]
     [Arguments("Transaction.Run(SaveLater);", "SF2004 Run")]
+    // These two bind the overload of Run for an action, thus the function is async void.
+    [Arguments("Transaction.Run(SaveOne);", "SF2004 Run")]
+    [Arguments("Transaction.Run(async () => throw new InvalidOperationException());", "SF2004 Run")]
     // A function that gives back a task and is not async runs all its code in the transaction.
     [Arguments("Transaction.Run(() => s.ListenOnceAsync());", "")]
+    [Arguments("Transaction.Run(() => { s.Send(1); s.Send(2); });", "")]
     [Arguments("s.Listen(x => Save(x));", "")]
     [Arguments("s.Map(async x => { await Save(x); return x; });", "")]
     [Arguments("s.Listen(x => { Func<Task> save = async () => await Save(x); });", "")]
@@ -118,6 +122,8 @@ internal sealed class CallbackAnalyzerTests
                       private static Task Save(int x) => Task.CompletedTask;
 
                       private static async void SaveNow(int x) => await Save(x);
+
+                      private static async void SaveOne() => await Save(1);
 
                       private static async Task SaveLater() => await Save(1);
                   }

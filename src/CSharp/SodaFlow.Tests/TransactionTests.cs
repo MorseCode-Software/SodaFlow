@@ -1060,6 +1060,84 @@ public sealed class TransactionTests
     }
 
     [Test]
+    public async Task ARunOfABlockThatReturnsNothingIsOneTransaction()
+    {
+        CellSink<int> xCellSink = Cell.CreateSink(1);
+        CellSink<int> yCellSink = Cell.CreateSink(1);
+        List<string> values = [];
+
+        using IListener listener =
+            xCellSink.Lift(cell2: yCellSink, f: static (x, y) => $"{x},{y}").Listen(values.Add);
+
+        Transaction.Run(() =>
+        {
+            xCellSink.Send(2);
+            yCellSink.Send(2);
+        });
+
+        await Assert.That(values).IsEquivalentTo(expected: ["1,1", "2,2"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ARunOfABlockThatOnlyThrowsFailsTheTransaction()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> values = [];
+        InvalidOperationException thrown = new("block");
+        Exception? caught = null;
+
+        using IListener listener = streamSink.Listen(values.Add);
+
+        try
+        {
+            Transaction.Run(() =>
+            {
+                streamSink.Send(1);
+
+                throw thrown;
+            });
+        }
+        catch (InvalidOperationException e)
+        {
+            caught = e;
+        }
+
+        await Assert.That(caught).IsSameReferenceAs(thrown);
+        await Assert.That(values).IsEmpty();
+    }
+
+    // The type of each local is the check. The overload for an action gives nothing, thus this test does not compile
+    // when a function with a value takes that overload.
+    [Test]
+    public async Task ARunOfAFunctionWithAValueGivesTheValue()
+    {
+        HashSet<int> set = [];
+
+        int number = Transaction.Run(static () => 5);
+        bool isAdded = Transaction.Run(() => set.Add(1));
+        bool isActive = Transaction.Run(Transaction.IsActive);
+
+#pragma warning disable SF2004 // This test shows that an async lambda gives its task, and has no send.
+        Task<int> resultTask =
+            Transaction.Run(static async () =>
+            {
+                await Task.Yield();
+
+                return 6;
+            });
+
+        Task task = Transaction.Run(static async () => await Task.Yield());
+#pragma warning restore SF2004
+
+        await task;
+
+        await Assert.That(number).IsEqualTo(5);
+        await Assert.That(isAdded).IsTrue();
+        await Assert.That(isActive).IsTrue();
+        await Assert.That(await resultTask).IsEqualTo(6);
+    }
+
+    [Test]
     public async Task IsActive()
     {
         bool isActive = Transaction.Run(Transaction.IsActive);

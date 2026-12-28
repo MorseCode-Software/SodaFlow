@@ -162,8 +162,8 @@ so a cast cannot recover steps that its type says are invisible.
 
 | C# | F# alias | Meaning |
 | --- | --- | --- |
-| `Transaction.Run(f)` | `runT f` | Run `f` in one transaction, returning its result. |
-| `Transaction.RunVoid(a)` | `runT` | Run an action in one transaction. |
+| `Transaction.Run(f)` | `runT f` | Run `f` in one transaction, returning its result if it has one. |
+| `Transaction.RunVoid(a)` | `runT` | The same, for an action only. |
 | `Transaction.IsActive()` | `isActiveT ()` | Whether a transaction is currently running. |
 | `Transaction.Post(a)` | `postT a` | Run after the current transaction closes. |
 | `Transaction.OnStart(a)` | `onStartT a` | Run whenever any transaction starts. |
