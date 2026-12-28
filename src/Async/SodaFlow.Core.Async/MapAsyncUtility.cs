@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -730,9 +730,22 @@ public abstract class AsyncMapStatus : IDisposable
 // The object is also the last action that records the admission of its value. See FailAdmission.
 internal abstract class ExecuteCompletion<TResult> : ILastAction
 {
+    // The execution context of a call whose admission runs on the thread pool. After the commit of
+    // the admission, this is the object itself, which is the mark of that commit. One field holds
+    // the two, because each call of Execute makes this object.
+    private object? contextOrCommitted;
+
     // True after the commit of the transaction that put the value in the queue. Only the thread of
     // that transaction writes it, and FailAdmission reads it on the same thread.
-    public bool IsAdmitted { get; private set; }
+    public bool IsAdmitted => ReferenceEquals(objA: this.contextOrCommitted, objB: this);
+
+    // The execution context of the call, before the commit of an admission on the thread pool. It is
+    // null where the admission runs on the thread of the call, and the context is then the current
+    // one. The listeners of a transaction run after its body, thus a context that the pool sets for
+    // the body does not come to the admission.
+    public ExecutionContext? Context => this.contextOrCommitted as ExecutionContext;
+
+    public void KeepTheContext() => this.contextOrCommitted = ExecutionContext.Capture();
 
     // Makes the output now, and gives the action that answers the Task with it. Flush calls this in
     // the transaction that publishes, and runs the action only when that transaction commits.
@@ -748,7 +761,7 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
     {
     }
 
-    void ILastAction.Commit(TransactionInternal transaction) => this.IsAdmitted = true;
+    void ILastAction.Commit(TransactionInternal transaction) => this.contextOrCommitted = this;
 
     void ILastAction.Discard(TransactionInternal transaction)
     {
@@ -1340,11 +1353,15 @@ file sealed class StateManager<TInput, TState>(
 // ReSharper disable once InheritdocConsiderUsage - The interface is internal, and no caller sees it.
 public sealed class AsyncQueuedItem<TInput> : ICancelableItem
 {
-    // Asks the pipeline of this item for its end, where the item has the Queued status. A Queued
-    // item runs no operation, thus nothing observes its token, and no other code ends it.
-    private readonly Action<AsyncQueuedItem<TInput>> endIfQueued;
+    // The two calls that this item makes to its pipeline. One object holds them for each item of the
+    // pipeline, thus an item holds one reference and not two.
+    private readonly AsyncItemPipeline<TInput> pipeline;
 
-    private readonly Action<Exception> reportCancelFailure;
+    // The execution context of the send that admitted this item, until the start of the operation.
+    // Where the operation ends in a transaction of other code, this is also the context of that end,
+    // until the flush after that transaction. It is null for an item that a test makes, and where the
+    // sender suppressed the flow of its context.
+    private ExecutionContext? context;
 
     // The id of the transaction that asked for a cancel of this item, and zero for none. That
     // cancel is a posted action of the transaction, thus the record of the source does not show
@@ -1358,16 +1375,38 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
         object? indexKey,
         TInput value,
         AsyncItemCancellationSource cancellation,
-        Action<Exception> reportCancelFailure,
-        Action<AsyncQueuedItem<TInput>> endIfQueued)
+        AsyncItemPipeline<TInput> pipeline,
+        ExecutionContext? context)
     {
         this.Id = id;
         this.Sequence = sequence;
         this.IndexKey = indexKey;
         this.Value = value;
         this.Cancellation = cancellation;
-        this.reportCancelFailure = reportCancelFailure;
-        this.endIfQueued = endIfQueued;
+        this.pipeline = pipeline;
+        this.context = context;
+    }
+
+    // For an item that no pipeline admits. A test of a strategy makes one.
+    internal AsyncQueuedItem(
+        Guid id,
+        long sequence,
+        object? indexKey,
+        TInput value,
+        AsyncItemCancellationSource cancellation,
+        Action<Exception> reportCancelFailure,
+        Action<AsyncQueuedItem<TInput>> endIfQueued)
+        : this(
+            id: id,
+            sequence: sequence,
+            indexKey: indexKey,
+            value: value,
+            cancellation: cancellation,
+            pipeline: new AsyncItemPipeline<TInput>(
+                reportCancelFailure: reportCancelFailure,
+                endIfQueued: endIfQueued),
+            context: null)
+    {
     }
 
     /// <summary>
@@ -1459,7 +1498,7 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
             }
             finally
             {
-                this.endIfQueued(this);
+                this.pipeline.EndIfQueued(this);
             }
 
             return;
@@ -1467,7 +1506,7 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
 
         this.cancelAskedIn = current.Id;
         TransactionInternal.PostImpl(action: static item => item.CommitTheCancel(), state: this);
-        this.endIfQueued(this);
+        this.pipeline.EndIfQueued(this);
     }
 
     /// <summary>
@@ -1522,7 +1561,7 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
 
         this.Cancellation.CommitCancel();
         this.CancelAfterTheRelease();
-        this.endIfQueued(this);
+        this.pipeline.EndIfQueued(this);
     }
 
     // The cancel with no transaction open. It does not get the lock, because the record and the
@@ -1557,7 +1596,7 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
         if (AsyncMapPool.RunsOnThePoolAtTheLimit(
                 state: this,
                 work: static item => item.CancelAfterTheRelease(),
-                onFailure: static (item, failure) => item.reportCancelFailure(failure)))
+                onFailure: static (item, failure) => item.pipeline.ReportCancelFailure(failure)))
         {
             return;
         }
@@ -1575,9 +1614,35 @@ public sealed class AsyncQueuedItem<TInput> : ICancelableItem
         }
         catch (Exception failure)
         {
-            this.reportCancelFailure(failure);
+            this.pipeline.ReportCancelFailure(failure);
         }
     }
+
+    // Keeps the execution context of this thread for a flush after a transaction. See TakeContext.
+    internal void KeepTheContext() => this.context = ExecutionContext.Capture();
+
+    // Gives the execution context to the start of the operation, or to that flush, one time. After
+    // that, this item does not keep the ambient data of the sender alive.
+    internal ExecutionContext? TakeContext()
+    {
+        ExecutionContext? taken = this.context;
+
+        this.context = null;
+
+        return taken;
+    }
+}
+
+// What an item asks of its pipeline. A pipeline makes one, and each of its items holds it.
+internal sealed class AsyncItemPipeline<TInput>(
+    in Action<Exception> reportCancelFailure,
+    in Action<AsyncQueuedItem<TInput>> endIfQueued)
+{
+    internal Action<Exception> ReportCancelFailure { get; } = reportCancelFailure;
+
+    // Asks for the end of an item, where the item has the Queued status. A Queued item runs no
+    // operation, thus nothing observes its token, and no other code ends it.
+    internal Action<AsyncQueuedItem<TInput>> EndIfQueued { get; } = endIfQueued;
 }
 
 /// <summary>A tracked item to start now, or to promote now from Queued to Running.</summary>
@@ -3298,11 +3363,24 @@ internal static class AsyncMapTrampoline
     /// <param name="step">The step to run with no transaction open.</param>
     /// <param name="state">The state of the step.</param>
     /// <param name="report">Gets a throw from the step when the step waited.</param>
-    internal static void Run<TState>(Action<TState> step, TState state, Action<TState, Exception> report)
+    /// <param name="keepsTheContext">
+    ///     True for a step that must run in the execution context of this call also
+    ///     when it waits. A step that waits runs below a different step, and has the
+    ///     context of that step without this. A step that runs now is in the context
+    ///     of the call already, thus this costs nothing there.
+    /// </param>
+    internal static void Run<TState>(
+        Action<TState> step,
+        TState state,
+        Action<TState, Exception> report,
+        bool keepsTheContext)
     {
         if (running)
         {
-            (waiting ??= []).Add(new Waiting<TState>(step: step, state: state, report: report));
+            (waiting ??= []).Add(
+                keepsTheContext
+                    ? new WaitingInItsContext<TState>(step: step, state: state, report: report)
+                    : new Waiting<TState>(step: step, state: state, report: report));
 
             return;
         }
@@ -3466,6 +3544,29 @@ internal static class AsyncMapTrampoline
             try
             {
                 this.step(this.state);
+            }
+            catch (Exception e)
+            {
+                this.report(arg1: this.state, arg2: e);
+            }
+        }
+    }
+
+    private sealed class WaitingInItsContext<TState>(
+        in Action<TState> step,
+        in TState state,
+        in Action<TState, Exception> report) : Waiting
+    {
+        private readonly ExecutionContext? context = ExecutionContext.Capture();
+        private readonly Action<TState, Exception> report = report;
+        private readonly TState state = state;
+        private readonly Action<TState> step = step;
+
+        public override void Run()
+        {
+            try
+            {
+                AsyncMapContext.Run(context: this.context, code: this.step, state: this.state);
             }
             catch (Exception e)
             {
@@ -3659,6 +3760,11 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // list, and the next transaction makes a list of its own.
     private PendingCancellations? pendingCancellations;
 
+    // The transactions of ends of this pipeline that wait in the line of AsyncMapPool. A thread adds
+    // one before it puts a transaction in the line. The transaction removes itself when it has the
+    // transaction lock. See CanWaitForTheLock.
+    private int turnsInTheLine;
+
     private protected AsyncMapExecutionManager(
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
@@ -3699,7 +3805,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // Sends the report of an end that the pipeline could not deliver, in a transaction of its own.
     // `input` is the input of the item, or of the first item where one cancellation ended more than
     // one. It is None only where each transaction of the end failed before it read the queue.
-    private protected abstract void SendReport(MaybeInternal<TInput> input, MapAsyncDeliveryExceptionBase report);
+    // Sends the report to the errors of this form, in a transaction of its own. That transaction passes
+    // the turn when it has the transaction lock. See PassTheTurn.
+    private protected abstract void SendReport(
+        MaybeInternal<TInput> input,
+        MapAsyncDeliveryExceptionBase report,
+        object turn);
 
     // Listens to each cancellation stream that only this form has.
     private protected abstract void ListenToTheCancellations();
@@ -3808,10 +3919,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             state: sourceStream,
             f: (trackedCellLoop, sourceStream) =>
             {
-                // EndIfQueued, as one delegate for the life of this manager, made here because it
-                // needs this cell. Each item holds it. See AsyncQueuedItem.Cancel.
-                Action<AsyncQueuedItem<TStrategyInput>> endIfQueued =
-                    item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop);
+                // One object for the life of this manager, made here because EndIfQueued needs this
+                // cell. Each item holds it. See AsyncQueuedItem.Cancel.
+                AsyncItemPipeline<TStrategyInput> itemPipeline =
+                    new(
+                        reportCancelFailure: this.reportCancelFailure,
+                        endIfQueued: item => this.EndIfQueued(item: item, trackedCell: trackedCellLoop));
 
                 // Map runs as usual transaction code and is not a registered listener callback.
                 // Thus, it runs in the transaction of the source. It must not Send. The
@@ -3880,8 +3993,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                                     sequence: checked(++this.lastSequence),
                                     indexKey: tracked.KeyOf(converted),
                                     cancellation: cancellation,
-                                    reportCancelFailure: this.reportCancelFailure,
-                                    endIfQueued: endIfQueued);
+                                    pipeline: itemPipeline,
+                                    context: admission.Completion?.Context ?? ExecutionContext.Capture());
 
                             Entry newEntry =
                                 new(
@@ -3913,7 +4026,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                                     transaction: transaction,
                                     toStart: toStart[i],
                                     value: promote[i].Value,
-                                    trackedCell: trackedCellLoop);
+                                    trackedCell: trackedCellLoop,
+                                    batch: null);
                             }
 
                             // The completion records the commit, because a throw after the commit
@@ -4173,6 +4287,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     {
         if (!TransactionInternal.HasCurrentTransaction() && TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
+            completion.KeepTheContext();
+
             AsyncMapPool.Shared.Run(
                 work: send,
                 onFailure: failure => this.FailAdmission(completion: completion, failure: failure));
@@ -4391,7 +4507,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         TransactionInternal transaction,
         AsyncToStart<TStrategyInput> toStart,
         TInput value,
-        Cell<TrackedQueue> trackedCell)
+        Cell<TrackedQueue> trackedCell,
+        AsyncMapEndBatch? batch)
     {
         if (toStart.Item.Cancellation.IsCancelCommitted)
         {
@@ -4432,6 +4549,15 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // record again before it calls the operation. Thus, an item that this transaction admits
         // does not start after a disposal that this transaction posts. See
         // AnItemThatTheTransactionOfAPostedDisposalAdmitsDoesNotStart.
+        //
+        // An end from the line gives the start to its batch, which obeys the same rule.
+        if (batch != null)
+        {
+            this.AddStart(transaction: transaction, toStart: toStart, value: value, trackedCell: trackedCell, batch: batch);
+
+            return;
+        }
+
         transaction.AfterLast(
             commit: () =>
                 TransactionInternal.AfterReleaseImpl(() =>
@@ -4439,12 +4565,30 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             discard: static () => { });
     }
 
+    // A method of its own, thus the closure of the usual path does not hold the batch.
+    private void AddStart(
+        TransactionInternal transaction,
+        AsyncToStart<TStrategyInput> toStart,
+        TInput value,
+        Cell<TrackedQueue> trackedCell,
+        AsyncMapEndBatch batch) =>
+        transaction.AfterLast(
+            commit: () => batch.AddStart(() => this.Launch(toStart: toStart, value: value, trackedCell: trackedCell)),
+            discard: static () => { });
+
     // At the depth limit of the core, the code of the operation before its first await cannot open
-    // a transaction on this thread. Thus, the operation then starts on the thread pool. Each
-    // exception of StartOperation goes to Report, thus no Task faults there. See AsyncMapPool.
+    // a transaction on this thread. Near the limit, that code can send, but the work that follows
+    // from the send cannot. Thus, the operation starts on the thread pool some levels before the
+    // limit. Each exception of StartOperation goes to Report, thus no Task faults there. See
+    // AsyncMapPool.
+    //
+    // An item that waited starts at the end of an earlier item, and that end runs in the execution
+    // context of the earlier item. Thus, the operation starts in the context of its own admission.
+    // The step sets that context and not the caller of Run, because a step can wait and then run
+    // below a different step.
     private void Launch(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell)
     {
-        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+        if (AsyncMapPool.RunsOnThePoolNearTheLimit(
                 state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
                 work: static state =>
                     state.Self.Launch(toStart: state.ToStart, value: state.Value, trackedCell: state.TrackedCell),
@@ -4455,14 +4599,19 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
         AsyncMapTrampoline.Run(
             step: static state =>
-                FireAndForget(
-                    task: state.Self.StartOperation(
-                        toStart: state.ToStart,
-                        value: state.Value,
-                        trackedCell: state.TrackedCell),
-                    report: state.Self.reportCancelFailure),
+                AsyncMapContext.Run(
+                    context: state.ToStart.Item.TakeContext(),
+                    code: static start =>
+                        FireAndForget(
+                            task: start.Self.StartOperation(
+                                toStart: start.ToStart,
+                                value: start.Value,
+                                trackedCell: start.TrackedCell),
+                            report: start.Self.reportCancelFailure),
+                    state: state),
             state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
-            report: static (state, failure) => state.Self.Report(failure));
+            report: static (state, failure) => state.Self.Report(failure),
+            keepsTheContext: false);
     }
 
     private async Task StartOperation(
@@ -4774,6 +4923,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // must see its own failure, because it ends the items again after a failure.
         if (sends)
         {
+            item.KeepTheContext();
             this.FlushAloneAfterTheRelease(end: end, trackedCell: trackedCell);
 
             return;
@@ -4799,19 +4949,43 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     {
         List<PendingEnd> alone = [end];
 
+        // The transaction can be one of other code, in a different execution context.
         TransactionInternal.AfterReleaseImpl(() =>
-            this.FlushOnTheTrampoline(ends: alone, sends: true, trackedCell: trackedCell));
+            AsyncMapContext.Run(
+                context: alone[0].Item.TakeContext(),
+                code: static state =>
+                    state.Self.FlushOnTheTrampoline(ends: state.Ends, sends: true, trackedCell: state.TrackedCell),
+                state: (Self: this, Ends: alone, TrackedCell: trackedCell)));
     }
 
     // Flushes now, or after the step that this thread runs now. A throw goes to the caller when the
     // flush runs now, as before. When the flush waits, its caller returned, and the throw goes to
     // Report. See AsyncMapTrampoline.
-    private void FlushOnTheTrampoline(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell) =>
-        AsyncMapTrampoline.Run(
-            step: static state =>
-                state.Self.Flush(ends: state.Ends, sends: state.Sends, trackedCell: state.TrackedCell),
-            state: (Self: this, Ends: ends, Sends: sends, TrackedCell: trackedCell),
-            report: static (state, failure) => state.Self.Report(failure));
+    //
+    // An operation that ends before its first await ends below the step that started it, which can be
+    // the end of a different item. Its flush then waits for that step. A flush that sends keeps the
+    // execution context of its item, thus the listeners of the result see the ambient data of the
+    // send of that item.
+    private void FlushOnTheTrampoline(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell)
+    {
+        // One call for each value of sends. A state that holds sends takes the bytes of the context.
+        if (sends)
+        {
+            AsyncMapTrampoline.Run(
+                step: static state => state.Self.Flush(ends: state.Ends, sends: true, trackedCell: state.TrackedCell),
+                state: (Self: this, Ends: ends, TrackedCell: trackedCell),
+                report: static (state, failure) => state.Self.Report(failure),
+                keepsTheContext: true);
+        }
+        else
+        {
+            AsyncMapTrampoline.Run(
+                step: static state => state.Self.Flush(ends: state.Ends, sends: false, trackedCell: state.TrackedCell),
+                state: (Self: this, Ends: ends, TrackedCell: trackedCell),
+                report: static (state, failure) => state.Self.Report(failure),
+                keepsTheContext: false);
+        }
+    }
 
     /// <summary>
     ///     The one method that makes the effects of each item at its end. An item with
@@ -4895,6 +5069,11 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     ///         The pipeline tries them again after its next transaction. See Keep.
     ///     </para>
     ///     <para>
+    ///         Where a different end waits for the transaction lock, this end can go
+    ///         into a line and not run in this call. This method then returns
+    ///         immediately. See CanWaitForTheLock.
+    ///     </para>
+    ///     <para>
     ///         This method runs only where no transaction is open. Thus, each
     ///         ApplyInNewTransaction here opens a transaction, and a failure of that
     ///         transaction comes back here. Where a transaction is open, it throws.
@@ -4908,7 +5087,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // SendAdmission.
         if (TransactionInternal.IsAtTheAfterReleaseDepthLimit())
         {
-            this.RunEndOnThePool(() => this.FlushOnTheTrampoline(ends: ends, sends: sends, trackedCell: trackedCell));
+            this.FlushOnThePool(ends: ends, sends: sends, trackedCell: trackedCell);
 
             return;
         }
@@ -4916,13 +5095,101 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // An earlier end goes first. See Keep.
         this.TryFailedEndsAgain();
 
+        if (this.CanWaitForTheLock(ends))
+        {
+            this.FlushInItsTurn(ends: ends, sends: sends, trackedCell: trackedCell, turn: ends);
+        }
+        else
+        {
+            this.FlushFromTheLine(ends: ends, sends: sends, trackedCell: trackedCell);
+        }
+    }
+
+    // A method of its own, thus only an end at the limit makes the closure.
+    private void FlushOnThePool(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell) =>
+        this.RunEndOnThePool(() => this.FlushOnTheTrampoline(ends: ends, sends: sends, trackedCell: trackedCell));
+
+    private void FlushInItsTurn(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell, object turn)
+    {
         try
         {
-            this.FlushOnce(ends: ends, sends: sends, trackedCell: trackedCell, report: null);
+            this.FlushOnce(ends: ends, sends: sends, trackedCell: trackedCell, report: null, turn: turn);
         }
         catch (Exception failure)
         {
             this.Recover(ends: ends, sends: sends, trackedCell: trackedCell, failure: failure);
+        }
+    }
+
+    private void FlushFromTheLine(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell)
+    {
+        Interlocked.Increment(ref this.turnsInTheLine);
+
+        AsyncMapPool.Shared.WaitForTheTurn(
+            new FlushInTheLine(manager: this, ends: ends, sends: sends, trackedCell: trackedCell));
+    }
+
+    // True where this thread can open a transaction of an end now, and wait for the transaction lock
+    // there. Otherwise, the end goes into the line of AsyncMapPool, and this thread is free. One long
+    // transaction then holds one thread for the ends of all pipelines, and not one thread for each end.
+    //
+    // An end that follows from a transaction of this thread does not take the turn. An example is the
+    // end of an operation with no await, in the send of its value. That thread waited for the lock a
+    // moment before, for the transaction itself. Thus, the end waits as that transaction did, and the
+    // send returns after the result, as before. Where an earlier end of this pipeline is in the line,
+    // the end goes behind it. The results of one pipeline then keep their sequence.
+    private bool CanWaitForTheLock(object turn) =>
+        TransactionInternal.IsInAnAfterReleaseRun()
+            ? Volatile.Read(ref this.turnsInTheLine) == 0
+            : AsyncMapPool.Shared.TryTakeTheTurn(turn);
+
+    // Runs one transaction of an end that failed: now, or from the line. Each transaction has a turn
+    // of its own, because the transaction before it passed its turn.
+    private void RunInATurn(Action<object> work)
+    {
+        object turn = new();
+
+        if (this.CanWaitForTheLock(turn))
+        {
+            work(turn);
+        }
+        else
+        {
+            this.WaitInTheLine(work);
+        }
+    }
+
+    // The work runs as a step of the trampoline, thus an operation that it starts runs after it, as
+    // for an end that does not wait.
+    private void WaitInTheLine(Action<object> work)
+    {
+        TurnInTheLine turn = new();
+
+        Interlocked.Increment(ref this.turnsInTheLine);
+
+        AsyncMapPool.Shared.WaitForTheTurn(
+            turn: turn,
+            work: () =>
+                AsyncMapTrampoline.Run(
+                    step: static state => state.Work(state.Turn),
+                    state: (Self: this, Work: work, Turn: turn),
+                    report: static (state, failure) => state.Self.Report(failure),
+                    keepsTheContext: false),
+            onFailure: this.Report);
+    }
+
+    // The body of each transaction of an end calls this first, thus the turn goes to the next end
+    // while this thread holds the lock. The caller of the transaction calls it again, because a start
+    // hook that throws stops the transaction before its body. The second call does nothing where the
+    // first one ran.
+    private protected void PassTheTurn(object turn)
+    {
+        AsyncMapPool.Shared.PassTheTurn(turn);
+
+        if (turn is TurnInTheLine { HasTheLock: false } inTheLine)
+        {
+            inTheLine.HasTheLock = true;
+            Interlocked.Decrement(ref this.turnsInTheLine);
         }
     }
 
@@ -4941,25 +5208,39 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 innerException: failure,
                 undeliveredError: sends ? UndeliveredError(ends[0]) : MaybeInternal<Exception>.None);
 
-        try
+        this.RunInATurn(turn =>
         {
-            this.FlushOnce(ends: ends, sends: sends, trackedCell: trackedCell, report: report);
-        }
-        catch (Exception endFailure)
-        {
-            this.Report(new AggregateException(failure, endFailure));
-            this.Keep(ends: ends, sends: sends, trackedCell: trackedCell, report: report);
-        }
+            try
+            {
+                this.FlushOnce(ends: ends, sends: sends, trackedCell: trackedCell, report: report, turn: turn);
+            }
+            catch (Exception endFailure)
+            {
+                this.Report(new AggregateException(failure, endFailure));
+                this.Keep(ends: ends, sends: sends, trackedCell: trackedCell, report: report);
+            }
 
-        // The errors get the report also where the second end failed. The send has a transaction of
-        // its own, thus the failure of the end does not stop it.
+            // The errors get the report also where the second end failed. The send has a transaction
+            // of its own, thus the failure of the end does not stop it.
+            MaybeInternal<TInput> input = FirstInput(ends);
+
+            this.RunInATurn(reportTurn => this.SendTheReport(input: input, report: report, turn: reportTurn));
+        });
+    }
+
+    private void SendTheReport(MaybeInternal<TInput> input, MapAsyncDeliveryExceptionBase report, object turn)
+    {
         try
         {
-            this.SendReport(input: FirstInput(ends), report: report);
+            this.SendReport(input: input, report: report, turn: turn);
         }
         catch (Exception reportFailure)
         {
             this.Report(new AggregateException(report, reportFailure));
+        }
+        finally
+        {
+            this.PassTheTurn(turn);
         }
     }
 
@@ -5063,7 +5344,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             AsyncMapTrampoline.Run(
                 step: static self => self.TryFailedEndsAgain(),
                 state: this,
-                report: static (self, failure) => self.Report(failure)));
+                report: static (self, failure) => self.Report(failure),
+                keepsTheContext: false));
     }
 
     // Tries each kept end again, in a transaction of its own, with the report of its first
@@ -5082,7 +5364,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 AsyncMapTrampoline.Run(
                     step: static self => self.TryFailedEndsAgain(),
                     state: this,
-                    report: static (self, failure) => self.Report(failure)));
+                    report: static (self, failure) => self.Report(failure),
+                    keepsTheContext: false));
 
             return;
         }
@@ -5100,28 +5383,40 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             this.failedEnds.Clear();
         }
 
-        bool last = Volatile.Read(ref this.disposeState) != 0;
-
         foreach (FailedEnd end in failed)
         {
-            try
-            {
-                this.FlushOnce(ends: end.Ends, sends: end.Sends, trackedCell: end.TrackedCell, report: end.Report);
-            }
-            catch (Exception retryFailure)
-            {
-                if (end.Reports < ReportsForAFailedEnd)
-                {
-                    end.Reports++;
-                    this.Report(new AggregateException(end.Report, retryFailure));
-                }
+            this.RunInATurn(turn => this.TryFailedEndAgain(end: end, turn: turn));
+        }
+    }
 
-                if (!last)
+    // The read of the disposal is here and not before the wait in the line, because a disposal can
+    // come in that wait.
+    private void TryFailedEndAgain(FailedEnd end, object turn)
+    {
+        bool last = Volatile.Read(ref this.disposeState) != 0;
+
+        try
+        {
+            this.FlushOnce(
+                ends: end.Ends,
+                sends: end.Sends,
+                trackedCell: end.TrackedCell,
+                report: end.Report,
+                turn: turn);
+        }
+        catch (Exception retryFailure)
+        {
+            if (end.Reports < ReportsForAFailedEnd)
+            {
+                end.Reports++;
+                this.Report(new AggregateException(end.Report, retryFailure));
+            }
+
+            if (!last)
+            {
+                lock (this.failedEnds)
                 {
-                    lock (this.failedEnds)
-                    {
-                        this.failedEnds.Add(end);
-                    }
+                    this.failedEnds.Add(end);
                 }
             }
         }
@@ -5142,20 +5437,33 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         IReadOnlyList<PendingEnd> ends,
         bool sends,
         Cell<TrackedQueue> trackedCell,
-        MapAsyncDeliveryExceptionBase? report) =>
-        TransactionInternal.ApplyInNewTransaction(
-            code: static (transaction, state) =>
-            {
-                state.Self.FlushInTransaction(
-                    transaction: transaction,
-                    ends: state.Ends,
-                    sends: state.Sends,
-                    trackedCell: state.TrackedCell,
-                    report: state.Report);
+        MapAsyncDeliveryExceptionBase? report,
+        object turn)
+    {
+        try
+        {
+            TransactionInternal.ApplyInNewTransaction(
+                code: static (transaction, state) =>
+                {
+                    state.Self.PassTheTurn(state.Turn);
 
-                return UnitInternal.Value;
-            },
-            state: (Self: this, Ends: ends, Sends: sends, TrackedCell: trackedCell, Report: report));
+                    state.Self.FlushInTransaction(
+                        transaction: transaction,
+                        ends: state.Ends,
+                        sends: state.Sends,
+                        trackedCell: state.TrackedCell,
+                        report: state.Report,
+                        batch: null);
+
+                    return UnitInternal.Value;
+                },
+                state: (Self: this, Ends: ends, Sends: sends, TrackedCell: trackedCell, Report: report, Turn: turn));
+        }
+        finally
+        {
+            this.PassTheTurn(turn);
+        }
+    }
 
     // Settles the items that one flush ended, when its transaction commits. This answers the Task of
     // each Execute call first, and then disposes each CancellationTokenSource.
@@ -5180,7 +5488,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         IReadOnlyList<PendingEnd> ends,
         bool sends,
         Cell<TrackedQueue> trackedCell,
-        MapAsyncDeliveryExceptionBase? report)
+        MapAsyncDeliveryExceptionBase? report,
+        AsyncMapEndBatch? batch)
     {
         TrackedQueue queue = this.CurrentQueue(transaction: transaction, trackedBehavior: trackedCell);
 
@@ -5389,7 +5698,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 transaction: transaction,
                 toStart: next[i],
                 value: promote[i].Value,
-                trackedCell: trackedCell);
+                trackedCell: trackedCell,
+                batch: batch);
         }
     }
 
@@ -5466,6 +5776,64 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         public MapAsyncDeliveryExceptionBase Report { get; } = report;
 
         public int Reports { get; set; } = 1;
+    }
+
+    // The first transaction of an end that waits in the line of AsyncMapPool. See AsyncMapEndBatch. The
+    // transactions after a failure go into the line again, each with a turn of its own. See RunInATurn.
+    private sealed class FlushInTheLine(
+        in AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager,
+        in IReadOnlyList<PendingEnd> ends,
+        in bool sends,
+        in Cell<TrackedQueue> trackedCell) : AsyncMapEndInTheLine
+    {
+        private readonly IReadOnlyList<PendingEnd> ends = ends;
+        private readonly AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager = manager;
+        private readonly bool sends = sends;
+        private readonly Cell<TrackedQueue> trackedCell = trackedCell;
+        private bool leftTheLine;
+
+        public override void Run(TransactionInternal transaction, AsyncMapEndBatch? batch)
+        {
+            this.LeaveTheLine();
+
+            // An end is a transaction of this pipeline, thus a kept end gets its retry after it. See
+            // Keep.
+            this.manager.TryFailedEndsAfterThisTransaction();
+
+            this.manager.FlushInTransaction(
+                transaction: transaction,
+                ends: this.ends,
+                sends: this.sends,
+                trackedCell: this.trackedCell,
+                report: null,
+                batch: batch);
+        }
+
+        public override void Report(Exception failure) => this.manager.Report(failure);
+
+        public override void Fail(Exception failure)
+        {
+            this.LeaveTheLine();
+            this.manager.Recover(ends: this.ends, sends: this.sends, trackedCell: this.trackedCell, failure: failure);
+        }
+
+        private void LeaveTheLine()
+        {
+            if (this.leftTheLine)
+            {
+                return;
+            }
+
+            this.leftTheLine = true;
+            Interlocked.Decrement(ref this.manager.turnsInTheLine);
+        }
+    }
+
+    // The turn of an end that waits in the line of AsyncMapPool. HasTheLock is true after the end got
+    // the transaction lock, or failed before that.
+    private sealed class TurnInTheLine
+    {
+        public bool HasTheLock { get; set; }
     }
 
     // The canceled ends of one transaction, and the Flush of them after that transaction. See

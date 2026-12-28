@@ -58,12 +58,14 @@
         <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactoryTests.cs"/>
         <Compile Include="AsyncItemsSnapshotTests.cs"/>
+        <Compile Include="AsyncMapEndBatchTests.cs"/>
         <Compile Include="AsyncMapPoolTests.cs"/>
         <Compile Include="AsyncPipelineTests.cs"/>
         <Compile Include="AsyncQueuedItemTests.cs"/>
         <Compile Include="AsyncStrategyTestingTests.cs"/>
         <Compile Include="AsyncTrackedQueueTests.cs"/>
         <Compile Include="MapAsyncCancellationTests.cs"/>
+        <Compile Include="MapAsyncEndLineTests.cs"/>
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -117,7 +117,10 @@ internal abstract class AsyncPipelineExecutionManager<TInput, TResult, TStrategy
         this.errorsStreamSink.SendImpl(new AsyncFailure<TInput>(input: input, exception: error));
 
     // With no input, there is no item to name, thus the report goes to handleException.
-    private protected override void SendReport(MaybeInternal<TInput> input, MapAsyncDeliveryExceptionBase report)
+    private protected override void SendReport(
+        MaybeInternal<TInput> input,
+        MapAsyncDeliveryExceptionBase report,
+        object turn)
     {
         if (!input.TryGetValue(out TInput value))
         {
@@ -129,11 +132,12 @@ internal abstract class AsyncPipelineExecutionManager<TInput, TResult, TStrategy
         TransactionInternal.ApplyInNewTransaction(
             code: static (_, state) =>
             {
-                state.Errors.SendImpl(state.Failure);
+                state.Self.PassTheTurn(state.Turn);
+                state.Self.errorsStreamSink.SendImpl(state.Failure);
 
                 return UnitInternal.Value;
             },
-            state: (Errors: this.errorsStreamSink,
+            state: (Self: this, Turn: turn,
                 Failure: new AsyncFailure<TInput>(input: value, exception: report)));
     }
 

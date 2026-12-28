@@ -85,6 +85,17 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal const int AfterReleaseDepthLimit = 32;
 
+    /// <summary>
+    ///     The levels below <see cref="AfterReleaseDepthLimit" /> that stay free for
+    ///     the work that follows from the code of a user.
+    /// </summary>
+    /// <remarks>
+    ///     A send can have work after its release that sends again, one level deeper.
+    ///     A PropertyChanged handler with BindingScheduler.Immediate is an example.
+    ///     The number is a decision and not a measurement.
+    /// </remarks>
+    private const int AfterReleaseRoom = 8;
+
     // A coarse lock. SodaFlow holds it for the complete transaction.
     //
     // The library gives one transaction at a time across the process. This is a guarantee and not
@@ -281,6 +292,43 @@ internal sealed class TransactionInternal
     /// </remarks>
     internal static bool IsAtTheAfterReleaseDepthLimit() =>
         threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit;
+
+    /// <summary>
+    ///     True when this thread has fewer free levels than
+    ///     <see cref="AfterReleaseRoom" /> before
+    ///     <see cref="AfterReleaseDepthLimit" />, or exactly that number.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before it starts an operation. Where it
+    ///     is true, the operation starts on the thread pool, where the depth is zero.
+    /// </remarks>
+    internal static bool IsNearTheAfterReleaseDepthLimit() =>
+        threadsInAfterRelease != 0 && afterReleaseDepth >= AfterReleaseDepthLimit - AfterReleaseRoom;
+
+    /// <summary>
+    ///     True when this thread runs the actions that a transaction held until its
+    ///     release.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before the transaction of an end. Where
+    ///     it is true, the code that opened the first transaction is on the stack
+    ///     below, and it waits for the work that follows from that transaction.
+    /// </remarks>
+    internal static bool IsInAnAfterReleaseRun() => threadsInAfterRelease != 0 && afterReleaseDepth != 0;
+
+    /// <summary>
+    ///     True when work waits for the commit of this transaction, or for the release
+    ///     of the lock, or when an action after the commit threw.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before it puts the next end in the same
+    ///     hold of the lock. Only the thread of this transaction can call it.
+    /// </remarks>
+    internal bool HasWorkAfterTheCommit =>
+        afterReleaseQueue != null
+        || this.postQueue is { Count: > 0 }
+        || this.splitQueue is { Count: > 0 }
+        || this.deferredFailures != null;
 
     /// <summary>
     ///     Gives the current transaction, or <code>null</code>.

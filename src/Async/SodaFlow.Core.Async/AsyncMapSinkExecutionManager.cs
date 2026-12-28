@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,15 +78,19 @@ internal sealed class AsyncMapSinkExecutionManager<TInput, TResult, TStrategyInp
     private protected override void SendError(TInput input, Exception error) =>
         this.errorsStreamSink.SendImpl(error);
 
-    private protected override void SendReport(MaybeInternal<TInput> input, MapAsyncDeliveryExceptionBase report) =>
+    private protected override void SendReport(
+        MaybeInternal<TInput> input,
+        MapAsyncDeliveryExceptionBase report,
+        object turn) =>
         TransactionInternal.ApplyInNewTransaction(
             code: static (_, state) =>
             {
-                state.Errors.SendImpl(state.Report);
+                state.Self.PassTheTurn(state.Turn);
+                state.Self.errorsStreamSink.SendImpl(state.Report);
 
                 return UnitInternal.Value;
             },
-            state: (Errors: this.errorsStreamSink, Report: report));
+            state: (Self: this, Report: report, Turn: turn));
 
     private protected override void ListenToTheCancellations()
     {

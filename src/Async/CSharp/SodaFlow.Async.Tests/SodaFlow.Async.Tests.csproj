@@ -59,6 +59,7 @@
         <Compile Include="ExecuteWithATokenTests.cs"/>
         <Compile Include="CancellationArgumentTests.cs"/>
         <Compile Include="ListenAsyncExtensionsTests.cs"/>
+        <Compile Include="MapAsyncContextTests.cs"/>
         <Compile Include="MapAsyncDepthTests.cs"/>
         <Compile Include="MapAsyncExtensionsTests.cs"/>
         <Compile Include="MapAsyncOfACellTests.cs"/>

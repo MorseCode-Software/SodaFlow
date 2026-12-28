@@ -65,6 +65,11 @@ A second form of `MapAsync` sends to two sinks that you make. Use it for a resul
 of a SodaFlow graph; see [Building a result in the
 transaction](#building-a-result-in-the-transaction).
 
+A result is not always on `results` when the task of its operation completes. While another thread
+runs a transaction, the result can wait for it and arrive a moment later, on a thread-pool thread.
+So don't read a result right after you complete a task, for example with
+`TaskCompletionSource.SetResult` in a test: listen to `results`, or await the task of `Execute`.
+
 ### Keep the status
 
 `MapAsync` returns the pipeline, which is also its status and the handle that stops it. The pipeline
@@ -757,7 +762,11 @@ to the caller's context after an operation. So an operation sees the caller's
 `SynchronizationContext` only when it started on the sending thread: code that needs the UI thread
 would work for the first queued item and fail for the ones after it.
 
-Don't rely on a captured context in an operation. If the work needs a particular thread, the
+The ambient data of the sender does come with the item, whichever thread starts it: an operation sees
+the `AsyncLocal` values, the current `Activity`, and the logging scopes of the send that its value
+came from.
+
+Don't rely on a captured `SynchronizationContext` in an operation. If the work needs a particular thread, the
 operation moves it there itself, with a scheduler or a dispatcher it was given. Most often the
 better shape is to keep that work out of the operation: return a value, and let the code that
 listens to `ResultsStream` do the rest, for example a bindable value that the binding scheduler delivers

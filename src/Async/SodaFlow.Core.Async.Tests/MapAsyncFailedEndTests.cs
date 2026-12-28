@@ -258,7 +258,7 @@ public sealed class MapAsyncFailedEndTests
     // posts again thus goes one level deeper. This runs the action in the release at the depth
     // that the test gives, on this thread. The release of a transaction that the action opens runs
     // one level deeper again.
-    private static void RunInAReleaseAtDepth(int depth, Action action)
+    internal static void RunInAReleaseAtDepth(int depth, Action action)
     {
         InvalidOperationException deeper = new("The test fails this post to go one level deeper.");
         Exception? actionFailure = null;
