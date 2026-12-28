@@ -59,9 +59,10 @@ module Listener =
     ///     Puts two listeners together into one listener that stops the two.
     /// </summary>
     /// <param name="l1">The first listener.</param>
-    /// <param name="l2">The second listener.</param>
+    /// <param name="l2">The second listener. Its type can be different from the type of the first.</param>
     /// <returns>A listener that stops the two given listeners.</returns>
     /// <remarks>
     ///     A convenience over <c>fromList</c> for two listeners.
     /// </remarks>
-    let append l1 l2 = fromList (l1 :: l2 :: [])
+    let append (l1: #IListener) (l2: #IListener) : IListener =
+        fromList [ l1 :> IListener; l2 :> IListener ]
