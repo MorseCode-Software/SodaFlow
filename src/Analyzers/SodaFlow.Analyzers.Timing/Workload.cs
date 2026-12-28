@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -57,16 +58,131 @@ internal sealed record Workload(string Name, ImmutableArray<string> Projects)
     /// <returns>The compilation, which has no errors.</returns>
     public CSharpCompilation Compile(string repository, string references)
     {
-        ImmutableArray<string> projects =
-        [
-            .. this.Projects.Select(project => Path.Combine(path1: repository, path2: project))
-        ];
+        ImmutableArray<string> projects = this.ProjectFiles(repository);
 
         ImmutableHashSet<string> ownAssemblies =
         [
             .. projects.Select(static project => Path.GetFileNameWithoutExtension(project))
         ];
 
+        return this.Compile(
+            projects: projects,
+            references: LibraryReferences(folder: references, ownAssemblies: ownAssemblies),
+            against: "the libraries of this tree");
+    }
+
+    /// <summary>
+    ///     Gives each package that a project of the workload pins at an earlier
+    ///     major than the next release from this tree. The timing does not
+    ///     time a workload with such a package.
+    /// </summary>
+    /// <param name="repository">The root of the repository.</param>
+    /// <returns>
+    ///     The packages, in the order of the id. There are none when the
+    ///     timing times the workload.
+    /// </returns>
+    /// <remarks>
+    ///     The samples pin published packages. During the work for a major, a
+    ///     change that breaks the earlier major can break the code of the
+    ///     samples against this tree. Their code then is not the code of a
+    ///     consumer, and its time is not the time to compare. When the samples
+    ///     move to the new major, the skip stops.
+    /// </remarks>
+    public ImmutableArray<PinnedPackage> PackagesBehind(string repository) =>
+    [
+        .. PinnedPackage.Of(repository: repository, projects: this.ProjectFiles(repository))
+            .Where(static package => package.IsBehind)
+    ];
+
+    /// <summary>
+    ///     Gives the project files of the workload.
+    /// </summary>
+    /// <param name="repository">The root of the repository.</param>
+    /// <returns>The full path of each project file.</returns>
+    public ImmutableArray<string> ProjectFiles(string repository) =>
+    [
+        .. this.Projects.Select(project => Path.GetFullPath(Path.Combine(path1: repository, path2: project)))
+    ];
+
+    /// <summary>
+    ///     Compiles the workload against the packages that its projects pin, as
+    ///     the build of the projects does, for a workload that the timing does
+    ///     not time. Thus, a compile error that is not the change of major
+    ///     still fails the timing.
+    /// </summary>
+    /// <param name="repository">The root of the repository.</param>
+    /// <param name="behind">
+    ///     The packages that <see cref="PackagesBehind" />
+    ///     gives. There must be one or more.
+    /// </param>
+    /// <returns>The skip, with the reason.</returns>
+    /// <remarks>
+    ///     The restore of each project gives the assemblies of the pinned
+    ///     packages. Measure-Analyzer of build.cake restores the projects
+    ///     before the rounds.
+    /// </remarks>
+    public Skip CheckAgainstPinnedPackages(string repository, ImmutableArray<PinnedPackage> behind)
+    {
+        if (behind.IsEmpty)
+        {
+            throw new ArgumentException(message: "There is no package behind.", paramName: nameof(behind));
+        }
+
+        ImmutableArray<string> projects = this.ProjectFiles(repository);
+
+        ImmutableArray<string> assemblies =
+        [
+            .. projects
+                .SelectMany(project => this.PinnedAssemblies(repository: repository, project: project))
+                .Distinct(StringComparer.Ordinal)
+                .GroupBy(keySelector: static path => Path.GetFileName(path), comparer: StringComparer.OrdinalIgnoreCase)
+                .Select(group =>
+                    group.Count() == 1
+                        ? group.Single()
+                        : throw new InvalidOperationException(
+                            $"The projects of the workload {this.Name} restore more than one {group.Key}: "
+                            + string.Join(separator: ", ", values: group)))
+                .Order(StringComparer.Ordinal)
+        ];
+
+        _ = this.Compile(
+            projects: projects,
+            references: assemblies.Select(static path => MetadataReference.CreateFromFile(path)),
+            against: "the packages that its projects pin");
+
+        return new Skip(Workload: this.Name, Reason: Reason(behind));
+    }
+
+    // The reason of the skip, for the output and for the summary.
+    private static string Reason(ImmutableArray<PinnedPackage> behind) =>
+        string.Join(
+            separator: ' ',
+            values:
+            [
+                .. behind.Select(static package =>
+                    $"Its projects pin {package.Id} {package.PinnedMajor}.x, and this tree releases "
+                    + $"{package.NextRelease}."),
+                "The timing measures it again when its projects move to "
+                + ListOf(behind.Select(static package => $"{package.Id} {package.ReleaseMajor}.x"))
+                + ".",
+                "Its code compiles against the pinned packages with no errors."
+            ]);
+
+    // A list in a sentence, with an Oxford comma.
+    private static string ListOf(IEnumerable<string> items) =>
+        items.ToImmutableArray() switch
+        {
+            [] => throw new ArgumentException(message: "The list is empty.", paramName: nameof(items)),
+            [var one] => one,
+            [var first, var second] => $"{first} and {second}",
+            [.. var others, var last] => string.Join(separator: ", ", values: others) + ", and " + last
+        };
+
+    private CSharpCompilation Compile(
+        ImmutableArray<string> projects,
+        IEnumerable<MetadataReference> references,
+        string against)
+    {
         // The language version is Preview because the Roslyn of this app is older than C# 14, which
         // the projects use. The compilation has no symbols of the target frameworks of the projects.
         CSharpParseOptions parseOptions = new(languageVersion: LanguageVersion.Preview);
@@ -87,10 +203,7 @@ internal sealed record Workload(string Name, ImmutableArray<string> Projects)
             CSharpCompilation.Create(
                 assemblyName: AssemblyName,
                 syntaxTrees: trees,
-                references:
-                [
-                    .. PlatformReferences(), .. LibraryReferences(folder: references, ownAssemblies: ownAssemblies)
-                ],
+                references: [.. PlatformReferences(), .. references],
                 options: new CSharpCompilationOptions(
                     outputKind: OutputKind.DynamicallyLinkedLibrary,
                     nullableContextOptions: NullableContextOptions.Enable,
@@ -106,8 +219,88 @@ internal sealed record Workload(string Name, ImmutableArray<string> Projects)
 
         return errors.Length > 0
             ? throw new InvalidOperationException(
-                $"The workload {this.Name} has {errors.Length} compile errors. The first is: {errors[0]}")
+                $"The workload {this.Name} has {errors.Length} compile errors against {against}. "
+                + $"The first is: {errors[0]}")
             : compilation;
+    }
+
+    // The compile assemblies of each package in the restore of a project. The restore writes them to
+    // project.assets.json, with the folders of the packages.
+    private IEnumerable<string> PinnedAssemblies(string repository, string project)
+    {
+        string folder = Path.GetDirectoryName(project) ?? throw new ArgumentException($"No folder: {project}");
+        string assetsFile = Path.Combine(path1: folder, path2: "obj", path3: "project.assets.json");
+        string restore =
+            $"Run \"dotnet restore {project}\". Measure-Analyzer of build.cake does it before the rounds.";
+
+        if (!File.Exists(assetsFile))
+        {
+            throw new FileNotFoundException(
+                message: $"The workload {this.Name} compiles against the packages that its projects pin, and "
+                         + $"nothing restored {project}. {restore}",
+                fileName: assetsFile);
+        }
+
+        string framework =
+            XDocument.Load(project).Descendants("TargetFramework").FirstOrDefault()?.Value
+            ?? throw new InvalidOperationException($"{project} has no TargetFramework.");
+
+        using JsonDocument assets = JsonDocument.Parse(File.ReadAllText(assetsFile));
+        JsonElement root = assets.RootElement;
+
+        JsonElement target =
+            root.GetProperty("targets").TryGetProperty(propertyName: framework, value: out JsonElement found)
+                ? found
+                : throw new InvalidOperationException($"The restore of {project} has no {framework}. {restore}");
+
+        ImmutableHashSet<string> libraries =
+        [
+            .. target.EnumerateObject().Select(static library => library.Name.ToUpperInvariant())
+        ];
+
+        // A restore before a change of a pinned version has the earlier version.
+        foreach (PinnedPackage package in PinnedPackage.Of(repository: repository, projects: [project]))
+        {
+            if (!libraries.Contains($"{package.Id}/{package.Pinned}".ToUpperInvariant()))
+            {
+                throw new InvalidOperationException(
+                    $"The restore of {project} has no {package.Id} {package.Pinned}, which the project pins. "
+                    + restore);
+            }
+        }
+
+        ImmutableArray<string> packageFolders =
+        [
+            .. root.GetProperty("packageFolders").EnumerateObject().Select(static packageFolder => packageFolder.Name)
+        ];
+
+        JsonElement paths = root.GetProperty("libraries");
+
+        return
+        [
+            .. target.EnumerateObject()
+                .Where(static library =>
+                    library.Value.TryGetProperty(propertyName: "type", value: out JsonElement type)
+                    && type.GetString() == "package"
+                    && library.Value.TryGetProperty(propertyName: "compile", value: out _))
+                .SelectMany(library =>
+                    library.Value.GetProperty("compile")
+                        .EnumerateObject()
+                        // An empty folder of a package has the file "_._", which is not an assembly.
+                        .Where(static asset => Path.GetFileName(asset.Name) != "_._")
+                        .Select(asset =>
+                            Path.Combine(
+                                path1: paths.GetProperty(library.Name).GetProperty("path").GetString()
+                                       ?? throw new InvalidOperationException($"No path: {library.Name}"),
+                                path2: asset.Name)))
+                .Select(asset =>
+                    packageFolders
+                        .Select(packageFolder => Path.GetFullPath(Path.Combine(path1: packageFolder, path2: asset)))
+                        .FirstOrDefault(File.Exists)
+                    ?? throw new FileNotFoundException(
+                        message: $"The restore of {project} names {asset}, and no package folder has it. {restore}",
+                        fileName: asset))
+        ];
     }
 
     private static IEnumerable<string> SourceFiles(string project)

@@ -38,8 +38,11 @@ internal static class Measurement
     /// </param>
     /// <param name="warmUp">The passes of each side that the round does not record.</param>
     /// <param name="runs">The passes of each side that the round records.</param>
-    /// <returns>The recorded passes.</returns>
-    public static async Task<ImmutableArray<Sample>> Run(
+    /// <returns>
+    ///     The recorded passes, and the workloads that the round did not
+    ///     time.
+    /// </returns>
+    public static async Task<RoundResult> Run(
         ImmutableArray<(string Name, string Path)> sides,
         string repository,
         string references,
@@ -53,9 +56,22 @@ internal static class Measurement
         ];
 
         List<Sample> samples = [];
+        List<Skip> skips = [];
 
         foreach (Workload workload in Workload.All)
         {
+            // The three sides time the same compilation of this tree. Thus, a skip applies to all of them,
+            // and no side has a time that a different side does not have.
+            ImmutableArray<PinnedPackage> behind = workload.PackagesBehind(repository);
+
+            if (!behind.IsEmpty)
+            {
+                Skip skip = workload.CheckAgainstPinnedPackages(repository: repository, behind: behind);
+                Console.WriteLine(skip.Text);
+                skips.Add(skip);
+                continue;
+            }
+
             CSharpCompilation compilation = workload.Compile(repository: repository, references: references);
 
             for (int pass = 0; pass < warmUp + runs; pass++)
@@ -86,7 +102,7 @@ internal static class Measurement
             }
         }
 
-        return [.. samples];
+        return new RoundResult(Samples: [.. samples], Skips: [.. skips]);
     }
 
     // Each analyzer file goes in a load context of its own. Thus, two files of the same assembly
@@ -183,3 +199,8 @@ internal static class Measurement
             Diagnostics: diagnostics.Length);
     }
 }
+
+/// <summary>The result of one round.</summary>
+/// <param name="Samples">The recorded passes.</param>
+/// <param name="Skips">The workloads that the round did not time.</param>
+internal sealed record RoundResult(ImmutableArray<Sample> Samples, ImmutableArray<Skip> Skips);

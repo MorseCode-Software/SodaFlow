@@ -438,6 +438,14 @@ Task("Verify-Native-Aot")
 // on a different one. Thus, one runner cannot give a result for a limit of 5%. The workflow uses
 // the median of its jobs, and each job is a different runner. Comparison.cs in the app has the
 // rule. Time-Analyzer has one job, and the median of one job is the figure of that job.
+//
+// The samples pin published packages. While this tree releases a later major of such a package, the
+// app does not time the workload of those samples. A breaking change of the new major can stop their
+// code from compiling against this tree. The app then compiles the samples against the packages that
+// they pin, thus a different compile error still fails the run. The output and the summary say that
+// the workload is skipped, and why. When the samples move to the new major, the app times them again.
+// The new major comes from the first line of the PackageReleaseNotes.md of each package, as in
+// Verify-Binary-Compatibility. Workload.cs in the app has the rule.
 Task("Time-Analyzer")
     .Description("Compares the time of the loop analyzer of this tree with that of --baseline=<ref>.")
     .IsDependentOn("Measure-Analyzer")
@@ -467,6 +475,7 @@ Task("Measure-Analyzer")
 
         // The baseline gets only its analyzer built. The code that the analyzers read, and the
         // libraries it compiles against, come from this tree, thus both sides read the same code.
+        // Also, the skip of a workload comes from this tree only, thus it applies to all sides.
         var analyzerProject = "src/Analyzers/SodaFlow.Analyzers/SodaFlow.Analyzers.csproj";
         var analyzerOutput = $"src/Analyzers/SodaFlow.Analyzers/bin/{configuration}/netstandard2.0/SodaFlow.Analyzers.dll";
         var build = new DotNetBuildSettings { Configuration = configuration };
@@ -477,6 +486,35 @@ Task("Measure-Analyzer")
         // has the assemblies that the workloads compile against.
         DotNetBuild("./src/Analyzers/SodaFlow.Analyzers.Tests/SodaFlow.Analyzers.Tests.csproj", build);
         DotNetBuild(timingProject.Path.FullPath, build);
+
+        var tool = MakeAbsolute(File($"./src/Analyzers/SodaFlow.Analyzers.Timing/bin/{configuration}/net10.0/SodaFlow.Analyzers.Timing.dll"));
+        var repository = MakeAbsolute(Directory(".")).FullPath;
+
+        // The app compiles a workload that it skips against the packages that its projects pin. The
+        // restore of each such project gives those packages. On CI, the restore is locked to the lock
+        // file of the project.
+        var listed = StartProcess(
+            "dotnet",
+            new ProcessSettings
+            {
+                Arguments = new ProcessArgumentBuilder()
+                    .AppendQuoted(tool.FullPath)
+                    .Append("skipped-projects")
+                    .Append("--repository").AppendQuoted(repository),
+                RedirectStandardOutput = true,
+            },
+            out var skippedProjects);
+
+        if (listed != 0)
+        {
+            throw new Exception($"The timing app did not find the skipped workloads (exit {listed}).");
+        }
+
+        foreach (var project in skippedProjects.Where(line => !string.IsNullOrWhiteSpace(line)))
+        {
+            Information("Restoring {0}, whose workload the timing skips.", project);
+            DotNetRestore(project);
+        }
 
         var baseFile = baselineTree.CombineWithFilePath(analyzerOutput);
         var sideFiles = new[]
@@ -494,7 +532,6 @@ Task("Measure-Analyzer")
         }
 
         EnsureDirectoryExists(results);
-        var tool = MakeAbsolute(File($"./src/Analyzers/SodaFlow.Analyzers.Timing/bin/{configuration}/net10.0/SodaFlow.Analyzers.Timing.dll"));
         var references = MakeAbsolute(Directory($"./src/Analyzers/SodaFlow.Analyzers.Tests/bin/{configuration}/net10.0"));
 
         for (var round = 1; round <= rounds; round++)
@@ -502,12 +539,13 @@ Task("Measure-Analyzer")
             var arguments = new ProcessArgumentBuilder()
                 .AppendQuoted(tool.FullPath)
                 .Append("measure")
-                .Append("--repository").AppendQuoted(MakeAbsolute(Directory(".")).FullPath)
+                .Append("--repository").AppendQuoted(repository)
                 .Append("--references").AppendQuoted(references.FullPath)
                 .Append("--round").Append(round.ToString(CultureInfo.InvariantCulture))
                 .Append("--warm-up").Append(warmUp.ToString(CultureInfo.InvariantCulture))
                 .Append("--runs").Append(runs.ToString(CultureInfo.InvariantCulture))
-                .Append("--output").AppendQuoted(results.CombineWithFilePath($"round-{round}.tsv").FullPath);
+                .Append("--output").AppendQuoted(results.CombineWithFilePath($"round-{round}.tsv").FullPath)
+                .Append("--skipped").AppendQuoted(results.CombineWithFilePath($"round-{round}.skipped").FullPath);
 
             foreach (var side in sideFiles)
             {

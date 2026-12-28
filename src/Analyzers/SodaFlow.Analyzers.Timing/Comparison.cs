@@ -67,13 +67,61 @@ internal static class Comparison
                     floorMilliseconds: floorMilliseconds))
     ];
 
+    /// <summary>
+    ///     Gives the workloads that the jobs did not time. Each job must skip
+    ///     such a workload for the same reason, and no job can have samples of
+    ///     it. Thus, a skip applies to all sides of all jobs, or the comparison
+    ///     fails.
+    /// </summary>
+    /// <param name="jobs">The samples and the skips of each job.</param>
+    /// <returns>The skips, in the order of the first job that has them.</returns>
+    public static ImmutableArray<Skip> Skipped(ImmutableArray<Job> jobs)
+    {
+        ImmutableArray<Skip> skips = [.. jobs.SelectMany(static job => job.Skips).Distinct()];
+
+        foreach (IGrouping<string, Skip> workload in
+                 skips.GroupBy(keySelector: static skip => skip.Workload, comparer: StringComparer.Ordinal))
+        {
+            if (workload.Count() > 1)
+            {
+                throw new InvalidOperationException(
+                    $"The jobs skip the workload {workload.Key} for different reasons. "
+                    + "The jobs must measure the same tree.");
+            }
+
+            foreach (Job job in jobs)
+            {
+                if (!job.Skips.Any(skip => skip.Workload == workload.Key))
+                {
+                    throw new InvalidOperationException(
+                        $"The job {job.Name} does not skip the workload {workload.Key}, and a different job "
+                        + "skips it. The jobs must measure the same tree.");
+                }
+
+                if (job.Samples.Any(sample => sample.Workload == workload.Key))
+                {
+                    throw new InvalidOperationException(
+                        $"The job {job.Name} skips the workload {workload.Key} and also has samples of it. "
+                        + "The rounds of a job must measure the same tree.");
+                }
+            }
+        }
+
+        return skips;
+    }
+
     /// <summary>Writes the results as a Markdown table, with the rule of the check.</summary>
     /// <param name="results">The result of each workload.</param>
+    /// <param name="skips">
+    ///     The workloads that the jobs did not time. Each one has a
+    ///     row that says so, and its reason follows the table.
+    /// </param>
     /// <param name="thresholdPercent">The threshold in percent.</param>
     /// <param name="floorMilliseconds">The floor in milliseconds.</param>
     /// <returns>The Markdown.</returns>
     public static string Report(
         ImmutableArray<WorkloadResult> results,
+        ImmutableArray<Skip> skips,
         double thresholdPercent,
         double floorMilliseconds)
     {
@@ -127,6 +175,19 @@ internal static class Comparison
                     result.BaseDiagnostics + ", " + result.CandidateDiagnostics,
                     result.CollectedPasses.ToString(CultureInfo.InvariantCulture),
                     result.Verdict.Text));
+        }
+
+        // A skipped workload has no figures. Its result is not "pass", because the timing did not
+        // measure it.
+        foreach (Skip skip in skips)
+        {
+            text.AppendLine(Row(skip.Workload, "-", "-", "-", "-", "-", "-", "-", "-", "-", "**skipped, not timed**"));
+        }
+
+        foreach (Skip skip in skips)
+        {
+            text.AppendLine();
+            text.AppendLine(skip.Text);
         }
 
         return text.ToString();
@@ -260,7 +321,11 @@ internal static class Comparison
 /// <summary>The samples of one job, which is one runner.</summary>
 /// <param name="Name">The name of the job, for a message.</param>
 /// <param name="Samples">The samples of all rounds of the job.</param>
-internal sealed record Job(string Name, ImmutableArray<Sample> Samples);
+/// <param name="Skips">
+///     The workloads that the rounds of the job did not time,
+///     each one time.
+/// </param>
+internal sealed record Job(string Name, ImmutableArray<Sample> Samples, ImmutableArray<Skip> Skips);
 
 /// <summary>The comparison of the analyzers over one workload.</summary>
 /// <param name="Workload">The name of the workload.</param>
