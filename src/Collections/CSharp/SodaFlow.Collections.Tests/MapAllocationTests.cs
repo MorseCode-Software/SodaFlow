@@ -1,7 +1,9 @@
 // The reference assemblies of net472 do not have the read of the bytes that a thread allocated, and the
 // numbers below are for .NET 10. Thus, these tests are for net10.0 only, and the file is empty on each
 // other target.
+
 #if NET10_0_OR_GREATER
+
 using System;
 using System.Linq;
 using System.Threading.Tasks;

@@ -374,9 +374,11 @@ public sealed class MapListChangeTests
 
         using MappedItems<Row> rows = sortedCollection.Map(static key => new Row(key));
         List<int> listened = [];
+
         Cell<string> joinedCell =
             rows.ItemsCell.Map(static items =>
                 string.Join(separator: ",", values: items.Select(static row => row.Key)));
+
         List<string> joined = [];
 
         editsStreamSink.Send(TestUtil.Score(key: 5, score: 5));
@@ -417,7 +419,8 @@ public sealed class MapListChangeTests
         await Assert.That(diffs).IsGreaterThan(0).Because("the edits include changes by operations");
     }
 
-    private static (int Resets, int Diffs) RunTheModel(int seed, ICollection<string> failures)
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
+    private static (int Resets, int Diffs) RunTheModel(int seed, List<string> failures)
     {
         Random random = new(Seed: seed);
 

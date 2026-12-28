@@ -204,7 +204,8 @@ public sealed class KeyListDiffTests
 
     // The removals from the highest index down, then the moves by descending target, then the
     // inserts by ascending index. The target of a move is the position of its key in the new keys.
-    private static bool IsCanonical(IEnumerable<KeyListOperation> operations, List<int> before, IList<int> after)
+    // ReSharper disable SuggestBaseTypeForParameter - CA1859 asks for the classes, which each caller gives.
+    private static bool IsCanonical(IEnumerable<KeyListOperation> operations, List<int> before, List<int> after)
     {
         List<int> applied = [.. before];
         int phase = 0;
@@ -264,6 +265,7 @@ public sealed class KeyListDiffTests
 
         return true;
     }
+    // ReSharper restore SuggestBaseTypeForParameter
 
     // The length by the quadratic method, which is a different method from the diff's.
     private static int LongestIncreasingSubsequence(IReadOnlyList<int> values)
