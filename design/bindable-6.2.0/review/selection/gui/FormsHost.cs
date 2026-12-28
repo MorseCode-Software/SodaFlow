@@ -25,7 +25,7 @@ internal sealed class FormsHost : Host
         this.root = new OffForm(); IntPtr handle = this.root.Handle; this.Reset();
     }
     public override string Name => "WinForms";
-    public override string[] Kinds => new[] { "ListBox events", "ComboBox events", "ListBox binding", "ComboBox binding", "ComboBox BindingSource", "ListBox BindingSource", "ListBox member source", "ComboBox member source", "ListBox own items", "ComboBox own items", "ListBox own items", "ComboBox refill then select", "ListBox refill then select", "ComboBox source then select", "ListBox source then select" };
+    public override string[] Kinds => new[] { "ListBox events", "ComboBox events", "ListBox binding", "ComboBox binding", "ComboBox BindingSource", "ListBox BindingSource", "ListBox member source", "ComboBox member source", "ListBox own items", "ComboBox own items", "ListBox own items", "ListBox all by code", "ComboBox all by code", "ComboBox refill then select", "ListBox refill then select", "ComboBox source then select", "ListBox source then select" };
     public override IBindingScheduler Scheduler => SynchronizationContextBindingScheduler.Capture();
     public override void Reset() { this.form?.Dispose(); this.form = new OffForm(); this.form.Show(); if (SynchronizationContext.Current is not WindowsFormsSynchronizationContext) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); }
     public override void Idle() { Stopwatch w = Stopwatch.StartNew(); do { Application.DoEvents(); Thread.Sleep(1); } while (w.ElapsedMilliseconds < 15); if (SynchronizationContext.Current is not WindowsFormsSynchronizationContext) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); }
@@ -45,7 +45,15 @@ internal sealed class FormsHost : Host
         void Set(object? o) { if (c is ListBox l) l.SelectedItem = o; else ((ComboBox)c).SelectedItem = o; }
         this.form.Controls.Add(c); _ = c.Handle;
         void Commit() { object? o = Get(); vm.Pair.Selected.Value = o == null ? default! : (T)o; }
-        if (kind.EndsWith("events"))
+        if (kind.EndsWith("all by code"))
+        {
+            // The form for the page: code fills the box and sets the selection, and an empty selection is SelectedIndex = -1.
+            void Show() { object? o = vm.Pair.Selected.Value; if (o is null) c.SelectedIndex = -1; else Set(o); }
+            void Fill() { object?[] items = vm.Pair.Items.Value.Select(static x => (object?)x ?? "(null)").ToArray(); if (c is ListBox l) { l.Items.Clear(); l.Items.AddRange(items!); } else { ComboBox k = (ComboBox)c; k.Items.Clear(); k.Items.AddRange(items!); } Show(); }
+            EventHandler h = (_, _) => Commit(); if (c is ListBox lb) lb.SelectedIndexChanged += h; else ((ComboBox)c).SelectedIndexChanged += h;
+            Fill(); vm.Pair.Items.PropertyChanged += (_, _) => Fill(); vm.Pair.Selected.PropertyChanged += (_, _) => Show();
+        }
+        else if (kind.EndsWith("events"))
         {
             c.DataSource = vm.Pair.Items.Value.ToList(); Set(vm.Pair.Selected.Value);
             EventHandler h = (_, _) => Commit();
@@ -94,6 +102,21 @@ internal sealed class FormsHost : Host
         }
         if (only != null && only != "extras") return;
         string[] abc = { "a", "b", "c" };
+        // Proposal A: a clear of the user that commits late, for each way to bind the selection. The box is filled by code.
+        if (only == null || only == "extras") foreach (bool clearFirst in new[] { false, true }) foreach (bool list in new[] { true, false }) foreach (string way in new[] { "OnValidation", "OnPropertyChanged", "WriteValue" })
+            Scenarios.Two<string?>(this, list ? "ListBox" : "ComboBox", $"A: {way}, " + (clearFirst ? "the clear, then the change" : "the change waits, then the clear"), abc, "b", (vm, _, idle) =>
+            {
+                this.Reset(); TextBox other = new(); this.form.Controls.Add(other); ListControl c = list ? new ListBox() : new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+                object? Get() => c is ListBox l ? l.SelectedItem : ((ComboBox)c).SelectedItem;
+                void Fill() { object?[] items = vm.Pair.Items.Value.ToArray(); if (c is ListBox l) { l.Items.Clear(); l.Items.AddRange(items!); l.SelectedItem = vm.Pair.Selected.Value; } else { ComboBox k = (ComboBox)c; k.Items.Clear(); k.Items.AddRange(items!); k.SelectedItem = vm.Pair.Selected.Value; } }
+                this.form.Controls.Add(c); IntPtr hc = c.Handle; Fill(); vm.Pair.Items.PropertyChanged += (_, _) => { other.Focus(); Fill(); };
+                Binding b = new("SelectedItem", vm.Pair.Selected, "Value", true, way == "OnValidation" ? DataSourceUpdateMode.OnValidation : DataSourceUpdateMode.OnPropertyChanged); c.DataBindings.Add(b);
+                if (way == "WriteValue") { if (c is ListBox l) l.SelectedIndexChanged += (_, _) => b.WriteValue(); else ((ComboBox)c).SelectedIndexChanged += (_, _) => b.WriteValue(); }
+                this.form.Activate(); c.Focus(); idle(); lock (vm.Log) vm.Log.Add($"[focused={c.Focused} shows {Get() ?? "null"}]");
+                void Change() => Scenarios.Both<string?>(vm, new[] { "a", "d" }, "d");
+                if (clearFirst) { c.SelectedIndex = -1; lock (vm.Log) vm.Log.Add("[cleared]"); Change(); } else { Change(); c.SelectedIndex = -1; lock (vm.Log) vm.Log.Add("[cleared]"); }
+                idle(); lock (vm.Log) vm.Log.Add($"[ends: shows {Get() ?? "null"}]");
+            });
         // The plain binding of WinForms commits SelectedItem at the validation.
         void Late(string name, string[] list, bool pairMoves) => Scenarios.Two<string?>(this, "ComboBox", name, abc, "b", (vm, _, idle) =>
         {

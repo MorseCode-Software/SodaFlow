@@ -1,0 +1,157 @@
+{'ava-12.1.3-Carousel': 84, 'ava-12.1.3-ListBox': 84, 'ava-12.1.3-ListBox_AlwaysSelected': 84, 'ava-12.1.3-TabControl': 84, 'ava-12.1.3-TabStrip': 84, 'forms-10-ComboBox_BindingSource': 84, 'forms-10-ListBox_all_by_code': 84, 'forms-10-ListBox_binding': 84, 'forms-481-ComboBox_binding': 84, 'wpf-10-ListBox': 84, 'wpf-10-TabControl': 84, 'wpf-481-ListBox_synchronized': 84}
+* one transaction, d is second
+     ava-12.1.3-Carousel                    a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-ListBox                     null/null            | d/d                  | d/d                  | d/d                 
+     ava-12.1.3-ListBox_AlwaysSelected      a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-TabControl                  a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-TabStrip                    a/a                  | a/a                  | a/a                  | d/d                 
+     forms-10-ComboBox_BindingSource        d/d                  | d/d                  | d/d                  | d/d                 
+     forms-10-ListBox_all_by_code           d/d                  | d/d                  | d/d                  | d/d                 
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | d/d                 
+     forms-481-ComboBox_binding             a/a                  | a/a                  | a/a                  | d/d                 
+     wpf-10-ListBox                         null/null            | d/d                  | d/d                  | d/d                 
+     wpf-10-TabControl                      null/null            | d/d                  | d/d                  | d/d                 
+     wpf-481-ListBox_synchronized           a/a                  | a/a                  | a/a                  | d/d                 
+* L1: the list keeps b and gets d, selection d
+     ava-12.1.3-Carousel                    b/b                  | b/b                  | b/b                  | d/d                 
+     ava-12.1.3-ListBox                     b/b                  | d/d                  | d/d                  | d/d                 
+     ava-12.1.3-ListBox_AlwaysSelected      b/b                  | b/b                  | b/b                  | d/d                 
+     ava-12.1.3-TabControl                  b/b                  | b/b                  | b/b                  | d/d                 
+     ava-12.1.3-TabStrip                    b/b                  | b/b                  | b/b                  | d/d                 
+     forms-10-ComboBox_BindingSource        d/d                  | d/d                  | d/d                  | d/d                 
+     forms-10-ListBox_all_by_code           b/b                  | d/d                  | d/d                  | d/d                 
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | d/d                 
+     forms-481-ComboBox_binding             a/a                  | a/a                  | a/a                  | d/d                 
+     wpf-10-ListBox                         d/d                  | d/d                  | d/d                  | d/d                 
+     wpf-10-TabControl                      d/d                  | d/d                  | d/d                  | d/d                 
+     wpf-481-ListBox_synchronized           a/a                  | a/a                  | a/a                  | d/d                 
+* the list keeps the selection
+     ava-12.1.3-Carousel                    b/b INVALID          | b/b cleared=1        | b/b cleared=1        | b/b                 
+     ava-12.1.3-ListBox                     b/b                  | b/b                  | b/b cleared=1        | b/b                 
+     ava-12.1.3-ListBox_AlwaysSelected      b/b INVALID          | b/b cleared=1        | b/b cleared=1        | b/b                 
+     ava-12.1.3-TabControl                  b/b INVALID          | b/b cleared=1        | b/b cleared=1        | b/b                 
+     ava-12.1.3-TabStrip                    b/b INVALID          | b/b cleared=1        | b/b cleared=1        | b/b                 
+     forms-10-ComboBox_BindingSource        b/b                  | b/b                  | b/b                  | b/b                 
+     forms-10-ListBox_all_by_code           b/b                  | b/b                  | b/b                  | b/b                 
+     forms-10-ListBox_binding               x/x                  | x/x                  | x/x                  | b/b                 
+     forms-481-ComboBox_binding             x/x                  | x/x                  | x/x                  | b/b                 
+     wpf-10-ListBox                         b/b                  | b/b                  | b/b                  | b/b                 
+     wpf-10-TabControl                      b/b                  | b/b                  | b/b                  | b/b                 
+     wpf-481-ListBox_synchronized           x/x                  | x/x                  | x/x                  | b/b                 
+* the selected row leaves
+     ava-12.1.3-Carousel                    a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     ava-12.1.3-ListBox                     null/null INVALID    | null/null cleared=1  | c/c cleared=1        | c/c cleared=1       
+     ava-12.1.3-ListBox_AlwaysSelected      a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     ava-12.1.3-TabControl                  a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     ava-12.1.3-TabStrip                    a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     forms-10-ComboBox_BindingSource        b/c INVALID          | null/c cleared=1     | c/c cleared=1        | c/c cleared=1       
+     forms-10-ListBox_all_by_code           b/null INVALID       | null/null cleared=1  | c/c cleared=1        | c/c cleared=1       
+     forms-10-ListBox_binding               a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     forms-481-ComboBox_binding             a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+     wpf-10-ListBox                         null/null INVALID    | null/null cleared=1  | c/c cleared=1        | c/c cleared=1       
+     wpf-10-TabControl                      null/null INVALID    | null/null cleared=1  | c/c cleared=1        | c/c cleared=1       
+     wpf-481-ListBox_synchronized           a/a INVALID          | a/a cleared=1        | a/a cleared=1        | c/c cleared=1       
+* empty list, selection null
+     ava-12.1.3-Carousel                    null/null            | null/null            | null/null            | null/null           
+     ava-12.1.3-ListBox                     null/null            | null/null            | null/null            | null/null           
+     ava-12.1.3-ListBox_AlwaysSelected      null/null            | null/null            | null/null            | null/null           
+     ava-12.1.3-TabControl                  null/null            | null/null            | null/null            | null/null           
+     ava-12.1.3-TabStrip                    null/null            | null/null            | null/null            | null/null           
+     forms-10-ComboBox_BindingSource        null/null            | null/null            | null/null            | null/null           
+     forms-10-ListBox_all_by_code           null/null            | null/null            | null/null            | null/null           
+     forms-10-ListBox_binding               null/null            | null/null            | null/null            | null/null           
+     forms-481-ComboBox_binding             null/null            | null/null            | null/null            | null/null           
+     wpf-10-ListBox                         null/null            | null/null            | null/null            | null/null           
+     wpf-10-TabControl                      null/null            | null/null            | null/null            | null/null           
+     wpf-481-ListBox_synchronized           null/null            | null/null            | null/null            | null/null           
+* user picks c
+     ava-12.1.3-Carousel                    c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-ListBox                     c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-ListBox_AlwaysSelected      c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-TabControl                  c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-TabStrip                    c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ComboBox_BindingSource        c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ListBox_all_by_code           c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ListBox_binding               c/c                  | c/c                  | c/c                  | c/c                 
+     forms-481-ComboBox_binding             c/c                  | c/c                  | c/c                  | c/c                 
+     wpf-10-ListBox                         c/c                  | c/c                  | c/c                  | c/c                 
+     wpf-10-TabControl                      c/c                  | c/c                  | c/c                  | c/c                 
+     wpf-481-ListBox_synchronized           c/c                  | c/c                  | c/c                  | c/c                 
+* user clears
+     ava-12.1.3-Carousel                    a/a                  | a/a                  | a/a                  | a/a                 
+     ava-12.1.3-ListBox                     null/null            | null/null            | c/c cleared=1        | c/c cleared=1       
+     ava-12.1.3-ListBox_AlwaysSelected      a/a                  | a/a                  | a/a                  | a/a                 
+     ava-12.1.3-TabControl                  a/a                  | a/a                  | a/a                  | a/a                 
+     ava-12.1.3-TabStrip                    a/a                  | a/a                  | a/a                  | a/a                 
+     forms-10-ComboBox_BindingSource        a/a                  | a/a                  | a/a cleared=1        | a/a cleared=1       
+     forms-10-ListBox_all_by_code           null/null            | null/null            | c/c cleared=1        | c/c cleared=1       
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | a/a                 
+     forms-481-ComboBox_binding             a/a                  | a/a                  | a/a cleared=1        | a/a cleared=1       
+     wpf-10-ListBox                         null/null            | null/null            | c/c cleared=1        | c/c cleared=1       
+     wpf-10-TabControl                      null/null            | null/null            | c/c cleared=1        | c/c cleared=1       
+     wpf-481-ListBox_synchronized           null/null            | null/null            | c/c cleared=1        | c/c cleared=1       
+* user picks c, the list waits and holds c
+     ava-12.1.3-Carousel                    c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-ListBox                     c/c                  | c/c                  | c/c cleared=1        | c/c                 
+     ava-12.1.3-ListBox_AlwaysSelected      c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-TabControl                  c/c                  | c/c                  | c/c                  | c/c                 
+     ava-12.1.3-TabStrip                    c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ComboBox_BindingSource        c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ListBox_all_by_code           c/c                  | c/c                  | c/c                  | c/c                 
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | c/c                 
+     forms-481-ComboBox_binding             a/a                  | a/a                  | a/a                  | c/c                 
+     wpf-10-ListBox                         c/c                  | c/c                  | c/c                  | c/c                 
+     wpf-10-TabControl                      c/c                  | c/c                  | c/c                  | c/c                 
+     wpf-481-ListBox_synchronized           a/a                  | a/a                  | a/a                  | c/c                 
+* selection, idle, then list
+     ava-12.1.3-Carousel                    a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     ava-12.1.3-ListBox                     null/null INVALID    | null/null cleared=1  | d/d cleared=2        | d/d cleared=2       
+     ava-12.1.3-ListBox_AlwaysSelected      a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     ava-12.1.3-TabControl                  a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     ava-12.1.3-TabStrip                    a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     forms-10-ComboBox_BindingSource        d/d INVALID          | null/d cleared=1     | d/d cleared=3        | d/d cleared=2       
+     forms-10-ListBox_all_by_code           d/d INVALID          | null/null cleared=1  | d/d cleared=2        | d/d cleared=2       
+     forms-10-ListBox_binding               a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     forms-481-ComboBox_binding             a/a INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+     wpf-10-ListBox                         d/d INVALID          | null/null cleared=1  | d/d cleared=2        | d/d cleared=2       
+     wpf-10-TabControl                      d/d INVALID          | a/a cleared=1        | d/d cleared=2        | d/d cleared=2       
+     wpf-481-ListBox_synchronized           d/d INVALID          | a/a cleared=1        | a/a cleared=2        | d/d cleared=2       
+* B12: race, list and selection in one transaction
+     ava-12.1.3-Carousel                    a/a                  | d299/d299            | a/a                  | d299/d299           
+     ava-12.1.3-ListBox                     d299/d299            | d299/d299            | d299/d299            | d299/d299           
+     ava-12.1.3-ListBox_AlwaysSelected      d299/d299            | d299/d299            | a/a                  | d299/d299           
+     ava-12.1.3-TabControl                  d299/a               | d299/d299            | d299/d299            | d299/d299           
+     ava-12.1.3-TabStrip                    d299/a               | d299/d299            | a/a                  | d299/d299           
+     forms-10-ComboBox_BindingSource        d299/d299            | d299/d299            | d299/d299            | d299/d299           
+     forms-10-ListBox_all_by_code           d299/d299 INVALID    | d299/d299 cleared=2  | d299/d299 cleared=3  | d299/d299 cleared=3 
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | d299/d299           
+     forms-481-ComboBox_binding             a/a                  | a/a                  | d299/d299            | d299/d299           
+     wpf-10-ListBox                         null/null            | d299/d299            | d299/d299            | d299/d299           
+     wpf-10-TabControl                      null/null            | d299/d299            | a/a                  | d299/d299           
+     wpf-481-ListBox_synchronized           d299/d299            | a/a                  | d299/d299            | d299/d299           
+* 15: user picks a in the dialog
+     ava-12.1.3-Carousel                    a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-ListBox                     a/a                  | a/a                  | a/a cleared=1        | d/d                 
+     ava-12.1.3-ListBox_AlwaysSelected      a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-TabControl                  a/a                  | a/a                  | a/a                  | d/d                 
+     ava-12.1.3-TabStrip                    a/a                  | a/a                  | a/a                  | d/d                 
+     forms-10-ComboBox_BindingSource        a/a                  | a/a                  | a/a                  | d/d                 
+     forms-10-ListBox_all_by_code           a/a                  | a/a                  | a/a                  | d/d                 
+     forms-10-ListBox_binding               a/a                  | a/a                  | a/a                  | d/d                 
+     forms-481-ComboBox_binding             a/a                  | a/a                  | a/a                  | d/d                 
+     wpf-10-ListBox                         a/a                  | a/a                  | a/a                  | d/d                 
+     wpf-10-TabControl                      a/a                  | a/a                  | a/a                  | d/d                 
+     wpf-481-ListBox_synchronized           a/a                  | a/a                  | a/a                  | d/d                 
+
+REQUIRED: graph and screen differ, or invalid
+  equal rows, new objects                                    6.1.1 b2/b2 | req-narrow b2/b2 | required b1/b2 ['ava-12.1.3-Carousel', 'ava-12.1.3-ListBox_AlwaysSelected', 'ava-12.1.3-TabControl', 'ava-12.1.3-TabStrip']
+  equal rows, new objects                                    6.1.1 b2/b2 | req-narrow b2/b2 cleared=1 | required b1/b2 ['ava-12.1.3-ListBox']
+  equal rows, new objects                                    6.1.1 b1/b2 | req-narrow b1/b2 | required b1/b2 ['forms-10-ComboBox_BindingSource', 'forms-10-ListBox_all_by_code']
+  equal rows, new objects                                    6.1.1 a2/a2 | req-narrow a2/a2 | required b1/b2 ['forms-10-ListBox_binding', 'forms-481-ComboBox_binding']
+  B10: int, the row leaves                                   6.1.1 1/1 INVALID | req-narrow 1/1 INVALID | required 1/1 INVALID ['ava-12.1.3-Carousel', 'ava-12.1.3-ListBox_AlwaysSelected', 'ava-12.1.3-TabControl', 'ava-12.1.3-TabStrip', 'forms-10-ListBox_binding', 'forms-481-ComboBox_binding', 'wpf-481-ListBox_synchronized']
+  B10: int, the row leaves                                   6.1.1 2/null INVALID | req-narrow 2/null INVALID | required 2/null INVALID ['ava-12.1.3-ListBox', 'forms-10-ListBox_all_by_code', 'wpf-10-ListBox', 'wpf-10-TabControl']
+  B10: int, the row leaves                                   6.1.1 2/3 INVALID | req-narrow 2/3 INVALID | required 2/3 INVALID ['forms-10-ComboBox_BindingSource']
+  C2: user picks c, clears in a dialog of Selected           6.1.1 null/null | req-narrow c/null cleared=1 | required c/null cleared=1 ['ava-12.1.3-ListBox', 'forms-10-ListBox_all_by_code', 'wpf-10-ListBox', 'wpf-10-TabControl', 'wpf-481-ListBox_synchronized']
+  the list holds null                                        6.1.1 d/null | req-narrow d/null | required d/null ['forms-10-ComboBox_BindingSource', 'forms-10-ListBox_binding', 'forms-481-ComboBox_binding']
+  equal rows, and the new selected object                    6.1.1 b2/b1 | req-narrow b2/b1 | required b2/b1 ['wpf-10-ListBox', 'wpf-10-TabControl']
+  equal rows, and the new selected object                    6.1.1 a2/a2 | req-narrow a2/a2 | required b2/b1 ['wpf-481-ListBox_synchronized']

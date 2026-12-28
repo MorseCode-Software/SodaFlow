@@ -27,7 +27,7 @@ internal static class Program
             StartupInfo si = new() { cb = Marshal.SizeOf<StartupInfo>(), desktop = "WinSta0\\" + name };
             StringBuilder cmd = new($"\"{Process.GetCurrentProcess().MainModule!.FileName}\" {args[1]} \"{args[2]}\" {(args.Length > 3 ? args[3] : "")}");
             if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0x08000000, IntPtr.Zero, null, ref si, out ProcessInfo pi)) throw new InvalidOperationException("no process");
-            if (WaitForSingleObject(pi.p, 165000) != 0) { TerminateProcess(pi.p, 99); Console.WriteLine("TIMEOUT"); }
+            if (WaitForSingleObject(pi.p, 290000) != 0) { TerminateProcess(pi.p, 99); Console.WriteLine("TIMEOUT"); }
             return;
         }
 

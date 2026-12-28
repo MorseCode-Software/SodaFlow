@@ -59,6 +59,18 @@ internal sealed class WpfHost : Host
     {
         if (only != null && only != "extras") return;
         string[] abc = { "a", "b", "c" };
+        // Proposal A: the ways to bind the selection of a WPF box, with a clear of the user while a change waits.
+        foreach (string way in new[] { "SelectedItem, default", "SelectedItem, LostFocus", "editable, SelectedItem", "editable, Text, default", "editable, Text, LostFocus", "editable, Text, PropertyChanged" })
+            Scenarios.Two<string?>(this, "ComboBox", "A: " + way + ", the change waits, then the clear", abc, "b", (vm, _, idle) =>
+            {
+                this.panel.Children.Clear(); Button other = new() { Content = "x" }; this.panel.Children.Add(other); vm.Pair.Items.PropertyChanged += (_, _) => other.Focus();
+                bool text = way.Contains("Text"); ComboBox c = new() { IsEditable = way.StartsWith("editable") };
+                c.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Value") { Source = vm.Pair.Items });
+                c.SetBinding(text ? ComboBox.TextProperty : Selector.SelectedItemProperty, new Binding("Value") { Source = vm.Pair.Selected, Mode = BindingMode.TwoWay, UpdateSourceTrigger = way.EndsWith("LostFocus") ? UpdateSourceTrigger.LostFocus : way.EndsWith("PropertyChanged") ? UpdateSourceTrigger.PropertyChanged : UpdateSourceTrigger.Default });
+                this.panel.Children.Add(c); this.window.Activate(); idle(); c.Focus(); idle(); lock (vm.Log) vm.Log.Add($"[focused={c.IsKeyboardFocusWithin} shows {c.SelectedItem ?? "null"} text '{c.Text}']");
+                Scenarios.Both<string?>(vm, new[] { "a", "d" }, "d"); if (c.IsEditable) c.Text = ""; else c.SelectedItem = null; lock (vm.Log) vm.Log.Add("[cleared]");
+                idle(); lock (vm.Log) vm.Log.Add($"[ends: shows {c.SelectedItem ?? "null"} text '{c.Text}']");
+            });
         // The pick of a box that commits late (LostFocus).
         void Late(string name, string[] list, bool pairMoves) => Scenarios.Two<string?>(this, "ComboBox", name, abc, "b", (vm, _, idle) =>
         {
