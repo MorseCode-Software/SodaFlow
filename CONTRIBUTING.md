@@ -488,7 +488,7 @@ A timer system's constructor registers a `Transaction.OnStart` hook that runs at
 process, and disposing the timer system removes the hook. Thus, a test that makes a timer system per test and does not
 dispose it makes every later transaction in the run pay for its hook.
 
-The hook moves `Time` only when the reading of the clock changes, which is what the updates of a behavior mean
+The hook moves `TimeBehavior` only when the reading of the clock changes, which is what the updates of a behavior mean
 everywhere else in the library. A real clock moves between any two transactions, so without a resolution it never gets
 the saving of an unchanged reading. With a resolution of a millisecond, only the first transaction of each millisecond
 pays for the update and the listeners on it. A resolution of zero does no arithmetic.
@@ -500,8 +500,8 @@ transaction ends, because an alarm on that thread waits for the lock of the tran
 A `Cancel` of a custom `ITimerHandle` can throw when a deadline moves. The move still commits, and the exception goes to
 the handler of the timer system, not to the code that moved the deadline.
 
-`Time` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete sequence of
-moments; see [Cells and behaviors](#cells-and-behaviors).
+`TimeBehavior` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete
+sequence of moments; see [Cells and behaviors](#cells-and-behaviors).
 
 There is no `Periodic`. The repeating timer on the Time and timers page is a loop over `At`, and that loop is what
 makes it ordinary FRP rather than a callback that sends into a sink. It is short, and written out, its catch-up behavior
@@ -517,10 +517,10 @@ why the pipeline is shaped as it is.
 ### Strategies
 
 `OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
-that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never
-sees two instants where the pipeline made one. `cancelAll` and `cancelMatching` can end several items at one instant,
-so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each of which
-still sees the others.
+that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never sees
+two instants where the pipeline made one. `cancelAllStream` and `cancelMatchingStream` can end several items at one
+instant, so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each
+of which still sees the others.
 
 `AsyncCompletion` carries no result, which is what lets the pipeline build a result, with the `factory.Construct`
 function, only for an item that it is going to publish.
@@ -602,8 +602,8 @@ polls its token sees the cancellation just after the commit rather than at it.
 
 A cancellation from a stream, or from `Cancel()` in a hook, waits for the commit of its transaction, so a transaction
 that fails cancels nothing: a running operation keeps its token, and a queued item stays queued. A throw from the
-comparer of `cancelMatching` fails the transaction of the send in the same way. A callback on a token that throws does
-not stop the others: the other items are still canceled, and the exception goes to `handleException`.
+comparer of `cancelMatchingStream` fails the transaction of the send in the same way. A callback on a token that throws
+does not stop the others: the other items are still canceled, and the exception goes to `handleException`.
 
 A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
 that transaction then fails. Only in that case can a transaction on another thread run between the end of the
@@ -1299,10 +1299,10 @@ cannot call the members below, so the release notes of the packages do not descr
 
 ### SodaFlow.Core
 
-`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `Time` and the alarms at
-the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal. Each package
-keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce` does. Thus,
-the two packages share one copy, and they cannot drift.
+`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `TimeBehavior` and the
+alarms at the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal.
+Each package keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce`
+does. Thus, the two packages share one copy, and they cannot drift.
 
 A one-shot listener gives the outcome of the transaction of its firing, and `ListenOnceAsync` and `listenOnceAsync` use
 it. It gives the value once that transaction has committed, and the exception of a transaction that fails after the

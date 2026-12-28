@@ -128,7 +128,7 @@ returns until the firing arrives, because nothing else keeps your handler alive.
 
 ```csharp
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
-Stream<double> clickTimes = clicks.Snapshot(timers.Time, (_, t) => t);
+Stream<double> clickTimes = clicks.Snapshot(timers.TimeBehavior, (_, t) => t);
 ```
 
 See [Time and timers](time.md) for alarms and deterministic testing.
@@ -142,8 +142,8 @@ StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
 StreamSink<Exception> errors = Stream.CreateSink<Exception>();
 
 AsyncMapStatus<string> status = queries.Calm().MapAsync(
-    results: results,
-    errors: errors,
+    resultsStreamSink: results,
+    errorsStreamSink: errors,
     handleException: ReportUnhandled,
     operation: async (q, factory, token) => factory.FromValue(await SearchAsync(q, token)),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());

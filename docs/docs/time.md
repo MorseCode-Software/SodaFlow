@@ -21,18 +21,18 @@ These implementations ship in `SodaFlow`:
 | `UtcClockTimerSystem` | `DateTime`, from `DateTime.UtcNow` | Waits and deadlines against real calendar times. |
 | `SystemClockTimerSystem` | `DateTime`, from `DateTime.Now` or your own clock | A screen's time; a test's clock. |
 
-Local time moves with the machine's clock. Across the autumn daylight saving change a timer set
-five minutes ahead on `SystemClockTimerSystem` waits sixty-five, and across the spring change it
-fires an hour early, because the time it was given is on the wall clock that just moved. UTC does
-not move, so `UtcClockTimerSystem` is the one to wait on; convert a value from its `Time` with
+Local time moves with the machine's clock. Across the autumn daylight saving change a timer set five
+minutes ahead on `SystemClockTimerSystem` waits sixty-five, and across the spring change it fires an
+hour early, because the time it was given is on the wall clock that just moved. UTC does not move,
+so `UtcClockTimerSystem` is the one to wait on; convert a value from its `TimeBehavior` with
 `ToLocalTime` when a screen shows it. `SystemClockTimerSystem` also has a constructor that takes a
 `Func<DateTime>`, which is the shortest way to put a clock a test moves by hand under a real
 `TimerSystem<DateTime>`.
 
 All of them take an exception handler, because timer callbacks run outside your call stack and an
-exception there has nowhere else to go. That includes a listener of an alarm or of `Time` that
-throws: the alarm is delivered at the start of whichever transaction comes first after its time, and
-a throw there goes to the handler rather than failing that unrelated transaction.
+exception there has nowhere else to go. That includes a listener of an alarm or of `TimeBehavior`
+that throws: the alarm is delivered at the start of whichever transaction comes first after its
+time, and a throw there goes to the handler rather than failing that unrelated transaction.
 
 ```csharp
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
@@ -40,13 +40,13 @@ SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 A timer system reads its clock at the start of every transaction in the process, and a real clock
 also starts a thread. A timer system is `IDisposable`: disposing it stops both, and after that
-`Time` stops moving and no alarm fires. Make one for the process, or dispose each one when its
-work is done. For performance, a test that makes one per test should dispose it.
+`TimeBehavior` stops moving and no alarm fires. Make one for the process, or dispose each one when
+its work is done. For performance, a test that makes one per test should dispose it.
 
-A timer system moves `Time` only when the reading differs from the last one. A clock that has not
-moved leaves `Time` as it is, so `Operational.Updates(timers.Time)` fires once per change of the
-clock, not once per transaction. With a clock that a test moves by hand, `Time` updates when the
-test advances the clock and at no other transaction.
+A timer system moves `TimeBehavior` only when the reading differs from the last one. A clock that
+has not moved leaves `TimeBehavior` as it is, so `Operational.Updates(timers.TimeBehavior)` fires
+once per change of the clock, not once per transaction. With a clock that a test moves by hand,
+`TimeBehavior` updates when the test advances the clock and at no other transaction.
 
 A real clock moves between any two transactions. Each timer system has a constructor that takes a
 `TimeSpan` resolution, and the clock then rounds every reading down to a multiple of it:
@@ -55,13 +55,13 @@ A real clock moves between any two transactions. Each timer system has a constru
 SecondsTimerSystem timers = new SecondsTimerSystem(TimeSpan.FromMilliseconds(1), ex => Log.Error(ex));
 ```
 
-With a millisecond resolution, `Time` holds its value through every transaction inside one
-millisecond, and only the first transaction of each millisecond updates it and runs the listeners
-on it. An alarm fires in the first transaction whose rounded reading reaches it, so up to one
+With a millisecond resolution, `TimeBehavior` holds its value through every transaction inside one
+millisecond, and only the first transaction of each millisecond updates it and runs the listeners on
+it. An alarm fires in the first transaction whose rounded reading reaches it, so up to one
 resolution late, and `At` still fires with the alarm's own time. A resolution of zero, which the
 constructors without one use, reads the clock as it is. For performance, pick the coarsest
-resolution the consumers of `Time` can take: a binding or a frame cares about a millisecond, not a
-tick.
+resolution the consumers of `TimeBehavior` can take: a binding or a frame cares about a millisecond,
+not a tick.
 
 A disposed timer system also refuses a new alarm. `At` throws `ObjectDisposedException` from the
 transaction that gives it a time, whether that is the construction or a later send, and `SetTimer`
@@ -74,12 +74,12 @@ A disposal inside a transaction, from a listener or a `Transaction.Run` block, s
 reaching the graph at once, but it ends the timer thread, and calls the `Stop` of a custom
 implementation, only when that transaction ends.
 
-## `Time`
+## `TimeBehavior`
 
-`Time` is a `Behavior<T>` giving the current time:
+`TimeBehavior` is a `Behavior<T>` giving the current time:
 
 ```csharp
-Behavior<double> now = timers.Time;
+Behavior<double> now = timers.TimeBehavior;
 ```
 
 Being a behavior, it has no `Listen` and no `Updates`: there is no discrete sequence of moments
@@ -116,7 +116,7 @@ using SodaFlow.Time;
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 // Fire five seconds from now.
-double target = timers.Time.Sample() + 5.0;
+double target = timers.TimeBehavior.Sample() + 5.0;
 CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(target));
 
 using IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
@@ -134,7 +134,7 @@ open SodaFlow.FSharp.Time
 let timers = new SecondsTimerSystem(fun ex -> Log.Error ex) :> ITimerSystem<float>
 
 // Fire five seconds from now.
-let target = (timers.Time |> sampleB) + 5.0
+let target = (timers.TimeBehavior |> sampleB) + 5.0
 let alarm = sinkC (Some target)
 
 let l = timers.At alarm |> listenS (printfn "fired at %f")
@@ -193,12 +193,12 @@ period, so the period stays exact; if the process is suspended across a minute o
 fires once per missed interval, each in its own transaction, one after another.
 
 Reading the clock rather than the alarm's value almost never changes anything. Inside an alarm's
-transaction `timers.Time` is normally that alarm's time — that is what a behavior means, the value at
-that instant — so snapshotting it gives the same sequence. The exception is an alarm that arrives
-late: its timer fired on one thread just as a transaction on another had already moved `Time` past
-it. That alarm still fires, with its own time, but `Time` never goes back to meet it, so inside that
-transaction `Time` reads the later value. Where the exact time matters, use the value the alarm
-fires with. A repeating timer built on `At` is fixed-rate with
+transaction `timers.TimeBehavior` is normally that alarm's time — that is what a behavior means, the
+value at that instant — so snapshotting it gives the same sequence. The exception is an alarm that
+arrives late: its timer fired on one thread just as a transaction on another had already moved
+`TimeBehavior` past it. That alarm still fires, with its own time, but `TimeBehavior` never goes
+back to meet it, so inside that transaction `TimeBehavior` reads the later value. Where the exact
+time matters, use the value the alarm fires with. A repeating timer built on `At` is fixed-rate with
 catch-up, and dropping stale ticks is a decision outside the graph: compare a firing's time against
 a clock read in a later transaction.
 

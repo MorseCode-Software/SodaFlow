@@ -27,8 +27,8 @@ StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
 StreamSink<Exception> errors = Stream.CreateSink<Exception>();
 
 AsyncMapStatus<string> status = queries.MapAsync(
-    results: results,
-    errors: errors,
+    resultsStreamSink: results,
+    errorsStreamSink: errors,
     handleException: ReportUnhandled,
     operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
@@ -61,8 +61,8 @@ let status =
         true
 ```
 
-The three arguments after the strategy are `cancelAll`, `cancelMatching`, and `cancelOnDispose`;
-see [Cancellation and status](#cancellation-and-status).
+The three arguments after the strategy are `cancelAllStream`, `cancelMatchingStream`, and
+`cancelOnDispose`; see [Cancellation and status](#cancellation-and-status).
 
 ---
 
@@ -89,8 +89,8 @@ public sealed class SearchViewModel : IDisposable
         StreamSink<SearchResult> results,
         StreamSink<Exception> errors) =>
         this.searchStatus = queries.MapAsync(
-            results: results,
-            errors: errors,
+            resultsStreamSink: results,
+            errorsStreamSink: errors,
             handleException: ReportUnhandled,
             operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
             strategy: AsyncConcurrencyStrategy.SwitchLatest());
@@ -199,8 +199,8 @@ document, per connection. You supply the function that says which group a firing
 // Saves to the same document run one at a time and in order. Saves to different
 // documents run concurrently, because they cannot conflict.
 AsyncMapStatus<SaveRequest> status = saves.MapAsync(
-    results: saved,
-    errors: saveErrors,
+    resultsStreamSink: saved,
+    errorsStreamSink: saveErrors,
     handleException: ReportUnhandled,
     operation: static async (request, factory, token) =>
         factory.FromValue(await SaveAsync(request, token)),
@@ -247,13 +247,13 @@ If you want a result per batch of inputs, say so in the types: one `MapAsync` fr
 list, and a second from that list to a list of results. `MapAsync` is `TInput -> TResult` and does
 not model two results at one instant.
 
-**`OnCanceled` gets a list, and makes no publish decision.** `cancelAll` and `cancelMatching` can
-end several queued items and a running one at the same instant, and those items arrive in one call,
-with one `Items` edit. A canceled item sends nothing to `results` or `errors`, so the return type
-has no publish decision: an `AsyncStrategyStep<TInput, TState>`, the same as `Admit` returns, with
-`AsyncToStart<TInput>.None` when nothing starts. This is where a queueing strategy starts the next
-item after a cancellation frees its slot, and where a strategy that holds its current run in its
-state returns a state without it.
+**`OnCanceled` gets a list, and makes no publish decision.** `cancelAllStream` and
+`cancelMatchingStream` can end several queued items and a running one at the same instant, and those
+items arrive in one call, with one `Items` edit. A canceled item sends nothing to `results` or
+`errors`, so the return type has no publish decision: an `AsyncStrategyStep<TInput, TState>`, the
+same as `Admit` returns, with `AsyncToStart<TInput>.None` when nothing starts. This is where a
+queueing strategy starts the next item after a cancellation frees its slot, and where a strategy
+that holds its current run in its state returns a state without it.
 
 `AsyncCompletion` says only that the operation returned or that it threw (with the exception), never
 the result itself. If you want to decide what to publish by looking at a value, filter the
@@ -513,10 +513,10 @@ those with a pipeline.
 
 ## Cancellation and status
 
-`MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
-everything tracked, and `cancelMatching`, where a firing cancels tracked operations by input
-value. By default (`cancelOnDispose: true`) disposing the returned status also cancels
-whatever is in flight.
+`MapAsync` takes two optional cancellation streams: `cancelAllStream`, where any firing cancels
+everything tracked, and `cancelMatchingStream`, where a firing cancels tracked operations by input
+value. By default (`cancelOnDispose: true`) disposing the returned status also cancels whatever is
+in flight.
 
 A cancellation from either stream takes effect once the transaction that fired the stream has
 committed. If a callback you registered on an operation's token throws while the pipeline cancels
@@ -559,8 +559,8 @@ model that shows a busy indicator and owns the pipeline's lifetime can hold the 
 
 ```csharp
 AsyncMapStatus status = queries.MapAsync(
-    results: results,
-    errors: errors,
+    resultsStreamSink: results,
+    errorsStreamSink: errors,
     handleException: ReportUnhandled,
     operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
@@ -582,8 +582,8 @@ calls the inner one, and the inner strategy decides when each save actually runs
 ```csharp
 // The inner pipeline: saves to the same document run one at a time.
 AsyncMapStatus<SaveRequest, SaveReceipt> saver = saveRequests.MapAsync(
-    results: saved,
-    errors: saveErrors,
+    resultsStreamSink: saved,
+    errorsStreamSink: saveErrors,
     handleException: ReportUnhandled,
     operation: static async (request, factory, token) =>
         factory.FromValue(await SaveAsync(request, token)),
@@ -593,8 +593,8 @@ AsyncMapStatus<SaveRequest, SaveReceipt> saver = saveRequests.MapAsync(
 
 // The outer pipeline: its operation drives the inner one and awaits each save.
 AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
-    results: batchesDone,
-    errors: batchErrors,
+    resultsStreamSink: batchesDone,
+    errorsStreamSink: batchErrors,
     handleException: ReportUnhandled,
     operation: async (batch, factory, _) =>
     {
@@ -613,8 +613,8 @@ AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
 
 Note the discarded token in that outer operation. `Execute` takes no `CancellationToken`, so an
 outer item's token cannot reach the inner pipeline: cancelling the outer item does not cancel the
-inner work it started. If you need that, cancel the inner pipeline through its own `cancelAll` or
-`cancelMatching`.
+inner work it started. If you need that, cancel the inner pipeline through its own `cancelAllStream`
+or `cancelMatchingStream`.
 
 An operation is an `async` method, so it can await the task — and it does not have to worry about
 transactions. An operation starts only after the transaction that started it has finished and
@@ -728,8 +728,8 @@ StreamSink<DocumentViewModel> documents = Stream.CreateSink<DocumentViewModel>()
 StreamSink<Exception> documentErrors = Stream.CreateSink<Exception>();
 
 AsyncMapStatus status = requests.MapAsync(
-    results: documents,
-    errors: documentErrors,
+    resultsStreamSink: documents,
+    errorsStreamSink: documentErrors,
     handleException: ReportUnhandled,
     operation: async (request, factory, token) =>
     {
