@@ -41,12 +41,10 @@ public sealed class CollectionFoldTests
         Cell<int> newNumbersCell =
             collection.UnorderedFoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
 
-#pragma warning disable CS0618 // This test calls the previous names on purpose.
         Cell<int> oldTotalCell = collection.Fold(select: static (_, state) => state.Score, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
 
         Cell<int> oldNumbersCell =
             collection.FoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
-#pragma warning restore CS0618
 
         List<(int Total, int Numbers)> oldValues = [(oldTotalCell.Sample(), oldNumbersCell.Sample())];
         List<(int Total, int Numbers)> newValues = [(newTotalCell.Sample(), newNumbersCell.Sample())];

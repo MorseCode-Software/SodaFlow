@@ -1,6 +1,4 @@
-// The functions fold and foldByIdentity have the attribute Obsolete. This file calls them on purpose,
-// and #nowarn covers each line of the file. Thus, these tests are in a file of their own.
-#nowarn "44"
+// These tests call fold and foldByIdentity, the previous names, on purpose.
 
 module SodaFlow.FSharp.Collections.Tests.PreviousNameTests
 

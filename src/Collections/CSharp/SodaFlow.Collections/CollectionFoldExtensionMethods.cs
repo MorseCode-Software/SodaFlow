@@ -188,7 +188,6 @@ public static class CollectionFoldExtensionMethods
     ///     which gives the same cell.
     /// </summary>
     /// <inheritdoc cref="UnorderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
-    [Obsolete("Use UnorderedFold, which gives the same cell. The new name says that this fold does not follow the order of a view.")]
     public static Cell<TAccumulate> Fold<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
@@ -217,7 +216,6 @@ public static class CollectionFoldExtensionMethods
     ///     which gives the same cell.
     /// </summary>
     /// <inheritdoc cref="UnorderedFoldByIdentity{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />
-    [Obsolete("Use UnorderedFoldByIdentity, which gives the same cell. The new name says that this fold does not follow the order of a view.")]
     public static Cell<TAccumulate> FoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
