@@ -55,7 +55,8 @@ that sends only before its first await. Suppress the rule there with a pragma an
 Added: a code fix for the compiler's CS0618 on a member of SodaFlow that a release renamed. It puts in the new name, and
 a fix of all renames each use in a document. It covers MatchAsyncVoid of SodaFlow.Functional, which is now
 MatchVoidAsync. It also puts in IsRunningCell, ItemsCell, UnorderedFold, and UnorderedFoldByIdentity where a call uses a
-name that this release marks obsolete. (#601, #620)
+name that this release marks obsolete. IsRunningCell updates only when its value changes, and IsRunning updates at each
+change of the queue, so a listener of IsRunningCell can run less often than a listener of IsRunning. (#601, #620, #622)
 
 Added: Transaction.Run also takes a block that returns nothing. Before, that call did not compile, and the code had to
 call RunVoid. RunVoid does not change. (#618)
@@ -80,6 +81,9 @@ Changed: the analyzers know Set, SetAll, FromSets, and FromSnapshots. (#570)
 Changed: the analyzers treat SodaFlow.Testing and SodaFlow.FSharp.Testing as assemblies of the library. (#574)
 
 Changed: the analyzers know IsRunningCell and ItemsCell as they know IsRunning and Items. (#598)
+
+Changed: the loop analyzer does not report SF1002 for a loop that goes through ResultsStream or ErrorsStream of a
+MapAsync pipeline. (#622)
 
 Fixed: when the token given to ListenOnceAsync(token) canceled the wait, the task ended as canceled, but its
 OperationCanceledException did not carry that token. A caller that recognizes its own cancellation with catch

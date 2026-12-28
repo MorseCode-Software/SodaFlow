@@ -1,7 +1,8 @@
 6.2.0
 
 Requires SodaFlow.Async.Core 6.2.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x. SodaFlow.Async.Core 6.2.0, which
-ships in the same release, adds the strategies that Parallel with a limit, DropWhileRunning, and QueueLatest give.
+ships in the same release, adds the strategies that Parallel with a limit, DropWhileRunning, and QueueLatest give, and
+the pipelines and the Execute with a token that the new MapAsync forms use.
 
 Added: AsyncConcurrencyStrategy.QueuePerGroup takes the group function, and an optional comparer for the group keys.
 QueuePerGroup(static (SaveRequest request) => request.DocumentId) infers the type of the input and the type of the key.
@@ -12,6 +13,22 @@ at most that many operations at once and queues the rest in order. DropWhileRunn
 an operation runs: the value never runs, and its Execute task is canceled. QueueLatest() lets the running operation
 finish, then runs only the newest value that arrived in the meantime, and cancels the values it replaced. They fit
 limited downloads, submit buttons, and auto-save. (#575)
+
+Added: a MapAsync that makes no sinks. It returns an AsyncPipeline<TInput, TResult> with the results and the failures as
+streams, and its operation returns its result. A failure names its input. AsyncPipelineOptions<TInput> holds the
+optional parts: CancelAllStream, CancelWhereStream, which cancels the items that a function accepts, and
+CancelOnDispose. After a disposal with CancelOnDispose false, the two streams still cancel the items that go on. The
+MapAsync with two sinks stays, for a result that contains a part of a SodaFlow graph. (#622)
+
+Added: the Execute that reads a cell of a Maybe also has an overload with a CancellationToken. (#623)
+
+Added: MapAsync of a cell. It runs an operation for the current value of the cell, and gives an AsyncCell<TResult> whose
+ValueCell holds an AsyncValue<TResult>: Loading, Loaded, or Failed. The state becomes Loading in the transaction that
+changes the input, so a view never shows the answer to an old input. (#624)
+
+Added: a MapAsync whose operation gets an IProgress<TProgress>. The values that it reports arrive on ProgressStream. An
+item that ended, or that a cancellation or a newer value stopped, gives none, so a progress bar never jumps back to an
+old item. (#625)
 
 Obsolete: QueuePerGroup<TInput>() with no argument, and QueuePerGroupHelper<TInput>. They do what they did, and the
 compiler gives warning CS0618. A build with warnings as errors must change to the new form. The next major version

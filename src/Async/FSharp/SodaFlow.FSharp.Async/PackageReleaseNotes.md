@@ -1,10 +1,23 @@
 6.2.0
 
 Requires SodaFlow.Async.Core 6.2.0 or later and SodaFlow.FSharp 6.x. SodaFlow.Async.Core 6.2.0, which ships in the same
-release, adds the strategies that the functions below give.
+release, adds the strategies, the pipelines, and the Execute with a token that the functions below use.
 
 Added: parallelWithLimitStrategy maxConcurrency, dropWhileRunningStrategy (), and queueLatestStrategy (), which behave
 like the C# strategies of the same names. (#575)
+
+Added: mapAsyncS, which returns an AsyncPipeline with the results and the failures as streams, and takes no sinks.
+mapAsyncByInputS is for a strategy that reads the input, such as queuePerGroupStrategy. mapAsyncWithOptionsS and
+mapAsyncByInputWithOptionsS take an AsyncPipelineOptions record. The functions with two sinks stay. (#622)
+
+Added: the Execute that reads a cell of an option also has an overload with a CancellationToken. (#623)
+
+Added: mapAsyncC and mapAsyncWithEqualityComparerC, which run an operation for the current value of a cell. They give an
+AsyncCell whose ValueCell holds an AsyncValue, a union of Loading, Loaded, and Failed. (#624)
+
+Added: mapAsyncWithProgressS, mapAsyncByInputWithProgressS, mapAsyncWithProgressAndOptionsS, and
+mapAsyncByInputWithProgressAndOptionsS, for an operation that gets an IProgress<'TProgress> and reports to
+ProgressStream. (#625)
 
 6.1.1
 

@@ -4,7 +4,22 @@ Requires SodaFlow.Core 6.2.0 or later, which ships in the same release. MapAsync
 adds.
 
 Added: IsRunningCell on AsyncMapStatus and AsyncListenStatus, and ItemsCell on AsyncMapStatus<T> and
-AsyncListenStatus<T>. They are the new names of IsRunning and Items, which give the same cells. (#598)
+AsyncListenStatus<T>. They are the new names of IsRunning and Items. ItemsCell is the same cell as Items. IsRunningCell
+updates only when its value changes, thus each update tells that the pipeline starts to work or stops. IsRunning updates
+at each change of the queue, as before. (#598, #622)
+
+Added: AsyncPipeline<TInput, TResult>, which the new MapAsync of the language packages returns. It gives the results as
+ResultsStream, and each failure with its input as ErrorsStream. AsyncFailure<TInput> holds the input and the exception.
+(#622)
+
+Added: AsyncItem<TInput>.Id, the number of an item in its pipeline. It tells two items with equal values apart. The
+equality of two items does not read it. AsyncItem<TInput> also has IEquatable, ==, and !=. (#622)
+
+Added: each Execute has an overload with a CancellationToken, which cancels that one value. Give it the token of the
+operation that calls Execute, and a cancellation of the outer item also cancels the inner work that it waits for. (#623)
+
+Added: AsyncPipeline<TInput, TProgress, TResult>, a pipeline whose operation reports its progress. ProgressStream gives
+each reported value with the input of its item, as an AsyncProgress<TInput, TProgress>. (#625)
 
 Changed: when the queue of a MapAsync or ListenAsync pipeline grows past 128 items, the pipeline builds its internal
 tree and index in one pass. Before, that one admission allocated about 66 KB, or 141 KB with 8 groups of QueuePerGroup,
@@ -32,8 +47,9 @@ before the limit. (#583)
 Corrected: the reference page of AsyncMapStatus.Dispose said that a Queued item leaves at its promotion. With
 cancelOnDispose, it leaves immediately after the transaction of the disposal. (#576)
 
-Obsolete: IsRunning and Items of the async statuses. Use IsRunningCell and ItemsCell, which give the same cells. The
-next major version removes the old names. (#599)
+Obsolete: IsRunning and Items of the async statuses. Use IsRunningCell and ItemsCell. ItemsCell is the same cell as
+Items. IsRunningCell updates only when its value changes, and IsRunning updates at each change of the queue. The next
+major version removes the old names. (#599)
 
 6.1.2
 
