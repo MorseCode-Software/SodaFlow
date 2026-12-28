@@ -53,6 +53,8 @@
         <Compile Include="CollectionFoldUtility.cs"/>
         <Compile Include="CollectionViewUtility.cs"/>
         <Compile Include="DefaultOrderComparer.cs"/>
+        <Compile Include="DerivedCollection.cs"/>
+        <Compile Include="MapStatesUtility.cs"/>
         <Compile Include="Item.cs"/>
         <Compile Include="KeyOrder.cs"/>
         <Compile Include="StateMap.cs"/>

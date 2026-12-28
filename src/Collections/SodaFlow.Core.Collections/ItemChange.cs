@@ -37,7 +37,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     ///     that interface came with .NET 5 and this package also targets net472 and
     ///     netstandard2.0.
     /// </summary>
-    private readonly HashSet<TKey> added;
+    internal HashSet<TKey> AddedSet { get; }
 
     internal ItemChange(
         CollectionSnapshot<TKey, TIdentity, TState> before,
@@ -50,7 +50,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         this.Before = before;
         this.After = after;
         this.NewStates = newStates;
-        this.added = added;
+        this.AddedSet = added;
         this.RemovedSet = removed;
         this.IsReset = isReset;
     }
@@ -79,7 +79,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public IReadOnlyDictionary<TKey, TState> NewStates { get; }
 
     /// <summary>The keys this change added.</summary>
-    public IReadOnlyCollection<TKey> Added => this.added;
+    public IReadOnlyCollection<TKey> Added => this.AddedSet;
 
     /// <summary>The keys this change removed.</summary>
     /// <remarks>
@@ -111,7 +111,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public bool IsReset { get; }
 
     /// <summary>Whether the item count changed or a key changed.</summary>
-    public bool IsStructural => this.added.Count > 0 || this.RemovedSet.Count > 0;
+    public bool IsStructural => this.AddedSet.Count > 0 || this.RemovedSet.Count > 0;
 
     /// <summary>Each key that this change added, updated, or removed.</summary>
     public IEnumerable<TKey> ChangedKeys => this.NewStates.Keys.Concat(this.RemovedSet);
@@ -142,7 +142,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public bool TryGetNewState(TKey key, [NotNullWhen(true)] out TState? state) =>
         this.NewStates.TryGet(key: key, value: out state);
 
-    internal bool WasAdded(TKey key) => this.added.Contains(key);
+    internal bool WasAdded(TKey key) => this.AddedSet.Contains(key);
 
     /// <summary>
     ///     True when this change wrote a part of the key that the caller reads. Call
@@ -180,7 +180,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
 
         // Only an add writes an identity.
         return identity
-            && this.added.Contains(key)
+            && this.AddedSet.Contains(key)
             && !(this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
                 && this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
                 && SameInstanceComparer<TIdentity>.Instance.Equals(x: identityBefore, y: identityAfter));
