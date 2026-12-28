@@ -11,7 +11,9 @@ that returns null.
 Fixed: code that runs on a thread while that thread waits for a transaction of a different thread no longer runs in a
 transaction that did not start. On a UI thread, Windows can call a window procedure in that wait. A Send there then did
 nothing until later, a Sample read with no lock, and a graph that it built could make the Send of the other thread
-throw. That code now opens a transaction of its own, as it does at each other time.
+throw. That code now opens a transaction of its own, as it does at each other time. Thus, if a listener on a different
+thread waits for that code, for example because it sets a property of a Windows Forms control, the two threads now wait
+for each other forever. Use ListenOn for such a listener, which runs it with no transaction open.
 
 Fixed: Thread.Interrupt of a thread that waits for a transaction of a different thread no longer removes values of that
 transaction. The thread that waited still gets its ThreadInterruptedException.
