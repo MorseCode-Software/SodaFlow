@@ -82,8 +82,8 @@ Changed: the analyzers treat SodaFlow.Testing and SodaFlow.FSharp.Testing as ass
 
 Changed: the analyzers know IsRunningCell and ItemsCell as they know IsRunning and Items. (#598)
 
-Changed: the loop analyzer does not report SF1002 for a loop that goes through ResultsStream or ErrorsStream of a
-MapAsync pipeline. (#622)
+Changed: the loop analyzer does not report SF1002 for a loop that goes through ResultsStream, ErrorsStream, or
+ProgressStream of a MapAsync pipeline. (#622, #625)
 
 Fixed: when the token given to ListenOnceAsync(token) canceled the wait, the task ended as canceled, but its
 OperationCanceledException did not carry that token. A caller that recognizes its own cancellation with catch
