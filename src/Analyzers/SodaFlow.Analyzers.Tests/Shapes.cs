@@ -65618,6 +65618,18 @@ public static class Shapes
             Cell<int> Shift(ItemId _, int state) => l.Map(v => v + state);
         });
 
+    // S15910. G103. A fold of the groups runs the function of GroupBy over the items for its first value. A read of the fold in the block then reads the placeholder.
+    public static Cell<int> G103GroupSelectorReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().GroupBy((_, state) => state + l.Sample()).UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15911. G103. The fold of the groups keeps subtract for an edit after the close.
+    public static Cell<int> G103FoldOfTheGroupsSubtractReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { ReactiveCollection<int, int, int> totals = TwoItems().GroupBy((_, state) => state).UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b - l.Sample()); int count = totals.KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15912. G103. The select of the fold gives a linked cell for each group. The switch of a state cell of the fold as the close selects it.
+    public static Cell<int> G103FoldOfTheGroupsSelectReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().GroupBy((_, _) => 1).UnorderedFold(select: (_, state) => l.Map(v => v + state), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC());
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

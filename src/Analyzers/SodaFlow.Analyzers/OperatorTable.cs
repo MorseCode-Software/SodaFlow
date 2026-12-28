@@ -314,6 +314,9 @@ internal static class OperatorTable
             // of a sort, or the limits of a slice. Filter and Map have a row for a stream or a cell.
             // The methods of those names on a collection get this rule also.
             "FilterByIdentity",
+            // The groups of a collection. They keep the collection and the function, and each of their
+            // operators samples the collection lazily.
+            "GroupBy",
             "Slice",
             "SortBy",
             "SortByArrival",
@@ -586,6 +589,7 @@ internal static class OperatorTable
             "FilterByIdentity",
             "Fold",
             "FoldByIdentity",
+            "GroupBy",
             "Lift",
             "Listen",
             "ListenAsync",
@@ -637,6 +641,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "MapStates", value: ImmutableHashSet.Create("f"))
+            .Add(key: "GroupBy", value: ImmutableHashSet.Create("groupSelector", "groupEqualityComparer"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
