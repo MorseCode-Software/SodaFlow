@@ -251,7 +251,6 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     /// </summary>
     private readonly List<Step> steps = [];
 
-
     /// <summary>
     ///     The sample of the keys from before the first transaction. The first need
     ///     of the rows forces it, or the sample phase of that transaction reads it.
@@ -989,7 +988,7 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
 
     // The rows from before the open transaction, for a read of the committed items in it. This copies
     // the rows. A read of that kind is rare, and a read of the items costs a copy in each case.
-    private IReadOnlyList<TResult> ItemsBeforeTheSteps()
+    private TResult[] ItemsBeforeTheSteps()
     {
         List<MappedRow<TKey, TResult>> before = [.. this.rows];
 

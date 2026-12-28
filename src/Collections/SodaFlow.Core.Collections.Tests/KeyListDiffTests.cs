@@ -204,7 +204,7 @@ public sealed class KeyListDiffTests
 
     // The removals from the highest index down, then the moves by descending target, then the
     // inserts by ascending index. The target of a move is the position of its key in the new keys.
-    private static bool IsCanonical(IEnumerable<KeyListOperation> operations, List<int> before, IList<int> after)
+    private static bool IsCanonical(IEnumerable<KeyListOperation> operations, List<int> before, List<int> after)
     {
         List<int> applied = [.. before];
         int phase = 0;

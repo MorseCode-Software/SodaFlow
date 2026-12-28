@@ -2,6 +2,7 @@
 // numbers below are for .NET 10. Thus, these tests are for net10.0 only, and the file is empty on each
 // other target.
 #if NET10_0_OR_GREATER
+
 using System;
 using System.Linq;
 using System.Threading.Tasks;
