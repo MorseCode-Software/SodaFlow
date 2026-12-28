@@ -419,6 +419,7 @@ public sealed class MapListChangeTests
         await Assert.That(diffs).IsGreaterThan(0).Because("the edits include changes by operations");
     }
 
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the class, which each caller gives.
     private static (int Resets, int Diffs) RunTheModel(int seed, List<string> failures)
     {
         Random random = new(Seed: seed);
