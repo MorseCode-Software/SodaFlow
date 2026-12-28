@@ -41,6 +41,8 @@
         <Compile Include="AsyncPipelineExecutionManager.cs"/>
         <Compile Include="AsyncPipelineUtility.cs"/>
         <Compile Include="AsyncPlainPipelineExecutionManager.cs"/>
+        <Compile Include="AsyncProgress.cs"/>
+        <Compile Include="AsyncProgressPipelineExecutionManager.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>

@@ -282,7 +282,8 @@ internal static class OperatorTable
             "Update",
             "FromUpdates",
             "ResultsStream",
-            "ErrorsStream");
+            "ErrorsStream",
+            "ProgressStream");
 
     /// <summary>
     ///     The public members of the library with no row, for which the default
@@ -507,6 +508,7 @@ internal static class OperatorTable
             "AsyncFailure",
             "AsyncItem",
             "AsyncPipelineOptions",
+            "AsyncProgress",
             "BindableFactory",
             "BindableWriteFailure",
             "CollectionEdit",
@@ -767,12 +769,13 @@ internal static class OperatorTable
         && method.Parameters.All(static parameter => parameter.Name != "sortComparer");
 
     /// <summary>
-    ///     True for a stream of a MapAsync pipeline: its results or its failures.
+    ///     True for a stream of a MapAsync pipeline: its results, its failures, or its progress.
     ///     The pipeline sends each one in a transaction after that of its input.
     ///     Thus, the stream has no link to the source of the pipeline, as the
     ///     result of a defer has none, and the source can come from it.
     /// </summary>
-    public static bool FiresLater(IPropertySymbol property) => property.Name is "ResultsStream" or "ErrorsStream";
+    public static bool FiresLater(IPropertySymbol property) =>
+        property.Name is "ResultsStream" or "ErrorsStream" or "ProgressStream";
 
     /// <summary>
     ///     False for an argument of an operator in

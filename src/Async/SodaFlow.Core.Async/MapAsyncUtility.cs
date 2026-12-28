@@ -944,6 +944,12 @@ internal sealed class AsyncItemCancellationSource : CancellationTokenSource
     /// </summary>
     internal bool IsCancelCommitted => this.cancelCommitted;
 
+    /// <summary>
+    ///     Tells you if the item ended. A transaction that ends the item sets this at
+    ///     its commit, while it holds the lock.
+    /// </summary>
+    internal bool HasEnded => Volatile.Read(ref this.state) is DisposalWaits or Disposed;
+
     /// <summary>Records that a cancel of this item committed.</summary>
     internal void CommitCancel() => this.cancelCommitted = true;
 
@@ -3656,7 +3662,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // that. It is internal because a test reads its listeners.
     internal StreamSink<UnitInternal> DisposeCancelTrigger { get; } = StreamInternal.CreateSinkImpl<UnitInternal>();
 
-    // Calls the operation of the caller for one item. `cancellation` has the record of a cancel.
+    // Calls the operation of the caller for one item. `cancellation` has the record of a cancel, and it
+    // shows the end of the item also.
     private protected abstract Task<MapAsyncResult<TResult>> CallOperation(
         AsyncItemCancellationSource cancellation,
         TInput input,

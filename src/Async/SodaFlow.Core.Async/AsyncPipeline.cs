@@ -27,7 +27,7 @@ namespace SodaFlow.Async;
 /// <typeparam name="TResult">The type of the results.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
+public class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
 {
     private readonly IAsyncPipelineEngine<TInput, TResult> engine;
 
@@ -42,6 +42,18 @@ public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
         this.ResultsStream = resultsStream;
         this.ErrorsStream = errorsStream;
         this.engine = engine;
+    }
+
+    // For the one subclass, which has the parts of a pipeline and one stream more. External code cannot
+    // make a subclass.
+    private protected AsyncPipeline(AsyncPipeline<TInput, TResult> pipeline)
+        : this(
+            isRunningCell: pipeline.EachIsRunningCell,
+            itemsCell: pipeline.ItemsCell,
+            resultsStream: pipeline.ResultsStream,
+            errorsStream: pipeline.ErrorsStream,
+            engine: pipeline.engine)
+    {
     }
 
     /// <summary>
@@ -148,6 +160,32 @@ public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
         ExecuteCompletion<TResult> completion,
         Action onNone) =>
         this.engine.ExecuteIfSome(read: read, completion: completion, onNone: onNone);
+}
+
+/// <summary>
+///     A MapAsync pipeline whose operation reports its progress. It adds
+///     <see cref="ProgressStream" /> to
+///     <see cref="AsyncPipeline{TInput,TResult}" />.
+/// </summary>
+/// <typeparam name="TInput">The type of the input values.</typeparam>
+/// <typeparam name="TProgress">The type of the reported values.</typeparam>
+/// <typeparam name="TResult">The type of the results.</typeparam>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public sealed class AsyncPipeline<TInput, TProgress, TResult> : AsyncPipeline<TInput, TResult>
+{
+    internal AsyncPipeline(
+        AsyncPipeline<TInput, TResult> pipeline,
+        Stream<AsyncProgress<TInput, TProgress>> progressStream)
+        : base(pipeline) =>
+        this.ProgressStream = progressStream;
+
+    /// <summary>
+    ///     Each value that an operation reports, with the input of its item. An item
+    ///     that ended, or that a cancellation or a different run stopped, gives no
+    ///     value here, also where its operation continues to report.
+    /// </summary>
+    public Stream<AsyncProgress<TInput, TProgress>> ProgressStream { get; }
 }
 
 // The part of an execution manager that an AsyncPipeline calls. The type of the manager has the input

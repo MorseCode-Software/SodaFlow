@@ -62,6 +62,7 @@
         <Compile Include="MapAsyncExtensionsTests.cs"/>
         <Compile Include="MapAsyncOfACellTests.cs"/>
         <Compile Include="MapAsyncToStreamsTests.cs"/>
+        <Compile Include="MapAsyncWithProgressTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="TestUtil.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
