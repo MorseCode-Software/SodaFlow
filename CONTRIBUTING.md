@@ -514,6 +514,37 @@ the alarm share a transaction, so it is in the library.
 The [Asynchronous work](docs/docs/async.md) page gives what a user does with `MapAsync` and `ListenAsync`. This is
 why the pipeline is shaped as it is.
 
+### The two forms
+
+`MapAsync` has a form that gives streams and a form that sends to two sinks of the caller. They share one execution
+manager, `AsyncMapExecutionManager`, and each form is a subclass of it. A subclass decides three things: what an error
+carries, which cancellation streams it listens to, and what a disposal does with those listeners. The forms are
+subclasses and not functions that the constructor gets, because a field for each function would make every pipeline
+bigger.
+
+- **The form with streams** returns an `AsyncPipeline<TInput, TResult>`. It is a subclass of `AsyncMapStatus<TInput>`,
+  so `SF2001` finds one that nothing holds, and code that keeps a status as `AsyncMapStatus` can keep a pipeline. It is
+  not `AsyncMapStatus<TInput, TResult>`, because the form with sinks returns that type, and two more streams on it would
+  make each of those pipelines bigger too.
+- **The form with sinks** stays for a result that holds part of a graph. Its operation can answer with
+  `factory.Construct`, which the plain `Task<TResult>` of the other form cannot say.
+
+Each stream of a pipeline is a sink that holds its execution manager. A listener holds the stream it listens to, so a
+listener on `ResultsStream` or `ErrorsStream` keeps the pipeline, as anything made from `ItemsCell` does. Without that
+reference, a caller who kept only the listener would lose the pipeline at the next garbage collection.
+
+With `CancelOnDispose` false, a disposal of a pipeline keeps the listeners of the two cancellation streams until the
+last item ends, so a cancellation can still stop work that drains. They go at the commit of the transaction that
+empties the queue: when that transaction fails, the item is still there, and so are the listeners. The form with sinks
+removes its listeners at the disposal.
+
+`AsyncItem<TInput>.Id` is the low 31 bits of the sequence number of the admission, in one `uint` with the status. So an
+item is as big as it was with the status alone, for every type of input, and both forms make snapshots that hold many
+items. A `Guid`, as `AsyncQueuedItem` has, would add 16 bytes to each. The number starts again after 2,147,483,647
+admissions. The engine finds an item by the full sequence number and never by `Id`, so only a caller who keeps an id for
+that long can meet a second item with it. The equality of two items does not read the id, because items had a value and
+a status alone before they had an id.
+
 ### Strategies
 
 `OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
