@@ -13,8 +13,15 @@ type ``Transaction Tests``() =
     [<Test>]
     member _.``A disposed start hook does not run``() =
         task {
+            // A start hook belongs to the process, and a transaction of a different test can start on
+            // a different thread. Thus, the hook counts only the transactions of this thread.
+            let thread = Environment.CurrentManagedThreadId
             let mutable runs = 0
-            let hook = Transaction.onStart (fun () -> runs <- runs + 1)
+
+            let hook =
+                Transaction.onStart (fun () ->
+                    if Environment.CurrentManagedThreadId = thread then
+                        runs <- runs + 1)
 
             runT ignore
             hook.Dispose()

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -1124,11 +1124,22 @@ public sealed class TransactionTests
         await Assert.That(threadIsActive5).IsFalse();
     }
 
+    // A start hook belongs to the process, and a transaction of a different test can start on a
+    // different thread while this test runs. Thus, each hook of this file acts only on the thread of
+    // its test.
     [Test]
     public async Task StartHooksRunOnlyOnce()
     {
+        int thread = Environment.CurrentManagedThreadId;
         int startHooksCount = 0;
-        using IDisposable hook = Transaction.OnStart(() => startHooksCount++);
+
+        using IDisposable hook = Transaction.OnStart(() =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+            {
+                startHooksCount++;
+            }
+        });
 
         Transaction.RunVoid(static () =>
             Transaction.RunVoid(static () =>
@@ -1141,9 +1152,18 @@ public sealed class TransactionTests
     [Test]
     public async Task StartHooksRunOnlyOnceWithSample()
     {
+        int thread = Environment.CurrentManagedThreadId;
         int startHooksCount = 0;
         Cell<int> cell = Cell.Constant(0);
-        using IDisposable hook = Transaction.OnStart(() => startHooksCount++);
+
+        using IDisposable hook = Transaction.OnStart(() =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+            {
+                startHooksCount++;
+            }
+        });
+
         Transaction.RunVoid(() => Transaction.RunVoid(() => cell.Sample()));
 
         await Assert.That(startHooksCount).IsEqualTo(1);
@@ -1154,13 +1174,25 @@ public sealed class TransactionTests
     [Test]
     public async Task AStartHookCanRegisterAStartHook()
     {
+        int thread = Environment.CurrentManagedThreadId;
         int innerRuns = 0;
         IDisposable?[] inner = new IDisposable?[1];
 
         using IDisposable outer =
             Transaction.OnStart(() =>
             {
-                inner[0] ??= Transaction.OnStart(() => innerRuns++);
+                if (Environment.CurrentManagedThreadId != thread)
+                {
+                    return;
+                }
+
+                inner[0] ??= Transaction.OnStart(() =>
+                {
+                    if (Environment.CurrentManagedThreadId == thread)
+                    {
+                        innerRuns++;
+                    }
+                });
             });
 
         Transaction.RunVoid(static () =>
@@ -1182,8 +1214,16 @@ public sealed class TransactionTests
     [Test]
     public async Task ADisposedStartHookDoesNotRun()
     {
+        int thread = Environment.CurrentManagedThreadId;
         int runs = 0;
-        IDisposable hook = Transaction.OnStart(() => runs++);
+
+        IDisposable hook = Transaction.OnStart(() =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+            {
+                runs++;
+            }
+        });
 
         Transaction.RunVoid(static () =>
         {
@@ -1210,11 +1250,25 @@ public sealed class TransactionTests
     [Test]
     public async Task AStartHookThatAnEarlierHookRemovesStillRunsInThatTransaction()
     {
+        int thread = Environment.CurrentManagedThreadId;
         int runs = 0;
         IDisposable?[] second = new IDisposable?[1];
 
-        using IDisposable first = Transaction.OnStart(() => second[0]?.Dispose());
-        second[0] = Transaction.OnStart(() => runs++);
+        using IDisposable first = Transaction.OnStart(() =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+            {
+                second[0]?.Dispose();
+            }
+        });
+
+        second[0] = Transaction.OnStart(() =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+            {
+                runs++;
+            }
+        });
 
         Transaction.RunVoid(static () =>
         {
