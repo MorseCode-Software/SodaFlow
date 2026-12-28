@@ -1,0 +1,150 @@
+WinForms, 6.1.1 > narrow rule (one value where the two agree), graph/shown. net10.0-windows and net481 agree in each row.
+
+fw differ: []
+                                                     ComboBox BS                  | ListBox BS                   | ComboBox BSm                 | ListBox BSm                  | ComboBox own                 | ListBox own                 
+one transaction, d is second                         d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+one transaction, d is first                          d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+list, then selection, both queued                    d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+selection, then list, both queued                    d/d                          | d/d                          | d/b                          | d/b                          | d/null                       | d/null                      
+one transaction, d is second (selection listens firs d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+one transaction, d is first (selection listens first d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+list, then selection, both queued (selection listens d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+selection, then list, both queued (selection listens d/d                          | d/d                          | d/b                          | d/b                          | d/null                       | d/null                      
+L1: the list keeps b and gets d, selection d         d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+L2: as L1, two transactions                          d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+L1: the list keeps b and gets d, selection d (select d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+L2: as L1, two transactions (selection listens first d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+L3: new list object, equal items, selection c        c/c                          | c/c                          | c/c                          | c/c                          | c/c                          | c/c                         
+L4: b leaves, selection c, c stays                   c/c                          | c/c                          | c/c                          | c/c                          | c/c                          | c/c                         
+N1: the next transaction comes between the two refre e/e                          | e/e                          | e/b                          | e/b                          | e/null                       | e/null                      
+selection, idle, then list                           d/d                          | d/d                          | d/b                          | d/b                          | d/null                       | d/null                      
+list, idle, then selection                           d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+the list keeps the selection                         b/b                          | b/b                          | b/b                          | b/b                          | b/null                       | b/null                      
+the selected row leaves                              b/c                          | b/c                          | b/b                          | b/b                          | b/null                       | b/null                      
+empty list, selection null                           null/null                    | null/null                    | null/b                       | null/b                       | null/null                    | null/null                   
+empty list, selection stays b                        null/null                    | null/null                    | b/b                          | b/b                          | b/null                       | b/null                      
+selection z is not in the list                       z/b                          | z/b                          | z/b                          | z/b                          | z/b                          | z/b                         
+duplicates                                           d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+the list holds null                                  d/null                       | d/null                       | d/b                          | d/b                          | d/d                          | d/d                         
+graph clears the selection                           null/d                       | null/d                       | null/b                       | null/b                       | null/null                    | null/null                   
+equal rows, new objects                              b1/b2                        | b1/b2                        | b1/b1                        | b1/b1                        | b1/null                      | b1/null                     
+equal rows, and the new selected object              b2/b2                        | b2/b2                        | b2/b1                        | b2/b1                        | b2/null                      | b2/null                     
+no Equals: new objects and new selection             b2/b2                        | b2/b2                        | b2/b1                        | b2/b1                        | b2/b2                        | b2/b2                       
+no Equals: new objects, old selection                b1/b2                        | b1/b2                        | b1/b1                        | b1/b1                        | b1/null                      | b1/null                     
+the same list object again                           b/b                          | b/b                          | b/b                          | b/b                          | b/b                          | b/b                         
+int: one transaction                                 4/4                          | 4/4                          | 4/2                          | 4/2                          | 4/4                          | 4/4                         
+int: the list holds 0                                4/4                          | 4/4                          | 4/2                          | 4/2                          | 4/4                          | 4/4                         
+int?: one transaction                                4/4                          | 4/4                          | 4/2                          | 4/2                          | 4/4                          | 4/4                         
+two boxes, one transaction                           d/d box2=d                   | d/d box2=d                   | d/b box2=b                   | d/b box2=b                   | d/d box2=d                   | d/d box2=d                  
+another thread sends both                            d19/d19                      | d19/d19                      | d19/b                        | d19/b                        | d19/d19                      | d19/d19                     
+another thread sends while the loop runs             d29/d29                      | d29/d29                      | d29/b                        | d29/b                        | d29/d29                      | d29/d29                     
+user picks c                                         c/c                          | c/c                          | c/c                          | c/c                          | c/c                          | c/c                         
+user clears                                          a/a                          | a/a                          | a/a                          | a/a                          | null/null                    | null/null                   
+user picks c, the list waits and holds c             c/c                          | c/c                          | c/c                          | c/c                          | c/c                          | c/c                         
+user picks c, the list waits without c               b/d                          | b/d                          | c/c                          | c/c                          | c/null                       | c/null                      
+user clears, the list waits                          a/a                          | a/a                          | a/a                          | a/a                          | null/null                    | null/null                   
+15: handler before the box, dialog                   d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+16: as 15, a job in the dialog gives selection a     a/a                          | a/a                          | a/a                          | a/a                          | a/a                          | a/a                         
+16: as 15, a job in the dialog gives selection e     e/e                          | e/e                          | e/b                          | e/b                          | e/e                          | e/e                         
+16: as 15, a job in the dialog gives e, box alive    e/e text=dialog went on      | e/e text=dialog went on      | e/b text=dialog went on      | e/b text=dialog went on      | e/e text=dialog went on      | e/e text=dialog went on     
+14: handler after the box, user clears in the dialog a/a                          | a/a                          | a/a                          | a/a                          | d/d                          | d/d                         
+15: user picks c (old list) in the dialog            b/d                          | b/d                          | c/c                          | c/c                          | c/null                       | c/null                      
+15: user picks a in the dialog                       a/a                          | a/a                          | a/a                          | a/a                          | a/a                          | a/a                         
+15: user clears in the dialog                        a/a                          | a/a                          | a/a                          | a/a                          | null/null > d/d              | null/null > d/d             
+22: dialog with a job, then the box gets its list    d/d text=job                 | d/d text=job                 | d/b text=job                 | d/b text=job                 | d/d text=job                 | d/d text=job                
+code clears the selection for each new list          null/b                       | null/b                       | null/b                       | null/b                       | null/null                    | null/null                   
+BeginInvoke that waited picks c                      c/c                          | c/c                          | c/c                          | c/c                          | c/c                          | c/c                         
+16b: only the list, the dialog job sends d           d/b                          | d/b                          | d/b                          | d/b                          | d/null                       | d/null                      
+16c: as 16b, outside scheduler                       d/e                          | d/e                          | d/b                          | d/b                          | d/null                       | d/null                      
+C9: as L1, user clears in a dialog of Items          a/a                          | a/a                          | a/a                          | a/a                          | d/d                          | d/d                         
+C10: as L1, user picks c, then b, in a dialog of Ite b/b                          | b/b                          | b/b                          | b/b                          | b/b                          | b/b                         
+C1: list keeps b, user clears in a dialog of Items   a/a                          | a/a                          | a/a                          | a/a                          | b/null                       | b/null                      
+C2: user picks c, clears in a dialog of Selected     a/a                          | a/a                          | a/a                          | a/a                          | null/null                    | null/null                   
+C3: list keeps b, code of Items clears               null/b                       | null/b                       | null/b                       | null/b                       | null/null                    | null/null                   
+C4: user picks c, code of Selected clears once       null/c                       | null/c                       | null/c                       | null/c                       | null/c                       | null/c                      
+C5: user picks c, code of Selected refuses c         null/c                       | null/c                       | null/c                       | null/c                       | null/c                       | null/c                      
+C6: the graph sends c, code of Selected refuses c    null/c                       | null/c                       | null/c                       | null/c                       | null/c                       | null/c                      
+C7: as C6, runs at once with access                  null/c                       | null/c                       | null/c                       | null/c                       | null/c                       | null/c                      
+C8: code of Items picks an item that the list does n new/b                        | new/b                        | new/b                        | new/b                        | new/null                     | new/null                    
+outside scheduler that posts each action             d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+outside scheduler, selection first                   d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+Immediate                                            d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+Immediate, selection first                           d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+runs at once with access, selection first            d/d                          | d/d                          | d/b                          | d/b                          | d/d                          | d/d                         
+
+fw differ: []
+                                                     ComboBox refill then select  | ListBox refill then select   | ComboBox source then select  | ListBox source then select  
+one transaction, d is second                         d/d                          | d/d                          | d/d                          | d/d                         
+one transaction, d is first                          d/d                          | d/d                          | d/d                          | d/d                         
+list, then selection, both queued                    d/d                          | d/d                          | d/d                          | d/d                         
+selection, then list, both queued                    d/d                          | d/d                          | d/d                          | d/d                         
+one transaction, d is second (selection listens firs d/d                          | d/d                          | d/d                          | d/d                         
+one transaction, d is first (selection listens first d/d                          | d/d                          | d/d                          | d/d                         
+list, then selection, both queued (selection listens d/d                          | d/d                          | d/d                          | d/d                         
+selection, then list, both queued (selection listens d/d                          | d/d                          | d/d                          | d/d                         
+L1: the list keeps b and gets d, selection d         b/b > d/d                    | b/b > d/d                    | d/d                          | d/d                         
+L2: as L1, two transactions                          b/b > d/d                    | b/b > d/d                    | d/d                          | d/d                         
+L1: the list keeps b and gets d, selection d (select b/b > d/d                    | b/b > d/d                    | d/d                          | d/d                         
+L2: as L1, two transactions (selection listens first b/b > d/d                    | b/b > d/d                    | d/d                          | d/d                         
+L3: new list object, equal items, selection c        b/b > c/c                    | b/b > c/c                    | c/c                          | c/c                         
+L4: b leaves, selection c, c stays                   c/c                          | c/c                          | c/c                          | c/c                         
+N1: the next transaction comes between the two refre e/e                          | e/e                          | e/e                          | e/e                         
+selection, idle, then list                           d/d                          | d/d                          | d/d                          | d/d                         
+list, idle, then selection                           d/d                          | d/d                          | d/d                          | d/d                         
+the list keeps the selection                         b/b                          | b/b                          | b/b                          | b/b                         
+the selected row leaves                              b/null                       | b/null                       | b/c                          | b/c                         
+empty list, selection null                           null/null                    | null/null                    | null/null                    | null/null                   
+empty list, selection stays b                        b/null                       | b/null                       | null/null                    | null/null                   
+selection z is not in the list                       z/b                          | z/b                          | z/b                          | z/b                         
+duplicates                                           d/d                          | d/d                          | d/d                          | d/d                         
+the list holds null                                  d/d                          | d/d                          | d/null                       | d/null                      
+graph clears the selection                           null/null                    | null/null                    | null/d                       | null/d                      
+equal rows, new objects                              b1/b2                        | b1/b2                        | b1/b2                        | b1/b2                       
+equal rows, and the new selected object              b2/b2                        | b2/b2                        | b2/b2                        | b2/b2                       
+no Equals: new objects and new selection             b2/b2                        | b2/b2                        | b2/b2                        | b2/b2                       
+no Equals: new objects, old selection                b1/null                      | b1/null                      | b1/b2                        | b1/b2                       
+the same list object again                           b/b                          | b/b                          | b/b                          | b/b                         
+int: one transaction                                 4/4                          | 4/4                          | 4/4                          | 4/4                         
+int: the list holds 0                                4/4                          | 4/4                          | 4/4                          | 4/4                         
+int?: one transaction                                4/4                          | 4/4                          | 4/4                          | 4/4                         
+two boxes, one transaction                           d/d box2=d                   | d/d box2=d                   | d/d box2=d                   | d/d box2=d                  
+another thread sends both                            d19/d19                      | d19/d19                      | d19/d19                      | d19/d19                     
+another thread sends while the loop runs             d29/d29                      | d29/d29                      | d29/d29                      | d29/d29                     
+user picks c                                         c/c                          | c/c                          | c/c                          | c/c                         
+user clears                                          null/null                    | null/null                    | a/a                          | a/a                         
+user picks c, the list waits and holds c             c/c                          | c/c                          | c/c                          | c/c                         
+user picks c, the list waits without c               c/null                       | c/null                       | b/d                          | b/d                         
+user clears, the list waits                          null/null                    | null/null                    | a/a                          | a/a                         
+15: handler before the box, dialog                   d/d                          | d/d                          | d/d                          | d/d                         
+16: as 15, a job in the dialog gives selection a     a/a                          | a/a                          | a/a                          | a/a                         
+16: as 15, a job in the dialog gives selection e     e/e                          | e/e                          | e/e                          | e/e                         
+16: as 15, a job in the dialog gives e, box alive    e/e text=dialog went on      | e/e text=dialog went on      | e/e text=dialog went on      | e/e text=dialog went on     
+14: handler after the box, user clears in the dialog d/d                          | d/d                          | a/a                          | a/a                         
+15: user picks c (old list) in the dialog            c/null                       | c/null                       | b/d                          | b/d                         
+15: user picks a in the dialog                       a/a                          | a/a                          | a/a                          | a/a                         
+15: user clears in the dialog                        null/null > d/d              | null/null > d/d              | a/a                          | a/a                         
+22: dialog with a job, then the box gets its list    d/d text=job                 | d/d text=job                 | d/d text=job                 | d/d text=job                
+code clears the selection for each new list          null/null                    | null/null                    | a/a                          | a/a                         
+BeginInvoke that waited picks c                      c/c                          | c/c                          | c/c                          | c/c                         
+16b: only the list, the dialog job sends d           d/d                          | d/d                          | d/d                          | d/d                         
+16c: as 16b, outside scheduler                       d/d                          | d/d                          | d/d                          | d/d                         
+C9: as L1, user clears in a dialog of Items          null/null > d/d              | null/null > d/d              | a/a                          | a/a                         
+C10: as L1, user picks c, then b, in a dialog of Ite b/b                          | b/b                          | b/b                          | b/b                         
+C1: list keeps b, user clears in a dialog of Items   null/null                    | null/null                    | a/a                          | a/a                         
+C2: user picks c, clears in a dialog of Selected     null/null                    | null/null                    | a/a                          | a/a                         
+C3: list keeps b, code of Items clears               null/b                       | null/b                       | null/b                       | null/b                      
+C4: user picks c, code of Selected clears once       null/c                       | null/c                       | null/c                       | null/c                      
+C5: user picks c, code of Selected refuses c         null/c                       | null/c                       | null/c                       | null/c                      
+C6: the graph sends c, code of Selected refuses c    null/c                       | null/c                       | null/c                       | null/c                      
+C7: as C6, runs at once with access                  null/c                       | null/c                       | null/c                       | null/c                      
+C8: code of Items picks an item that the list does n new/b                        | new/b                        | new/b                        | new/b                       
+outside scheduler that posts each action             d/d                          | d/d                          | d/d                          | d/d                         
+outside scheduler, selection first                   d/d                          | d/d                          | d/d                          | d/d                         
+Immediate                                            d/d                          | d/d                          | d/d                          | d/d                         
+Immediate, selection first                           d/d                          | d/d                          | d/d                          | d/d                         
+runs at once with access, selection first            d/d                          | d/d                          | d/d                          | d/d                         
+
+PROBE DataMember Value over the bindable: shows [a,b] value [x,y,z]
+PROBE DataMember Value, and ResetBindings in a handler: shows [a,b] value [x,y,z]
+PROBE a path from the view model: shows [] value [a,b] THREW ArgumentException DataMember property 'Items.Value' cannot be found on the DataSource.
+PROBE DataSource bound with DataBindings: shows [x,y,z] value [x,y,z]

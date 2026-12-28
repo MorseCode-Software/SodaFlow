@@ -10,6 +10,8 @@ using SodaFlow.Bindable.ObjectModel;
 
 namespace P2;
 
+public sealed class Holder { public object Items { get; set; } = null!; }
+
 internal sealed class FormsHost : Host
 {
     private sealed class OffForm : Form { internal OffForm() { this.StartPosition = FormStartPosition.Manual; this.Location = new Point(-32000, -32000); this.ShowInTaskbar = false; } protected override bool ShowWithoutActivation => true; }
@@ -23,7 +25,7 @@ internal sealed class FormsHost : Host
         this.root = new OffForm(); IntPtr handle = this.root.Handle; this.Reset();
     }
     public override string Name => "WinForms";
-    public override string[] Kinds => new[] { "ListBox events", "ComboBox events", "ListBox binding", "ComboBox binding", "ComboBox BindingSource" };
+    public override string[] Kinds => new[] { "ListBox events", "ComboBox events", "ListBox binding", "ComboBox binding", "ComboBox BindingSource", "ListBox BindingSource", "ListBox member source", "ComboBox member source", "ListBox own items", "ComboBox own items", "ListBox own items", "ComboBox refill then select", "ListBox refill then select", "ComboBox source then select", "ListBox source then select" };
     public override IBindingScheduler Scheduler => SynchronizationContextBindingScheduler.Capture();
     public override void Reset() { this.form?.Dispose(); this.form = new OffForm(); this.form.Show(); if (SynchronizationContext.Current is not WindowsFormsSynchronizationContext) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); }
     public override void Idle() { Stopwatch w = Stopwatch.StartNew(); do { Application.DoEvents(); Thread.Sleep(1); } while (w.ElapsedMilliseconds < 15); if (SynchronizationContext.Current is not WindowsFormsSynchronizationContext) SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext()); }
@@ -54,6 +56,13 @@ internal sealed class FormsHost : Host
         else
         {
             if (kind.EndsWith("BindingSource")) { BindingSource source = new() { DataSource = vm.Pair.Items.Value.ToList() }; c.DataSource = source; vm.Pair.Items.PropertyChanged += (_, _) => source.DataSource = vm.Pair.Items.Value.ToList(); }
+            else if (kind.EndsWith("source then select")) { BindingSource source = new() { DataSource = vm.Pair.Items.Value.ToList() }; c.DataSource = source; vm.Pair.Items.PropertyChanged += (_, _) => { source.DataSource = vm.Pair.Items.Value.ToList(); Set(vm.Pair.Selected.Value); }; }
+            else if (kind.EndsWith("member source")) c.DataSource = new BindingSource(vm.Pair.Items, "Value");
+            else if (kind.EndsWith("own items") || kind.EndsWith("refill then select"))
+            {
+                void Fill() { object?[] items = vm.Pair.Items.Value.Select(static x => (object?)x ?? "(null)").ToArray(); if (c is ListBox l) { l.BeginUpdate(); l.Items.Clear(); l.Items.AddRange(items!); l.EndUpdate(); } else { ComboBox k = (ComboBox)c; k.BeginUpdate(); k.Items.Clear(); k.Items.AddRange(items!); k.EndUpdate(); } }
+                Fill(); bool again = kind.EndsWith("then select"); vm.Pair.Items.PropertyChanged += (_, _) => { Fill(); if (again) Set(vm.Pair.Selected.Value); };
+            }
             else c.DataBindings.Add(new Binding("DataSource", vm.Pair.Items, "Value", true, DataSourceUpdateMode.Never));
             Binding b = new("SelectedItem", vm.Pair.Selected, "Value", true, DataSourceUpdateMode.OnPropertyChanged);
             c.DataBindings.Add(b);
@@ -65,6 +74,24 @@ internal sealed class FormsHost : Host
 
     public override void Extras(string? only)
     {
+        if (only == "probe")
+        {
+            foreach (string how in new[] { "DataMember Value over the bindable", "DataMember Value, and ResetBindings in a handler", "a path from the view model", "DataSource bound with DataBindings" })
+            {
+                CellSink<IReadOnlyList<string>> listCellSink = Cell.CreateSink<IReadOnlyList<string>>(new[] { "a", "b" }); BindableFactory factory = new(this.Scheduler);
+                using IOneWayBindableValue<IReadOnlyList<string>> items = factory.CreateOneWay(listCellSink); ListBox l = new(); this.form.Controls.Add(l); _ = l.Handle; string error = "";
+                try
+                {
+                    if (how.StartsWith("DataMember")) { BindingSource b = new(items, "Value"); l.DataSource = b; if (how.Contains("Reset")) items.PropertyChanged += (_, _) => b.ResetBindings(false); }
+                    else if (how.StartsWith("a path")) l.DataSource = new BindingSource(new Holder { Items = items }, "Items.Value");
+                    else l.DataBindings.Add(new Binding("DataSource", items, "Value", true, DataSourceUpdateMode.Never));
+                    this.Idle(); listCellSink.Send(new[] { "x", "y", "z" }); this.Idle(); this.Idle();
+                }
+                catch (Exception e) { error = " THREW " + e.GetType().Name + " " + e.Message; }
+                Scenarios.Out($"PROBE {how}: shows [{string.Join(",", l.Items.Cast<object>())}] value [{string.Join(",", items.Value)}]{error}"); this.Reset();
+            }
+            return;
+        }
         if (only != null && only != "extras") return;
         string[] abc = { "a", "b", "c" };
         // The plain binding of WinForms commits SelectedItem at the validation.
