@@ -65638,6 +65638,22 @@ public static class Shapes
     public static Cell<int> G103GroupOfAPendingCellSnapshot() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().GroupBy((_, state) => state).Group(l.Map(Maybe.Some)).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
+    // S15920. G105. A join runs its two functions over the items for its first value. A read of the join in the block then reads the placeholder in the second one.
+    public static Cell<int> G105LeftJoinFunctionReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().LeftJoin(TwoItems(), (_, state) => state, (_, state, _) => state + l.Sample()).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15921. G105. The same in the function that gives the key.
+    public static Cell<int> G105LeftJoinKeySelectorReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().LeftJoin(TwoItems(), (_, state) => state + l.Sample(), (_, state, _) => state).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15922. G105. The second function gives a linked cell for each item. The switch of a state cell of the join as the close selects it.
+    public static Cell<int> G105LeftJoinFunctionReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().LeftJoin(Items(), (_, state) => state, (_, state, _) => l.Map(v => v + state)).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC());
+
+    // S15923. G105. A control. The second collection is a view with a pending limit, and the join samples it lazily, thus the loop closes first.
+    public static Cell<int> G105LeftJoinWithAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().LeftJoin(Items().Take(limitCell: l), (_, state) => state, (_, state, _) => state).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;
