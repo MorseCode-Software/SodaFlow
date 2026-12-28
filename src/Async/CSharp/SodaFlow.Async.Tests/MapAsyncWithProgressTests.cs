@@ -38,8 +38,10 @@ public sealed class MapAsyncWithProgressTests
                     strategy: AsyncConcurrencyStrategy.Parallel());
 
         ConcurrentQueue<string> log = [];
+
         using IListener progressListener =
             pipeline.ProgressStream.Listen(progress => log.Enqueue($"{progress.Input} {progress.Value}"));
+
         using IListener resultsListener = pipeline.ResultsStream.Listen(log.Enqueue);
 
         sourceStreamSink.Send("a");
