@@ -34,7 +34,13 @@ public sealed class ExecuteWithATokenTests
         ListenMaybeCell
     }
 
-    public static IEnumerable<Call> Calls() => Enum.GetValues(typeof(Call)).Cast<Call>();
+    // The overload of GetValues with a type parameter is not in .NET Framework.
+    public static IEnumerable<Call> Calls() =>
+#if NET
+        Enum.GetValues<Call>();
+#else
+        Enum.GetValues(typeof(Call)).Cast<Call>();
+#endif
 
     // The second value is equal to the first one, and only the token tells the two apart.
     [Test]
@@ -48,6 +54,8 @@ public sealed class ExecuteWithATokenTests
         Task other = fixture.Execute(value: 1, token: CancellationToken.None);
         await Assert.That(fixture.Started).IsEquivalentTo([1, 1]);
 
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this
+        // compiles for net472 as well.
         source.Cancel();
         TestUtil.WaitUntil(() => canceled.IsCompleted && fixture.Count == 1);
 
@@ -68,6 +76,8 @@ public sealed class ExecuteWithATokenTests
 
         Task first = fixture.Execute(value: 1, token: CancellationToken.None);
         Task second = fixture.Execute(value: 2, token: source.Token);
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this
+        // compiles for net472 as well.
         source.Cancel();
         TestUtil.WaitUntil(() => second.IsCompleted);
 
@@ -115,6 +125,8 @@ public sealed class ExecuteWithATokenTests
         using IListener failuresListener = pipeline.ErrorsStream.Listen(_ => outcomes++);
 
         Task<int> task = pipeline.Execute(value: 1, token: source.Token);
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this
+        // compiles for net472 as well.
         source.Cancel();
         gate.SetResult(10);
         TestUtil.WaitUntil(() => task.IsCompleted);
@@ -147,7 +159,7 @@ public sealed class ExecuteWithATokenTests
 
         using AsyncPipeline<int, int> outer = sourceStreamSink.MapAsync(
             handleException: TestUtil.Unexpected,
-            operation: (value, token) => inner.Execute(value: value, token: token),
+            operation: inner.Execute,
             strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
         List<int> results = [];
@@ -171,22 +183,6 @@ public sealed class ExecuteWithATokenTests
         using CancellationTokenSource source = new();
         Task task = fixture.Execute(value: 1, token: source.Token);
 
-        void CancelInATransaction() =>
-            Transaction.RunVoid(() =>
-            {
-                source.Cancel();
-
-                if (task.IsCompleted)
-                {
-                    throw new TimeoutException("The cancellation ran in the transaction.");
-                }
-
-                if (fails)
-                {
-                    throw new InvalidOperationException("The test fails this transaction.");
-                }
-            });
-
         if (fails)
         {
             await Assert.That(CancelInATransaction).ThrowsExactly<InvalidOperationException>();
@@ -199,6 +195,25 @@ public sealed class ExecuteWithATokenTests
         TestUtil.WaitUntil(() => task.IsCompleted);
         await Assert.That(task.IsCanceled).IsTrue();
         await Assert.That(fixture.Count).IsEqualTo(0);
+
+        return;
+
+        void CancelInATransaction() =>
+            Transaction.RunVoid(() =>
+            {
+                // ReSharper disable once AccessToDisposedClosure - The test calls this before the disposal.
+                source.Cancel();
+
+                if (task.IsCompleted)
+                {
+                    throw new TimeoutException("The cancellation ran in the transaction.");
+                }
+
+                if (fails)
+                {
+                    throw new InvalidOperationException("The test fails this transaction.");
+                }
+            });
     }
 
     // The callbacks on the token of the item are code of the operation, and they can send.
@@ -217,6 +232,7 @@ public sealed class ExecuteWithATokenTests
                     token.Register(() =>
                     {
                         isInATransaction.Add(Transaction.IsActive());
+                        // ReSharper disable once MethodSupportsCancellation - .NET Framework has no overload.
                         gate.SetCanceled();
                     });
 
@@ -302,6 +318,8 @@ public sealed class ExecuteWithATokenTests
         Task<int> succeeded = pipeline.Execute(value: 1, token: source.Token);
         Task<int> failed = pipeline.Execute(value: -1, token: source.Token);
         TestUtil.WaitUntil(() => succeeded.IsCompleted && failed.IsCompleted);
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this
+        // compiles for net472 as well.
         source.Cancel();
 
         await Assert.That(await succeeded).IsEqualTo(1);
@@ -325,6 +343,7 @@ public sealed class ExecuteWithATokenTests
         WeakReference[] values =
         [
             .. Enumerable.Range(start: 0, count: 5)
+                // ReSharper disable once AccessToDisposedClosure - The array runs this before the disposal.
                 .Select(_ => ExecuteANewObject(pipeline: pipeline, token: token))
         ];
 
@@ -370,6 +389,7 @@ public sealed class ExecuteWithATokenTests
         {
             using CancellationTokenSource source = new();
             Task<int> task = pipeline.Execute(value: i, token: source.Token);
+            // ReSharper disable once MethodSupportsCancellation - This task makes the cancellation.
             Task canceling = Task.Run(source.Cancel);
             TestUtil.WaitUntil(condition: () => canceling.IsCompleted && task.IsCompleted, timeoutMs: 10_000);
             await Assert.That(task.IsFaulted).IsFalse();
@@ -384,7 +404,7 @@ public sealed class ExecuteWithATokenTests
         {
             await task.ConfigureAwait(false);
 
-            return default;
+            return CancellationToken.None;
         }
         catch (OperationCanceledException e)
         {
@@ -480,7 +500,7 @@ public sealed class ExecuteWithATokenTests
             // IAsyncDisposable from .NET Core 3.0, and this compiles for net472 as well.
             using CancellationTokenRegistration registration = token.Register(() => canceled.TrySetCanceled(token));
 
-            Task<int> first = await Task.WhenAny(this.gate.Task, canceled.Task).ConfigureAwait(false);
+            Task<int> first = await Task.WhenAny(task1: this.gate.Task, task2: canceled.Task).ConfigureAwait(false);
 
             return await first.ConfigureAwait(false);
         }

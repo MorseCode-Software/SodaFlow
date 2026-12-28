@@ -793,7 +793,7 @@ internal class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutput> toO
 
 // The completion of an Execute call with a token. The token cancels the item of the call. This is a
 // type of its own, thus a call with no token does not pay for the fields.
-internal sealed class CancelableExecuteCompletion<TResult, TOutput>(
+file sealed class CancelableExecuteCompletion<TResult, TOutput>(
     in Func<TResult, TOutput> toOutput,
     in CancellationToken token) : ExecuteCompletion<TResult, TOutput>(in toOutput)
 {
@@ -866,9 +866,13 @@ internal sealed class CancelableExecuteCompletion<TResult, TOutput>(
 
     private void Register()
     {
+        // A local, because a call on a readonly field of a struct type copies the struct also.
+        CancellationToken callerToken = this.token;
+
         CancellationTokenRegistration made =
-            this.token.Register(
-                callback: static state => (state as CancelableExecuteCompletion<TResult, TOutput>)?.item?.CancelForTheCaller(),
+            callerToken.Register(
+                callback: static state =>
+                    (state as CancelableExecuteCompletion<TResult, TOutput>)?.item?.CancelForTheCaller(),
                 state: this);
 
         lock (this.registrationLock)
