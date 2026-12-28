@@ -2,6 +2,7 @@ module SodaFlow.FSharp.Collections.Tests.CollectionsTests
 
 open System
 open System.Collections.Generic
+open System.Globalization
 open SodaFlow
 open SodaFlow.FSharp
 open SodaFlow.Collections
@@ -54,6 +55,18 @@ let private selfKeyedItem number name score : Item<SelfKeyedItemIdentity, ItemSt
         { Name = name; Score = score }
 
 let private keysOf (view: ReactiveCollection<int, 'TIdentity, ItemState>) = List<int>(view |> keysCell |> sampleC)
+
+// The two cultures put these names in two different sequences, and neither one is the ordinal sequence.
+let private cultureNames = [ "z"; "ä"; "a"; "B"; "å"; "y"; "b"; "ö"; "A" ]
+
+let private inCulture (name: string) (action: unit -> 'T) =
+    let culture = CultureInfo.CurrentCulture
+
+    try
+        CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo name
+        action ()
+    finally
+        CultureInfo.CurrentCulture <- culture
 
 type ``Collections Tests``() =
 
@@ -1051,4 +1064,177 @@ type ``Collections Tests``() =
                     [ 2; 4; 3; 1 ],
                     keysOf (collection |> sortByOrder (orderByIdentityComparer parity reversed true))
                 )
+        }
+
+    // The .NET comparer of a tuple compares a string by the culture of the thread. Before 7.0.0, these functions used it.
+    [<Test>]
+    [<Arguments("sv-SE")>]
+    [<Arguments("en-US")>]
+    member _.``each sort by a tuple with no comparer has the order of List.sortBy``(culture: string) =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+
+            let items =
+                cultureNames
+                |> List.mapi (fun i name -> ofHalves { Number = i; Code = name } { Name = name; Score = i % 2 })
+
+            let collection = create keyOf items [ editsStreamSink ]
+
+            let byName =
+                items
+                |> List.sortBy (fun item -> item.State.Name)
+                |> List.map (fun item -> item.Identity.Number)
+
+            let stateValue _ (state: ItemState) = struct (state.Name, state.Score)
+            let stateTuple _ (state: ItemState) = state.Name, state.Score
+            let stateArray _ (state: ItemState) = [| state.Name |]
+            let stateTriple _ (state: ItemState) = struct (0, state.Name, state.Score)
+            let stateFour _ (state: ItemState) = struct (0, 0, state.Name, state.Score)
+
+            let stateNested _ (state: ItemState) =
+                struct (0, struct (state.Name, state.Score))
+
+            let stateInterface _ (state: ItemState) = state.Name :> IComparable
+            let identityValue (identity: ItemIdentity) = struct (identity.Code, identity.Number)
+            let same _ _ = 0
+            let sameIdentity _ = 0
+
+            let ascending =
+                inCulture culture (fun () ->
+                    [ "sortBy", collection |> sortBy stateValue |> keysOf
+                      "sortBy of a reference tuple", collection |> sortBy stateTuple |> keysOf
+                      "sortBy of an array", collection |> sortBy stateArray |> keysOf
+                      "sortBy of three", collection |> sortBy stateTriple |> keysOf
+                      "sortBy of four", collection |> sortBy stateFour |> keysOf
+                      "sortBy of a nested tuple", collection |> sortBy stateNested |> keysOf
+                      "sortBy of an interface", collection |> sortBy stateInterface |> keysOf
+                      "sortByIdentity", collection |> sortByIdentity identityValue |> keysOf
+                      "orderBy", collection |> sortByOrder (orderBy stateValue) |> keysOf
+                      "orderByIdentity", collection |> sortByOrder (orderByIdentity identityValue) |> keysOf
+                      "thenBy", collection |> sortByOrder (orderBy same |> thenBy stateValue) |> keysOf
+                      "thenByIdentity",
+                      collection
+                      |> sortByOrder (orderByIdentity sameIdentity |> thenByIdentity identityValue)
+                      |> keysOf ])
+
+            let descending =
+                inCulture culture (fun () ->
+                    [ "sortByDescending", collection |> sortByDescending stateValue |> keysOf
+                      "sortByIdentityDescending", collection |> sortByIdentityDescending identityValue |> keysOf
+                      "orderByDescending", collection |> sortByOrder (orderByDescending stateValue) |> keysOf
+                      "orderByIdentityDescending",
+                      collection |> sortByOrder (orderByIdentityDescending identityValue) |> keysOf
+                      "thenByDescending",
+                      collection
+                      |> sortByOrder (orderBy same |> thenByDescending stateValue)
+                      |> keysOf
+                      "thenByIdentityDescending",
+                      collection
+                      |> sortByOrder (orderByIdentity sameIdentity |> thenByIdentityDescending identityValue)
+                      |> keysOf ])
+
+            // Each text names its function, thus a failure shows which one it is.
+            let texts (views: (string * List<int>) list) =
+                views |> List.map (fun (name, keys) -> $"%s{name}: %A{List.ofSeq keys}")
+
+            let expected (keys: int list) (views: (string * List<int>) list) =
+                views |> List.map (fun (name, _) -> $"%s{name}: %A{keys}")
+
+            do! Expect.Sequence(expected byName ascending, texts ascending)
+            do! Expect.Sequence(expected (List.rev byName) descending, texts descending)
+        }
+
+    [<Test>]
+    [<Arguments("sv-SE")>]
+    [<Arguments("en-US")>]
+    member _.``each sort by a key that is a tuple has the order of List.sort``(culture: string) =
+        task {
+            let editsStreamSink =
+                sinkS<CollectionEdit<struct (string * int), ItemIdentity, ItemState>>()
+
+            let keyOfBoth (identity: ItemIdentity) = struct (identity.Code, identity.Number)
+
+            let items =
+                cultureNames
+                |> List.mapi (fun i name -> ofHalves { Number = i; Code = name } { Name = name; Score = 0 })
+
+            let collection = create keyOfBoth items [ editsStreamSink ]
+            let expected = items |> List.map (fun item -> keyOfBoth item.Identity) |> List.sort
+
+            let keys view =
+                view |> keysCell |> sampleC |> List.ofSeq
+
+            let byKey, byKeyDescending, byOrder, byOrderDescending =
+                inCulture culture (fun () ->
+                    collection |> sortByKey |> keys,
+                    collection |> sortByKeyDescending |> keys,
+                    collection |> sortByOrder (orderByKey ()) |> keys,
+                    collection |> sortByOrder (orderByKeyDescending ()) |> keys)
+
+            do! Expect.Sequence(expected, byKey)
+            do! Expect.Sequence(List.rev expected, byKeyDescending)
+            do! Expect.Sequence(expected, byOrder)
+            do! Expect.Sequence(List.rev expected, byOrderDescending)
+        }
+
+    // The adds run in one culture and the removes in a different one. Before 7.0.0, a remove looked for its item in the
+    // sequence of the second culture, did not find it, and threw.
+    [<Test>]
+    member _.``an edit in a different culture finds its item in a sort by a struct tuple``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+            let collection = create keyOf [] [ editsStreamSink ]
+
+            let sorted =
+                collection
+                |> sortBy (fun _ (state: ItemState) -> struct (state.Name, state.Score))
+
+            use _ = sorted |> snapshotCell |> listenC ignore
+
+            inCulture "sv-SE" (fun () ->
+                cultureNames
+                |> List.iteri (fun i name -> editsStreamSink |> sendS (addEdit [ item i name 0 ])))
+
+            let failures =
+                inCulture "en-US" (fun () ->
+                    cultureNames
+                    |> List.mapi (fun i _ ->
+                        try
+                            editsStreamSink |> sendS (removeEdit [ i ])
+                            None
+                        with e ->
+                            Some e.Message)
+                    |> List.choose id)
+
+            do! Expect.Sequence([], failures)
+            do! Expect.Equal(0, (keysOf sorted).Count)
+        }
+
+    // Two orders are equal only when they hold the same comparer instance. A view that gets an equal order does not reset.
+    [<Test>]
+    member _.``an order with no comparer is equal to a second one``() =
+        task {
+            let editsStreamSink =
+                sinkS<CollectionEdit<struct (string * int), ItemIdentity, ItemState>>()
+
+            let collection =
+                create
+                    (fun (identity: ItemIdentity) -> struct (identity.Code, identity.Number))
+                    [ item 2 "b" 0; item 1 "a" 0 ]
+                    [ editsStreamSink ]
+
+            let orderCellSink = sinkC (orderByKey ())
+            let resets = List<bool>()
+
+            use _ =
+                collection
+                |> sortByOrderC orderCellSink
+                |> keyChangesStream
+                |> listenS (fun change -> resets.Add change.IsReset)
+
+            orderCellSink |> sendC (orderByKey ())
+            do! Expect.Equal(0, resets.Count)
+
+            orderCellSink |> sendC (orderByKeyDescending ())
+            do! Expect.Equal(1, resets.Count)
         }
