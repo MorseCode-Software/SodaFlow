@@ -1166,6 +1166,25 @@ let sliceC (offsetCell: Cell<int>) (limitCell: Cell<int>) (upstream: ReactiveCol
     CollectionViewUtility.SliceImpl(upstream, offsetCell, limitCell)
 
 /// <summary>
+///     The same items, each with the state that a function gives. The type of the state can be
+///     different.
+/// </summary>
+/// <remarks>
+///     An item enters the result, leaves it, and changes in it in the transaction in which it does so
+///     in <c>collection</c>. The result lists its items in the sequence of their arrival, also when
+///     <c>collection</c> is a sorted view. Put a sort after this operator.
+/// </remarks>
+/// <param name="f">Makes the new state from the identity and the state of an item.</param>
+/// <param name="collection">The collection or view to map.</param>
+/// <returns>
+///     A collection with the keys and the identities of <c>collection</c>, and the states that
+///     <c>f</c> gives.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    MapStatesUtility.MapStatesImpl(collection, Func<_, _, _> f)
+
+/// <summary>
 ///     One object per key, in this collection's order, so a list can bind to something stable.
 /// </summary>
 /// <remarks>

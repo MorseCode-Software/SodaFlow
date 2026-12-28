@@ -1,0 +1,46 @@
+module SodaFlow.FSharp.Collections.Tests.DerivedCollectionTests
+
+open System.Collections.Generic
+open SodaFlow
+open SodaFlow.FSharp
+open SodaFlow.Collections
+open SodaFlow.FSharp.Collections
+open SodaFlow.Tests
+open TUnit.Core
+
+type SaleIdentity = { Id: int; Product: string }
+
+type Sale = { Region: string; Amount: int }
+
+let private sale id product region amount =
+    item { Id = id; Product = product } { Region = region; Amount = amount }
+
+let private createSales editStreams =
+    create
+        (fun (identity: SaleIdentity) -> identity.Id)
+        [ sale 3 "pen" "EU" 5; sale 1 "ink" "US" 7; sale 2 "pen" "EU" 9 ]
+        editStreams
+
+let private keysOf (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    List<'TKey>(collection |> keysCell |> sampleC)
+
+type ``Derived Collection Tests``() =
+
+    [<Test>]
+    member _.``mapStates gives the same items with a new state, in the order of arrival``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+
+            let labels =
+                createSales [ editsStreamSink ]
+                |> sortByDescending (fun _ sale -> sale.Amount)
+                |> mapStates (fun identity sale -> $"{identity.Product} {sale.Amount}")
+
+            use _listener = labels |> keysCell |> listenC ignore
+            editsStreamSink |> sendS (updateEdit 1 (fun sale -> { sale with Amount = 70 }))
+            editsStreamSink |> sendS (removeEdit [ 2 ])
+
+            do! Expect.Sequence([ 3; 1 ], keysOf labels)
+            do! Expect.Equal(Some "ink 70", labels |> stateCell 1 |> sampleC)
+            do! Expect.Equal(None, labels |> stateCell 2 |> sampleC)
+        }
