@@ -505,7 +505,7 @@ The analyzer follows a value made from the placeholder through the code of your 
   inside a transaction calls `Stop` only after the transaction releases its lock, so a `Dispose` in
   the block runs no `Stop` there, and the analyzer does not read it. The construction of a
   `SystemClockTimerSystem` calls its `now` function.
-  `Debounce` reads the `Time` of its timer system, and calls its `At`, when you call it.
+  `Debounce` reads the `TimeBehavior` of its timer system, and calls its `At`, when you call it.
 - Code that waits. The analyzer reads a LINQ query or an iterator where something enumerates it, the
   function of a `Lazy<T>` or a `ThreadLocal<T>` where something reads its `Value` (a `Lazy<T>` runs
   it at the first read only, as a cell does: see the limits below), and the function

@@ -89,7 +89,8 @@ public readonly struct AsyncItem<TInput>
 
 /// <summary>
 ///     The items that a MapAsync pipeline tracks at one update, Queued or Running.
-///     <see cref="AsyncMapStatus{TInput}.Items" /> gives one snapshot for each update.
+///     <see cref="AsyncMapStatus{TInput}.ItemsCell" /> gives one snapshot for each
+///     update.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -328,13 +329,13 @@ public sealed class ResultFactory<TResult>
 ///     The status of a MapAsync pipeline. It tells if an operation runs, and
 ///     gives each input value that the pipeline tracks now with the status of that
 ///     value. It is also the only handle to stop the pipeline. See
-///     <see cref="AsyncMapStatus.Dispose" />. This type adds <see cref="Items" />
-///     to <see cref="AsyncMapStatus" />, which is what makes it generic: a caller
-///     that reads only <see cref="AsyncMapStatus.IsRunning" /> or stops the
-///     pipeline can hold the base type.
-///     <see cref="AsyncMapStatus{TInput,TResult}" /> extends this one with
-///     Execute, thus the count of the type parameters a caller keeps selects what
-///     that caller can do.
+///     <see cref="AsyncMapStatus.Dispose" />. This type adds
+///     <see cref="ItemsCell" /> to <see cref="AsyncMapStatus" />, which is what
+///     makes it generic: a caller that reads only
+///     <see cref="AsyncMapStatus.IsRunningCell" /> or stops the pipeline can hold
+///     the base type. <see cref="AsyncMapStatus{TInput,TResult}" /> extends this
+///     one with Execute, thus the count of the type parameters a caller keeps
+///     selects what that caller can do.
 /// </summary>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -347,7 +348,7 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
         Cell<AsyncItemsSnapshot<TInput>> itemsCell,
         Action dispose)
         : base(isRunningCell: isRunningCell, dispose: dispose) =>
-        this.Items = itemsCell;
+        this.ItemsCell = itemsCell;
 
     /// <summary>
     ///     Each value that the pipeline tracks now, Queued or Running. The sequence is
@@ -360,15 +361,15 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     ///     cancellation stream. A Queued item leaves immediately after that
     ///     transaction. A Running item leaves when its operation ends.
     /// </remarks>
-    public Cell<AsyncItemsSnapshot<TInput>> Items { get; }
+    public Cell<AsyncItemsSnapshot<TInput>> ItemsCell { get; }
 }
 
 /// <summary>
 ///     The status of a MapAsync pipeline, with the Execute methods. MapAsync
 ///     answers with this type. A caller that wants only
-///     <see cref="AsyncMapStatus.IsRunning" /> and the disposal holds
+///     <see cref="AsyncMapStatus.IsRunningCell" /> and the disposal holds
 ///     <see cref="AsyncMapStatus" />. One that also wants
-///     <see cref="AsyncMapStatus{TInput}.Items" /> holds
+///     <see cref="AsyncMapStatus{TInput}.ItemsCell" /> holds
 ///     <see cref="AsyncMapStatus{TInput}" />, and one that also wants an Execute
 ///     method holds this type. Thus, the count of the type parameters a caller
 ///     keeps says what that caller does with the pipeline.
@@ -435,7 +436,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         The Task then fails with the
     ///         <see cref="MapAsyncDeliveryExceptionBase" /> that the errors stream
     ///         gets. A <see cref="MapAsyncEndNotRecordedExceptionBase" /> says that
-    ///         the item also stays in Items.
+    ///         the item also stays in ItemsCell.
     ///     </para>
     ///     <para>
     ///         These conditions cancel the Task. A cancellation that stops the value
@@ -483,10 +484,10 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         and the Task obeys the same rules. Read the remarks of that method.
     ///     </para>
     /// </summary>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>The Task of the value that the cell gives.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
-    public Task<TResult> Execute(Cell<TInput> value) => this.executeCell(value);
+    /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
+    public Task<TResult> Execute(Cell<TInput> valueCell) => this.executeCell(valueCell);
 
     // The Execute path for an input that can be missing. This assembly cannot refer to the Maybe
     // type of each language, thus each wrapper adds the public overload and calls this method.
@@ -504,7 +505,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 ///     The status of a MapAsync pipeline, without the part that the input type
 ///     decides. It tells if an operation runs, and it is the only handle to
 ///     stop the pipeline. See <see cref="Dispose" />. A caller that does not
-///     read <see cref="AsyncMapStatus{TInput}.Items" /> can hold this type and
+///     read <see cref="AsyncMapStatus{TInput}.ItemsCell" /> can hold this type and
 ///     does not have to name the input type. <see cref="AsyncMapStatus{TInput}" />
 ///     is the type that MapAsync returns.
 /// </summary>
@@ -521,7 +522,7 @@ public abstract class AsyncMapStatus : IDisposable
         Cell<bool> isRunningCell,
         Action dispose)
     {
-        this.IsRunning = isRunningCell;
+        this.IsRunningCell = isRunningCell;
         this.dispose = dispose;
     }
 
@@ -529,14 +530,14 @@ public abstract class AsyncMapStatus : IDisposable
     ///     True while one item or more has Status == Running. An item with the Queued
     ///     status does not count.
     /// </summary>
-    public Cell<bool> IsRunning { get; }
+    public Cell<bool> IsRunningCell { get; }
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
     ///     stream, and it does not queue them or start them. When the transaction of
     ///     the disposal ends, the pipeline removes its link from the source stream.
     ///     Thus, a send of the source after that does no work in the pipeline, and
-    ///     IsRunning and Items get no new value from it. The cancelOnDispose
+    ///     IsRunningCell and ItemsCell get no new value from it. The cancelOnDispose
     ///     parameter of MapAsync, which is true by default, sets at the setup if a
     ///     disposal also cancels the tracked items. This method does not make that
     ///     selection. When cancelOnDispose is true, a disposal cancels
@@ -1558,9 +1559,9 @@ internal static class AsyncStreamUtility
 {
     /// <summary>
     ///     Runs <paramref name="operation" /> for each send of
-    ///     <paramref name="source" />. It sends a value that succeeded to
-    ///     <paramref name="results" /> and a value with an error to
-    ///     <paramref name="errors" />. It needs no relation between
+    ///     <paramref name="sourceStream" />. It sends a value that succeeded to
+    ///     <paramref name="resultsStreamSink" /> and a value with an error to
+    ///     <paramref name="errorsStreamSink" />. It needs no relation between
     ///     <typeparamref name="TInput" /> and <typeparamref name="TStrategyInput" />,
     ///     because the caller gives <paramref name="inputConverter" /> explicitly.
     ///     Thus, the narrower overloads of each wrapper give their own short shape
@@ -1570,12 +1571,12 @@ internal static class AsyncStreamUtility
     /// <typeparam name="TInput">
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="operation" />, the type in
-    ///     <see cref="AsyncMapStatus{TInput}.Items" />, and the type that
+    ///     <see cref="AsyncMapStatus{TInput}.ItemsCell" />, and the type that
     ///     <paramref name="cancelMatchingStream" /> compares.
     /// </typeparam>
     /// <typeparam name="TResult">
     ///     The type that <paramref name="operation" /> gives when it succeeds. The
-    ///     pipeline sends it to <paramref name="results" />.
+    ///     pipeline sends it to <paramref name="resultsStreamSink" />.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
     ///     The input type of <paramref name="strategy" />. The compiler infers it from
@@ -1584,13 +1585,13 @@ internal static class AsyncStreamUtility
     ///     <typeparamref name="TInput" />, because <paramref name="inputConverter" />
     ///     makes it explicitly.
     /// </typeparam>
-    /// <param name="source">
+    /// <param name="sourceStream">
     ///     The stream of inputs. The pipeline gives each send to
     ///     <paramref name="strategy" />, and the strategy starts it immediately or
     ///     makes it wait. After a disposal of the status, the pipeline ignores each
     ///     subsequent send.
     /// </param>
-    /// <param name="results">
+    /// <param name="resultsStreamSink">
     ///     This is necessary. The pipeline sends the return value of each operation
     ///     that succeeded here, in the sequence of their ends and not in the sequence
     ///     of the inputs.
@@ -1598,7 +1599,7 @@ internal static class AsyncStreamUtility
     ///     replaced, or from a run that a cancellation stopped. See
     ///     <paramref name="strategy" />.
     /// </param>
-    /// <param name="errors">
+    /// <param name="errorsStreamSink">
     ///     This is necessary. The pipeline sends each operation with an error here.
     ///     There is no call of this method with no destination for the errors.
     /// </param>
@@ -1673,11 +1674,12 @@ internal static class AsyncStreamUtility
     ///     parameter of Dispose, because IDisposable.Dispose() is the only path to a
     ///     disposal.
     ///     A disposal does not stop the output. Each operation that runs continues to
-    ///     its end and publishes to <paramref name="results" /> or to
-    ///     <paramref name="errors" /> after the call returns. With true that output is
-    ///     usually not important, because the pipeline never publishes a canceled
-    ///     outcome and an operation that obeys its token makes none. An operation that
-    ///     ignores its token makes one, and with false that output is the purpose.
+    ///     its end and publishes to <paramref name="resultsStreamSink" /> or to
+    ///     <paramref name="errorsStreamSink" /> after the call returns. With true
+    ///     that output is usually not important, because the pipeline never
+    ///     publishes a canceled outcome and an operation that obeys its token makes
+    ///     none. An operation that ignores its token makes one, and with false that
+    ///     output is the purpose.
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
@@ -1687,24 +1689,24 @@ internal static class AsyncStreamUtility
     ///     throw from it fails that transaction and cancels nothing.
     /// </param>
     /// <returns>
-    ///     An <see cref="AsyncMapStatus{TInput}" />. IsRunning is a Cell&lt;bool&gt;
-    ///     that is true while one call or more has the Running status, and a Queued
-    ///     item does not make it true.
-    ///     It updates with no glitch, in the transaction of the event that changes it.
-    ///     Items gives each tracked value with its status. A disposal of the status
-    ///     stops the pipeline.
+    ///     An <see cref="AsyncMapStatus{TInput}" />. IsRunningCell is a
+    ///     Cell&lt;bool&gt; that is true while one call or more has the Running
+    ///     status, and a Queued item does not make it true. It updates with no glitch,
+    ///     in the transaction of the event that changes it. ItemsCell gives each
+    ///     tracked value with its status. A disposal of the status stops the pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="results" />,
-    ///     <paramref name="errors" />, <paramref name="handleException" />,
+    ///     <paramref name="sourceStream" />, <paramref name="resultsStreamSink" />,
+    ///     <paramref name="errorsStreamSink" />,
+    ///     <paramref name="handleException" />,
     ///     <paramref name="createDeliveryException" />,
-    ///     <paramref name="createEndNotRecordedException" />, <paramref name="operation" />,
-    ///     or <paramref name="strategy" /> is null.
+    ///     <paramref name="createEndNotRecordedException" />,
+    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
     /// </exception>
     internal static AsyncMapStatus<TInput, TResult> MapAsyncImpl<TInput, TResult, TStrategyInput>(
-        this Stream<TInput> source,
-        StreamSink<TResult> results,
-        StreamSink<Exception> errors,
+        this Stream<TInput> sourceStream,
+        StreamSink<TResult> resultsStreamSink,
+        StreamSink<Exception> errorsStreamSink,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
@@ -1716,9 +1718,9 @@ internal static class AsyncStreamUtility
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
-        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
-        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: resultsStreamSink, paramName: nameof(resultsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsStreamSink, paramName: nameof(errorsStreamSink));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: createDeliveryException, paramName: nameof(createDeliveryException));
 
@@ -1732,8 +1734,8 @@ internal static class AsyncStreamUtility
         return new AsyncMapExecutionManager<TInput, TResult, TStrategyInput>(
             strategy: strategy,
             inputConverter: inputConverter,
-            resultsStreamSink: results,
-            errorsStreamSink: errors,
+            resultsStreamSink: resultsStreamSink,
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
@@ -1741,7 +1743,7 @@ internal static class AsyncStreamUtility
             cancelAllStream: cancelAllStream,
             cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
-            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(source);
+            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(sourceStream);
     }
 }
 
@@ -3414,10 +3416,10 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // listener that the source stream keeps holds this pipeline in memory permanently. That
         // pipeline is this execution manager, the result sink, the error sink, and each object
         // that `tracked` reaches. It stays in memory at each state of the references from the
-        // caller to IsRunning and Items, and Dispose becomes the only path to release it. With the
+        // caller to IsRunningCell and ItemsCell, and Dispose becomes the only path to release it. With the
         // listener in a field, the subscription continues only while other code keeps this
-        // execution manager reachable. That code is usually the caller. The caller holds IsRunning
-        // and Items. When no code keeps it, the GC can collect the full graph and this callback
+        // execution manager reachable. That code is usually the caller. The caller holds IsRunningCell
+        // and ItemsCell. When no code keeps it, the GC can collect the full graph and this callback
         // stops. This is a protection against a Dispose that a caller forgets, and not a
         // replacement for that call. The time of a GC is not deterministic, and a GC does nothing
         // for a Task that runs. Such a Task continues to its end, at each state of the listeners
@@ -3487,7 +3489,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         Cell<bool> isRunningCell = trackedCell.MapImpl(static queue => queue.HasRunning);
 
         // A view of the queue, and not a copy. Each update of the queue made a new array of
-        // AsyncItem here, also when no code read Items. See ItemsView.
+        // AsyncItem here, also when no code read ItemsCell. See ItemsView.
         Cell<AsyncItemsSnapshot<TInput>> itemsCell =
             trackedCell.MapImpl<AsyncItemsSnapshot<TInput>>(static queue => new ItemsView(queue));
 
@@ -3526,7 +3528,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 // returns. For the strategies in the library, that is usually the value itself.
                 //
                 // After a disposal, this code calls no Admit, and gives no queue. Thus, no value
-                // goes to the queue or starts, and Items and IsRunning get no new value. The switch
+                // goes to the queue or starts, and ItemsCell and IsRunningCell get no new value. The switch
                 // removes the source at the commit of the disposal. The test of `disposed` below
                 // stops each admission that comes before that commit, and each Execute call after
                 // the disposal.
@@ -3794,14 +3796,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
     // The read of the cell is in the function that this gives to SendAdmission. Thus, that read
     // is in the transaction of the send and not in this method.
-    private Task<TResult> ExecuteFromCell(Cell<TInput> value)
+    private Task<TResult> ExecuteFromCell(Cell<TInput> valueCell)
     {
-        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+        ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
         ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
 
         this.SendAdmission(
-            send: () => this.SendExecuteRequest(value: value.SampleImpl(), completion: completion),
+            send: () => this.SendExecuteRequest(value: valueCell.SampleImpl(), completion: completion),
             completion: completion);
 
         return completion.Task;
@@ -4680,7 +4682,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     // Answers the Task of each end whose two transactions failed, and keeps the ends for a retry.
     // Such an end is a kept end. Each Task fails with the exception that createEndNotRecordedException
     // makes. This is also true for an end that the first transaction did not publish. Thus, the
-    // caller can see that the item stays in Items, and a cancel or the plain report does not hide
+    // caller can see that the item stays in ItemsCell, and a cancel or the plain report does not hide
     // it. The retry runs after the next transaction of this pipeline: an admission, a cancel, a
     // disposal, or the end of a different item. When the failure stops, a retry removes the item
     // from the queue.
@@ -5521,7 +5523,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
             return [.. found];
         }
 
-        // The items of Items, in the sequence of the admissions.
+        // The items of ItemsCell, in the sequence of the admissions.
         public AsyncItem<TInput>[] ToItems()
         {
             if (this.array != null)
@@ -5956,11 +5958,12 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
     }
 
     /// <summary>
-    ///     The queue of the pipeline, as a caller reads it through Items. It holds the
-    ///     queue that the tracked cell has now, until the first build of the items.
-    ///     Then it releases the queue. Thus, a snapshot that a caller keeps after a
-    ///     read holds only its items, and not the entries, with their cancellation
-    ///     sources and completions. See <see cref="AsyncItemsSnapshot{TInput}" />.
+    ///     The queue of the pipeline, as a caller reads it through ItemsCell. It holds
+    ///     the queue that the tracked cell has now, until the first build of the
+    ///     items. Then it releases the queue. Thus, a snapshot that a caller keeps
+    ///     after a read holds only its items, and not the entries, with their
+    ///     cancellation sources and completions. See
+    ///     <see cref="AsyncItemsSnapshot{TInput}" />.
     /// </summary>
     /// <remarks>
     ///     The queue is immutable, as <see cref="TrackedQueue" /> gives. Thus, a

@@ -441,8 +441,8 @@ public static class ListenerShapes
     public static void MapAsyncAsAStatement(StreamSink<int> s, List<int> seen)
     {
         s.MapAsync( // SF2001
-            results: Stream.CreateSink<int>(),
-            errors: Stream.CreateSink<Exception>(),
+            resultsStreamSink: Stream.CreateSink<int>(),
+            errorsStreamSink: Stream.CreateSink<Exception>(),
             handleException: static _ => { },
             operation: Work.MapInto(seen),
             strategy: AsyncConcurrencyStrategy.Parallel());
@@ -463,8 +463,8 @@ public static class ListenerShapes
     public static void MapAsyncIntoALocalThatNothingReads(StreamSink<int> s, List<int> seen)
     {
         AsyncMapStatus status = s.MapAsync( // SF2001
-            results: Stream.CreateSink<int>(),
-            errors: Stream.CreateSink<Exception>(),
+            resultsStreamSink: Stream.CreateSink<int>(),
+            errorsStreamSink: Stream.CreateSink<Exception>(),
             handleException: static _ => { },
             operation: Work.MapInto(seen),
             strategy: AsyncConcurrencyStrategy.Parallel());
@@ -486,8 +486,8 @@ public static class ListenerShapes
     public static void MapAsyncIntoALocalThatLaterCodeReads(StreamSink<int> s, List<int> seen)
     {
         var status = s.MapAsync(
-            results: Stream.CreateSink<int>(),
-            errors: Stream.CreateSink<Exception>(),
+            resultsStreamSink: Stream.CreateSink<int>(),
+            errorsStreamSink: Stream.CreateSink<Exception>(),
             handleException: static _ => { },
             operation: Work.MapInto(seen),
             strategy: AsyncConcurrencyStrategy.Parallel());
@@ -495,7 +495,7 @@ public static class ListenerShapes
         GC.KeepAlive(status);
     }
 
-    // A07. Only IsRunning of the status is kept. The async page says that a cell from the status
+    // A07. Only IsRunningCell of the status is kept. The async page says that a cell from the status
     // holds the pipeline. The rule does not report a call whose result the code reads.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ListenAsyncWhoseIsRunningIsKept(StreamSink<int> s, List<int> seen)
@@ -504,7 +504,7 @@ public static class ListenerShapes
             handleException: static _ => { },
             handler: Work.Into(seen),
             strategy: AsyncConcurrencyStrategy.Parallel())
-            .IsRunning;
+            .IsRunningCell;
         Probe.Fire(s);
         GC.KeepAlive(running);
     }
@@ -516,8 +516,8 @@ public static class ListenerShapes
     {
         DisposableGroup group = new();
         AsyncMapStatus status = s.MapAsync(
-            results: Stream.CreateSink<int>(),
-            errors: Stream.CreateSink<Exception>(),
+            resultsStreamSink: Stream.CreateSink<int>(),
+            errorsStreamSink: Stream.CreateSink<Exception>(),
             handleException: static _ => { },
             operation: Work.MapInto(seen),
             strategy: AsyncConcurrencyStrategy.Parallel());
@@ -546,8 +546,8 @@ public static class ListenerShapes
     {
         Cell<AsyncMapStatus<int, int>> cell = Cell.Constant(
             s.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: static _ => { },
                 operation: Work.MapInto(seen),
                 strategy: AsyncConcurrencyStrategy.Parallel()));
@@ -576,8 +576,8 @@ public static class ListenerShapes
     public static void TransactionRunOfAStatus(StreamSink<int> s, List<int> seen) =>
         Transaction.Run( // SF2001
             () => s.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: static _ => { },
                 operation: Work.MapInto(seen),
                 strategy: AsyncConcurrencyStrategy.Parallel()));

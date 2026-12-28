@@ -82,9 +82,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     <paramref name="handleException" /> is null.
     /// </exception>
     /// <remarks>
-    ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
-    ///     clock differs from the last one. Thus, with a resolution, it holds its
-    ///     value through the transactions in one step, and each of those
+    ///     <see cref="ITimerSystem{T}.TimeBehavior" /> updates only when the value
+    ///     of the clock differs from the last one. Thus, with a resolution, it
+    ///     holds its value through the transactions in one step, and each of those
     ///     transactions skips the update. An alarm fires in the first transaction
     ///     whose clock value is at or after its time. Thus, an alarm can fire up to
     ///     one step late, with its own time as before.
@@ -115,9 +115,9 @@ public class SystemClockTimerSystem : TimerSystem<DateTime>
     ///     <paramref name="now" /> or <paramref name="handleException" /> is null.
     /// </exception>
     /// <remarks>
-    ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
-    ///     clock differs from the last one. Thus, with a resolution, it holds its
-    ///     value through the transactions in one step, and each of those
+    ///     <see cref="ITimerSystem{T}.TimeBehavior" /> updates only when the value
+    ///     of the clock differs from the last one. Thus, with a resolution, it
+    ///     holds its value through the transactions in one step, and each of those
     ///     transactions skips the update. An alarm fires in the first transaction
     ///     whose clock value is at or after its time. Thus, an alarm can fire up to
     ///     one step late, with its own time as before.

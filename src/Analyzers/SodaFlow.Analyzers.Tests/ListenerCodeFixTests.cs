@@ -97,8 +97,8 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<string> searches, StreamSink<int> results, StreamSink<Exception> errors)
                     {
                         searches.MapAsync(
-                            results: results,
-                            errors: errors,
+                            resultsStreamSink: results,
+                            errorsStreamSink: errors,
                             handleException: static _ => { },
                             operation: static (text, factory, _) => Task.FromResult(factory.FromValue(text.Length)),
                             strategy: AsyncConcurrencyStrategy.SwitchLatest());
@@ -122,8 +122,8 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<string> searches, StreamSink<int> results, StreamSink<Exception> errors)
                     {
                         searchesStatus = searches.MapAsync(
-                            results: results,
-                            errors: errors,
+                            resultsStreamSink: results,
+                            errorsStreamSink: errors,
                             handleException: static _ => { },
                             operation: static (text, factory, _) => Task.FromResult(factory.FromValue(text.Length)),
                             strategy: AsyncConcurrencyStrategy.SwitchLatest());
@@ -786,8 +786,8 @@ internal sealed class ListenerCodeFixTests
                 public void Map<T>(StreamSink<T> searches, StreamSink<int> results, StreamSink<Exception> errors)
                 {
                     searches.MapAsync(
-                        results: results,
-                        errors: errors,
+                        resultsStreamSink: results,
+                        errorsStreamSink: errors,
                         handleException: static _ => { },
                         operation: static (_, factory, _) => Task.FromResult(factory.FromValue(1)),
                         strategy: AsyncConcurrencyStrategy.SwitchLatest());

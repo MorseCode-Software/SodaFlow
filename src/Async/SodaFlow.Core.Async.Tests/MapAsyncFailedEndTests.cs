@@ -72,7 +72,7 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(task.Exception?.InnerException).IsTypeOf<TestDeliveryException>();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
         await Assert.That(pipeline.Unhandled.IsEmpty).IsTrue();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(0);
     }
 
     // The admission of 2 tries the end of 1 again, after its transaction. With Queue, 2 waits for
@@ -89,7 +89,7 @@ public sealed class MapAsyncFailedEndTests
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
 
-        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+        int[] values = [.. pipeline.Status.ItemsCell.Sample().Select(static i => i.Value)];
 
         await Assert.That(values).IsEquivalentTo([2]);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -115,7 +115,7 @@ public sealed class MapAsyncFailedEndTests
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
 
-        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+        int[] values = [.. pipeline.Status.ItemsCell.Sample().Select(static i => i.Value)];
 
         await Assert.That(values).IsEquivalentTo([2]);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -132,7 +132,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.Operation.Release(input: 2, result: 20);
 
-        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => pipeline.Status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(pipeline.Results.Contains(20)).IsTrue();
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -149,7 +149,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
 
-        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => pipeline.Status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
     }
@@ -174,7 +174,7 @@ public sealed class MapAsyncFailedEndTests
         // before this point.
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(3);
         await Assert.That(pipeline.Unhandled.All(static e => e is AggregateException)).IsTrue();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(6);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(6);
     }
 
     // Dispose tries the end one time, and that try fails. Then the pipeline drops the end. Thus, a
@@ -197,12 +197,12 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.SourceStreamSink.Send(2);
 
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
     }
 
     // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
-    // the errors get. The second failure goes to handleException, and the item stays in Items.
+    // the errors get. The second failure goes to handleException, and the item stays in ItemsCell.
     private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task task)
     {
         await Assert.That(task.IsFaulted).IsTrue();
@@ -221,7 +221,7 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(notRecorded.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(1);
     }
 
     // The core counts the after-release runs on one thread, and refuses a new transaction at the
@@ -284,7 +284,7 @@ public sealed class MapAsyncFailedEndTests
         }
     }
 
-    // A pipeline with a listener on Items. That listener throws, while Failing is true, for each
+    // A pipeline with a listener on ItemsCell. That listener throws, while Failing is true, for each
     // queue that does not hold the item of 1. Thus, while Failing is true, the end of 1 fails, and
     // each other edit of the queue commits.
     private sealed class Pipeline : IDisposable
@@ -302,8 +302,8 @@ public sealed class MapAsyncFailedEndTests
 
             this.Status =
                 this.SourceStreamSink.MapAsyncImpl(
-                    results: resultsStreamSink,
-                    errors: errorsStreamSink,
+                    resultsStreamSink: resultsStreamSink,
+                    errorsStreamSink: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -317,7 +317,7 @@ public sealed class MapAsyncFailedEndTests
             this.errorsListener = errorsStreamSink.Listen(this.Reported.Enqueue);
 
             this.itemsListener =
-                this.Status.Items.Updates()
+                this.Status.ItemsCell.Updates()
                     // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
                     .Listen(items =>
                     {

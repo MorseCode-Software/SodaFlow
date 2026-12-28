@@ -76,8 +76,8 @@ public class AsyncCompletionBenchmarks
 
             this.status =
                 this.source.MapAsync(
-                    results: results,
-                    errors: errors,
+                    resultsStreamSink: results,
+                    errorsStreamSink: errors,
                     handleException: static e =>
                         throw new InvalidOperationException(
                             message: "The pipeline gave an exception to handleException.",

@@ -967,7 +967,7 @@ public sealed class CollectionFoldTests
                 ReactiveCollection<int, ItemIdentity, ItemState> built =
                     ReactiveCollection<int, ItemIdentity, ItemState>.Create(
                         keySelector: TestUtil.KeyOf,
-                        initialItems: seedCellSink,
+                        initialItemsCell: seedCellSink,
                         addsStream);
 
                 if (!sendFirst)
@@ -1085,7 +1085,7 @@ public sealed class CollectionFoldTests
         Cell<IEnumerable<Item<ItemIdentity, ItemState>>> seedCell) =>
         ReactiveCollection<int, ItemIdentity, ItemState>.Create(
             keySelector: TestUtil.KeyOf,
-            initialItems: seedCell,
+            initialItemsCell: seedCell,
             Stream.Never<CollectionEdit<int, ItemIdentity, ItemState>>());
 
     private static Cell<int> CountByIdentity(ReactiveCollection<int, ItemIdentity, ItemState> collection) =>

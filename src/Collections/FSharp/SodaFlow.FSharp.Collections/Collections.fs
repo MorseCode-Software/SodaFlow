@@ -108,24 +108,25 @@ let createByIdentityWith
 ///     does.
 /// </summary>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialItems">
+/// <param name="initialItemsCell">
 ///     The cell of initial contents. The collection starts from its committed value.
 /// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createC
     (keySelector: 'TIdentity -> 'TKey)
-    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItemsCell: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection<'TKey, 'TIdentity, 'TState>.Create(Func<_, _> keySelector, initialItems, Array.ofSeq editStreams)
+    ReactiveCollection<'TKey, 'TIdentity, 'TState>
+        .Create(Func<_, _> keySelector, initialItemsCell, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createWith</c> does, with the initial contents from a cell.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
 /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-/// <param name="initialItems">
+/// <param name="initialItemsCell">
 ///     The cell of initial contents. The collection starts from its committed value.
 /// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
@@ -133,43 +134,47 @@ let createC
 let createWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
     (keySelector: 'TIdentity -> 'TKey)
-    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItemsCell: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
     ReactiveCollection<'TKey, 'TIdentity, 'TState>
-        .Create(Func<_, _> keySelector, keyEqualityComparer, initialItems, Array.ofSeq editStreams)
+        .Create(Func<_, _> keySelector, keyEqualityComparer, initialItemsCell, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createByIdentity</c> does, with the initial contents from a
 ///     cell.
 /// </summary>
-/// <param name="initialItems">
+/// <param name="initialItemsCell">
 ///     The cell of initial contents. The collection starts from its committed value.
 /// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityC
-    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItemsCell: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialItems, Array.ofSeq editStreams)
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(initialItemsCell, Array.ofSeq editStreams)
 
 /// <summary>
 ///     Defines a collection as <c>createByIdentityWith</c> does, with the initial contents from
 ///     a cell.
 /// </summary>
 /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-/// <param name="initialItems">
+/// <param name="initialItemsCell">
 ///     The cell of initial contents. The collection starts from its committed value.
 /// </param>
 /// <param name="editStreams">Each stream that edits the collection.</param>
 /// <returns>The collection.</returns>
 let createByIdentityWithC
     (keyEqualityComparer: IEqualityComparer<'TKey>)
-    (initialItems: Cell<seq<Item<'TIdentity, 'TState>>>)
+    (initialItemsCell: Cell<seq<Item<'TIdentity, 'TState>>>)
     (editStreams: seq<Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>>>)
     =
-    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(keyEqualityComparer, initialItems, Array.ofSeq editStreams)
+    ReactiveCollection.Create<'TKey, 'TIdentity, 'TState>(
+        keyEqualityComparer,
+        initialItemsCell,
+        Array.ofSeq editStreams
+    )
 
 /// <summary>An item, from its immutable part and its mutable part.</summary>
 /// <param name="identity">The immutable part, which gives the key.</param>

@@ -563,7 +563,7 @@ internal sealed partial class LoopStateEvaluator
         LoopState input)
     {
         if ((this.quiet && !this.region.ReadsCodeAfterTheTransaction)
-            || ArgumentFor(method: method, arguments: arguments, parameter: "results") is not { } results
+            || ArgumentFor(method: method, arguments: arguments, parameter: "resultsStreamSink") is not { } results
             || ArgumentFor(method: method, arguments: arguments, parameter: "operation") is not { } operation)
         {
             return;

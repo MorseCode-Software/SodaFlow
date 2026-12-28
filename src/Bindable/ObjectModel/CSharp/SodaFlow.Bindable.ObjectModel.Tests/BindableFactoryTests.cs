@@ -340,7 +340,7 @@ public sealed class BindableFactoryTests
             comparer: EqualityComparer<int>.Default);
 
         using ITwoWayBindableValue<int> fromSinkWithComparer =
-            factory.CreateTwoWay(sink: cellSink, comparer: EqualityComparer<int>.Default);
+            factory.CreateTwoWay(cellSink: cellSink, comparer: EqualityComparer<int>.Default);
 
         fromEdits.Value = -1;
         fromSink.Value = -2;
@@ -416,7 +416,7 @@ public sealed class BindableFactoryTests
         CountingComparer comparer = new();
         CellSink<int> cellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(sink: cellSink, comparer: comparer);
+        using ITwoWayBindableValue<int> b = Factory().CreateTwoWay(cellSink: cellSink, comparer: comparer);
 
         cellSink.Send(1);
 
@@ -467,7 +467,7 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TwoWayOnACellSinkRejectsANullComparer() =>
         // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
-        await Assert.That(static () => Factory().CreateTwoWay(sink: Cell.CreateSink(0), comparer: null!))
+        await Assert.That(static () => Factory().CreateTwoWay(cellSink: Cell.CreateSink(0), comparer: null!))
             .ThrowsExactly<ArgumentNullException>()
             .WithParameterName("comparer");
 

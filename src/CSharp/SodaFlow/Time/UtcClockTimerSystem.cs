@@ -7,10 +7,11 @@ namespace SodaFlow.Time;
 ///     A timer system that measures time with <see cref="DateTime.UtcNow" />.
 /// </summary>
 /// <remarks>
-///     UTC does not move at a change of daylight saving time, thus a timer set five
-///     minutes ahead waits five minutes at each date. Use this type for a wait or a
-///     deadline. Use <see cref="SystemClockTimerSystem" /> for a time that a screen
-///     shows, or convert a value from <c>Time</c> with <c>ToLocalTime</c>.
+///     UTC does not move at a change of daylight saving time, thus a timer set
+///     five minutes ahead waits five minutes at each date. Use this type for a
+///     wait or a deadline. Use <see cref="SystemClockTimerSystem" /> for a time
+///     that a screen shows, or convert a value from <c>TimeBehavior</c> with
+///     <c>ToLocalTime</c>.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -48,9 +49,9 @@ public sealed class UtcClockTimerSystem : SystemClockTimerSystem
     ///     <paramref name="handleException" /> is null.
     /// </exception>
     /// <remarks>
-    ///     <see cref="ITimerSystem{T}.Time" /> updates only when the value of the
-    ///     clock differs from the last one. Thus, with a resolution, it holds its
-    ///     value through the transactions in one step, and each of those
+    ///     <see cref="ITimerSystem{T}.TimeBehavior" /> updates only when the value
+    ///     of the clock differs from the last one. Thus, with a resolution, it
+    ///     holds its value through the transactions in one step, and each of those
     ///     transactions skips the update. An alarm fires in the first transaction
     ///     whose clock value is at or after its time. Thus, an alarm can fire up to
     ///     one step late, with its own time as before.

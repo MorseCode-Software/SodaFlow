@@ -2397,7 +2397,7 @@ public static class StreamExtensionMethods
     /// <typeparam name="T3">The type of the third stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the three streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2405,7 +2405,7 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />, or
-    ///     <paramref name="s3" /> is null.
+    ///     <paramref name="stream3" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2415,15 +2415,15 @@ public static class StreamExtensionMethods
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>)> Merge<T, T2, T3>(
         this Stream<T> stream,
         Stream<T2> stream2,
-        Stream<T3> s3)
+        Stream<T3> stream3)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
+            thirdStream: stream3,
             f: static (m1, m2, m3) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3)));
     }
 
@@ -2438,8 +2438,8 @@ public static class StreamExtensionMethods
     /// <typeparam name="T4">The type of the fourth stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
-    /// <param name="s4">The fourth stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
+    /// <param name="stream4">The fourth stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the four streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2447,7 +2447,7 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />,
-    ///     <paramref name="s3" />, or <paramref name="s4" /> is null.
+    ///     <paramref name="stream3" />, or <paramref name="stream4" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2457,18 +2457,18 @@ public static class StreamExtensionMethods
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>)> Merge<T, T2, T3, T4>(
         this Stream<T> stream,
         Stream<T2> stream2,
-        Stream<T3> s3,
-        Stream<T4> s4)
+        Stream<T3> stream3,
+        Stream<T4> stream4)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
-        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
+        ThrowHelper.ThrowIfNull(argument: stream4, paramName: nameof(stream4));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
-            fourthStream: s4,
+            thirdStream: stream3,
+            fourthStream: stream4,
             f: static (m1, m2, m3, m4) => (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4)));
     }
 
@@ -2484,9 +2484,9 @@ public static class StreamExtensionMethods
     /// <typeparam name="T5">The type of the fifth stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
-    /// <param name="s4">The fourth stream to merge with this one.</param>
-    /// <param name="s5">The fifth stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
+    /// <param name="stream4">The fourth stream to merge with this one.</param>
+    /// <param name="stream5">The fifth stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the five streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2494,8 +2494,8 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />,
-    ///     <paramref name="s3" />, <paramref name="s4" />, or <paramref name="s5" />
-    ///     is null.
+    ///     <paramref name="stream3" />, <paramref name="stream4" />, or
+    ///     <paramref name="stream5" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2505,21 +2505,21 @@ public static class StreamExtensionMethods
     public static Stream<(Maybe<T>, Maybe<T2>, Maybe<T3>, Maybe<T4>, Maybe<T5>)> Merge<T, T2, T3, T4, T5>(
         this Stream<T> stream,
         Stream<T2> stream2,
-        Stream<T3> s3,
-        Stream<T4> s4,
-        Stream<T5> s5)
+        Stream<T3> stream3,
+        Stream<T4> stream4,
+        Stream<T5> stream5)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
-        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
-        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
+        ThrowHelper.ThrowIfNull(argument: stream4, paramName: nameof(stream4));
+        ThrowHelper.ThrowIfNull(argument: stream5, paramName: nameof(stream5));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
-            fourthStream: s4,
-            fifthStream: s5,
+            thirdStream: stream3,
+            fourthStream: stream4,
+            fifthStream: stream5,
             f: static (m1, m2, m3, m4, m5) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5)));
     }
@@ -2537,10 +2537,10 @@ public static class StreamExtensionMethods
     /// <typeparam name="T6">The type of the sixth stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
-    /// <param name="s4">The fourth stream to merge with this one.</param>
-    /// <param name="s5">The fifth stream to merge with this one.</param>
-    /// <param name="s6">The sixth stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
+    /// <param name="stream4">The fourth stream to merge with this one.</param>
+    /// <param name="stream5">The fifth stream to merge with this one.</param>
+    /// <param name="stream6">The sixth stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the six streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2548,8 +2548,8 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />,
-    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />, or
-    ///     <paramref name="s6" /> is null.
+    ///     <paramref name="stream3" />, <paramref name="stream4" />,
+    ///     <paramref name="stream5" />, or <paramref name="stream6" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2560,24 +2560,24 @@ public static class StreamExtensionMethods
         Merge<T, T2, T3, T4, T5, T6>(
             this Stream<T> stream,
             Stream<T2> stream2,
-            Stream<T3> s3,
-            Stream<T4> s4,
-            Stream<T5> s5,
-            Stream<T6> s6)
+            Stream<T3> stream3,
+            Stream<T4> stream4,
+            Stream<T5> stream5,
+            Stream<T6> stream6)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
-        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
-        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
-        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
+        ThrowHelper.ThrowIfNull(argument: stream4, paramName: nameof(stream4));
+        ThrowHelper.ThrowIfNull(argument: stream5, paramName: nameof(stream5));
+        ThrowHelper.ThrowIfNull(argument: stream6, paramName: nameof(stream6));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
-            fourthStream: s4,
-            fifthStream: s5,
-            sixthStream: s6,
+            thirdStream: stream3,
+            fourthStream: stream4,
+            fifthStream: stream5,
+            sixthStream: stream6,
             f: static (m1, m2, m3, m4, m5, m6) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6)));
     }
@@ -2596,11 +2596,11 @@ public static class StreamExtensionMethods
     /// <typeparam name="T7">The type of the seventh stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
-    /// <param name="s4">The fourth stream to merge with this one.</param>
-    /// <param name="s5">The fifth stream to merge with this one.</param>
-    /// <param name="s6">The sixth stream to merge with this one.</param>
-    /// <param name="s7">The seventh stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
+    /// <param name="stream4">The fourth stream to merge with this one.</param>
+    /// <param name="stream5">The fifth stream to merge with this one.</param>
+    /// <param name="stream6">The sixth stream to merge with this one.</param>
+    /// <param name="stream7">The seventh stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the seven streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2608,8 +2608,9 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />,
-    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />,
-    ///     <paramref name="s6" />, or <paramref name="s7" /> is null.
+    ///     <paramref name="stream3" />, <paramref name="stream4" />,
+    ///     <paramref name="stream5" />, <paramref name="stream6" />, or
+    ///     <paramref name="stream7" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2620,27 +2621,27 @@ public static class StreamExtensionMethods
         Merge<T, T2, T3, T4, T5, T6, T7>(
             this Stream<T> stream,
             Stream<T2> stream2,
-            Stream<T3> s3,
-            Stream<T4> s4,
-            Stream<T5> s5,
-            Stream<T6> s6,
-            Stream<T7> s7)
+            Stream<T3> stream3,
+            Stream<T4> stream4,
+            Stream<T5> stream5,
+            Stream<T6> stream6,
+            Stream<T7> stream7)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
-        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
-        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
-        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
-        ThrowHelper.ThrowIfNull(argument: s7, paramName: nameof(s7));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
+        ThrowHelper.ThrowIfNull(argument: stream4, paramName: nameof(stream4));
+        ThrowHelper.ThrowIfNull(argument: stream5, paramName: nameof(stream5));
+        ThrowHelper.ThrowIfNull(argument: stream6, paramName: nameof(stream6));
+        ThrowHelper.ThrowIfNull(argument: stream7, paramName: nameof(stream7));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
-            fourthStream: s4,
-            fifthStream: s5,
-            sixthStream: s6,
-            seventhStream: s7,
+            thirdStream: stream3,
+            fourthStream: stream4,
+            fifthStream: stream5,
+            sixthStream: stream6,
+            seventhStream: stream7,
             f: static (m1, m2, m3, m4, m5, m6, m7) =>
                 (ToMaybe(m1), ToMaybe(m2), ToMaybe(m3), ToMaybe(m4), ToMaybe(m5), ToMaybe(m6), ToMaybe(m7)));
     }
@@ -2660,12 +2661,12 @@ public static class StreamExtensionMethods
     /// <typeparam name="T8">The type of the eighth stream.</typeparam>
     /// <param name="stream">The stream.</param>
     /// <param name="stream2">The second stream to merge with this one.</param>
-    /// <param name="s3">The third stream to merge with this one.</param>
-    /// <param name="s4">The fourth stream to merge with this one.</param>
-    /// <param name="s5">The fifth stream to merge with this one.</param>
-    /// <param name="s6">The sixth stream to merge with this one.</param>
-    /// <param name="s7">The seventh stream to merge with this one.</param>
-    /// <param name="s8">The eighth stream to merge with this one.</param>
+    /// <param name="stream3">The third stream to merge with this one.</param>
+    /// <param name="stream4">The fourth stream to merge with this one.</param>
+    /// <param name="stream5">The fifth stream to merge with this one.</param>
+    /// <param name="stream6">The sixth stream to merge with this one.</param>
+    /// <param name="stream7">The seventh stream to merge with this one.</param>
+    /// <param name="stream8">The eighth stream to merge with this one.</param>
     /// <returns>
     ///     A stream of tuples with one element for each of the eight streams, in the
     ///     sequence of the parameters. An element has the value of its stream if that
@@ -2673,9 +2674,9 @@ public static class StreamExtensionMethods
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="stream" />, <paramref name="stream2" />,
-    ///     <paramref name="s3" />, <paramref name="s4" />, <paramref name="s5" />,
-    ///     <paramref name="s6" />, <paramref name="s7" />, or <paramref name="s8" />
-    ///     is null.
+    ///     <paramref name="stream3" />, <paramref name="stream4" />,
+    ///     <paramref name="stream5" />, <paramref name="stream6" />,
+    ///     <paramref name="stream7" />, or <paramref name="stream8" /> is null.
     /// </exception>
     /// <remarks>
     ///     One or more elements of each tuple have a value. No input has priority over
@@ -2686,30 +2687,30 @@ public static class StreamExtensionMethods
         Merge<T, T2, T3, T4, T5, T6, T7, T8>(
             this Stream<T> stream,
             Stream<T2> stream2,
-            Stream<T3> s3,
-            Stream<T4> s4,
-            Stream<T5> s5,
-            Stream<T6> s6,
-            Stream<T7> s7,
-            Stream<T8> s8)
+            Stream<T3> stream3,
+            Stream<T4> stream4,
+            Stream<T5> stream5,
+            Stream<T6> stream6,
+            Stream<T7> stream7,
+            Stream<T8> stream8)
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
         ThrowHelper.ThrowIfNull(argument: stream2, paramName: nameof(stream2));
-        ThrowHelper.ThrowIfNull(argument: s3, paramName: nameof(s3));
-        ThrowHelper.ThrowIfNull(argument: s4, paramName: nameof(s4));
-        ThrowHelper.ThrowIfNull(argument: s5, paramName: nameof(s5));
-        ThrowHelper.ThrowIfNull(argument: s6, paramName: nameof(s6));
-        ThrowHelper.ThrowIfNull(argument: s7, paramName: nameof(s7));
-        ThrowHelper.ThrowIfNull(argument: s8, paramName: nameof(s8));
+        ThrowHelper.ThrowIfNull(argument: stream3, paramName: nameof(stream3));
+        ThrowHelper.ThrowIfNull(argument: stream4, paramName: nameof(stream4));
+        ThrowHelper.ThrowIfNull(argument: stream5, paramName: nameof(stream5));
+        ThrowHelper.ThrowIfNull(argument: stream6, paramName: nameof(stream6));
+        ThrowHelper.ThrowIfNull(argument: stream7, paramName: nameof(stream7));
+        ThrowHelper.ThrowIfNull(argument: stream8, paramName: nameof(stream8));
 
         return stream.MergeMaybesImpl(
             secondStream: stream2,
-            thirdStream: s3,
-            fourthStream: s4,
-            fifthStream: s5,
-            sixthStream: s6,
-            seventhStream: s7,
-            eighthStream: s8,
+            thirdStream: stream3,
+            fourthStream: stream4,
+            fifthStream: stream5,
+            sixthStream: stream6,
+            seventhStream: stream7,
+            eighthStream: stream8,
             f: static (m1, m2, m3, m4, m5, m6, m7, m8) =>
             (
                 ToMaybe(m1),
@@ -3206,7 +3207,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
 
         return stream.DebounceImpl(
-            timeBehavior: timers.Time,
+            timeBehavior: timers.TimeBehavior,
             at: timers.At,
             arm: now => Maybe.Some(deadline(now)),
             disarmed: Maybe<TTime>.None);

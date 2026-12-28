@@ -90,7 +90,7 @@ type ``Timer Tests``() =
             let listener =
                 Transaction.run (fun () ->
                     Listener.fromList
-                        [ timers.Time |> Operational.updates |> Stream.listen times.Add
+                        [ timers.TimeBehavior |> Operational.updates |> Stream.listen times.Add
                           timers.At(Cell.constant (Some 10)) |> Stream.listen alarms.Add
                           timers.At(Cell.constant (Some 11)) |> Stream.listen alarms.Add ])
 
@@ -113,7 +113,7 @@ type ``Timer Tests``() =
             let listener =
                 Transaction.run (fun () ->
                     Listener.fromList
-                        [ timers.Time |> Operational.updates |> Stream.listen times.Add
+                        [ timers.TimeBehavior |> Operational.updates |> Stream.listen times.Add
                           timers.At(Cell.constant (Some 10)) |> Stream.listen alarms.Add ])
 
             advanceTo implementation 12
@@ -180,7 +180,7 @@ type ``Timer Tests``() =
             listener |> Listener.unlisten
 
             do! Expect.True implementation.Stopped
-            do! Expect.Equal(5, timers.Time |> Behavior.sample)
+            do! Expect.Equal(5, timers.TimeBehavior |> Behavior.sample)
             do! Expect.Equal(0, alarms.Count)
 
             // A second disposal does nothing.
@@ -198,7 +198,7 @@ type ``Timer Tests``() =
 
             let timers = timerSystem :> ITimerSystem<DateTime>
             let times = List<DateTime>()
-            let listener = timers.Time |> Operational.updates |> Stream.listen times.Add
+            let listener = timers.TimeBehavior |> Operational.updates |> Stream.listen times.Add
 
             for step in 1..5 do
                 now <- start.AddTicks(int64 step * 4L * TimeSpan.TicksPerMillisecond / 10L)
@@ -207,7 +207,7 @@ type ``Timer Tests``() =
             listener |> Listener.unlisten
 
             do! Expect.Sequence([ start.AddMilliseconds 1.0; start.AddMilliseconds 2.0 ], times)
-            do! Expect.Equal(start.AddMilliseconds 2.0, timers.Time |> Behavior.sample)
+            do! Expect.Equal(start.AddMilliseconds 2.0, timers.TimeBehavior |> Behavior.sample)
         }
 
     [<Test>]
@@ -264,7 +264,7 @@ type ``Timer Tests``() =
             let timers = timerSystem :> ITimerSystem<int>
             let times = List<int>()
 
-            let listener = timers.Time |> Operational.updates |> Stream.listen times.Add
+            let listener = timers.TimeBehavior |> Operational.updates |> Stream.listen times.Add
             advanceTo implementation 12
             advanceTo implementation 5
             listener |> Listener.unlisten
@@ -277,7 +277,7 @@ type ``Timer Tests``() =
         task {
             use timerSystem = new SystemClockTimerSystem(fun _ -> ())
             let ts = timerSystem :> ITimerSystem<DateTime>
-            let timeBehavior = ts.Time
+            let timeBehavior = ts.TimeBehavior
             let l = List<DateTime>()
 
             // The listener holds the alarms. Thus, the test keeps it until the end.
@@ -383,14 +383,14 @@ type ``System Clock Timer System Tests``() =
 
             Transaction.run (fun () -> ())
 
-            do! Expect.Equal(now, Behavior.sample timers.Time)
+            do! Expect.Equal(now, Behavior.sample timers.TimeBehavior)
             do! Expect.Equal(0, alarms.Count)
 
             now <- now.AddMinutes 5.0
             Transaction.run (fun () -> ())
             listener.Dispose()
 
-            do! Expect.Equal(now, Behavior.sample timers.Time)
+            do! Expect.Equal(now, Behavior.sample timers.TimeBehavior)
             do! Expect.Sequence([ now ], alarms)
         }
 
@@ -405,8 +405,8 @@ type ``System Clock Timer System Tests``() =
             let local = localSystem :> ITimerSystem<DateTime>
             Transaction.run (fun () -> ())
 
-            do! Expect.Equal(DateTimeKind.Utc, (Behavior.sample utc.Time).Kind)
-            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample local.Time).Kind)
+            do! Expect.Equal(DateTimeKind.Utc, (Behavior.sample utc.TimeBehavior).Kind)
+            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample local.TimeBehavior).Kind)
         }
 
     // Stop ends the timer thread and waits for it. Thus, a timer set before the stop does not fire

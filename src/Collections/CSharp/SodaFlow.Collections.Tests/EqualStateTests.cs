@@ -86,7 +86,7 @@ public sealed class EqualStateTests
         Cell<Maybe<Account>> sortedStateCell = graph.Sorted.StateCell(1);
         using MappedItems<Cell<Maybe<Account>>> mappedItems = graph.Filtered.Map(project: graph.Filtered.StateCell);
         graph.Keep(filteredStateCell, sortedStateCell);
-        graph.Keep(mappedItems.Items);
+        graph.Keep(mappedItems.ItemsCell);
 
         graph.AddCredit(withReset: withReset, credit: 100);
         graph.AddCredit(withReset: withReset, credit: 100);
@@ -96,7 +96,7 @@ public sealed class EqualStateTests
             await Assert.That(CreditOf(filteredStateCell)).IsEqualTo(210);
             await Assert.That(CreditOf(sortedStateCell)).IsEqualTo(210);
 
-            await Assert.That(mappedItems.Items.Sample().Select(CreditOf))
+            await Assert.That(mappedItems.ItemsCell.Sample().Select(CreditOf))
                 .IsEquivalentTo(expected: [SecondCredit, 210], ordering: CollectionOrdering.Any);
         }
     }

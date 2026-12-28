@@ -407,7 +407,7 @@ public sealed class DemandLinkingTests
             sourceStreamSink.Choose(static x => Maybe.Some(x)),
             sourceStreamSink.Choose(static _ => Maybe<int>.None),
             sourceStreamSink.Merge(secondStreamSink).Map(static _ => 0),
-            sourceStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink).Map(static _ => 0)
+            sourceStreamSink.Merge(stream2: secondStreamSink, stream3: thirdStreamSink).Map(static _ => 0)
         ];
 
         foreach (Stream<int> stream in operators)
@@ -1149,7 +1149,7 @@ public sealed class DemandLinkingTests
         StreamSink<int> thirdStreamSink = Stream.CreateSink<int>();
 
         Stream<int> threeStream =
-            firstStreamSink.Merge(stream2: secondStreamSink, s3: zerothStreamSink)
+            firstStreamSink.Merge(stream2: secondStreamSink, stream3: zerothStreamSink)
                 .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
 
         Stream<int> twoStream = thirdStreamSink.Merge(stream2: firstStreamSink, f: static (x, y) => (x + 2 * y) % 1009);
@@ -1163,7 +1163,7 @@ public sealed class DemandLinkingTests
         Stream<int> switchedStream = sumCell.Map(v => pool[v % pool.Length]).SwitchS();
 
         Stream<int> otherStream = thirdStreamSink.Filter(static x => x % 2 != 0)
-            .Merge(stream2: thirdStreamSink, s3: zerothStreamSink)
+            .Merge(stream2: thirdStreamSink, stream3: zerothStreamSink)
             .Map(static p => Sum(a: p.Item1, b: p.Item2, c: p.Item3));
 
         Stream<int> mergedStream =

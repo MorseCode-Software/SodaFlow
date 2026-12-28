@@ -45,7 +45,9 @@ at once, and fails if the analyzer got slower by the median of those runners; se
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
 `dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its numbers are only
 meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
-close to the limit does not settle what CI will decide.
+close to the limit does not settle what CI will decide. While the tree releases a later major than the samples pin, the
+timing skips the samples workload and says so in its summary, but it still compiles the samples against their pinned
+packages, so a real compile error in them still fails it.
 
 To build the documentation site, follow [docs/README.md](docs/README.md).
 
@@ -488,7 +490,7 @@ A timer system's constructor registers a `Transaction.OnStart` hook that runs at
 process, and disposing the timer system removes the hook. Thus, a test that makes a timer system per test and does not
 dispose it makes every later transaction in the run pay for its hook.
 
-The hook moves `Time` only when the reading of the clock changes, which is what the updates of a behavior mean
+The hook moves `TimeBehavior` only when the reading of the clock changes, which is what the updates of a behavior mean
 everywhere else in the library. A real clock moves between any two transactions, so without a resolution it never gets
 the saving of an unchanged reading. With a resolution of a millisecond, only the first transaction of each millisecond
 pays for the update and the listeners on it. A resolution of zero does no arithmetic.
@@ -500,8 +502,8 @@ transaction ends, because an alarm on that thread waits for the lock of the tran
 A `Cancel` of a custom `ITimerHandle` can throw when a deadline moves. The move still commits, and the exception goes to
 the handler of the timer system, not to the code that moved the deadline.
 
-`Time` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete sequence of
-moments; see [Cells and behaviors](#cells-and-behaviors).
+`TimeBehavior` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete
+sequence of moments; see [Cells and behaviors](#cells-and-behaviors).
 
 There is no `Periodic`. The repeating timer on the Time and timers page is a loop over `At`, and that loop is what
 makes it ordinary FRP rather than a callback that sends into a sink. It is short, and written out, its catch-up behavior
@@ -517,10 +519,10 @@ why the pipeline is shaped as it is.
 ### Strategies
 
 `OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
-that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never
-sees two instants where the pipeline made one. `cancelAll` and `cancelMatching` can end several items at one instant,
-so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each of which
-still sees the others.
+that end happens in the same transaction as its send. Thus, a graph that reads `ItemsCell` and `results` together never
+sees two instants where the pipeline made one. `cancelAllStream` and `cancelMatchingStream` can end several items at one
+instant, so those items arrive in one `OnCanceled` call and one `ItemsCell` edit, rather than a sequence of decisions
+each of which still sees the others.
 
 `AsyncCompletion` carries no result, which is what lets the pipeline build a result, with the `factory.Construct`
 function, only for an item that it is going to publish.
@@ -540,9 +542,9 @@ outcome: a throw leaves no decision about it, and a refused list stops the trans
 
 ### When an outcome cannot be delivered
 
-The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `Items`. When
-a listener on `results`, `errors`, or `Items` throws, it fails as a whole. A listener that ran before the throw has seen
-the outcome, but no cell keeps it. The pipeline then does this:
+The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `ItemsCell`.
+When a listener on `results`, `errors`, or `ItemsCell` throws, it fails as a whole. A listener that ran before the throw
+has seen the outcome, but no cell keeps it. The pipeline then does this:
 
 - It ends the item again in a second transaction that publishes nothing, which lets the next item start. That
   transaction calls the hook of the strategy again, with the state from before the first call, because the state that
@@ -552,14 +554,14 @@ the outcome, but no cell keeps it. The pipeline then does this:
 - When a listener on `errors` throws on that report too, the pipeline carries on, and both exceptions go to
   `handleException` in one `AggregateException`.
 
-The second transaction can fail as well. `errors` still gets the report. The item stays in `Items`, `IsRunning` stays
-true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a cancellation,
-the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that committed. The
-`Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose `Report` is
-the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes nothing, so when
-the failure clears, the next one only frees the item. `handleException` gets at most three exceptions for one such item,
-the first failure and the first two failed retries, so an item that never ends does not flood it. `Dispose` makes one
-last attempt and then drops the item.
+The second transaction can fail as well. `errors` still gets the report. The item stays in `ItemsCell`, `IsRunningCell`
+stays true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a
+cancellation, the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that
+committed. The `Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose
+`Report` is the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes
+nothing, so when the failure clears, the next one only frees the item. `handleException` gets at most three exceptions
+for one such item, the first failure and the first two failed retries, so an item that never ends does not flood it.
+`Dispose` makes one last attempt and then drops the item.
 
 `Admit` runs in the transaction of the input. When that transaction fails after the call, the value is not admitted: the
 queue goes back, no operation starts, no hook runs for that value again, and the state that `Admit` returned is
@@ -589,9 +591,9 @@ task ends as canceled.
 
 It makes no difference how that transaction fails: a throw from its body, a throw while it propagates, and the failure
 of a posted action that called `Execute` all end in the same way. With no transaction open, `Execute` opens one to admit
-the value. When it fails, for example because a listener on `Items` throws, `handleException` gets the exception first,
-and then the task is canceled. When it commits and something after the commit throws, such as a posted action, the value
-is admitted: `handleException` gets the exception, and the task finishes with the item.
+the value. When it fails, for example because a listener on `ItemsCell` throws, `handleException` gets the exception
+first, and then the task is canceled. When it commits and something after the commit throws, such as a posted action,
+the value is admitted: `handleException` gets the exception, and the task finishes with the item.
 
 ### Cancellation and status
 
@@ -602,8 +604,8 @@ polls its token sees the cancellation just after the commit rather than at it.
 
 A cancellation from a stream, or from `Cancel()` in a hook, waits for the commit of its transaction, so a transaction
 that fails cancels nothing: a running operation keeps its token, and a queued item stays queued. A throw from the
-comparer of `cancelMatching` fails the transaction of the send in the same way. A callback on a token that throws does
-not stop the others: the other items are still canceled, and the exception goes to `handleException`.
+comparer of `cancelMatchingStream` fails the transaction of the send in the same way. A callback on a token that throws
+does not stop the others: the other items are still canceled, and the exception goes to `handleException`.
 
 A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
 that transaction then fails. Only in that case can a transaction on another thread run between the end of the
@@ -907,15 +909,15 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback empties `Items` in the transaction just after, because SodaFlow does
-not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
-thread sees the released rows.
+A dispose of a `MappedItems` from inside a callback empties `ItemsCell` in the transaction just after, because SodaFlow
+does not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no
+other thread sees the released rows.
 
-A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
-the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that
-made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`, and
-two or more come out in one `AggregateException`. A dispose whose transaction fails empties `Items` in a transaction
-after the failure, and a transaction on another thread can run before that one.
+A transaction that fails evicts no row that `ItemsCell` still shows. An `onEvicted` that throws runs after the commit,
+so the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call
+that made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`,
+and two or more come out in one `AggregateException`. A dispose whose transaction fails empties `ItemsCell` in a
+transaction after the failure, and a transaction on another thread can run before that one.
 
 ## SodaFlow.Functional inside the library
 
@@ -1299,10 +1301,10 @@ cannot call the members below, so the release notes of the packages do not descr
 
 ### SodaFlow.Core
 
-`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `Time` and the alarms at
-the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal. Each package
-keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce` does. Thus,
-the two packages share one copy, and they cannot drift.
+`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `TimeBehavior` and the
+alarms at the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal.
+Each package keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce`
+does. Thus, the two packages share one copy, and they cannot drift.
 
 A one-shot listener gives the outcome of the transaction of its firing, and `ListenOnceAsync` and `listenOnceAsync` use
 it. It gives the value once that transaction has committed, and the exception of a transaction that fails after the

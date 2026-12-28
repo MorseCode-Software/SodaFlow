@@ -56,8 +56,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -180,8 +180,8 @@ public sealed class MapAsyncCancellationTests
         // The operation ignores its token.
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -220,7 +220,7 @@ public sealed class MapAsyncCancellationTests
 
         await Assert.That(received).IsEmpty().Because("a cancel that committed holds the result");
         await Assert.That(receivedErrors).IsEmpty();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         if (executed != null)
         {
@@ -246,8 +246,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -271,7 +271,7 @@ public sealed class MapAsyncCancellationTests
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching)
             .Because("a queued item must not start after a disposal that canceled it");
 
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
         await Assert.That(handled.Count).IsEqualTo(1);
 
         // The strategy gives no token, thus the operation gets the token of the item. The throw
@@ -296,8 +296,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -320,7 +320,7 @@ public sealed class MapAsyncCancellationTests
         await Assert.That(started.OrderBy(static v => v))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0).Because("each operation obeys its token");
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0).Because("each operation obeys its token");
         await Assert.That(handled.Count).IsEqualTo(1);
 
         // The strategy gives no token, thus the operation gets the token of the item. The throw
@@ -375,8 +375,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -406,7 +406,7 @@ public sealed class MapAsyncCancellationTests
         });
 
         await Assert.That(started).IsEmpty().Because("the disposal came before the admission");
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
         await Assert.That(received).IsEmpty();
     }
 
@@ -453,8 +453,8 @@ public sealed class MapAsyncCancellationTests
         {
             status =
                 sourceStreamSink.MapAsyncImpl(
-                    results: resultsStreamSink,
-                    errors: errorsStreamSink,
+                    resultsStreamSink: resultsStreamSink,
+                    errorsStreamSink: errorsStreamSink,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -479,7 +479,7 @@ public sealed class MapAsyncCancellationTests
 
         int startsOfTheAttach = starts;
         int[] startedInTheAttach = [.. started];
-        Cell<bool> isRunningCell = status.IsRunning;
+        Cell<bool> isRunningCell = status.IsRunningCell;
 
         // The item of the hook got a cancellation, thus it ends.
         bool endedAfterTheAttach =
@@ -560,8 +560,8 @@ public sealed class MapAsyncCancellationTests
             {
                 status =
                     sourceStreamSink.MapAsyncImpl(
-                        results: resultsStreamSink,
-                        errors: errorsStreamSink,
+                        resultsStreamSink: resultsStreamSink,
+                        errorsStreamSink: errorsStreamSink,
                         handleException: TestUtil.Unexpected,
                         createDeliveryException: TestDeliveryException.Create,
                         createEndNotRecordedException: TestEndNotRecordedException.Create,

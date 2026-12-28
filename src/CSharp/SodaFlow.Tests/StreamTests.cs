@@ -1351,7 +1351,7 @@ public sealed class StreamTests
                         f: Combine3));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>)> merge3 =
-            ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink));
+            ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, stream3: thirdStreamSink));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> expected4 =
             ListenTo(
@@ -1367,7 +1367,7 @@ public sealed class StreamTests
                         f: Combine4));
 
         List<(Maybe<int>, Maybe<string>, Maybe<char>, Maybe<long>)> merge4 =
-            ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, s3: thirdStreamSink, s4: fourthStreamSink));
+            ListenTo(firstStreamSink.Merge(stream2: secondStreamSink, stream3: thirdStreamSink, stream4: fourthStreamSink));
 
         IReadOnlyList<Action<int>> sends =
         [
@@ -1987,9 +1987,9 @@ public sealed class StreamTests
                 ListenTo(
                     firstStreamSink.Merge(
                             stream2: secondStreamSink,
-                            s3: thirdStreamSink,
-                            s4: fourthStreamSink,
-                            s5: fifthStreamSink)
+                            stream3: thirdStreamSink,
+                            stream4: fourthStreamSink,
+                            stream5: fifthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -2003,10 +2003,10 @@ public sealed class StreamTests
                 ListenTo(
                     firstStreamSink.Merge(
                             stream2: secondStreamSink,
-                            s3: thirdStreamSink,
-                            s4: fourthStreamSink,
-                            s5: fifthStreamSink,
-                            s6: sixthStreamSink)
+                            stream3: thirdStreamSink,
+                            stream4: fourthStreamSink,
+                            stream5: fifthStreamSink,
+                            stream6: sixthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -2021,11 +2021,11 @@ public sealed class StreamTests
                 ListenTo(
                     firstStreamSink.Merge(
                             stream2: secondStreamSink,
-                            s3: thirdStreamSink,
-                            s4: fourthStreamSink,
-                            s5: fifthStreamSink,
-                            s6: sixthStreamSink,
-                            s7: seventhStreamSink)
+                            stream3: thirdStreamSink,
+                            stream4: fourthStreamSink,
+                            stream5: fifthStreamSink,
+                            stream6: sixthStreamSink,
+                            stream7: seventhStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),
@@ -2041,12 +2041,12 @@ public sealed class StreamTests
                 ListenTo(
                     firstStreamSink.Merge(
                             stream2: secondStreamSink,
-                            s3: thirdStreamSink,
-                            s4: fourthStreamSink,
-                            s5: fifthStreamSink,
-                            s6: sixthStreamSink,
-                            s7: seventhStreamSink,
-                            s8: eighthStreamSink)
+                            stream3: thirdStreamSink,
+                            stream4: fourthStreamSink,
+                            stream5: fifthStreamSink,
+                            stream6: sixthStreamSink,
+                            stream7: seventhStreamSink,
+                            stream8: eighthStreamSink)
                         .Map(static t =>
                             Show(
                                 Slot(t.Item1),

@@ -17,7 +17,7 @@ public static partial class AsyncStreamExtensions
     ///     overload for the full parameter contract.
     /// </summary>
     /// <typeparam name="TInput">The type in the source stream.</typeparam>
-    /// <param name="source">The stream of inputs.</param>
+    /// <param name="sourceStream">The stream of inputs.</param>
     /// <param name="handleException">
     ///     Gets each fault of <paramref name="handler" />, and each exception that
     ///     has no caller. A throw from it ends the process.
@@ -27,10 +27,10 @@ public static partial class AsyncStreamExtensions
     ///     the send ends.
     /// </param>
     /// <param name="strategy">The control of calls that overlap.</param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked call.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked calls with a given input
     ///     value.
     /// </param>
@@ -39,35 +39,35 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked call.
-    ///     The default is <see cref="EqualityComparer{T}.Default" />.
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
+    ///     call. The default is <see cref="EqualityComparer{T}.Default" />.
     /// </param>
     /// <returns>
     ///     The status of the pipeline. A disposal of it stops the pipeline. Keep it.
     ///     When no code holds it, the next garbage collection stops the pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="handleException" />,
+    ///     <paramref name="sourceStream" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, or <paramref name="strategy" /> is null.
     /// </exception>
     public static AsyncListenStatus<TInput> ListenAsync<TInput>(
-        this Stream<TInput> source,
+        this Stream<TInput> sourceStream,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
         AsyncConcurrencyStrategyBase<Unit> strategy,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.ListenAsyncImpl(
+        sourceStream.ListenAsyncImpl(
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 
@@ -85,7 +85,7 @@ public static partial class AsyncStreamExtensions
     ///     The input type of <paramref name="strategy" />. The compiler infers it from
     ///     the type of <paramref name="strategy" />.
     /// </typeparam>
-    /// <param name="source">The stream of inputs.</param>
+    /// <param name="sourceStream">The stream of inputs.</param>
     /// <param name="handleException">
     ///     Gets each fault of <paramref name="handler" />, and each exception that
     ///     has no caller. A throw from it ends the process.
@@ -95,10 +95,10 @@ public static partial class AsyncStreamExtensions
     ///     the send ends.
     /// </param>
     /// <param name="strategy">The control of calls that overlap.</param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked call.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked calls with a given input
     ///     value.
     /// </param>
@@ -107,45 +107,45 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked call.
-    ///     The default is <see cref="EqualityComparer{T}.Default" />.
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
+    ///     call. The default is <see cref="EqualityComparer{T}.Default" />.
     /// </param>
     /// <returns>
     ///     The status of the pipeline. A disposal of it stops the pipeline. Keep it.
     ///     When no code holds it, the next garbage collection stops the pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="handleException" />,
+    ///     <paramref name="sourceStream" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, or <paramref name="strategy" /> is null.
     /// </exception>
     public static AsyncListenStatus<TInput> ListenAsync<TInput, TStrategyInput>(
-        this Stream<TInput> source,
+        this Stream<TInput> sourceStream,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
         where TInput : TStrategyInput =>
-        source.ListenAsyncImpl(
+        sourceStream.ListenAsyncImpl(
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
             strategy: strategy,
             inputConverter: static v => v,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 
     /// <summary>
     ///     Runs <paramref name="handler" /> for each send of
-    ///     <paramref name="source" />, and <paramref name="strategy" /> selects the
-    ///     time of each call. Do not use a Listen handler that starts a Task for this
-    ///     work. Such a handler starts its Task in the transaction, and no code
-    ///     observes a fault of that Task.
+    ///     <paramref name="sourceStream" />, and <paramref name="strategy" />
+    ///     selects the time of each call. Do not use a Listen handler that starts a
+    ///     Task for this work. Such a handler starts its Task in the transaction,
+    ///     and no code observes a fault of that Task.
     ///     <para>
     ///         This is MapAsync with no results. Each other ListenAsync overload is
     ///         this overload with a fixed converter. Use this overload when the input
@@ -156,8 +156,8 @@ public static partial class AsyncStreamExtensions
     /// <typeparam name="TInput">
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="handler" />, the type in
-    ///     <see cref="AsyncListenStatus{TInput}.Items" />, and the type that
-    ///     <paramref name="cancelMatching" /> compares.
+    ///     <see cref="AsyncListenStatus{TInput}.ItemsCell" />, and the type that
+    ///     <paramref name="cancelMatchingStream" /> compares.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
     ///     The input type of <paramref name="strategy" />. The compiler infers it from
@@ -165,7 +165,7 @@ public static partial class AsyncStreamExtensions
     ///     to <typeparamref name="TInput" />, because
     ///     <paramref name="inputConverter" /> makes it explicitly.
     /// </typeparam>
-    /// <param name="source">
+    /// <param name="sourceStream">
     ///     The stream of inputs. The pipeline gives each send to
     ///     <paramref name="strategy" />, and the strategy starts it immediately or
     ///     makes it wait. After a disposal of the status, the pipeline ignores each
@@ -182,13 +182,13 @@ public static partial class AsyncStreamExtensions
     /// <param name="handler">
     ///     The asynchronous work for each input. The pipeline starts it after the
     ///     transaction of the send ends. Thus, its code before its first await does
-    ///     not run in a transaction. It receives a CancellationToken that
-    ///     combines the cancellation of this item with each token from the strategy.
-    ///     A handler that obeys that token lets <paramref name="cancelAll" />,
-    ///     <paramref name="cancelMatching" />, and a disposal stop work that started.
-    ///     An item that waits starts on the thread that ended an earlier item, usually
-    ///     a thread of the pool. Thus, the handler must not use a synchronization
-    ///     context that it captured. A handler that gives null and
+    ///     not run in a transaction. It receives a CancellationToken that combines
+    ///     the cancellation of this item with each token from the strategy. A
+    ///     handler that obeys that token lets <paramref name="cancelAllStream" />,
+    ///     <paramref name="cancelMatchingStream" />, and a disposal stop work that
+    ///     started. An item that waits starts on the thread that ended an earlier
+    ///     item, usually a thread of the pool. Thus, the handler must not use a
+    ///     synchronization context that it captured. A handler that gives null and
     ///     not a Task is a fault.
     /// </param>
     /// <param name="strategy">
@@ -201,17 +201,17 @@ public static partial class AsyncStreamExtensions
     ///     <typeparamref name="TStrategyInput" /> of <paramref name="strategy" />,
     ///     before the admission.
     /// </param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked call, Queued or Running.
     ///     The pipeline does not start a canceled Queued item at its turn. A
     ///     cancellation stops a Running call only if that call monitors its
     ///     CancellationToken.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked calls, Queued or Running,
     ///     whose input value is in the collection of that send, as
     ///     <paramref name="cancelMatchingComparer" /> compares them. The limits of
-    ///     <paramref name="cancelAll" /> also apply here.
+    ///     <paramref name="cancelAllStream" /> also apply here.
     /// </param>
     /// <param name="cancelOnDispose">
     ///     True when a disposal of the status also cancels each item that the
@@ -222,44 +222,44 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked call. The
-    ///     default is <see cref="EqualityComparer{T}.Default" />. It runs in the
-    ///     transaction of the send.
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
+    ///     call. The default is <see cref="EqualityComparer{T}.Default" />. It runs
+    ///     in the transaction of the send.
     /// </param>
     /// <returns>
-    ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunning is true while one
-    ///     call or more has the Running status. Items gives each tracked value with
-    ///     its status. Execute starts one call and gives a Task that ends with it.
-    ///     That Task also gets the fault of the call, and
+    ///     An <see cref="AsyncListenStatus{TInput}" />. IsRunningCell is true while
+    ///     one call or more has the Running status. ItemsCell gives each tracked value
+    ///     with its status. Execute starts one call and gives a Task that ends with
+    ///     it. That Task also gets the fault of the call, and
     ///     <paramref name="handleException" /> gets the fault too. A disposal of the
     ///     status stops the pipeline. Keep the status. When no code holds it, the next
-    ///     garbage collection stops the pipeline. A caller that reads only IsRunning
-    ///     can keep the status as an <see cref="AsyncListenStatus" />.
+    ///     garbage collection stops the pipeline. A caller that reads only
+    ///     IsRunningCell can keep the status as an <see cref="AsyncListenStatus" />.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="handleException" />,
+    ///     <paramref name="sourceStream" />, <paramref name="handleException" />,
     ///     <paramref name="handler" />, <paramref name="strategy" />, or
     ///     <paramref name="inputConverter" /> is null.
     /// </exception>
     public static AsyncListenStatus<TInput> ListenAsync<TInput, TStrategyInput>(
-        this Stream<TInput> source,
+        this Stream<TInput> sourceStream,
         Action<Exception> handleException,
         Func<TInput, CancellationToken, Task> handler,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null) =>
-        source.ListenAsyncImpl(
+        sourceStream.ListenAsyncImpl(
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             handler: handler,
             strategy: strategy,
             inputConverter: inputConverter,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
 }

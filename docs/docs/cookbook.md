@@ -128,7 +128,7 @@ returns until the firing arrives, because nothing else keeps your handler alive.
 
 ```csharp
 SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
-Stream<double> clickTimes = clicks.Snapshot(timers.Time, (_, t) => t);
+Stream<double> clickTimes = clicks.Snapshot(timers.TimeBehavior, (_, t) => t);
 ```
 
 See [Time and timers](time.md) for alarms and deterministic testing.
@@ -142,13 +142,13 @@ StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
 StreamSink<Exception> errors = Stream.CreateSink<Exception>();
 
 AsyncMapStatus<string> status = queries.Calm().MapAsync(
-    results: results,
-    errors: errors,
+    resultsStreamSink: results,
+    errorsStreamSink: errors,
     handleException: ReportUnhandled,
     operation: async (q, factory, token) => factory.FromValue(await SearchAsync(q, token)),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-Cell<bool> spinner = status.IsRunning;
+Cell<bool> spinner = status.IsRunningCell;
 ```
 
 `Calm` first so identical queries do not re-fire; `SwitchLatest` so only the newest request
@@ -181,7 +181,7 @@ MappedItems<AccountRowViewModel> rows = page.Map(
     onEvicted: static row => row.Dispose());
 ```
 
-Bind the view to `rows.Items`. The important part is that each row's bindings are built from
+Bind the view to `rows.ItemsCell`. The important part is that each row's bindings are built from
 `IdentityCell` and `StateCell` *inside* the projection, so every row follows its own item. That
 is what makes an edit reach the row it is about rather than the list: a deposit moves one
 balance while the other rows on the page, and the list itself, stay put.

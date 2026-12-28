@@ -29,9 +29,9 @@ public sealed class NullArgumentTests
 
         ArgumentNullException? e =
             // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
-            await Assert.That(() => factory.CreateTwoWay<int>(sink: null!)).ThrowsExactly<ArgumentNullException>();
+            await Assert.That(() => factory.CreateTwoWay<int>(cellSink: null!)).ThrowsExactly<ArgumentNullException>();
 
-        await Assert.That(e?.ParamName).IsEqualTo("sink");
+        await Assert.That(e?.ParamName).IsEqualTo("cellSink");
     }
 
     // The values of the types of this package, which the check cannot make itself.

@@ -364,7 +364,7 @@ type ``MapAsync Tests``() =
             // take more than 30 s.
             do! Expect.True(release.Join(TimeSpan.FromMinutes 5.0))
             do! Expect.Sequence([ 0..count ], received)
-            do! Expect.Equal(0, (status.Items |> sampleC).Count)
+            do! Expect.Equal(0, (status.ItemsCell |> sampleC).Count)
 
             status.Dispose()
             listener |> unlistenL
@@ -449,7 +449,7 @@ type ``MapAsync Tests``() =
             do! Expect.False(op.HasStarted "b")
 
             op.Release("a", "A")
-            waitUntil (fun () -> (status.Items |> sampleC).Count = 0)
+            waitUntil (fun () -> (status.ItemsCell |> sampleC).Count = 0)
 
             do! Expect.Sequence([ "A" ], received)
 
@@ -738,7 +738,7 @@ type ``MapAsync Tests``() =
 
             do! Expect.True(received.IsEmpty, "A canceled outcome must never be published.")
             do! Expect.True(executed.IsCanceled)
-            do! Expect.Equal(0, (status.Items |> sampleC).Count)
+            do! Expect.Equal(0, (status.ItemsCell |> sampleC).Count)
 
             status.Dispose()
             listener |> unlistenL
@@ -813,11 +813,11 @@ type ``MapAsync Tests``() =
             waitUntil (fun () -> op.HasStarted "a" && op.HasStarted "B")
 
             cancelMatchingStreamSink |> sendS ([| "b" |] :> IReadOnlyCollection<string>)
-            waitUntil (fun () -> status.Items |> sampleC |> Seq.exists (fun item -> item.Value = "B") |> not)
+            waitUntil (fun () -> status.ItemsCell |> sampleC |> Seq.exists (fun item -> item.Value = "B") |> not)
 
             op.Release("a", "A")
             op.Release("B", "B")
-            waitUntil (fun () -> status.Items |> sampleC |> Seq.isEmpty)
+            waitUntil (fun () -> status.ItemsCell |> sampleC |> Seq.isEmpty)
             do! Expect.Sequence([ "A" ], received)
 
             status.Dispose()
@@ -917,7 +917,7 @@ type ``MapAsync Tests``() =
         }
 
     [<Test>]
-    member _.``Items and IsRunning reflect queued and running status``() =
+    member _.``ItemsCell and IsRunningCell reflect queued and running status``() =
         task {
             let sourceStreamSink = sinkS<string>()
             let resultsStreamSink = sinkS<string>()
@@ -928,23 +928,23 @@ type ``MapAsync Tests``() =
                 sourceStreamSink
                 |> mapAsync resultsStreamSink errorsStreamSink unexpected op.Operation (queueStrategy ()) None None true
 
-            do! Expect.False(status.IsRunning |> sampleC)
-            do! Expect.Equal(0, (status.Items |> sampleC).Count)
+            do! Expect.False(status.IsRunningCell |> sampleC)
+            do! Expect.Equal(0, (status.ItemsCell |> sampleC).Count)
 
             sourceStreamSink |> sendS "a"
             sourceStreamSink |> sendS "b"
             waitUntil (fun () -> op.HasStarted "a")
-            waitUntil (fun () -> status.IsRunning |> sampleC)
+            waitUntil (fun () -> status.IsRunningCell |> sampleC)
 
-            let items = status.Items |> sampleC
+            let items = status.ItemsCell |> sampleC
             do! Expect.Equal(2, items.Count)
 
             op.Release("a", "A")
             waitUntil (fun () -> op.HasStarted "b")
             op.Release("b", "B")
 
-            waitUntil (fun () -> (status.Items |> sampleC).Count = 0)
-            do! Expect.False(status.IsRunning |> sampleC)
+            waitUntil (fun () -> (status.ItemsCell |> sampleC).Count = 0)
+            do! Expect.False(status.IsRunningCell |> sampleC)
 
             status.Dispose()
         }
@@ -1108,7 +1108,7 @@ type ``MapAsync Tests``() =
             do! Expect.Equal(TaskStatus.RanToCompletion, task.Status)
             do! Expect.Equal(None, task.Result)
             do! Expect.True(started.IsEmpty, "A cell that holds None puts no value into the pipeline.")
-            do! Expect.Equal(0, (status.Items |> sampleC).Count)
+            do! Expect.Equal(0, (status.ItemsCell |> sampleC).Count)
 
             status.Dispose()
         }
@@ -1354,8 +1354,8 @@ type ``MapAsync Tests``() =
             errorsListener |> unlistenL
         }
 
-    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end fail,
-    // and the item stays in Items.
+    // A listener on ItemsCell throws while the item leaves ItemsCell. Thus, the two transactions of the end fail,
+    // and the item stays in ItemsCell.
     [<Test>]
     member _.``Execute fails with a MapAsyncEndNotRecordedException when both transactions of the end fail``() =
         task {
@@ -1382,7 +1382,7 @@ type ``MapAsync Tests``() =
             let errorsListener = errorsStreamSink |> listenS reported.Enqueue
 
             let itemsListener =
-                status.Items
+                status.ItemsCell
                 |> updatesC
                 |> listenS (fun items ->
                     if Volatile.Read(&failing) && items.Count = 0 then
@@ -1403,7 +1403,7 @@ type ``MapAsync Tests``() =
                 do! Expect.Same(notRecorded.Report, notRecorded.InnerException)
             | other -> failwith $"The task got {other.GetType()}, and not MapAsyncEndNotRecordedException."
 
-            do! Expect.Equal(1, (status.Items |> sampleC).Count)
+            do! Expect.Equal(1, (status.ItemsCell |> sampleC).Count)
 
             Volatile.Write(&failing, false)
             status.Dispose()
