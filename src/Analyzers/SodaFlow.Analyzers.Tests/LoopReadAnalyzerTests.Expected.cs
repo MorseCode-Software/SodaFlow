@@ -9305,6 +9305,9 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
-            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["G105MapStatesFunctionReads"] = ["SF1001"],
+            ["G105MapStatesFunctionReturnsALinkedCell"] = ["SF1002"],
+            ["G105MapStatesNamedFunctionReturnsALinkedCell"] = ["SF1002"]
         };
 }

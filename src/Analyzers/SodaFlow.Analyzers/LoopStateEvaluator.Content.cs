@@ -38,6 +38,40 @@ internal sealed partial class LoopStateEvaluator
         && this.region.Symbols.CanHoldState(type: result.TypeArguments[0], compilation: this.region.Assembly);
 
     /// <summary>
+    ///     True when an operator gives a collection whose states can hold a state
+    ///     of the graph, as a collection of cells does.
+    /// </summary>
+    private bool HoldsStates(IMethodSymbol method) =>
+        method.ReturnType is INamedTypeSymbol { Name: "ReactiveCollection", TypeArguments: { Length: 3 } types }
+        && this.region.Symbols.CanHoldState(type: types[2], compilation: this.region.Assembly);
+
+    /// <summary>
+    ///     The state of what the function that makes the states of a collection
+    ///     returns. An operator can have a different function before it, thus the
+    ///     name of the parameter finds it.
+    /// </summary>
+    private LoopState StatesOfTheFunction(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        LoopState given)
+    {
+        AnonymousFunctionExpressionSyntax? lambda =
+            invocation.ArgumentList.Arguments
+                .Where((argument, position) =>
+                    ParameterFor(method: method, argument: argument, position: position)?.Name is "f" or "select")
+                .Select(static argument => argument.Expression)
+                .OfType<AnonymousFunctionExpressionSyntax>()
+                .FirstOrDefault();
+
+        // Each parameter gets a part of an item, or the item.
+        ImmutableArray<LoopState> parameters = ImmutableArray.Create(item1: given, item2: given, item3: given);
+
+        return lambda == null
+            ? this.ResultOfANamedFunction(invocation: invocation, method: method, given: parameters)
+            : this.EvalLambdaResult(lambda: lambda, boundParameters: parameters);
+    }
+
+    /// <summary>
     ///     The state of what the function of a lift returns. Each parameter has
     ///     the content of its input: the receiver first, and then each argument.
     /// </summary>
