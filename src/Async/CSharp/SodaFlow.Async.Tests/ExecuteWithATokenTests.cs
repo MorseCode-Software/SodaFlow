@@ -500,7 +500,7 @@ public sealed class ExecuteWithATokenTests
             // IAsyncDisposable from .NET Core 3.0, and this compiles for net472 as well.
             using CancellationTokenRegistration registration = token.Register(() => canceled.TrySetCanceled(token));
 
-            Task<int> first = await Task.WhenAny(task1: this.gate.Task, task2: canceled.Task).ConfigureAwait(false);
+            Task<int> first = await Task.WhenAny(tasks: [this.gate.Task, canceled.Task]).ConfigureAwait(false);
 
             return await first.ConfigureAwait(false);
         }
