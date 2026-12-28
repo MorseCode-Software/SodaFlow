@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using SodaFlow.Bindable.ObjectModel;
@@ -16,7 +17,10 @@ public enum Side
     Left,
     Right,
     Control,
-    ControlReset
+    ControlReset,
+
+    /// <summary>The left side, with a selected value whose graph refuses a null for a row that stays.</summary>
+    Keep
 }
 
 /// <summary>The instruments that a UI head gives the probe. Each member runs on the UI thread.</summary>
@@ -69,6 +73,12 @@ public interface IProbeHost
     (int Made, int Prepared) Containers(Side side);
 
     void ResetContainers();
+
+    /// <summary>The SelectionChanged events of the list box since the reset of the containers.</summary>
+    int SelectionChanges(Side side);
+
+    /// <summary>Runs at each SelectionChanged of a list box, with the item that it selects now.</summary>
+    Action<object?>? SelectionChangedHook { get; set; }
 
     /// <summary>Scrolls so that the row at the index is the first row on screen.</summary>
     void ScrollToIndex(Side side, int index);

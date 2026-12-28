@@ -107,7 +107,7 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
                     {
                         await this.RunPartAsync(action, part, side, factory, meter, report);
                     }
-                    catch (Exception e) when (side is Side.Control or Side.ControlReset)
+                    catch (Exception e) when (side is Side.Control or Side.ControlReset or Side.Keep)
                     {
                         report.Control($"A{action.Number} {side} {part.Name}", "threw " + e, string.Empty);
                         host.Unbind();
@@ -146,7 +146,7 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
         JobMeter meter,
         ProbeReport report)
     {
-        using Scenario scenario = new(factory, part.Rows, part.Shape);
+        using Scenario scenario = new(factory, part.Rows, part.Shape, keepsSelection: side == Side.Keep);
         scenario.KeepOnly(side);
         ControlCollection? control = null;
 
@@ -211,6 +211,17 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
             long bytesBefore = Allocation.Now();
             Stopwatch stopwatch = Stopwatch.StartNew();
 
+            // On the side that keeps the selection: each write of the selected item into the graph, and each
+            // SelectionChanged of the box with the job that it came in. Two changes in one job show no flash.
+            List<string> keepLog = [];
+            using IListener? editsListener = side == Side.Keep
+                ? scenario.SelectedEditsStreamSink.Listen(edit => keepLog.Add($"write {edit?.ToString() ?? "null"}"))
+                : null;
+
+            host.SelectionChangedHook = side == Side.Keep
+                ? item => keepLog.Add($"SelectionChanged to {item?.ToString() ?? "null"} in job {meter.Jobs + 1}")
+                : null;
+
             EventCheck check = await step.Act(context);
             await host.IdleAsync();
 
@@ -231,6 +242,10 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
                 + $"{Kept(selectionKept)}, {(checksFocus ? $"focus {Kept(focusKept)}, text {Kept(textKept)}" : "focus not checked")}; "
                 + $"offset {offsetBefore:0.#} -> "
                 + $"{host.ScrollOffset(side):0.#}, first row {firstBefore} -> {host.FirstVisibleItem(side)}"
+                + $"; selection changes {host.SelectionChanges(side)}"
+                + (side == Side.Keep
+                    ? $"; the cell holds {scenario.SelectedCell.Sample()?.ToString() ?? "null"}; [{string.Join(", ", keepLog)}]"
+                    : string.Empty)
                 + (context.Notes.Count == 0 ? string.Empty : "; " + string.Join("; ", context.Notes));
 
             string? failure = host.Errors != errors ? "error: " + host.LastError : null;
@@ -248,11 +263,14 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
                     ?? (made > step.MostMade ? $"made {made} containers, more than {step.MostMade}" : null)
                     ?? (step.MostPrepared >= 0 && prepared > step.MostPrepared ? $"prepared {prepared} containers" : null)
                     ?? (step.KeepsSelection && !selectionKept ? "the selection was lost" : null)
+                    ?? (side == Side.Keep && context.Selected != null && !ReferenceEquals(scenario.SelectedCell.Sample(), context.Selected)
+                        ? "the cell lost the selection"
+                        : null)
                     ?? (checksFocus && step.KeepsFocus && !focusKept ? "the focus was lost" : null)
                     ?? (checksFocus && step.KeepsText && !textKept ? "the typed text was lost" : null);
             }
 
-            if (control != null)
+            if (control != null || side == Side.Keep)
             {
                 report.Control($"A{action.Number} {side} {part.Name}, {step.Name}", failure, numbers);
             }
@@ -441,6 +459,11 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
         if (action.Number == 3)
         {
             yield return Side.ControlReset;
+        }
+
+        if (action.Number is 3 or 5)
+        {
+            yield return Side.Keep;
         }
     }
 

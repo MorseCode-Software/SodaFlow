@@ -31,7 +31,7 @@ public sealed class ProbeReport
 
     /// <summary>A line of a control, which counts toward no result.</summary>
     public void Control(string name, string? wouldFail, string numbers) =>
-        this.Line($"CONTROL {name}: {(wouldFail == null ? "as the left side expects" : wouldFail)} | {numbers}");
+        this.Line($"{(name.Contains(" Keep ") ? "KEEP" : "CONTROL")} {name}: {(wouldFail == null ? "as the left side expects" : wouldFail)} | {numbers}");
 
     public void Result(string name, string? failure, string numbers)
     {

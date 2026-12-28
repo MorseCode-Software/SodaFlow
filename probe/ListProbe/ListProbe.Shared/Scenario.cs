@@ -40,7 +40,7 @@ public sealed class Scenario : IDisposable
     private readonly NotifyCollectionChangedEventHandler logHandler;
     private int nextKey;
 
-    public Scenario(IBindableFactory factory, int count, ViewShape shape)
+    public Scenario(IBindableFactory factory, int count, ViewShape shape, bool keepsSelection = false)
     {
         this.nextKey = count + 1;
 
@@ -78,7 +78,28 @@ public sealed class Scenario : IDisposable
         this.RowsList = view.Map(project: static key => new RowViewModel(key), onEvicted: row => this.Evicted?.Invoke(row));
         this.Rows = factory.CreateList(this.RowsList);
         this.RowsValue = factory.CreateOneWay(this.RowsList.ItemsCell);
-        this.SelectedValue = factory.CreateTwoWay(this.SelectedCellSink);
+        if (keepsSelection)
+        {
+            // An edit of null keeps the selected row while that row is still a key of the view. A list box
+            // that loses its selection at a move writes null, and the graph refuses it. The binding then puts
+            // the row back. Each other edit is taken, also a null after the row left the view.
+            Cell<RowViewModel?> selectedCell =
+                this.SelectedEditsStreamSink
+                    .Snapshot(view.KeysCell, static (edit, keys) => (Edit: edit, Keys: keys))
+                    .Accum<(RowViewModel? Edit, OrderedKeys<int, int, RowState> Keys), RowViewModel?>(
+                        initialState: null,
+                        f: static (pair, current) =>
+                            pair.Edit == null && current != null && pair.Keys.Contains(current.Key) ? current : pair.Edit);
+
+            this.SelectedCell = selectedCell;
+            this.SelectedValue = factory.CreateTwoWay(cell: selectedCell, editsStreamSink: this.SelectedEditsStreamSink);
+        }
+        else
+        {
+            this.SelectedCell = this.SelectedCellSink;
+            this.SelectedValue = factory.CreateTwoWay(this.SelectedCellSink);
+        }
+
         this.logHandler = this.OnCollectionChanged;
         this.Rows.CollectionChanged += this.logHandler;
         this.RowsValue.PropertyChanged += (_, _) => this.Log.Add("Value");
@@ -99,6 +120,12 @@ public sealed class Scenario : IDisposable
     public CellSink<int> OffsetCellSink { get; } = Cell.CreateSink(0);
 
     public CellSink<RowViewModel?> SelectedCellSink { get; } = Cell.CreateSink<RowViewModel?>(null);
+
+    /// <summary>The writes of the selected item, for the scenario that keeps the selection.</summary>
+    public StreamSink<RowViewModel?> SelectedEditsStreamSink { get; } = Stream.CreateSink<RowViewModel?>();
+
+    /// <summary>The selected item that the graph holds.</summary>
+    public Cell<RowViewModel?> SelectedCell { get; }
 
     public MappedItems<RowViewModel> RowsList { get; }
 

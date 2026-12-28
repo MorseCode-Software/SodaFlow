@@ -89,7 +89,7 @@ public sealed class WpfProbeHost : IProbeHost
         this.Unbind();
         CountingListBox box = this.Box(side);
 
-        if (side == Side.Left)
+        if (side != Side.Right)
         {
             box.ItemsSource = scenario.Rows;
         }
@@ -181,6 +181,19 @@ public sealed class WpfProbeHost : IProbeHost
         {
             box.Made = 0;
             box.Prepared = 0;
+            box.SelectionChanges = 0;
+        }
+    }
+
+    public int SelectionChanges(Side side) => this.Box(side).SelectionChanges;
+
+    public Action<object?>? SelectionChangedHook
+    {
+        get => this.left.Changed;
+        set
+        {
+            this.left.Changed = value;
+            this.right.Changed = value;
         }
     }
 

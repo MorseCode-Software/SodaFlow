@@ -48,6 +48,14 @@ At the end the app writes a summary file and exits. The first argument is the pa
 goes to the current directory. `--timeout-minutes=N` sets the watchdog (default 10 minutes; a headless Avalonia run
 took 11 seconds in a Linux container).
 
+Actions 3 and 5 also run on `Keep`: the left side, with a selected value whose graph refuses a write of null while
+the selected row is still a key of the view (`CreateTwoWay(cell: selectedCell, editsStreamSink: ...)`, with an
+`Accum` over the writes and a snapshot of `KeysCell`). Its lines start with `KEEP`, count toward no result, and give
+each write of the selected item and each `SelectionChanged` of the box with the job that it came in. In a headless
+Avalonia run, `Keep` kept the selection where the left side lost it (action 3, the selected row; action 5, 50 rows):
+the box wrote null in the job of the list, the graph refused it, and the binding selected the row again in the next
+job.
+
 ### Exit codes
 
 | Code | Meaning |
