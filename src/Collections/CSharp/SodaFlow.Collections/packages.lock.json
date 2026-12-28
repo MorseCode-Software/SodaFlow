@@ -165,53 +165,6 @@
         "type": "Project"
       }
     },
-    "net6.0": {
-      "JetBrains.Annotations": {
-        "type": "Direct",
-        "requested": "[2026.2.0, )",
-        "resolved": "2026.2.0",
-        "contentHash": "drvAEaI7Xf4wU6dx4UTB9MoZWXZlraaQ0qoeThPQ411FxNhId7QdUTukIC9I8aUHP0ycAaGwZNKqSvfOZQvUlg=="
-      },
-      "MinVer": {
-        "type": "Direct",
-        "requested": "[8.0.0, )",
-        "resolved": "8.0.0",
-        "contentHash": "AJy/KVjXgUbgjf6HiI8wAk4DSSq0SCmvXQF8aU6IB+pnIQq+YJvofvMczug2hqO8yEvnQY557ryew66KPpyCsA=="
-      },
-      "System.Collections.Immutable": {
-        "type": "Transitive",
-        "resolved": "8.0.0",
-        "contentHash": "AurL6Y5BA1WotzlEvVaIDpqzpIPvYnnldxru8oXJU2yFxFUy3+pNXjXd1ymO+RA0rq0+590Q8gaz2l3Sr7fmqg==",
-        "dependencies": {
-          "System.Runtime.CompilerServices.Unsafe": "6.0.0"
-        }
-      },
-      "System.Runtime.CompilerServices.Unsafe": {
-        "type": "Transitive",
-        "resolved": "6.0.0",
-        "contentHash": "/iUeP3tq1S0XdNNoMz5C9twLSrM/TH+qElHkXWaPvuNOt+99G75NrV0OS2EqHx5wMN7popYjpc8oTjC1y16DLg=="
-      },
-      "sodaflow": {
-        "type": "Project",
-        "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "SodaFlow.Functional": "[1.0.0, )"
-        }
-      },
-      "SodaFlow.Collections.Core": {
-        "type": "Project",
-        "dependencies": {
-          "SodaFlow.Core": "[1.0.0, )",
-          "System.Collections.Immutable": "[8.0.0, )"
-        }
-      },
-      "sodaflow.core": {
-        "type": "Project"
-      },
-      "sodaflow.functional": {
-        "type": "Project"
-      }
-    },
     "net8.0": {
       "JetBrains.Annotations": {
         "type": "Direct",

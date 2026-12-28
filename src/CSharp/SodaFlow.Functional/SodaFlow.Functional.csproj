@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;netstandard2.0</TargetFrameworks>
         <!--
             Nullable annotations are missing from the net472 and netstandard2.0 reference assemblies,
-            which is why a few calls carry a suppression that reads as unnecessary against net6.0
-            alone. EqualityComparer<T>.Equals is the one to know: on net6.0 it is annotated to accept
+            which is why a few calls carry a suppression that reads as unnecessary against net8.0
+            alone. EqualityComparer<T>.Equals is the one to know: on net8.0 it is annotated to accept
             nulls, on the other two it is not annotated at all, so the equality operators in Either.cs
             suppress at every one of them.
         -->

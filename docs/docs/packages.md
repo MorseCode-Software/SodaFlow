@@ -114,8 +114,9 @@ errors fails on. To move a project from the 5.x packages, see
 
 ## Supported frameworks
 
-Every package multi-targets `net472`, `net6.0`, `net8.0`, and `netstandard2.0`. A project on .NET 8
-or later gets the `net8.0` build, and a project on .NET 6 or .NET 7 gets the `net6.0` build.
+Every package multi-targets `net472`, `net8.0`, and `netstandard2.0`. A project on .NET 8 or later
+gets the `net8.0` build, and a project on .NET 6 or .NET 7 gets the `netstandard2.0` build. Up to
+version 6.x, the packages also had a `net6.0` build, with the same API.
 
 ### Trimming and native AOT
 

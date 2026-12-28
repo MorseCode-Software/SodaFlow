@@ -140,8 +140,9 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 6.0 for the same reason as in build.yml: the library projects restore a net6.0 target,
-          # and their lock files have no reference pack for it.
+          # 6.0 as in build.yml. Up to 6.x, the library projects restored a net6.0 target, and their
+          # lock files had no reference pack for it. Since 7.0.0 they have no net6.0 target, thus
+          # this job can need it no longer. Dropping it means proving that first, in a run here.
           dotnet-version: 6.0.x
           global-json-file: global.json
           cache: true
