@@ -62,17 +62,17 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
                 {
                 } name
                 || Member(model: model, name: name, cancellation: cancellation) is not { } member
-                || MemberRenames.NewName(member) is not { } newName
-                || member.ContainingType.GetMembers(newName).IsEmpty)
+                || MemberRenames.RowOf(member) is not { } row
+                || member.ContainingType.GetMembers(row.NewName).IsEmpty)
             {
                 continue;
             }
 
             context.RegisterCodeFix(
                 action: CodeAction.Create(
-                    title: $"Use {newName}",
+                    title: row.Title,
                     createChangedDocument: _ =>
-                        Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
+                        Task.FromResult(Rename(document: document, root: root, name: name, newName: row.NewName)),
                     equivalenceKey: Key),
                 diagnostic: diagnostic);
         }

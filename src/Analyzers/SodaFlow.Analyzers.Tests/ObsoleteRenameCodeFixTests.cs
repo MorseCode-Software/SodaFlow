@@ -119,7 +119,7 @@ internal sealed class ObsoleteRenameCodeFixTests
 
     // The provider does not touch an obsolete member of other code.
     // The row names AsyncListenStatus, which declares IsRunning, and the call goes through the
-    // derived type. The test checks only the name: IsRunningCell can fire less often.
+    // derived type. IsRunningCell updates less often, and the title says so.
     [Test]
     public async Task AnObsoleteNameThroughADerivedTypeBecomesTheNewName()
     {
@@ -135,7 +135,7 @@ internal sealed class ObsoleteRenameCodeFixTests
             }
             """);
 
-        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell"]);
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell (updates only when the value changes)"]);
         await Assert.That(offers[0].Result).Contains("=> status.IsRunningCell;");
     }
 
