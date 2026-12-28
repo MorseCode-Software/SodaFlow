@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace SodaFlow.Collections;
 
@@ -879,6 +880,226 @@ internal static class CollectionViewUtility
                     return UnitInternal.Value;
                 },
                 state: releasesStreamSink));
+
+    #endregion
+
+    #region Group
+
+    /// <summary>
+    ///     A view of the members of one group, in the order of the upstream. See
+    ///     <see cref="GroupIndex{TGroup,TKey,TIdentity,TState}" />.
+    /// </summary>
+    /// <typeparam name="TGroup">The type of the groups.</typeparam>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="transaction">The transaction of the construction.</param>
+    /// <param name="upstream">The collection with the groups.</param>
+    /// <param name="groupSelector">Gives the group of an item.</param>
+    /// <param name="inputStream">
+    ///     The changes that name the group of the view, and the new values of
+    ///     <paramref name="groupCell" />. It can give more changes.
+    /// </param>
+    /// <param name="groupCell">The group of the view, or nothing for an empty view.</param>
+    /// <param name="membersCell">The members of each group.</param>
+    internal static ReactiveCollection<TKey, TIdentity, TState> CreateGroupView<TGroup, TKey, TIdentity, TState>(
+        TransactionInternal transaction,
+        ReactiveCollection<TKey, TIdentity, TState> upstream,
+        GroupSelector<TGroup, TIdentity, TState> groupSelector,
+        Stream<GroupInput<TGroup, TKey, TIdentity, TState>> inputStream,
+        Cell<MaybeInternal<TGroup>> groupCell,
+        Cell<ImmutableDictionary<TGroup, ImmutableHashSet<TKey>>> membersCell)
+        where TGroup : notnull
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
+            LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
+                transaction: transaction,
+                state: (
+                    Upstream: upstream,
+                    GroupSelector: groupSelector,
+                    InputStream: inputStream,
+                    GroupCell: groupCell,
+                    MembersCell: membersCell),
+                f: static (stateLoopCell, state) =>
+                {
+                    (ReactiveCollection<TKey, TIdentity, TState> upstream,
+                        GroupSelector<TGroup, TIdentity, TState> groupSelector,
+                        Stream<GroupInput<TGroup, TKey, TIdentity, TState>> inputStream,
+                        Cell<MaybeInternal<TGroup>> groupCell,
+                        Cell<ImmutableDictionary<TGroup, ImmutableHashSet<TKey>>> membersCell) = state;
+
+                    // The store and not the snapshot of the stage above, as in BuildStage.
+                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> storeSnapshotCell = upstream.Root.SnapshotCell;
+
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
+                        inputStream
+                            .SnapshotImpl(
+                                firstBehavior: stateLoopCell,
+                                secondBehavior: groupCell,
+                                thirdBehavior: upstream.CurrentKeysCell,
+                                fourthBehavior: storeSnapshotCell,
+                                fifthBehavior: membersCell,
+                                f: (input, state, groupBefore, upstreamKeysBefore, snapshotBefore, membersBefore) =>
+                                    ProcessGroup(
+                                        groupSelector: groupSelector,
+                                        input: input,
+                                        state: state,
+                                        groupBefore: groupBefore,
+                                        upstreamKeysBefore: upstreamKeysBefore,
+                                        snapshotBefore: snapshotBefore,
+                                        membersBefore: membersBefore))
+                            .FilterSomeInternal();
+
+                    Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
+                        resultsStream
+                            .MapImpl(static result => result.Keys)
+                            .HoldLazyImpl(
+                                LazySampleInternal.LiftImpl(
+                                    sample1: groupCell.SampleLazyImpl(),
+                                    sample2: upstream.CurrentKeysCell.SampleLazyImpl(),
+                                    sample3: storeSnapshotCell.SampleLazyImpl(),
+                                    sample4: membersCell.SampleLazyImpl(),
+                                    f: static (group, upstreamKeys, snapshot, members) =>
+                                        RebuildGroup(
+                                            group: group,
+                                            upstreamKeys: upstreamKeys,
+                                            snapshot: snapshot,
+                                            members: members)));
+
+                    return (Cell: keysCell, Captures: resultsStream);
+                });
+
+        return new ViewStage<TKey, TIdentity, TState>(
+            source: upstream,
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            currentKeysCell: keysCell,
+            snapshotCell: () =>
+                TransactionInternal.Apply(
+                    code: static (_, _, state) =>
+                        state.Upstream.SnapshotCell.LiftImpl(
+                            secondCell: state.KeysCell,
+                            f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
+                    state: (Upstream: upstream, KeysCell: keysCell)),
+            keyChangesStream: ToChangesStream(resultsStream));
+    }
+
+    private static OrderedKeys<TKey, TIdentity, TState> RebuildGroup<TGroup, TKey, TIdentity, TState>(
+        MaybeInternal<TGroup> group,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot,
+        ImmutableDictionary<TGroup, ImmutableHashSet<TKey>> members)
+        where TGroup : notnull
+        where TKey : notnull
+        where TIdentity : notnull =>
+        FileAll(
+            order: upstreamKeys.Order,
+            keys: group.TryGetValue(out TGroup value)
+                && members.TryGet(key: value, value: out ImmutableHashSet<TKey>? membersOfTheGroup)
+                    ? membersOfTheGroup
+                    : [],
+            snapshot: snapshot);
+
+    private static MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>
+        ProcessGroup<TGroup, TKey, TIdentity, TState>(
+            GroupSelector<TGroup, TIdentity, TState> groupSelector,
+            GroupInput<TGroup, TKey, TIdentity, TState> input,
+            OrderedKeys<TKey, TIdentity, TState> state,
+            MaybeInternal<TGroup> groupBefore,
+            OrderedKeys<TKey, TIdentity, TState> upstreamKeysBefore,
+            CollectionSnapshot<TKey, TIdentity, TState> snapshotBefore,
+            ImmutableDictionary<TGroup, ImmutableHashSet<TKey>> membersBefore)
+        where TGroup : notnull
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        bool hasChange = input.Change.TryGetValue(out GroupedChange<TGroup, TKey, TIdentity, TState> grouped);
+        CollectionViewChange<TKey, TIdentity, TState>? change = hasChange ? grouped.Change : null;
+        MaybeInternal<TGroup> group = input.Group.TryGetValue(out MaybeInternal<TGroup> newGroup) ? newGroup : groupBefore;
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot = change?.After ?? snapshotBefore;
+        bool hasGroup = group.TryGetValue(out TGroup value);
+        bool hadGroup = groupBefore.TryGetValue(out TGroup valueBefore);
+
+        bool isSameGroup =
+            hasGroup == hadGroup && (!hasGroup || groupSelector.EqualityComparer.Equals(x: value, y: valueBefore));
+
+        if (!isSameGroup || change is { IsReset: true, ReordersOnly: false })
+        {
+            return Rebuild();
+        }
+
+        // With no group, the view is empty and stays empty.
+        if (change is null || !hasGroup)
+        {
+            return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None;
+        }
+
+        if (change.IsReset)
+        {
+            return CreateReset(keys: ReorderFilter(state: state, change: change), reordersOnly: true);
+        }
+
+        if (!grouped.Operations.TryGetValue(key: value, value: out List<ViewOperation<TKey>>? operations))
+        {
+            return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None;
+        }
+
+        MaybeInternal<StageOutcome<TKey, TIdentity, TState>> outcome =
+            ProcessFilter(
+                predicate: (identity, itemState) =>
+                    groupSelector.EqualityComparer.Equals(x: groupSelector.GroupOf(identity: identity, state: itemState), y: value),
+                state: state,
+                change: new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: change.Before,
+                    after: change.After,
+                    keys: change.Keys,
+                    operations: operations,
+                    isReset: false,
+                    movesKeys: change.MovesKeys,
+                    changesMembership: change.ChangesMembership,
+                    reordersOnly: false,
+                    edit: change.Edit));
+
+        return outcome.TryGetValue(out StageOutcome<TKey, TIdentity, TState> stageOutcome)
+            ? MaybeInternal.Some(
+                new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: snapshotBefore.ScopedTo(state),
+                    after: snapshot.ScopedTo(stageOutcome.Keys),
+                    keys: stageOutcome.Keys,
+                    operations: stageOutcome.Operations,
+                    isReset: false,
+                    movesKeys: stageOutcome.MovesKeys,
+                    changesMembership: stageOutcome.ChangesMembership,
+                    reordersOnly: false,
+                    edit: change.Edit))
+            : Rebuild();
+
+        MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> Rebuild() =>
+            CreateReset(
+                keys: RebuildGroup(
+                    group: group,
+                    upstreamKeys: change?.Keys ?? upstreamKeysBefore,
+                    snapshot: snapshot,
+                    members: hasChange ? grouped.Members : membersBefore),
+                reordersOnly: false);
+
+        MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> CreateReset(
+            OrderedKeys<TKey, TIdentity, TState> keys,
+            bool reordersOnly) =>
+            MaybeInternal.Some(
+                new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: snapshotBefore.ScopedTo(state),
+                    after: snapshot.ScopedTo(keys),
+                    keys: keys,
+                    operations: [],
+                    isReset: true,
+                    movesKeys: true,
+                    changesMembership: !reordersOnly,
+                    reordersOnly: reordersOnly,
+                    edit: change?.Edit));
+    }
 
     #endregion
 
