@@ -155,7 +155,7 @@ internal sealed class ObsoleteRenameCodeFixTests
             }
             """);
 
-        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell"]);
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell (updates only when the value changes)"]);
         await Assert.That(offers[0].Result).Contains("=> status.IsRunningCell;");
     }
 
