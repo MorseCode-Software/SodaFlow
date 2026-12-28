@@ -39,6 +39,45 @@ public sealed class ListenFailureTests
         await Assert.That(others).IsEquivalentTo(expected: [10, 20, 30], ordering: CollectionOrdering.Matching);
     }
 
+    // A stream listen throws when the link of its inputs throws. Here, the switch links again, and
+    // the function of its selector throws. The call then stops the link that it made, and the
+    // handler never runs. The link of the node already took the target out, thus the stop of a
+    // link that did not link must do nothing.
+    [Test]
+    public async Task AStreamListenWhoseLinkThrowsLeavesNoLink()
+    {
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        CellSink<int> keyCellSink = Cell.CreateSink(0);
+        bool selectorThrows = false;
+        int calls = 0;
+        List<int> seen = [];
+
+        Stream<int> switchedStream = keyCellSink.Map(Stream<int> (_) =>
+                // ReSharper disable once AccessToModifiedClosure - The test sets it between transactions on purpose.
+                selectorThrows ? throw new InvalidOperationException("selector") : sourceStreamSink)
+            .SwitchS();
+
+        // A firing with no listener unlinks the switch. The new key then makes the value of the
+        // selector stale, thus the link of the switch runs the function of the selector.
+        sourceStreamSink.Send(0);
+        selectorThrows = true;
+        keyCellSink.Send(1);
+
+        await Assert.That(() => switchedStream.Listen(_ => calls++))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("selector");
+
+        selectorThrows = false;
+        keyCellSink.Send(2);
+
+        using IListener listener = switchedStream.Listen(seen.Add);
+
+        sourceStreamSink.Send(5);
+
+        await Assert.That(calls).IsEqualTo(0);
+        await Assert.That(seen).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+    }
+
     // The post function runs after the commit, as an after-last action. Its throw comes out of the
     // call after the transaction committed.
     [Test]
