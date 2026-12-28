@@ -58,7 +58,6 @@
         <Compile Include="GenerationalRegistry.cs"/>
         <Compile Include="IAfterFailure.cs"/>
         <Compile Include="InputCapture.cs"/>
-        <Compile Include="ISplitItems.cs"/>
         <Compile Include="ITimerSystemImplementationInternal.cs"/>
         <Compile Include="KeepListenersAlive.cs"/>
         <Compile Include="LazySample.cs"/>
@@ -83,6 +82,7 @@
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
+        <Compile Include="SplitItems.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamAction.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>

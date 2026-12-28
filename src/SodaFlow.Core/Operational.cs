@@ -49,7 +49,7 @@ internal static class OperationalInternal
         private readonly Stream<T> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, T value) =>
-            transaction.Split(index: 0, items: new SplitItems<T>(outStream: this.outStream, first: value, rest: null));
+            transaction.Split(index: 0, items: new CollectionItems<T>(outStream: this.outStream, first: value, rest: null));
     }
 
     private sealed class SplitAction<T, TCollection>(in Stream<T> outStream) : StreamAction<TCollection>
@@ -87,7 +87,7 @@ internal static class OperationalInternal
                 while (enumerator.MoveNext());
             }
 
-            SplitItems<T> items = new(outStream: this.outStream, first: first, rest: rest);
+            CollectionItems<T> items = new(outStream: this.outStream, first: first, rest: rest);
 
             // The transaction gets the items after the collection gives them all. A throw from the
             // collection then fails the transaction, and that drops the items that it had.
@@ -112,13 +112,13 @@ internal static class OperationalInternal
 
     // The items of one firing of a split, or the value of one firing of a defer. The first item is a
     // field, thus a split of one item and a defer allocate no array.
-    private sealed class SplitItems<T>(in Stream<T> outStream, in T first, in T[]? rest) : ISplitItems
+    private sealed class CollectionItems<T>(in Stream<T> outStream, in T first, in T[]? rest) : SplitItems
     {
         private readonly T first = first;
         private readonly Stream<T> outStream = outStream;
         private readonly T[]? rest = rest;
 
-        public void Send(TransactionInternal transaction, int index) =>
+        internal override void Send(TransactionInternal transaction, int index) =>
             // ReSharper disable once NullableWarningSuppressionIsUsed - A position above zero comes only with rest.
             this.outStream.Send(transaction: transaction, a: index == 0 ? this.first : this.rest![index - 1]);
     }

@@ -1032,7 +1032,7 @@ internal sealed class TransactionInternal
     /// </summary>
     /// <param name="index">The position of the item in its split.</param>
     /// <param name="items">The items of the split, which send the item at that position.</param>
-    internal void Split(int index, ISplitItems items)
+    internal void Split(int index, SplitItems items)
     {
         List<SplitEntry> queue = this.splitQueue ??= [];
 
@@ -2335,7 +2335,7 @@ internal sealed class TransactionInternal
     // One split: the position of its item, its number in the sequence of arrival, and the items that
     // send the item. A readonly struct of sixteen bytes, because a transaction makes one for each
     // item of each split.
-    private readonly struct SplitEntry(in int index, in int sequence, in ISplitItems items)
+    private readonly struct SplitEntry(in int index, in int sequence, in SplitItems items)
     {
         // The sort of the list is not stable, thus the sequence of arrival is part of the key.
         // One delegate for the process: a sort then allocates no delegate.
@@ -2346,7 +2346,7 @@ internal sealed class TransactionInternal
 
         public int Index { get; } = index;
 
-        public ISplitItems Items { get; } = items;
+        public SplitItems Items { get; } = items;
     }
 
     // Removes the actions of the rounds that are open, at the limit of the depth. The rounds are
