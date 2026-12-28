@@ -253,6 +253,11 @@ comparer instances, and a view that is handed a different order sorts again. A s
 contains a string, such as a tuple or a record, is compared by its own `IComparable`, which does
 read the culture: give that order a comparer too.
 
+In F#, a sort that is given no comparer compares as `compare` does, for every type. So `sortBy` gives
+the order of `List.sortBy` with the same selector, also for a tuple with a string in it, and no order
+reads the culture. The type of the sort value needs the `comparison` constraint, and so does the type
+of the key for `sortByKey` and `orderByKey`.
+
 To change what a view sorts by — as clickable column headers need — hold the order in a cell
 and pass it to `SortBy`. A `KeyOrder<TKey, TIdentity, TState>` carries its own sort value type
 inside itself, so one cell holds orders that sort by an `int` and by a `string` alike. Build them
