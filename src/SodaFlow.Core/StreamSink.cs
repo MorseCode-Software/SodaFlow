@@ -14,14 +14,22 @@ namespace SodaFlow;
 // ReSharper disable once InheritdocConsiderUsage
 public class StreamSink<T> : Stream<T>
 {
+    private const string OneSendMessage =
+        "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#.";
+
     private readonly CoalesceAction<T> coalescer;
 
+    // True for a sink with no function that combines the values. Such a sink refuses a second send
+    // in a transaction at the call that makes it.
+    private readonly bool takesOneSend;
+
+    // The id of the transaction of the last send, for a sink that takes one send. No transaction
+    // has the id zero.
+    private long lastSendTransactionId;
+
     internal StreamSink()
-        : this(static (_, _) =>
-            throw new InvalidOperationException(
-                "A stream sink takes one send in each transaction. To send to it more than once in a transaction, make it with a function that combines the values: Stream.CreateSink(coalesce) in C#, or StreamSink.createWithCoalesce or sinkWithCoalesceS in F#."))
-    {
-    }
+        : this(static (_, _) => throw new InvalidOperationException(OneSendMessage)) =>
+        this.takesOneSend = true;
 
     internal StreamSink(Func<T, T, T> coalesce) => this.coalescer = new CoalesceAction<T>(f: coalesce, outStream: this);
 
@@ -38,9 +46,18 @@ public class StreamSink<T> : Stream<T>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
             {
-                if (transaction.InCallback > 0)
+                // The second send throws here, thus its stack names the call that makes it. Before,
+                // the function that combines the values threw at the end of the transaction, and
+                // the stack named the call that started the transaction. That function stays, for
+                // a send that does not come through here.
+                if (state.Sink.takesOneSend)
                 {
-                    throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
+                    if (state.Sink.lastSendTransactionId == transaction.Id)
+                    {
+                        throw new InvalidOperationException(OneSendMessage);
+                    }
+
+                    state.Sink.lastSendTransactionId = transaction.Id;
                 }
 
                 transaction.Send(new SendEntry(streamSink: state.Sink, value: state.Value));

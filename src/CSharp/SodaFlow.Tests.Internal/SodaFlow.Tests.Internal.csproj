@@ -61,6 +61,7 @@
         <Compile Include="ListenOnceTests.cs"/>
         <Compile Include="MergeStreamsTwoFiringsTests.cs"/>
         <Compile Include="MutableListenerTests.cs"/>
+        <Compile Include="NodeMemoryTests.cs"/>
         <Compile Include="NodeTests.cs"/>
         <Compile Include="OnceTests.cs"/>
         <Compile Include="PrioritizedTests.cs"/>
@@ -72,6 +73,7 @@
         <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
         <Compile Include="TransactionOverflowTests.cs"/>
+        <Compile Include="TransactionPhaseTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="TwoOutputMapTests.cs"/>
         <Compile Include="VersionCacheTests.cs"/>

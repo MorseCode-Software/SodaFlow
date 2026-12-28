@@ -75,6 +75,74 @@ public sealed class StreamTests
         await Assert.That(behaviorSink.Sample()).IsEqualTo(2);
     }
 
+    // The second send throws at the call that makes it, thus the stack names the line of the
+    // mistake. Before, the exception came from the end of the transaction, and its stack named the
+    // call to Run.
+    [Test]
+    public async Task ASecondSendInATransactionThrowsAtTheSecondSend()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> seen = [];
+        using IListener listener = streamSink.Listen(seen.Add);
+        bool threwAtTheSecondSend = false;
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(1);
+
+            try
+            {
+                streamSink.Send(2);
+            }
+            catch (InvalidOperationException)
+            {
+                threwAtTheSecondSend = true;
+            }
+        });
+
+        // The code caught the exception, thus the transaction commits the first value.
+        await Assert.That(threwAtTheSecondSend).IsTrue();
+        await Assert.That(seen).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+    }
+
+    // The check is for one transaction. A send in the next transaction, or in a posted action, is
+    // a send in a transaction of its own.
+    [Test]
+    public async Task ASendInADifferentTransactionIsNotASecondSend()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> seen = [];
+        using IListener listener = streamSink.Listen(seen.Add);
+
+        streamSink.Send(1);
+        streamSink.Send(2);
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(3);
+            Transaction.Post(() => streamSink.Send(4));
+        });
+
+        await Assert.That(seen).IsEquivalentTo(expected: [1, 2, 3, 4], ordering: CollectionOrdering.Matching);
+    }
+
+    // A sink with a function that combines the values takes each send, as before.
+    [Test]
+    public async Task ASinkThatCombinesTheValuesTakesASecondSend()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>(static (a, b) => a + b);
+        List<int> seen = [];
+        using IListener listener = streamSink.Listen(seen.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send(1);
+            streamSink.Send(2);
+        });
+
+        await Assert.That(seen).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestStreamSendInCallbackThrowsException()
     {
