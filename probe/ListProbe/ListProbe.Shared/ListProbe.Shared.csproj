@@ -23,6 +23,7 @@
         <Compile Include="ProbeRunner.cs"/>
         <Compile Include="RowViewModel.cs"/>
         <Compile Include="Scenario.cs"/>
+        <Compile Include="ValidationScenario.cs"/>
     </ItemGroup>
 
     <ItemGroup>

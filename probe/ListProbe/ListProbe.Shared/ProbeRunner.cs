@@ -121,6 +121,16 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
             }
         }
 
+        try
+        {
+            await this.RunValidationAsync(factory, meter, report);
+        }
+        catch (Exception e)
+        {
+            report.Result("V steps", "threw " + e, string.Empty);
+            host.UnbindValidation();
+        }
+
         await this.RunTableAsync(report);
         report.Write(summaryPath, host.Name);
         report.Line($"passed {report.Passed}, failed {report.Failed}; summary in {summaryPath}");
@@ -255,6 +265,90 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
         host.Unbind();
         await host.IdleAsync();
     }
+
+    // The V steps: two validated values in two text boxes, with the errors that the platform shows. They need no
+    // focus, thus they also run with --no-focus.
+    private async Task RunValidationAsync(IBindableFactory factory, JobMeter meter, ProbeReport report)
+    {
+        report.Line("== V: validated values (G110) in text boxes with the default error template");
+        using ValidationScenario scenario = new(factory);
+        host.BindValidation(scenario.A, scenario.B);
+        await host.IdleAsync();
+        int threadId = Environment.CurrentManagedThreadId;
+        bool offTheBindingThread = false;
+        scenario.A.PropertyChanged += (_, _) => offTheBindingThread |= Environment.CurrentManagedThreadId != threadId;
+        scenario.A.ErrorsChanged += (_, _) => offTheBindingThread |= Environment.CurrentManagedThreadId != threadId;
+
+        // V1: a wrong value stays in the graph and in the box, and only the box of A shows its error.
+        string numbers = await this.WriteAsync(field: 0, text: "ab", meter);
+        List<string> v1Log = [.. scenario.ALog];
+        report.Result(
+            "V1 a wrong value",
+            Expect(!numbers.Contains("; error: "), "the platform reported an error")
+            ?? Expect(scenario.ACellSink.Sample() == "ab", $"the cell of A holds {scenario.ACellSink.Sample()}")
+            ?? Expect(host.FieldText(0) == "ab", $"box A shows {host.FieldText(0)}")
+            ?? Expect(host.FieldHasError(0), "box A shows no error")
+            ?? Expect(host.FieldErrors(0).Contains(ValidationScenario.TooShort), $"box A shows [{string.Join(", ", host.FieldErrors(0))}]")
+            ?? Expect(!host.FieldHasError(1), "box B shows an error"),
+            $"{numbers}; errors of A [{string.Join(", ", host.FieldErrors(0))}]; events of A [{string.Join(", ", v1Log)}]");
+
+        // V2: a correct value removes the error.
+        numbers = await this.WriteAsync(field: 0, text: "abc", meter);
+        report.Result(
+            "V2 the error goes",
+            Expect(!numbers.Contains("; error: "), "the platform reported an error")
+            ?? Expect(scenario.ACellSink.Sample() == "abc", $"the cell of A holds {scenario.ACellSink.Sample()}")
+            ?? Expect(host.FieldText(0) == "abc", $"box A shows {host.FieldText(0)}")
+            ?? Expect(!host.FieldHasError(0), $"box A still shows [{string.Join(", ", host.FieldErrors(0))}]"),
+            numbers);
+
+        // V3: the rule over two fields puts its error on B only. A change of A that ends it raises no ErrorsChanged of A.
+        numbers = await this.WriteAsync(field: 1, text: host.FieldText(0), meter);
+        string? equal =
+            Expect(host.FieldHasError(1), "box B shows no error")
+            ?? Expect(host.FieldErrors(1).Contains(ValidationScenario.MustDiffer), $"box B shows [{string.Join(", ", host.FieldErrors(1))}]")
+            ?? Expect(!host.FieldHasError(0), $"box A shows [{string.Join(", ", host.FieldErrors(0))}]");
+
+        int errorsChangedOfA = scenario.ALog.Count(static entry => entry.StartsWith("ErrorsChanged", StringComparison.Ordinal));
+        string differ = await this.WriteAsync(field: 0, text: "abcd", meter);
+        int errorsChangedOfAWhenTheyDiffer =
+            scenario.ALog.Count(static entry => entry.StartsWith("ErrorsChanged", StringComparison.Ordinal)) - errorsChangedOfA;
+
+        report.Result(
+            "V3 a rule over two fields",
+            Expect(!numbers.Contains("; error: ") && !differ.Contains("; error: "), "the platform reported an error")
+            ?? equal
+            ?? Expect(!host.FieldHasError(1), $"box B still shows [{string.Join(", ", host.FieldErrors(1))}]")
+            ?? Expect(!host.FieldHasError(0), "box A shows an error")
+            ?? Expect(errorsChangedOfAWhenTheyDiffer == 0, $"A raised {errorsChangedOfAWhenTheyDiffer} ErrorsChanged"),
+            $"B equal to A: {numbers}; A changed: {differ}");
+
+        // V4: in V1, the value came before its errors, on the binding thread.
+        int value = v1Log.FindIndex(static entry => entry.StartsWith("Value", StringComparison.Ordinal));
+        int errors = v1Log.FindIndex(static entry => entry.StartsWith("ErrorsChanged", StringComparison.Ordinal));
+        report.Result(
+            "V4 the value before its errors",
+            Expect(value >= 0 && errors >= 0, "V1 lacks the PropertyChanged or the ErrorsChanged of A")
+            ?? Expect(value < errors, "the errors came first")
+            ?? Expect(!offTheBindingThread, "an event of A came on a different thread"),
+            $"events of A in V1 [{string.Join(", ", v1Log)}]");
+
+        host.UnbindValidation();
+        await host.IdleAsync();
+    }
+
+    private async Task<string> WriteAsync(int field, string text, JobMeter meter)
+    {
+        meter.Reset();
+        int errors = host.Errors;
+        host.WriteField(field, text);
+        await host.IdleAsync();
+
+        return $"jobs {meter.Jobs}, {meter.Bytes} B, {meter.Time.TotalMilliseconds:0.000} ms"
+            + (host.Errors != errors ? "; error: " + host.LastError : string.Empty);
+    }
+
+    private static string? Expect(bool condition, string failure) => condition ? null : failure;
 
     // Action 12: the time and the bytes of k single adds against one reset, at 200 and 10,000 rows.
     private async Task RunTableAsync(ProbeReport report)

@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
+using SodaFlow.Bindable.ObjectModel;
 
 namespace ListProbe.Wpf;
 
@@ -27,6 +30,7 @@ public sealed class WpfProbeHost : IProbeHost
 
     private readonly CountingListBox left;
     private readonly CountingListBox right;
+    private readonly TextBox[] fields = [new() { Width = 200, Margin = new Thickness(8) }, new() { Width = 200, Margin = new Thickness(8) }];
 
     public WpfProbeHost()
     {
@@ -38,11 +42,18 @@ public sealed class WpfProbeHost : IProbeHost
         Grid.SetColumn(this.right, 1);
         grid.Children.Add(this.left);
         grid.Children.Add(this.right);
+        StackPanel fieldsPanel = new() { Orientation = Orientation.Horizontal };
+        fieldsPanel.Children.Add(this.fields[0]);
+        fieldsPanel.Children.Add(this.fields[1]);
+        DockPanel.SetDock(fieldsPanel, Dock.Bottom);
+        DockPanel dockPanel = new();
+        dockPanel.Children.Add(fieldsPanel);
+        dockPanel.Children.Add(grid);
 
         this.Window = new Window
         {
             Title = "ListProbe: left CreateList, right CreateOneWay(ItemsCell)",
-            Content = grid,
+            Content = dockPanel,
             Width = 640,
             SizeToContent = SizeToContent.Height
         };
@@ -101,6 +112,45 @@ public sealed class WpfProbeHost : IProbeHost
             Selector.SelectedItemProperty,
             new Binding("Value") { Source = scenario.SelectedValue, Mode = BindingMode.TwoWay });
     }
+
+    public void BindValidation(IValidatedBindableValue<string> a, IValidatedBindableValue<string> b)
+    {
+        IValidatedBindableValue<string>[] values = [a, b];
+
+        for (int field = 0; field < 2; field++)
+        {
+            this.fields[field].SetBinding(
+                TextBox.TextProperty,
+                new Binding("Value")
+                {
+                    Source = values[field],
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.Explicit,
+                    ValidatesOnNotifyDataErrors = true
+                });
+        }
+    }
+
+    public void UnbindValidation()
+    {
+        foreach (TextBox field in this.fields)
+        {
+            BindingOperations.ClearAllBindings(field);
+        }
+    }
+
+    public void WriteField(int field, string text)
+    {
+        this.fields[field].Text = text;
+        BindingOperations.GetBindingExpression(this.fields[field], TextBox.TextProperty)?.UpdateSource();
+    }
+
+    public string FieldText(int field) => this.fields[field].Text;
+
+    public IReadOnlyList<string> FieldErrors(int field) =>
+        [.. Validation.GetErrors(this.fields[field]).Select(static error => error.ErrorContent?.ToString() ?? string.Empty)];
+
+    public bool FieldHasError(int field) => Validation.GetHasError(this.fields[field]);
 
     public void BindPlain(Side side, IList list)
     {

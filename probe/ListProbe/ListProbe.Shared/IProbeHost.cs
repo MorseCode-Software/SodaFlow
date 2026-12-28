@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using SodaFlow.Bindable.ObjectModel;
 using System.Threading.Tasks;
 
 namespace ListProbe;
@@ -35,6 +37,25 @@ public interface IProbeHost
     ///     read the left box.
     /// </summary>
     void BindControl(Scenario scenario, ControlCollection items);
+
+    /// <summary>
+    ///     Binds two text boxes to the values, with an explicit trigger, the errors of
+    ///     INotifyDataErrorInfo, and the default error template of the platform.
+    /// </summary>
+    void BindValidation(IValidatedBindableValue<string> a, IValidatedBindableValue<string> b);
+
+    void UnbindValidation();
+
+    /// <summary>Sets the text of the box of the field (0 for A, 1 for B), and updates the source in code.</summary>
+    void WriteField(int field, string text);
+
+    string FieldText(int field);
+
+    /// <summary>The errors that the control of the field shows now, as text. Empty where it shows none.</summary>
+    IReadOnlyList<string> FieldErrors(int field);
+
+    /// <summary>True where the control of the field shows an error.</summary>
+    bool FieldHasError(int field);
 
     /// <summary>Binds the list box of the side to a plain list, for action 12.</summary>
     void BindPlain(Side side, IList list);

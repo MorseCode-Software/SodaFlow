@@ -57,6 +57,24 @@ took 11 seconds in a Linux container).
 | 2 | The run threw an exception outside a step (the console shows it). |
 | 3 | The watchdog stopped a run that did not finish in time. |
 
+### The V steps: validated values (G110)
+
+After the actions, the V steps bind two text boxes below the lists to two `IValidatedBindableValue<string>` values,
+with an explicit trigger, the errors of `INotifyDataErrorInfo`, and the default error template (WPF:
+`Validation.ErrorTemplate`; Avalonia: `DataValidationErrors`). A has the error "Too short." under 3 characters. B has
+a rule over two fields, "Must differ from A.", in its own errors cell only. Each step sets the text in code, updates
+the source of the binding, and waits until the dispatcher is idle.
+
+- V1: A gets "ab". The cell holds "ab", the box still shows it, box A shows "Too short.", and box B shows no error.
+- V2: A gets "abc". The error goes.
+- V3: B gets the text of A. Only box B shows "Must differ from A." Then A changes: the error of B goes, and A
+  raises no `ErrorsChanged`.
+- V4: in V1, `PropertyChanged` of `Value` came before `ErrorsChanged` of A, both on the binding thread. The errors
+  come in a job after the job of the value.
+
+The V steps count toward the exit code and print PASS or FAIL lines with their jobs and bytes. They need no focus,
+thus they also run with `--no-focus`.
+
 ### A locked screen: --no-focus
 
 The checks run in two groups. The first group needs no desktop: the events of the left list, the copy that the events
@@ -137,5 +155,6 @@ re-prepares each container and loses the focus of a text box (actions 1 and 9). 
 `ObservableCollection` with the same operations, loses the same things in the same steps, thus these are the behavior
 of the Avalonia 11.3 list box, and not of SodaFlow. On the control of action 3, a `Reset` in place of each `Move` loses
 the selection and the focus in each of the three steps, and re-prepares all 43 containers, while a `Move` loses the
-selection only where the selected row itself moves. The WPF heads did not run. A run with `--timeout-minutes=0.05`
+selection only where the selected row itself moves. The V steps passed headless on Avalonia, with and without `--no-focus`. The WPF heads did not run. A run with
+`--timeout-minutes=0.05`
 stopped with `TIMEOUT after 0.05 min` and exit code 3.

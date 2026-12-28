@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -14,6 +15,7 @@ using Avalonia.Logging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SodaFlow.Bindable.ObjectModel;
 
 namespace ListProbe.Avalonia;
 
@@ -25,6 +27,7 @@ public sealed class AvaloniaProbeHost : IProbeHost
     private readonly bool headless;
     private readonly CountingListBox left;
     private readonly CountingListBox right;
+    private readonly TextBox[] fields = [new() { Width = 200, Margin = new Thickness(8) }, new() { Width = 200, Margin = new Thickness(8) }];
 
     public AvaloniaProbeHost(bool headless)
     {
@@ -35,13 +38,20 @@ public sealed class AvaloniaProbeHost : IProbeHost
         Grid.SetColumn(this.right, 1);
         grid.Children.Add(this.left);
         grid.Children.Add(this.right);
+        StackPanel fieldsPanel = new() { Orientation = Orientation.Horizontal };
+        fieldsPanel.Children.Add(this.fields[0]);
+        fieldsPanel.Children.Add(this.fields[1]);
+        DockPanel.SetDock(fieldsPanel, Dock.Bottom);
+        DockPanel dockPanel = new();
+        dockPanel.Children.Add(fieldsPanel);
+        dockPanel.Children.Add(grid);
 
         this.Window = new Window
         {
             Title = "ListProbe: left CreateList, right CreateOneWay(ItemsCell)",
-            Content = grid,
+            Content = dockPanel,
             Width = 640,
-            Height = (43 * RowHeight) + 8
+            Height = (43 * RowHeight) + 80
         };
 
         Dispatcher.UIThread.UnhandledException += (_, e) =>
@@ -91,6 +101,44 @@ public sealed class AvaloniaProbeHost : IProbeHost
             SelectingItemsControl.SelectedItemProperty,
             new Binding("Value") { Source = scenario.SelectedValue, Mode = BindingMode.TwoWay });
     }
+
+    public void BindValidation(IValidatedBindableValue<string> a, IValidatedBindableValue<string> b)
+    {
+        IValidatedBindableValue<string>[] values = [a, b];
+
+        for (int field = 0; field < 2; field++)
+        {
+            this.fields[field].Bind(
+                TextBox.TextProperty,
+                new Binding("Value")
+                {
+                    Source = values[field],
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.Explicit
+                });
+        }
+    }
+
+    public void UnbindValidation()
+    {
+        foreach (TextBox field in this.fields)
+        {
+            field.ClearValue(TextBox.TextProperty);
+        }
+    }
+
+    public void WriteField(int field, string text)
+    {
+        this.fields[field].Text = text;
+        BindingOperations.GetBindingExpressionBase(this.fields[field], TextBox.TextProperty)?.UpdateSource();
+    }
+
+    public string FieldText(int field) => this.fields[field].Text ?? string.Empty;
+
+    public IReadOnlyList<string> FieldErrors(int field) =>
+        [.. (DataValidationErrors.GetErrors(this.fields[field]) ?? []).Select(static error => error?.ToString() ?? string.Empty)];
+
+    public bool FieldHasError(int field) => DataValidationErrors.GetHasErrors(this.fields[field]);
 
     public void BindPlain(Side side, IList list)
     {
