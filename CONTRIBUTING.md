@@ -763,6 +763,18 @@ entry.
 `LeftJoin` reads the content of a view through its keys and the store of its root, and not through its `SnapshotCell`.
 The first read of that cell makes it, and each edit of the view then pays for its node.
 
+`Union` runs its function for a key that both sides have, and compares the item that it gives with the one that it shows.
+The same two instances are no change. The function can give a different identity after an edit of a state, for example
+the item with the newer time stamp. An identity does not change under a key, so that is a replacement: the change names
+the key as an add, and a view that filters or sorts by identity reads it again. The key keeps its arrival number, unlike
+a replacement in a root. Otherwise, a function that makes an identity would send the key to the end at each edit. For
+that reason, `DerivedCollection.HadTheSameItem` compares the identity as well as the arrival number.
+
+Two sides with different comparers do not agree on which keys are one key, so `Union` refuses them. It also computes the
+key of an item that the function makes, and throws for a different one. Each root keeps its key function for that: the
+one from `Create`, the one of the source for `MapStates` and `LeftJoin`, and the group itself for a fold of groups. The
+two sides can have two key functions, and either one can confirm the key.
+
 The result of `MapStates` and of `LeftJoin` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
 
