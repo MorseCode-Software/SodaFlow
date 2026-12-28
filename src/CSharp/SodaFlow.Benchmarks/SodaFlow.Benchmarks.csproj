@@ -54,6 +54,7 @@
         <Compile Include="DeepSecondEntryBenchmarks.cs"/>
         <Compile Include="DeferredWorkBenchmarks.cs"/>
         <Compile Include="DemandLinkBenchmarks.cs"/>
+        <Compile Include="DerivedCollectionBenchmarks.cs"/>
         <Compile Include="EditStreamMergeBenchmarks.cs"/>
         <Compile Include="EitherBenchmarks.cs"/>
         <Compile Include="FilterCriteriaBenchmarks.cs"/>
