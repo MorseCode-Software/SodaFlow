@@ -148,3 +148,32 @@ type ``Derived Collection Tests``() =
             do! Expect.Equal(Some(Some 2), priced |> stateCell 3 |> sampleC)
             do! Expect.Equal(Some None, priced |> stateCell 1 |> sampleC)
         }
+
+    [<Test>]
+    member _.``union gives the item of a key of the two sides from its function``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+
+            let archived =
+                create
+                    (fun (identity: SaleIdentity) -> identity.Id)
+                    [ sale 9 "cap" "EU" 1; sale 2 "pen" "EU" 100 ]
+                    [ editsStreamSink ]
+
+            let all =
+                createSales []
+                |> union
+                    (fun first second ->
+                        item
+                            first.Identity
+                            { first.State with
+                                Amount = first.State.Amount + second.State.Amount })
+                    archived
+
+            use _listener = all |> keysCell |> listenC ignore
+            do! Expect.Sequence([ 3; 1; 2; 9 ], keysOf all)
+            do! Expect.Equal(Some 109, all |> stateCell 2 |> sampleC |> Option.map _.Amount)
+
+            editsStreamSink |> sendS (removeEdit [ 2 ])
+            do! Expect.Equal(Some 9, all |> stateCell 2 |> sampleC |> Option.map _.Amount)
+        }
