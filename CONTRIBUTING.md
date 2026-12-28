@@ -925,23 +925,23 @@ that instance**. SodaFlow reads the pre-transaction value of a cell during a tra
 storage you have since mutated will silently report the future. An in-place strategy therefore has to version its
 storage and serve older instances from a log, rather than handing back the live map.
 
-### Fold
+### UnorderedFold
 
 A total depends on every item, which makes it the real test of whether a collection is good for anything but windows.
-`Fold` takes a group rather than one combining function, and that is the whole design: an edit replaces the value of a
-key, so the fold subtracts what the key contributed before and adds what it contributes now. The cost of an edit is the
-number of keys in that edit, whatever the size of the collection. What `Fold` avoids is a cell over the store, a `Map`
-of `SnapshotCell` that reads the whole collection on every edit.
+`UnorderedFold` takes a group rather than one combining function, and that is the whole design: an edit replaces the
+value of a key, so the fold subtracts what the key contributed before and adds what it contributes now. The cost of an
+edit is the number of keys in that edit, whatever the size of the collection. What `UnorderedFold` avoids is a cell over
+the store, a `Map` of `SnapshotCell` that reads the whole collection on every edit.
 
-A balance edit costs `FoldByIdentity` one check and sends nothing, where `Fold` with the same `select` would subtract
-and re-add every key in the edit and send the unchanged count again. For the same reason as `FilterByIdentity` and
-`SortByIdentity`, its `select` cannot read the state that it says it does not read.
+A balance edit costs `UnorderedFoldByIdentity` one check and sends nothing, where `UnorderedFold` with the same `select`
+would subtract and re-add every key in the edit and send the unchanged count again. For the same reason as
+`FilterByIdentity` and `SortByIdentity`, its `select` cannot read the state that it says it does not read.
 
 A reset is the one change that costs a fold more. A filter resets when its predicate moved more keys than listing them
-would be worth. `Fold` stays correct across a reset, at Θ(view) for that one change rather than Θ(keys edited).
+would be worth. `UnorderedFold` stays correct across a reset, at Θ(view) for that one change rather than Θ(keys edited).
 
-`Fold` reads `Pairs` for its first value, not `Keys` with a lookup for each, which measured three times slower at every
-size.
+`UnorderedFold` reads `Pairs` for its first value, not `Keys` with a lookup for each, which measured three times slower
+at every size.
 
 On the root, the `Before` of a change is the same object as the `After` of the change before it, so following a
 sequence of changes retains no more than following their `After` alone would.

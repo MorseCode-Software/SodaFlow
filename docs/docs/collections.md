@@ -430,10 +430,10 @@ ReactiveCollection<Guid, AccountId, string> firstTen = labels.SortBy(static (_, 
 
 ## Totals and other aggregates
 
-`Fold` keeps a total of a collection current:
+`UnorderedFold` keeps a total of a collection current:
 
 ```csharp
-Cell<long> total = accounts.Fold(
+Cell<long> total = accounts.UnorderedFold(
     select: static (_, state) => state.Balance,
     zero: 0L,
     add: static (a, b) => a + b,
@@ -448,16 +448,19 @@ same transaction already has the cell's items by then, and so does one that a lo
 receives the identity and the state of each item, as the predicate of `Filter` and the selector of
 `SortBy` do.
 
+`Fold` and `FoldByIdentity`, and `fold` and `foldByIdentity` in F#, are the previous names of
+`UnorderedFold` and `UnorderedFoldByIdentity`. They give the same cells. Use the new names.
+
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
-`Fold` cannot express it. Sort the view and read its first key instead. Neither can it express
-anything order-dependent (first, last), string concatenation (not commutative), or a product where a
-value might be zero.
+`UnorderedFold` cannot express it. Sort the view and read its first key instead. Neither can it
+express anything order-dependent (first, last), string concatenation (not commutative), or a product
+where a value might be zero.
 
 Inside the limit there is more room than a sum, because the accumulated type is yours. Carry a tuple
 and divide at the end for an average:
 
 ```csharp
-Cell<(long Sum, int Count)> parts = accounts.Fold(
+Cell<(long Sum, int Count)> parts = accounts.UnorderedFold(
     select: static (_, state) => (Sum: state.Balance, Count: 1),
     zero: (Sum: 0L, Count: 0),
     add: static (a, b) => (Sum: a.Sum + b.Sum, Count: a.Count + b.Count),
@@ -469,24 +472,24 @@ Cell<double> average = parts.Map(static p => p.Count == 0 ? 0 : (double)p.Sum / 
 Carry `(n, Σx, Σx²)` the same way for a variance, or several unrelated totals to get them in one
 fold. Carry a map for group-by counts, where `add` increments a bucket and `subtract` decrements it,
 dropping a bucket that reaches zero — an update that moves an item between buckets falls out of
-subtracting its old contribution and adding its new one. `select: (_, state) => state.IsOpen ? 1 : 0`
-counts matching items with no `Filter` stage at all. And where `add` and `subtract` are the *same*
-function, as with exclusive or, you get an order-independent fingerprint of the states, which answers
-"are these the same?" without comparing them.
+subtracting its old contribution and adding its new one. `select: (_, state) => state.IsOpen ? 1 :
+0` counts matching items with no `Filter` stage at all. And where `add` and `subtract` are the
+*same* function, as with exclusive or, you get an order-independent fingerprint of the states, which
+answers "are these the same?" without comparing them.
 
-The requirement behind all of these is that the group be commutative. The fold applies `subtract` and
-`add` in whatever order a change enumerates its keys, so an operation whose result depends on that
-order — matrix products, say — would give answers that depend on the sequence of the edits.
+The requirement behind all of these is that the group be commutative. The fold applies `subtract`
+and `add` in whatever order a change enumerates its keys, so an operation whose result depends on
+that order — matrix products, say — would give answers that depend on the sequence of the edits.
 
-`Fold` does not follow the order of a view. For a value that depends on the order, such as a
-comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
+`UnorderedFold` does not follow the order of a view. For a value that depends on the order, such as
+a comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
 `SnapshotCell`.
 
-When the value depends only on the immutable part of each item, use `FoldByIdentity`, whose `select`
-receives the identity alone:
+When the value depends only on the immutable part of each item, use `UnorderedFoldByIdentity`, whose
+`select` receives the identity alone:
 
 ```csharp
-Cell<int> count = accounts.FoldByIdentity(
+Cell<int> count = accounts.UnorderedFoldByIdentity(
     select: static _ => 1,
     zero: 0,
     add: static (a, b) => a + b,
@@ -494,16 +497,16 @@ Cell<int> count = accounts.FoldByIdentity(
 ```
 
 An edit to a state cannot change an identity, so this fold looks only at changes that add or remove
-an item. A balance edit sends nothing, where `Fold` with the same `select` would send the unchanged
-count again. It is to `Fold` what `FilterByIdentity` and `SortByIdentity` are to `Filter` and
-`SortBy`.
+an item. A balance edit sends nothing, where `UnorderedFold` with the same `select` would send the
+unchanged count again. It is to `UnorderedFold` what `FilterByIdentity` and `SortByIdentity` are to
+`Filter` and `SortBy`.
 
 One kind of change still reaches it without changing its value. A view that resets for a new
 predicate or a page turn makes it read every key in the view, and the cell then sends a value equal
 to the one it had. A reset that only reorders the view, such as a sort given a new order with no
 edit in the same transaction, does not reach it.
 
-For performance, use `Fold` rather than a `Map` of `SnapshotCell` that reads every item.
+For performance, use `UnorderedFold` rather than a `Map` of `SnapshotCell` that reads every item.
 
 Floating point deserves one warning. A group that loses precision is still a group, but each edit
 adds an operation to the running value, so a long sequence of edits can drift from the sum of the
@@ -512,25 +515,25 @@ cents for exactly this reason.
 
 ### A total over a view
 
-`Fold` on a view totals that view. A view is a collection, and its `ItemChangesStream` is scoped to
-it: an item arrives when the filter accepts it, leaves when the filter refuses it, and an edit to
-an item the view does not hold reports nothing at all. So the same call reads however far down the
-chain you put it.
+`UnorderedFold` on a view totals that view. A view is a collection, and its `ItemChangesStream` is
+scoped to it: an item arrives when the filter accepts it, leaves when the filter refuses it, and an
+edit to an item the view does not hold reports nothing at all. So the same call reads however far
+down the chain you put it.
 
 ```csharp
-Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).Fold(/* ... */);
+Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).UnorderedFold(/* ... */);
 ```
 
 A stage that resets — a sort given a new order, a slice whose offset moved, a filter whose new
-predicate moved many keys, or any stage under one that reset — makes an item change that names
-every key in the view. `Fold` stays correct across it. A reset that only reorders the view, such as
-a sort given a new order with no edit in the same transaction, changes no item, and `Fold` and
-`FoldByIdentity` do not read it. `ItemChangesStream` still reports it.
+predicate moved many keys, or any stage under one that reset — makes an item change that names every
+key in the view. `UnorderedFold` stays correct across it. A reset that only reorders the view, such
+as a sort given a new order with no edit in the same transaction, changes no item, and
+`UnorderedFold` and `UnorderedFoldByIdentity` do not read it. `ItemChangesStream` still reports it.
 
-If you need an aggregate `Fold` cannot express, fold `KeyChangesStream` yourself. It carries exactly
-the four cases that can move a view-scoped value. `ViewMove` counts the same way `ViewUpdate` does:
-a key whose change moved it reports the move alone, so the move carries the new value. Treating a
-move as position-only drops that edit from the total.
+If you need an aggregate `UnorderedFold` cannot express, fold `KeyChangesStream` yourself. It
+carries exactly the four cases that can move a view-scoped value. `ViewMove` counts the same way
+`ViewUpdate` does: a key whose change moved it reports the move alone, so the move carries the new
+value. Treating a move as position-only drops that edit from the total.
 
 | Operation | Contribution |
 | --- | --- |
