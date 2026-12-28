@@ -114,8 +114,10 @@ public sealed class TwoWayNewestUpdateTests
         using IListener holdsListener = cellSink.Updates()
             .Listen(_ =>
             {
+                // ReSharper disable AccessToDisposedClosure - The listener goes first, and the test joins its thread.
                 updated.Set();
                 refreshing.Wait();
+                // ReSharper restore AccessToDisposedClosure
 
                 // The refresh on the test thread now reads the value of the cell. A sample waits for
                 // this transaction. A read of the update does not.
