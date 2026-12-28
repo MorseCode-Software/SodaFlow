@@ -40700,7 +40700,7 @@ public static class Shapes
     public static Cell<int> Ab316ClocksOfTwoBranchesRunNothingOfEachOther() =>
         Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock first = Kept.Count < 0 ? new() : Ab316Clocks[0]; R5ApiStepClock second = Kept.Count < 0 ? new() : Ab316Clocks[1]; first.SetTimer(0, () => Kept.Add(l.Sample())); second.RunTimersTo(0); return S.Hold(0); });
 
-    // S9683. Debounce reads Time of its timer system in the call. The timer system is an object of this code whose Time getter samples a pending cell that the block gives it.
+    // S9683. Debounce reads TimeBehavior of its timer system in the call. The timer system is an object of this code whose TimeBehavior getter samples a pending cell that the block gives it.
     public static Cell<int> R5ApiDebounceReadsTheTimeOfATimerSystemOfTheCode() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(S.Debounce(timers: new R5ApiReadingTimers(l.Map(v => v), readsAtTime: true), deadline: n => n + 1)); return S.Hold(0); });
 
@@ -40708,7 +40708,7 @@ public static class Shapes
     public static Cell<int> R5ApiDebounceCallsTheAtOfATimerSystemOfTheCode() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(S.Debounce(timers: new R5ApiReadingTimers(l.Map(v => v), readsAtTime: false), deadline: n => n + 1)); return S.Hold(0); });
 
-    // S9685. A local of the interface type holds a timer system of this code whose Time getter samples a pending cell. Debounce reads Time of that local in the call.
+    // S9685. A local of the interface type holds a timer system of this code whose TimeBehavior getter samples a pending cell. Debounce reads TimeBehavior of that local in the call.
     public static Cell<int> Ab317DebounceReadsTheTimeOfATimerSystemInALocalOfTheInterface() =>
         Cell.Loop<int>().WithoutCaptures(l => { ITimerSystem<int> timers = new R5ApiReadingTimers(l.Map(v => v), readsAtTime: true); Kept.Add(S.Debounce(timers: timers, deadline: n => n + 1)); return S.Hold(0); });
 
@@ -40716,7 +40716,7 @@ public static class Shapes
     public static Cell<int> Ab317DebounceKeepsItsDeadlineFunction() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(S.Debounce(timers: new R5ApiKeepingTimers(Cell.Constant(0)), deadline: n => n + l.Sample())); return S.Hold(0); });
 
-    // S9687. Debounce reads Time of its timer system in the call. Only the Time getter of that timer system samples the pending cell that the block gives it.
+    // S9687. Debounce reads TimeBehavior of its timer system in the call. Only the TimeBehavior getter of that timer system samples the pending cell that the block gives it.
     public static Cell<int> Ab317DebounceReadsOnlyTheTimeThatSamples() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(S.Debounce(timers: new Ab317TimeReadingTimers(l.Map(v => v)), deadline: n => n + 1)); return S.Hold(0); });
 
@@ -42808,11 +42808,11 @@ public static class Shapes
     public static Cell<int> R6ApiCancelThroughASecondLocal() =>
         Cell.Loop<int>().WithoutCaptures(l => { R5ApiStepClock clock = new(); SodaFlow.Time.ITimerHandle t = clock.SetTimer(0, () => Kept.Add(l.Sample())); SodaFlow.Time.ITimerHandle u = t; u.Cancel(); clock.RunTimersTo(0); return S.Hold(0); });
 
-    // S10210. Debounce gets a timer system from a property of a holder, and the system reads its cell at Time.
+    // S10210. Debounce gets a timer system from a property of a holder, and the system reads its cell at TimeBehavior.
     public static Cell<int> R6ApiDebounceOfATimerSystemInAProperty() =>
         Cell.Loop<int>().WithoutCaptures(l => { R6ApiTimersHolder holder = new(new R5ApiReadingTimers(l.Map(v => v), readsAtTime: true)); Kept.Add(S.Debounce(timers: holder.Timers, deadline: n => n + 1)); return S.Hold(0); });
 
-    // S10211. Debounce gets a timer system that a method makes, and the system reads its cell at Time.
+    // S10211. Debounce gets a timer system that a method makes, and the system reads its cell at TimeBehavior.
     public static Cell<int> R6ApiDebounceOfATimerSystemFromAMethod() =>
         Cell.Loop<int>().WithoutCaptures(l => { Kept.Add(S.Debounce(timers: R6ApiMakeTimers(l.Map(v => v)), deadline: n => n + 1)); return S.Hold(0); });
 
@@ -78350,13 +78350,13 @@ public static class Shapes
 
     private static void R5ApiAdvance(R5ApiStepClock clock) => clock.RunTimersTo(0);
 
-    // A timer system whose Time getter or whose At samples a cell.
+    // A timer system whose TimeBehavior getter or whose At samples a cell.
     public sealed class R5ApiReadingTimers(Cell<int> share, bool readsAtTime) : ITimerSystem<int>
     {
         private readonly Cell<int> share = share;
         private readonly bool readsAtTime = readsAtTime;
 
-        public Behavior<int> Time
+        public Behavior<int> TimeBehavior
         {
             get
             {
@@ -78389,7 +78389,7 @@ public static class Shapes
     {
         public Cell<int> Share { get; } = share;
 
-        public Behavior<int> Time => Behavior.Constant(0);
+        public Behavior<int> TimeBehavior => Behavior.Constant(0);
 
         public Stream<int> At(Cell<Maybe<int>> t) => Stream.Never<int>();
 
@@ -83022,12 +83022,12 @@ public static class Shapes
 
     private static readonly List<R5ApiStepClock> Ab316Clocks = [new(), new()];
 
-    // A timer system whose Time getter samples a cell, and whose At does not.
+    // A timer system whose TimeBehavior getter samples a cell, and whose At does not.
     public sealed class Ab317TimeReadingTimers(Cell<int> share) : ITimerSystem<int>
     {
         private readonly Cell<int> share = share;
 
-        public Behavior<int> Time
+        public Behavior<int> TimeBehavior
         {
             get
             {
@@ -83044,12 +83044,12 @@ public static class Shapes
         }
     }
 
-    // A timer system whose At samples a cell, and whose Time getter does not.
+    // A timer system whose At samples a cell, and whose TimeBehavior getter does not.
     public sealed class Ab317AtReadingTimers(Cell<int> share) : ITimerSystem<int>
     {
         private readonly Cell<int> share = share;
 
-        public Behavior<int> Time => Behavior.Constant(0);
+        public Behavior<int> TimeBehavior => Behavior.Constant(0);
 
         public Stream<int> At(Cell<Maybe<int>> t)
         {

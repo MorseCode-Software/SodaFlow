@@ -49,7 +49,7 @@ type ITimerHandle =
 ///     graph in a transaction of their own, thus other code must only listen.
 ///
 ///     A disposal releases what the timer system holds, such as the thread of an implementation that
-///     waits. After it, <c>Time</c> does not move, and no alarm fires.
+///     waits. After it, <c>TimeBehavior</c> does not move, and no alarm fires.
 /// </remarks>
 type ITimerSystem<'T when 'T: comparison> =
     inherit IDisposable
@@ -60,7 +60,7 @@ type ITimerSystem<'T when 'T: comparison> =
     ///     This changes as the timer system sends alarms, and not continuously. Thus, it moves in the
     ///     steps of the timers, and not with each count of the clock below it.
     /// </remarks>
-    abstract member Time: Behavior<'T>
+    abstract member TimeBehavior: Behavior<'T>
     /// <summary>
     ///     A stream which fires at the time held in a cell.
     /// </summary>
@@ -154,8 +154,8 @@ type private ImplementationAdapter<'T>(implementation: 'T ITimerSystemImplementa
 ///     The construction of one starts its implementation. The timer system then operates at the
 ///     start of each transaction in the process until a disposal. Thus, make one timer system for the
 ///     process, or dispose each one when its work is complete. A disposal also stops the
-///     implementation. After it, <c>Time</c> does not move, and no alarm fires. The disposal drops an
-///     event that is due and not sent. A second disposal does nothing, and a disposal from the
+///     implementation. After it, <c>TimeBehavior</c> does not move, and no alarm fires. The disposal
+///     drops an event that is due and not sent. A second disposal does nothing, and a disposal from the
 ///     listener of an alarm is safe.
 ///
 ///     Use <c>SystemClockTimerSystem</c>, <c>UtcClockTimerSystem</c>, or <c>SecondsTimerSystem</c>,
@@ -176,7 +176,7 @@ type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplemen
         member _.Dispose() = timerSystem.Dispose()
 
     interface 'T ITimerSystem with
-        member _.Time = timerSystem.Time
+        member _.TimeBehavior = timerSystem.Time
 
         member _.At t =
             timerSystem.At(
@@ -291,11 +291,10 @@ type private SystemClockTimerSystemImplementation(now: unit -> DateTime, resolut
 ///     daylight saving adjustment. An alarm across such a change waits until the moved clock gets
 ///     to it. Use <c>UtcClockTimerSystem</c> for a wait or a deadline, and this type for a time
 ///     that a screen shows. A test gives a clock that it moves by hand.
-///     <c>Time</c> updates only when the value of the clock differs from the last one. Thus, with
-///     a resolution, it holds its value through the transactions in one step, and each of those
-///     transactions skips the update. An alarm fires in the first transaction whose clock value is
-///     at or after its time. Thus, an alarm can fire up to one step late, with its own time as
-///     before.
+///     <c>TimeBehavior</c> updates only when the value of the clock differs from the last one. Thus,
+///     with a resolution, it holds its value through the transactions in one step, and each of those
+///     transactions skips the update. An alarm fires in the first transaction whose clock value is at
+///     or after its time. Thus, an alarm can fire up to one step late, with its own time as before.
 /// </remarks>
 type SystemClockTimerSystem(now: unit -> DateTime, resolution: TimeSpan, handleException: exn -> unit) =
     inherit TimerSystem<DateTime>(SystemClockTimerSystemImplementation(now, resolution), handleException)
@@ -409,7 +408,7 @@ type SecondsTimerSystem(resolution: TimeSpan, handleException: exn -> unit) =
 let debounce (timers: ITimerSystem<'T>) (deadline: 'T -> 'T) (stream: Stream<'A>) =
     StreamExtensionMethodsInternal.DebounceImpl(
         stream,
-        timers.Time,
+        timers.TimeBehavior,
         Func<Cell<'T option>, Stream<'T>>(timers.At),
         Func<'T, 'T option>(fun now -> Some(deadline now)),
         None

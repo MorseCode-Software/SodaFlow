@@ -13,8 +13,8 @@ namespace SodaFlow.Benchmarks;
 /// <remarks>
 ///     <para>
 ///         Each arm runs an empty transaction with one timer system alive and one
-///         listener on the updates of <c>Time</c>. That listener is what a
-///         resolution changes: a clock value in the step of the last one sends
+///         listener on the updates of <c>TimeBehavior</c>. That listener is what
+///         a resolution changes: a clock value in the step of the last one sends
 ///         nothing, and the listener does not run. The transactions of an arm are
 ///         less than one millisecond apart. Thus, with a resolution of one
 ///         millisecond, most of them skip the send, and the arm shows the skip.
@@ -52,13 +52,13 @@ public class ClockResolutionBenchmarks
         {
             SecondsTimerSystem seconds = new(resolution: resolution, handleException: Ignore);
             this.timers = seconds;
-            this.listener = Operational.Updates(seconds.Time).Listen(Nothing);
+            this.listener = Operational.Updates(seconds.TimeBehavior).Listen(Nothing);
         }
         else
         {
             UtcClockTimerSystem utc = new(resolution: resolution, handleException: Ignore);
             this.timers = utc;
-            this.listener = Operational.Updates(utc.Time).Listen(Nothing);
+            this.listener = Operational.Updates(utc.TimeBehavior).Listen(Nothing);
         }
     }
 

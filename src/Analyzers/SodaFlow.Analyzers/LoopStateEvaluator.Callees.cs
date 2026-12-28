@@ -1386,7 +1386,7 @@ internal sealed partial class LoopStateEvaluator
 
     /// <summary>
     ///     The run of the members of its timer system that <c>Debounce</c> calls
-    ///     in the call: the getter of <c>Time</c>, and <c>At</c>.
+    ///     in the call: the getter of <c>TimeBehavior</c>, and <c>At</c>.
     /// </summary>
     /// <param name="call">The call of <c>Debounce</c>.</param>
     /// <param name="method">The method of the call.</param>
@@ -1404,7 +1404,7 @@ internal sealed partial class LoopStateEvaluator
         }
 
         LoopState system = this.Eval(timers);
-        string[] members = ["Time", "At"];
+        string[] members = ["TimeBehavior", "At"];
 
         return members
             .SelectMany(name => contract.GetMembers(name))

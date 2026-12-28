@@ -3206,7 +3206,7 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
 
         return stream.DebounceImpl(
-            timeBehavior: timers.Time,
+            timeBehavior: timers.TimeBehavior,
             at: timers.At,
             arm: now => Maybe.Some(deadline(now)),
             disarmed: Maybe<TTime>.None);

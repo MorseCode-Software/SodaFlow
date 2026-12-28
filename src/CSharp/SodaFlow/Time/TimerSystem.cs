@@ -65,11 +65,11 @@ public class TimerSystem<T> : ITimerSystem<T>
     }
 
     /// <inheritdoc />
-    public Behavior<T> Time => this.timerSystem.Time;
+    public Behavior<T> TimeBehavior => this.timerSystem.Time;
 
     /// <summary>
     ///     Stops the timer system and its implementation. After this,
-    ///     <see cref="Time" /> does not move, and no alarm fires.
+    ///     <see cref="TimeBehavior" /> does not move, and no alarm fires.
     /// </summary>
     /// <remarks>
     ///     This drops an event that is due and not sent. A second call does nothing.

@@ -19,9 +19,9 @@ namespace SodaFlow.Time;
 ///     count of seconds. Alarms from <see cref="At" /> get to the graph in a
 ///     transaction of their own, thus other code only has to listen to receive
 ///     them.
-///     A disposal releases what the timer system holds, such as the thread of an
-///     implementation that waits. After it, <see cref="Time" /> does not move, and
-///     no alarm fires.
+///     A disposal releases what the timer system holds, such as the thread of
+///     an implementation that waits. After it, <see cref="TimeBehavior" /> does
+///     not move, and no alarm fires.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -31,7 +31,7 @@ public interface ITimerSystem<T> : IDisposable
     /// <summary>
     ///     Gets a behavior giving the current clock time.
     /// </summary>
-    Behavior<T> Time { get; }
+    Behavior<T> TimeBehavior { get; }
 
     /// <summary>
     ///     A timer that fires at the specified time.
