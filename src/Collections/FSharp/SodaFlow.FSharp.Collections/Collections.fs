@@ -23,9 +23,9 @@ module SodaFlow.FSharp.Collections
 open System
 open System.Collections.Generic
 open System.Runtime.CompilerServices
-open FSharp.Reflection
 open SodaFlow
 open SodaFlow.Collections
+open SodaFlow.FSharp.SortDefaults
 
 /// <summary>
 ///     The one projection of a value to its optional type. The core keys its per-key cell caches on
@@ -40,80 +40,6 @@ type private Projection<'T> private () =
         let onPresent = Func<'T, 'T option>(Some)
         let onAbsent = Func<'T option>(fun () -> None)
         CellProjection<'T, 'T option>(&onPresent, &onAbsent)
-
-/// <summary>
-///     True when the default comparer of a type has the order of <c>compare</c>. It does not have that
-///     order for a string, which it compares by the culture of the thread, and for a tuple with a
-///     string in it. It throws for a type that is not <c>IComparable</c>, such as an array. The values
-///     of an interface can be of each of these types.
-/// </summary>
-let rec private hasTheOrderOfCompare (sortType: Type) =
-    if FSharpType.IsTuple sortType then
-        sortType.GetGenericArguments() |> Array.forall hasTheOrderOfCompare
-    else
-        sortType <> typeof<string>
-        && not sortType.IsInterface
-        && typeof<IComparable>.IsAssignableFrom sortType
-
-/// <summary>
-///     The comparer of an order whose caller gives none. It compares two values as <c>compare</c>
-///     does. One type has one instance, because two orders are equal only when they hold the same
-///     comparer instance.
-/// </summary>
-// FastGenericComparer has that order for each type, but it puts each value of most value types, such as a DateTime, a
-// Guid, or an enum, into an object at each compare. Thus, it is only for the types that need it. A struct tuple with a
-// string in it needs it, and is the usual sort value with two levels. Thus, a struct tuple of two or three elements
-// compares each element with the comparer of its own type, and makes no object.
-type private DefaultOrder<'T when 'T: comparison> private () =
-    static member val Comparer: IComparer<'T> =
-        let sortType = typeof<'T>
-
-        // A runtime with no code generation can refuse a generic type that the compiler did not see.
-        let makeOr (other: IComparer<'T>) (definition: Type) =
-            try
-                match Activator.CreateInstance(definition.MakeGenericType(sortType.GetGenericArguments())) with
-                | :? IComparer<'T> as comparer -> comparer
-                | _ -> other
-            with _ ->
-                other
-
-        let compareOrder = LanguagePrimitives.FastGenericComparer<'T>
-
-        if sortType = typeof<string> || hasTheOrderOfCompare sortType then
-            DefaultOrderComparer<'T>.Instance
-        elif not sortType.IsGenericType then
-            compareOrder
-        elif sortType.GetGenericTypeDefinition() = typedefof<struct (_ * _)> then
-            typedefof<StructPairComparer<_, _>> |> makeOr compareOrder
-        elif sortType.GetGenericTypeDefinition() = typedefof<struct (_ * _ * _)> then
-            typedefof<StructTripleComparer<_, _, _>> |> makeOr compareOrder
-        else
-            compareOrder
-
-and [<Sealed>] private StructPairComparer<'T1, 'T2 when 'T1: comparison and 'T2: comparison>() =
-    let first = DefaultOrder<'T1>.Comparer
-    let second = DefaultOrder<'T2>.Comparer
-
-    interface IComparer<struct ('T1 * 'T2)> with
-        member _.Compare(struct (x1, x2), struct (y1, y2)) =
-            match first.Compare(x1, y1) with
-            | 0 -> second.Compare(x2, y2)
-            | order -> order
-
-and [<Sealed>] private StructTripleComparer<'T1, 'T2, 'T3 when 'T1: comparison and 'T2: comparison and 'T3: comparison>
-    () =
-    let first = DefaultOrder<'T1>.Comparer
-    let second = DefaultOrder<'T2>.Comparer
-    let third = DefaultOrder<'T3>.Comparer
-
-    interface IComparer<struct ('T1 * 'T2 * 'T3)> with
-        member _.Compare(struct (x1, x2, x3), struct (y1, y2, y3)) =
-            match first.Compare(x1, y1) with
-            | 0 ->
-                match second.Compare(x2, y2) with
-                | 0 -> third.Compare(x3, y3)
-                | order -> order
-            | order -> order
 
 // --- construction -------------------------------------------------------------------------
 

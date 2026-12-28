@@ -59,6 +59,56 @@ let private keysOf (view: ReactiveCollection<int, 'TIdentity, ItemState>) = List
 // The two cultures put these names in two different sequences, and neither one is the ordinal sequence.
 let private cultureNames = [ "z"; "ä"; "a"; "B"; "å"; "y"; "b"; "ö"; "A" ]
 
+/// Nine elements for a sort value, of the types that compare in different ways. A string can be null, and a float can be
+/// nan.
+type SortElements =
+    { E1: string
+      E2: float
+      E3: int
+      E4: string
+      E5: DateTime
+      E6: float
+      E7: string
+      E8: string
+      E9: float }
+
+/// A base value, and values that differ from it in one element only. The last two are the base value again.
+let private sortElements =
+    let day = DateTime(2026, 12, 28)
+
+    let start =
+        { E1 = "b"
+          E2 = 1.0
+          E3 = 1
+          E4 = "b"
+          E5 = day
+          E6 = 1.0
+          E7 = "b"
+          E8 = "b"
+          E9 = 1.0 }
+
+    let strings = [ null; ""; "a"; "B"; "ä"; "z" ]
+    let floats = [ nan; -infinity; 0.0; 2.0; infinity ]
+
+    [ yield start
+      for value in strings do
+          yield { start with E1 = value }
+          yield { start with E4 = value }
+          yield { start with E7 = value }
+          yield { start with E8 = value }
+      for value in floats do
+          yield { start with E2 = value }
+          yield { start with E6 = value }
+          yield { start with E9 = value }
+      for value in [ 0; 2 ] do
+          yield { start with E3 = value }
+
+          yield
+              { start with
+                  E5 = day.AddDays(float (value - 1)) }
+      yield start
+      yield start ]
+
 let private inCulture (name: string) (action: unit -> 'T) =
     let culture = CultureInfo.CurrentCulture
 
@@ -1066,6 +1116,105 @@ type ``Collections Tests``() =
                 )
         }
 
+    // Each view starts from a different sequence of arrival. A comparer with no total order puts equal values apart, or
+    // loses a key. nan is equal to itself and comes before each other float, and null comes before each other string.
+    member private _.HasTheOrderOfCompare(selector: SortElements -> 'TSortKey) =
+        task {
+            let numbered = sortElements |> List.indexed
+            let half = numbered.Length / 2
+
+            for items in
+                [ numbered
+                  List.rev numbered
+                  List.skip half numbered @ List.take half numbered ] do
+                let editsStreamSink = sinkS<CollectionEdit<int, int, SortElements>>()
+                let selectorOfBoth _ elements = selector elements
+
+                let collection =
+                    create
+                        id
+                        (items |> List.map (fun (number, elements) -> ofHalves number elements))
+                        [ editsStreamSink ]
+
+                let sorted = collection |> sortBy selectorOfBoth
+                let sortedDescending = collection |> sortByDescending selectorOfBoth
+
+                let numbersOf view =
+                    view |> keysCell |> sampleC |> List.ofSeq
+
+                let expected = items |> List.sortBy (snd >> selector) |> List.map fst
+
+                let expectedDescending =
+                    items |> List.sortByDescending (snd >> selector) |> List.map fst
+
+                let first, firstDescending =
+                    inCulture "sv-SE" (fun () -> numbersOf sorted, numbersOf sortedDescending)
+
+                do! Expect.Sequence(expected, first)
+                do! Expect.Sequence(expectedDescending, firstDescending)
+
+                // Each edit looks for its key by its sort value, in a different culture.
+                use _ = sorted |> snapshotCell |> listenC ignore
+
+                for number, _ in items do
+                    inCulture "en-US" (fun () -> editsStreamSink |> sendS (removeEdit [ number ]))
+
+                    do!
+                        Expect.Sequence(
+                            expected
+                            |> List.filter (fun other -> (collection |> stateCell other |> sampleC).IsSome),
+                            numbersOf sorted
+                        )
+
+                do! Expect.Equal(0, (numbersOf sorted).Length)
+        }
+
+    [<Test>]
+    member this.``a struct tuple of each length has the order of compare, with null and nan``() =
+        task {
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4, e.E5))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4, e.E5, e.E6))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7, e.E8))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7, e.E8, e.E9))
+            do! this.HasTheOrderOfCompare(fun e -> struct (e.E4, struct (e.E1, e.E2), e.E6))
+        }
+
+    [<Test>]
+    member this.``a tuple of each length has the order of compare, with null and nan``() =
+        task {
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4, e.E5)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4, e.E5, e.E6)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7, e.E8)
+            do! this.HasTheOrderOfCompare(fun e -> e.E1, e.E2, e.E3, e.E4, e.E5, e.E6, e.E7, e.E8, e.E9)
+            do! this.HasTheOrderOfCompare(fun e -> e.E4, (e.E1, e.E2), struct (e.E6, e.E7))
+
+            // The tuple itself can be null, where code that is not F# makes it.
+            do!
+                this.HasTheOrderOfCompare(fun e ->
+                    if isNull e.E1 || e.E2 = 2.0 then
+                        Unchecked.defaultof<string * float>
+                    else
+                        e.E1, e.E2)
+        }
+
+    [<Test>]
+    member this.``a list, an array, and a record have the order of compare, with null and nan``() =
+        task {
+            do! this.HasTheOrderOfCompare(fun e -> [ e.E1; e.E4; e.E7 ])
+            do! this.HasTheOrderOfCompare(fun e -> [| e.E2; e.E6; e.E9 |])
+            do! this.HasTheOrderOfCompare(fun e -> e.E1)
+            do! this.HasTheOrderOfCompare(fun e -> e.E2)
+            do! this.HasTheOrderOfCompare(fun e -> e)
+        }
+
     // The .NET comparer of a tuple compares a string by the culture of the thread. Before 7.0.0, these functions used it.
     [<Test>]
     [<Arguments("sv-SE")>]
@@ -1089,7 +1238,6 @@ type ``Collections Tests``() =
             let stateTuple _ (state: ItemState) = state.Name, state.Score
             let stateArray _ (state: ItemState) = [| state.Name |]
             let stateTriple _ (state: ItemState) = struct (0, state.Name, state.Score)
-            let stateFour _ (state: ItemState) = struct (0, 0, state.Name, state.Score)
 
             let stateNested _ (state: ItemState) =
                 struct (0, struct (state.Name, state.Score))
@@ -1105,7 +1253,6 @@ type ``Collections Tests``() =
                       "sortBy of a reference tuple", collection |> sortBy stateTuple |> keysOf
                       "sortBy of an array", collection |> sortBy stateArray |> keysOf
                       "sortBy of three", collection |> sortBy stateTriple |> keysOf
-                      "sortBy of four", collection |> sortBy stateFour |> keysOf
                       "sortBy of a nested tuple", collection |> sortBy stateNested |> keysOf
                       "sortBy of an interface", collection |> sortBy stateInterface |> keysOf
                       "sortByIdentity", collection |> sortByIdentity identityValue |> keysOf
