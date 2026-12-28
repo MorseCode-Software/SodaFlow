@@ -1,0 +1,24 @@
+--- Scenarios.orig.cs	2026-12-28 19:00:55.553006831 +0000
++++ design/bindable-6.2.0/review/selection/shared/Scenarios.cs	2026-12-28 18:56:52.454472680 +0000
+@@ -39,8 +39,8 @@
+     // Runs a scenario with the rule off (6.1.1) and on (the pair).
+     internal static void Two<T>(Host host, string kind, string name, IReadOnlyList<T> items, T selected, Action<Vm<T>, Box, Action> run, bool selectedFirst = false, Action<Vm<T>>? before = null, IEqualityComparer<T>? comparer = null, int boxes = 1, IBindingScheduler? scheduler = null)
+     {
+-        string[] result = new string[4], logs = new string[4];
+-        for (int i = 0; i < 4; i++)
++        string[] result = new string[6], logs = new string[6];
++        for (int i = 0; i < 6; i++)
+         {
+             string error = "";
+             using Vm<T> vm = new(scheduler ?? host.Scheduler, i, items, selected, selectedFirst, comparer);
+@@ -63,8 +63,8 @@
+             lock (vm.Log) logs[i] = string.Join(" ", vm.Log);
+             host.Reset();
+         }
+-        Out($"{host.Name,-9}|{kind,-26}|{name,-46}|{(result[0] == result[1] && result[1] == result[2] && result[2] == result[3] ? "same " : "DIFF ")}|6.1.1 {result[0]} |pair {result[1]} |narrow {result[2]} |allraise {result[3]}");
+-        Out($"      6.1.1: {logs[0]}"); Out($"      pair : {logs[1]}"); Out($"      narr : {logs[2]}"); Out($"      all  : {logs[3]}");
++        Out($"{host.Name,-9}|{kind,-26}|{name,-46}|{(result[0] == result[2] && result[2] == result[4] && result[4] == result[5] ? "same " : "DIFF ")}|6.1.1 {result[0]} |narrow {result[2]} |allraise {result[3]} |fix-i {result[4]} |fix-i-ii {result[5]}");
++        Out($"      6.1.1: {logs[0]}"); Out($"      narr : {logs[2]}"); Out($"      fixi : {logs[4]}"); Out($"      fix2 : {logs[5]}");
+     }
+ 
+     public static void All(Host host, string? only = null)

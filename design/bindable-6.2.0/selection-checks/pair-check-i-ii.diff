@@ -1,0 +1,89 @@
+--- Pair.orig.cs	2026-12-28 19:00:55.545006831 +0000
++++ design/bindable-6.2.0/review/selection/shared/Pair.cs	2026-12-28 18:58:09.310091237 +0000
+@@ -53,9 +53,24 @@
+         if (selectedFirst) { this.selected = factory.CreateTwoWay(selectedCellSink); this.items = factory.CreateOneWay(itemsCellSink); }
+         else { this.items = factory.CreateOneWay(itemsCellSink); this.selected = factory.CreateTwoWay(selectedCellSink); }
+         this.Items = new Side<IReadOnlyList<T>>(() => this.items.Value, null);
+-        this.Selected = new Side<T>(() => this.kept ? this.keptValue : this.selected.Value, this.Write);
++        this.Selected = new Side<T>(() => this.ahead ? this.aheadShows : this.kept ? this.keptValue : this.selected.Value, this.Write);
+         this.items.PropertyChanged += (_, _) => this.RaiseItems();
+-        this.selected.PropertyChanged += (_, _) => { this.kept = false; this.Raise("S", this.Selected.Raise); };
++        this.shownList = this.items.Value;
++        this.selected.PropertyChanged += (_, _) =>
++        {
++            // CHECK (i): a selection that the list on the screen does not hold, while a newer list that holds it is on its way,
++            // waits for the end of the raise of that list. The box then gets it after its list.
++            if (this.rule >= 4)
++            {
++                IReadOnlyList<T> newest = this.itemsCellSink.Sample();
++                if (!this.Holds(this.shownList, this.selected.Value) && this.Holds(newest, this.selected.Value) && !ReferenceEquals(newest, this.shownList))
++                {
++                    if (!this.ahead) { this.ahead = true; this.aheadShows = this.kept ? this.keptValue : this.shownSelected; }
++                    this.Note("S-waits"); return;
++                }
++            }
++            this.kept = false; this.shownSelected = this.selected.Value; this.Raise("S", this.Selected.Raise);
++        };
+     }
+ 
+     private void Note(string s) { lock (this.log) if (this.log.Count < 60) this.log.Add(s); }
+@@ -74,7 +89,12 @@
+     {
+         bool window = this.raising > 0 && this.raisingThread == Environment.CurrentManagedThreadId;
+         if (window) this.WindowWrites++; else this.LaterWrites++;
+-        if (this.rule >= 2 && window && this.StaysOutNarrow(w)) return;
++        // CHECK (ii): the box refuses the selection that the pair gave it after its list. Its list is not the list of the
++        // pair (a filter). The box then gets its own last answer, which stayed out, as with 6.1.1.
++        if (this.rule == 5 && w is null && this.hasLastKept && this.raisingItems == 0 && this.raising > 0 && this.Holds(this.items.Value, this.selected.Value))
++        { this.Note("w:null->last"); w = this.lastKept; this.hasLastKept = false; this.selectedCellSink.Send(w); return; }
++        if (this.raising == 0) this.hasLastKept = false;
++        if (this.rule >= 2 && window && !this.redelivering && this.StaysOutNarrow(w)) return;
+         if (this.rule == 1 && window)
+         {
+             IReadOnlyList<T> list = this.itemsCellSink.Sample();
+@@ -106,6 +126,13 @@
+     // Rule 3 drops condition 2 in the raise of the list: each write there stays out while the graph has a new selection.
+     // The pair gives the selection again when the raise of the list ends, and never with a post of its own.
+     private int raisingItems;
++    // CHECK (i): the list that the box got last, and a selection that it got before a list that holds it.
++    private IReadOnlyList<T> shownList = null!;
++    private bool ahead;
++    private T aheadShows = default!, shownSelected = default!;
++    // CHECK (ii): the last answer of the box that stayed out in a raise of the list, and a raise that gives the selection again.
++    private bool hasLastKept, redelivering;
++    private T lastKept = default!;
+     private bool hasBefore;
+     private T before = default!;
+ 
+@@ -114,6 +141,13 @@
+         if (this.raisingItems++ == 0) { this.before = this.Selected.Value; this.hasBefore = true; }
+         try { this.Raise("I", this.Items.Raise); }
+         finally { if (--this.raisingItems == 0) this.hasBefore = false; }
++        if (this.raisingItems == 0) this.shownList = this.items.Value;
++        if (this.rule >= 4 && this.raisingItems == 0 && this.ahead)
++        {
++            this.ahead = false; this.kept = false; this.shownSelected = this.selected.Value;
++            this.Raise("S''", this.Selected.Raise);
++            return;
++        }
+         if (this.rule < 2 || this.raisingItems != 0 || !this.kept) return;
+         // Where a refresh of the selection waits, it gives the selection.
+         if (this.comparer.Equals(this.selected.Value, this.selectedCellSink.Sample())) this.Again();
+@@ -129,6 +163,7 @@
+             : isNull && !ReferenceEquals(list, this.items.Value) && !this.Holds(this.items.Value, graph);
+         if (!stays) return false;
+         this.Note($"w:{w?.ToString() ?? "null"}-OUT"); this.KeptOut++; this.kept = true; this.keptValue = w;
++        if (this.raisingItems > 0) { this.lastKept = w; this.hasLastKept = true; }
+         return true;
+     }
+ 
+@@ -137,7 +172,8 @@
+         if (!this.kept) return;
+         this.kept = false;
+         if (this.comparer.Equals(this.keptValue, this.selected.Value)) return;
+-        this.Raise("S'", this.Selected.Raise);
++        this.redelivering = true;
++        try { this.Raise("S'", this.Selected.Raise); } finally { this.redelivering = false; }
+     }
+ 
+     public void Dispose() { this.items.Dispose(); this.selected.Dispose(); }
