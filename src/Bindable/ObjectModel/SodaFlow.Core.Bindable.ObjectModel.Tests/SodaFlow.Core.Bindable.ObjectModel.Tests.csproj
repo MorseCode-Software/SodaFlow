@@ -52,21 +52,27 @@
         <Compile Include="..\..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="BindableActionTests.cs"/>
+        <Compile Include="BindableListMapTests.cs"/>
+        <Compile Include="BindableListTests.cs"/>
+        <Compile Include="ListMirror.cs"/>
         <Compile Include="TestUtility.cs"/>
         <Compile Include="BindableValueConcurrencyTests.cs"/>
         <Compile Include="BindableValueTests.cs"/>
         <Compile Include="BindingSchedulerTests.cs"/>
         <Compile Include="DisposableGroupTests.cs"/>
         <Compile Include="ImmediateSchedulerChainTests.cs"/>
+        <Compile Include="QueueingContext.cs"/>
         <Compile Include="QueueingScheduler.cs"/>
         <Compile Include="SingleWriterSlotTests.cs"/>
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
+        <Compile Include="TestReactiveList.cs"/>
         <Compile Include="ThreadPerActionScheduler.cs"/>
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\..\SodaFlow.Core\SodaFlow.Core.csproj"/>
         <ProjectReference Include="..\..\..\CSharp\SodaFlow\SodaFlow.csproj"/>
+        <ProjectReference Include="..\..\..\Collections\CSharp\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
         <ProjectReference Include="..\SodaFlow.Core.Bindable.ObjectModel\SodaFlow.Core.Bindable.ObjectModel.csproj"/>
     </ItemGroup>
 
