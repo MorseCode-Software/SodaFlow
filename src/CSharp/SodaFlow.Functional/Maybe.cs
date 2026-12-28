@@ -388,6 +388,10 @@ public readonly struct Maybe<T> : IMaybe, IEquatable<Maybe<T>>, IComparable<Mayb
         return this.hasValue;
     }
 
+    void IMaybe.Seal()
+    {
+    }
+
     T1 IMaybe.Match<T1>(Func<object?, T1> onSome, Func<T1> onNone)
     {
         ThrowHelper.ThrowIfNull(argument: onSome, paramName: nameof(onSome));

@@ -12,10 +12,16 @@ namespace SodaFlow.Functional;
 ///     Where the number of cases is known, <see cref="IEitherOfTwo" /> and its
 ///     wider siblings add the operations that agree. Where the types are known,
 ///     prefer <see cref="Either{T1,T2}" /> itself.
+///     Only the <c>Either</c> types of SodaFlow implement this interface and the
+///     interfaces that derive from it. A type outside SodaFlow cannot implement them.
 /// </remarks>
 [PublicAPI]
 public interface IEither
 {
+    // Keeps the implementations in this library. A type in another assembly cannot implement an
+    // internal member. Thus, a later release can add a member to this interface without a break.
+    internal void Seal();
+
     /// <summary>
     ///     Gets whichever value this holds, without regard to which case it is.
     /// </summary>
@@ -37,6 +43,8 @@ public interface IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -120,6 +128,8 @@ public interface IEitherOfTwo : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -213,6 +223,8 @@ public interface IEitherOfThree : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3,T4}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -316,6 +328,8 @@ public interface IEitherOfFour : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3,T4,T5}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -429,6 +443,8 @@ public interface IEitherOfFive : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3,T4,T5,T6}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -552,6 +568,8 @@ public interface IEitherOfSix : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3,T4,T5,T6,T7}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
@@ -685,6 +703,8 @@ public interface IEitherOfSeven : IEither
 ///     siblings, with the held value surfaced as <see cref="object" />. Prefer the
 ///     generic type wherever the types are known, for performance. This interface
 ///     also loses the type of the value.
+///     Only <see cref="Either{T1,T2,T3,T4,T5,T6,T7,T8}" /> implements this interface. A type outside
+///     SodaFlow cannot implement it.
 /// </remarks>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
