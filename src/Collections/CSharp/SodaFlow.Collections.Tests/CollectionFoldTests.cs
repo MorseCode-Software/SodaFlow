@@ -327,8 +327,8 @@ public sealed class CollectionFoldTests
 
         await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(30);
 
-        // The new item goes to the first position. The window removes each key after the common
-        // part and inserts the keys again. Thus, key 1 is a removal and an add of one change.
+        // The new item goes to the first position. Thus, key 1 shifts one position, and key 2 leaves
+        // the window. The window reports an insert and a removal, and key 1 has no operation.
         editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 4, name: "d", score: 1)));
 
         await Assert.That(Transaction.Run(totalCell.Sample))

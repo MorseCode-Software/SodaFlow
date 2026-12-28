@@ -39,8 +39,6 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     /// </summary>
     private readonly HashSet<TKey> added;
 
-    private readonly HashSet<TKey> removed;
-
     internal ItemChange(
         CollectionSnapshot<TKey, TIdentity, TState> before,
         CollectionSnapshot<TKey, TIdentity, TState> after,
@@ -53,7 +51,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         this.After = after;
         this.NewStates = newStates;
         this.added = added;
-        this.removed = removed;
+        this.RemovedSet = removed;
         this.IsReset = isReset;
     }
 
@@ -86,11 +84,16 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     /// <summary>The keys this change removed.</summary>
     /// <remarks>
     ///     A view can name one key in <see cref="Added" /> and in this set. A
-    ///     replacement does that, and so does a key that moves through a window.
-    ///     <see cref="NewStates" /> then has the key, and a fold must not count its
-    ///     removal.
+    ///     replacement does that. <see cref="NewStates" /> then has the key, and a
+    ///     fold must not count its removal.
     /// </remarks>
-    public IReadOnlyCollection<TKey> Removed => this.removed;
+    public IReadOnlyCollection<TKey> Removed => this.RemovedSet;
+
+    /// <summary>
+    ///     The same keys as <see cref="Removed" />, as the set itself. A foreach on
+    ///     the set does not box an enumerator.
+    /// </summary>
+    internal HashSet<TKey> RemovedSet { get; }
 
     /// <summary>
     ///     True when a view stage built its keys again and did not report each
@@ -108,10 +111,10 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     public bool IsReset { get; }
 
     /// <summary>Whether the item count changed or a key changed.</summary>
-    public bool IsStructural => this.added.Count > 0 || this.removed.Count > 0;
+    public bool IsStructural => this.added.Count > 0 || this.RemovedSet.Count > 0;
 
     /// <summary>Each key that this change added, updated, or removed.</summary>
-    public IEnumerable<TKey> ChangedKeys => this.NewStates.Keys.Concat(this.removed);
+    public IEnumerable<TKey> ChangedKeys => this.NewStates.Keys.Concat(this.RemovedSet);
 
     /// <summary>
     ///     True when this change names the key. An observer of a key with a
@@ -122,7 +125,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     ///     <see langword="true" /> when the change added, updated, or removed the
     ///     key.
     /// </returns>
-    public bool WasChanged(TKey key) => this.NewStates.ContainsKey(key) || this.removed.Contains(key);
+    public bool WasChanged(TKey key) => this.NewStates.ContainsKey(key) || this.RemovedSet.Contains(key);
 
     /// <summary>
     ///     The state of the key after this change, when the collection has the
@@ -140,6 +143,48 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         this.NewStates.TryGet(key: key, value: out state);
 
     internal bool WasAdded(TKey key) => this.added.Contains(key);
+
+    /// <summary>
+    ///     True when this change wrote a part of the key that the caller reads. Call
+    ///     this only on the change of a root.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This change names each key that the edit wrote. Thus, a key that it
+    ///         does not name has its old parts, and the answer costs one lookup.
+    ///     </para>
+    ///     <para>
+    ///         An edit can write the part that the key had. For a key that it names,
+    ///         <see cref="SameInstanceComparer{T}" /> compares the old part and the
+    ///         new part, as the store does. Thus, a part that can be new gives true. A
+    ///         value type that holds a reference always gives true, because that
+    ///         comparer cannot tell that it is the same.
+    ///     </para>
+    /// </remarks>
+    /// <param name="key">The key to read.</param>
+    /// <param name="identity">True when the caller reads the identity.</param>
+    /// <param name="state">True when the caller reads the state.</param>
+    internal bool Rewrote(TKey key, bool identity, bool state)
+    {
+        if (!this.NewStates.TryGet(key: key, value: out TState? stateAfter))
+        {
+            return this.RemovedSet.Contains(key);
+        }
+
+        if (state
+            && !(this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
+                && SameInstanceComparer<TState>.Instance.Equals(x: stateBefore, y: stateAfter)))
+        {
+            return true;
+        }
+
+        // Only an add writes an identity.
+        return identity
+            && this.added.Contains(key)
+            && !(this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
+                && this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
+                && SameInstanceComparer<TIdentity>.Instance.Equals(x: identityBefore, y: identityAfter));
+    }
 
     /// <summary>
     ///     The result of this change for the identity of one key, or nothing when the
@@ -164,7 +209,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
                     : onAbsent());
         }
 
-        return this.removed.Contains(key)
+        return this.RemovedSet.Contains(key)
             ? MaybeInternal.Some(onAbsent())
             : MaybeInternal<TProjected>.None;
     }
@@ -179,7 +224,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
             return MaybeInternal.Some(onPresent(state));
         }
 
-        return this.removed.Contains(key)
+        return this.RemovedSet.Contains(key)
             ? MaybeInternal.Some(onAbsent())
             : MaybeInternal<TProjected>.None;
     }
@@ -199,7 +244,7 @@ public sealed class ItemChange<TKey, TIdentity, TState>
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent)
     {
-        if (this.removed.Contains(key))
+        if (this.RemovedSet.Contains(key))
         {
             return MaybeInternal.Some(onAbsent());
         }
