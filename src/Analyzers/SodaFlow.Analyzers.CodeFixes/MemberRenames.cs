@@ -19,6 +19,8 @@ namespace SodaFlow.Analyzers.CodeFixes;
 /// </remarks>
 public static class MemberRenames
 {
+    private const string Folds = "SodaFlow.Collections.CollectionFoldExtensionMethods";
+
     private static readonly string[] EitherInterfaces = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
     /// <summary>Gets each rename, in the order of the table.</summary>
@@ -67,7 +69,16 @@ public static class MemberRenames
     private static MemberRename[] Rows() =>
     [
         .. TypesWithMatchAsyncVoid()
-            .Select(static type => new MemberRename(type: type, oldName: "MatchAsyncVoid", newName: "MatchVoidAsync"))
+            .Select(static type => new MemberRename(type: type, oldName: "MatchAsyncVoid", newName: "MatchVoidAsync")),
+
+        // 6.2.0 renames these, and 7.0.0 removes the old names (G73, G88).
+        new(type: "SodaFlow.Async.AsyncMapStatus", oldName: "IsRunning", newName: "IsRunningCell"),
+        new(type: "SodaFlow.Async.AsyncListenStatus", oldName: "IsRunning", newName: "IsRunningCell"),
+        new(type: "SodaFlow.Async.AsyncMapStatus`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: "SodaFlow.Async.AsyncListenStatus`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: "SodaFlow.Collections.MappedItems`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: Folds, oldName: "Fold", newName: "UnorderedFold"),
+        new(type: Folds, oldName: "FoldByIdentity", newName: "UnorderedFoldByIdentity")
     ];
 
     // SodaFlow.Functional 4.1.0 renamed MatchAsyncVoid, and 5.0.0 removes the old name.

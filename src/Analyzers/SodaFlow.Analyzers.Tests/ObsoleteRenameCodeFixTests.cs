@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SodaFlow.Analyzers.CodeFixes;
 using SodaFlow.Async;
+using SodaFlow.Collections;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -26,7 +27,9 @@ internal sealed class ObsoleteRenameCodeFixTests
         typeof(CellExtensionMethods).Assembly,
         typeof(Unit).Assembly,
         typeof(AsyncMapStatus).Assembly,
-        typeof(AsyncStreamExtensions).Assembly
+        typeof(AsyncStreamExtensions).Assembly,
+        typeof(ReactiveCollection<,,>).Assembly,
+        typeof(CollectionFoldExtensionMethods).Assembly
     ];
 
     [Test]
@@ -115,6 +118,82 @@ internal sealed class ObsoleteRenameCodeFixTests
             .Contains("    maybe.MatchVoidAsync;");
 
     // The provider does not touch an obsolete member of other code.
+    // The row names AsyncListenStatus, which declares IsRunning, and the call goes through the
+    // derived type. The test checks only the name: IsRunningCell can fire less often.
+    [Test]
+    public async Task AnObsoleteNameThroughADerivedTypeBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using SodaFlow;
+            using SodaFlow.Async;
+
+            public static class Sample
+            {
+                public static Cell<bool> Run(AsyncListenStatus<int> status) => status.IsRunning;
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell"]);
+        await Assert.That(offers[0].Result).Contains("=> status.IsRunningCell;");
+    }
+
+    [Test]
+    public async Task AnObsoleteNameOfACollectionBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using System.Collections.Generic;
+            using SodaFlow;
+            using SodaFlow.Collections;
+
+            public static class Sample
+            {
+                public static Cell<IReadOnlyList<int>> Run(MappedItems<int> mapped) => mapped.Items;
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use ItemsCell"]);
+        await Assert.That(offers[0].Result).Contains("=> mapped.ItemsCell;");
+    }
+
+    // An extension method: the symbol of the call names its static class, which has the row.
+    [Test]
+    public async Task AnObsoleteNameOfAnExtensionMethodBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using SodaFlow;
+            using SodaFlow.Collections;
+
+            public static class Sample
+            {
+                public static Cell<int> Run(ReactiveCollection<int, int, int> items) =>
+                    items.Fold(
+                        select: static (_, state) => state,
+                        zero: 0,
+                        add: static (a, b) => a + b,
+                        subtract: static (a, b) => a - b);
+
+                public static Cell<int> Count(ReactiveCollection<int, int, int> items) =>
+                    items.FoldByIdentity(
+                        select: static _ => 1,
+                        zero: 0,
+                        add: static (a, b) => a + b,
+                        subtract: static (a, b) => a - b);
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title))
+            .IsEquivalentTo(["Use UnorderedFold", "Use UnorderedFoldByIdentity"]);
+
+        await Assert.That(offers[0].Result).Contains("items.UnorderedFold(\n");
+        await Assert.That(offers[1].Result).Contains("items.UnorderedFoldByIdentity(\n");
+    }
+
     [Test]
     public async Task AnObsoleteMemberOfOtherCodeGetsNoFix() =>
         await Assert.That(
@@ -190,7 +269,7 @@ internal sealed class ObsoleteRenameCodeFixTests
         ];
 
         await Assert.That(wrong).IsEmpty();
-        await Assert.That(MemberRenames.All.Count).IsEqualTo(16);
+        await Assert.That(MemberRenames.All.Count).IsEqualTo(23);
     }
 
     // The type of the row is in the libraries, its old member is obsolete, and its new member is there.
