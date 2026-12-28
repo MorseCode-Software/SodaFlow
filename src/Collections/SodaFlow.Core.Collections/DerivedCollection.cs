@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace SodaFlow.Collections;
 
@@ -356,17 +355,20 @@ internal static class DerivedCollection
             nextArrival: 0);
 
     /// <summary>
-    ///     The next content of a collection whose keys no source has. Each added key
-    ///     is a new arrival, in the sequence of <paramref name="added" />.
+    ///     The next content of a collection that gives its keys their arrival numbers.
     /// </summary>
     /// <param name="before">The content before the change.</param>
     /// <param name="newStates">The states to write.</param>
-    /// <param name="added">The items that enter.</param>
+    /// <param name="added">The items that enter, and the new items of keys that stay.</param>
+    /// <param name="entered">
+    ///     The keys that enter. Each one is a new arrival, in this sequence.
+    /// </param>
     /// <param name="removed">The keys that leave.</param>
     internal static CollectionSnapshot<TKey, TIdentity, TState> Next<TKey, TIdentity, TState>(
         CollectionSnapshot<TKey, TIdentity, TState> before,
         Dictionary<TKey, TState> newStates,
         IReadOnlyCollection<KeyValuePair<TKey, TIdentity>> added,
+        IEnumerable<TKey> entered,
         HashSet<TKey> removed)
         where TKey : notnull
         where TIdentity : notnull
@@ -377,7 +379,7 @@ internal static class DerivedCollection
         if (added.Count > 0 || removed.Count > 0)
         {
             identities = before.WithIdentities(added: added, removed: removed);
-            (arrivals, nextArrival) = before.WithArrivals(added: added.Select(static item => item.Key), removed: removed);
+            (arrivals, nextArrival) = before.WithArrivals(added: entered, removed: removed);
         }
 
         return new CollectionSnapshot<TKey, TIdentity, TState>(
