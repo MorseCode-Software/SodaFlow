@@ -106,6 +106,57 @@ such as one from a listener on `ErrorsStream` that throws on that report. Log it
 policy, but do not throw from it: a throw there ends the process, the same as a throw from the
 handler you give a timer system.
 
+## The answer for the current value of a cell
+
+A search box, a detail pane for the selected row, a price for an order: in each, the answer belongs to
+the *current* value of a cell. `MapAsync` of a cell gives that answer as a cell:
+
+# [C#](#tab/csharp)
+
+```csharp
+CellSink<int> selectedIdCellSink = Cell.CreateSink(1);
+
+AsyncCell<Document> selected = selectedIdCellSink.MapAsync(
+    handleException: ReportUnhandled,
+    operation: LoadDocumentAsync);
+
+Cell<string> titleCell = selected.ValueCell.Map(static state =>
+    state.Match(
+        onLoading: static lastDocument => "Loading...",
+        onLoaded: static document => document.Title,
+        onFailed: static exception => $"The document did not load: {exception.Message}"));
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let selectedIdCellSink = sinkC 1
+let selected = selectedIdCellSink |> mapAsyncC reportUnhandled loadDocumentAsync
+
+let titleCell =
+    selected.ValueCell
+    |> mapC (function
+        | AsyncValue.Loading _ -> "Loading..."
+        | AsyncValue.Loaded document -> document.Title
+        | AsyncValue.Failed error -> $"The document did not load: {error.Message}")
+```
+
+---
+
+The operation runs for the value that the cell has, and again for each different value after it. The
+state becomes `Loading` in the same transaction as the change of the input, so nothing in your graph
+ever reads an input together with the answer to another one. `Loading` carries the last value that
+loaded, as a `Maybe<T>` (an `option` in F#), for a view that keeps showing it while the next one loads.
+A new input cancels the operation for the old one, as `SwitchLatest` does. An input that equals the
+one before it starts nothing; pass a `comparer` when the default equality is not the right one
+(`mapAsyncWithEqualityComparerC` in F#).
+
+The first operation starts right after the transaction that makes the `AsyncCell`. Keep the
+`AsyncCell` and dispose it as you do a pipeline. After a disposal, `ValueCell` keeps its state.
+
+Use a stream and a strategy instead when every input matters, such as a save, or when you need the
+work in flight as `ItemsCell` or a cancellation stream.
+
 ## Work with no result
 
 Some work in response to a firing produces nothing for the graph: saving a document, sending a
