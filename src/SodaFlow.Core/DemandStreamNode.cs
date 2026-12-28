@@ -168,6 +168,7 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
         }
 
         this.IsUnlinked = false;
+        this.UnlinkedWithAListener = false;
 
         try
         {
@@ -190,6 +191,10 @@ internal sealed class DemandStreamNode<T> : StreamNode<T>, ILastAction, IDemandN
             // unlink returns the node and its inputs to the state before this call. The unlisten
             // of a link that did not link again does nothing.
             this.Unlink(transaction);
+
+            // A listener that stays, such as the link of a selection, does not link the node
+            // again. Thus, the next listener must. See LaterListenerLinked.
+            this.UnlinkedWithAListener = this.HasListeners;
 
             throw;
         }
