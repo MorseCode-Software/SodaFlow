@@ -164,6 +164,14 @@ public sealed class BindableFactory : IBindableFactory
     }
 
     /// <inheritdoc />
+    public IBindableList<T> CreateList<T>(ReactiveList<T> list)
+    {
+        ThrowHelper.ThrowIfNull(argument: list, paramName: nameof(list));
+
+        return list.ToBindableListImpl(scheduler: this.bindingScheduler);
+    }
+
+    /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="firingsStreamSink" /> is null.
     /// </exception>

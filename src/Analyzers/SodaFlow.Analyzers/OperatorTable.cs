@@ -320,7 +320,9 @@ internal static class OperatorTable
             "SortByKey",
             "SortByKeyDescending",
             "Take",
-            // A bindable is pending when its cell is. A read of its value is a read of the cell.
+            // A bindable is pending when its cell is. A read of its value is a read of the cell. A bindable
+            // list is pending when its list is, and a read of its items is a read of ItemsCell.
+            "CreateList",
             "CreateOneWay",
             "CreateTwoWay",
             // The values that a collection gives: a snapshot, a change, an edit, an item, the keys
@@ -396,11 +398,13 @@ internal static class OperatorTable
             "ResetItems",
             // The cell of a bindable, and the members of a bindable action, which CreateBindableAction
             // gives their own state. An event of a bindable keeps its handler and reads no cell. The
-            // walk reads the handler after the transaction, where the bindable raises the event.
+            // walk reads the handler after the transaction, where the bindable raises the event. A bindable list
+            // raises CollectionChanged in the same way.
             "Cell",
             "FiringsStream",
             "IsEnabledCell",
             "CanExecuteChanged",
+            "CollectionChanged",
             "PropertyChanged",
             // The parts of a write that failed, which the handler of a factory gets on the binding
             // thread. Each is data that holds what the view wrote and what the graph threw. A read
