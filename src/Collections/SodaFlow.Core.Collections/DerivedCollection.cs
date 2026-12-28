@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace SodaFlow.Collections;
 
@@ -53,6 +54,36 @@ internal static class DerivedCollection
             itemChangesStream: itemChangesStream,
             snapshotCell: snapshotCell,
             shapeCell: shapeCell);
+    }
+
+    /// <summary>
+    ///     Makes the collection of an operator that keeps a value beside its items.
+    ///     See <see cref="DerivedContent{TKey,TIdentity,TState,TKept}" />.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TKept">The type of the value that the operator keeps.</typeparam>
+    /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
+    /// <param name="initial">The first content.</param>
+    /// <param name="stepsStream">The changes, each with the content after it.</param>
+    internal static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState, TKept>(
+        IEqualityComparer<TKey> keyEqualityComparer,
+        LazySample<DerivedContent<TKey, TIdentity, TState, TKept>> initial,
+        Stream<DerivedStep<TKey, TIdentity, TState, TKept>> stepsStream)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream = stepsStream.MapImpl(static step => step.Change);
+
+        LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initialSnapshot =
+            initial.MapImpl(static content => content.Snapshot);
+
+        return CreateRoot(
+            keyEqualityComparer: keyEqualityComparer,
+            initial: initialSnapshot,
+            itemChangesStream: itemChangesStream,
+            snapshotCell: itemChangesStream.MapImpl(static change => change.After).HoldLazyImpl(initialSnapshot));
     }
 
     /// <summary>A lazy sample of the content of a source, for the first content of a result.</summary>
@@ -133,7 +164,7 @@ internal static class DerivedCollection
     /// </remarks>
     /// <param name="change">The change of the source.</param>
     /// <param name="key">A key that the source holds after the change.</param>
-    private static bool HadTheSameItem<TKey, TIdentity, TState>(
+    internal static bool HadTheSameItem<TKey, TIdentity, TState>(
         ItemChange<TKey, TIdentity, TState> change,
         TKey key)
         where TKey : notnull
@@ -262,18 +293,58 @@ internal static class DerivedCollection
         where TKey : notnull
         where TIdentity : notnull =>
         Next(
-            before: new CollectionSnapshot<TKey, TIdentity, TResult>(
-                // SameInstanceComparer tells why the map of the identities has a value comparer.
-                identities: ImmutableDictionary<TKey, TIdentity>.Empty.WithComparers(
-                    keyComparer: keyEqualityComparer,
-                    valueComparer: SameInstanceComparer<TIdentity>.Instance),
-                states: ImmutableStateMap<TResult>.Create(keyEqualityComparer),
-                arrivals: ImmutableDictionary<TKey, long>.Empty.WithComparers(keyEqualityComparer),
-                nextArrival: 0),
+            before: EmptySnapshot<TKey, TIdentity, TResult>(keyEqualityComparer),
             source: source,
             newStates: states,
             added: source.Visible is null ? [] : new HashSet<TKey>(collection: states.Keys, comparer: keyEqualityComparer),
             removed: []);
+
+    /// <summary>The content of a collection with no items.</summary>
+    /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
+    internal static CollectionSnapshot<TKey, TIdentity, TState> EmptySnapshot<TKey, TIdentity, TState>(
+        IEqualityComparer<TKey> keyEqualityComparer)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        new(
+            // SameInstanceComparer tells why the map of the identities has a value comparer.
+            identities: ImmutableDictionary<TKey, TIdentity>.Empty.WithComparers(
+                keyComparer: keyEqualityComparer,
+                valueComparer: SameInstanceComparer<TIdentity>.Instance),
+            states: ImmutableStateMap<TState>.Create(keyEqualityComparer),
+            arrivals: ImmutableDictionary<TKey, long>.Empty.WithComparers(keyEqualityComparer),
+            nextArrival: 0);
+
+    /// <summary>
+    ///     The next content of a collection whose keys no source has. Each added key
+    ///     is a new arrival, in the sequence of <paramref name="added" />.
+    /// </summary>
+    /// <param name="before">The content before the change.</param>
+    /// <param name="newStates">The states to write.</param>
+    /// <param name="added">The items that enter.</param>
+    /// <param name="removed">The keys that leave.</param>
+    internal static CollectionSnapshot<TKey, TIdentity, TState> Next<TKey, TIdentity, TState>(
+        CollectionSnapshot<TKey, TIdentity, TState> before,
+        Dictionary<TKey, TState> newStates,
+        IReadOnlyCollection<KeyValuePair<TKey, TIdentity>> added,
+        HashSet<TKey> removed)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        (ImmutableDictionary<TKey, TIdentity> identities, ImmutableDictionary<TKey, long> arrivals, long nextArrival) =
+            (before.IdentitiesImpl, before.ArrivalsImpl, before.NextArrival);
+
+        if (added.Count > 0 || removed.Count > 0)
+        {
+            identities = before.WithIdentities(added: added, removed: removed);
+            (arrivals, nextArrival) = before.WithArrivals(added: added.Select(static item => item.Key), removed: removed);
+        }
+
+        return new CollectionSnapshot<TKey, TIdentity, TState>(
+            identities: identities,
+            states: before.StatesImpl.With(updated: newStates, removed: removed),
+            arrivals: arrivals,
+            nextArrival: nextArrival);
+    }
 
     private static long ArrivalOf<TKey, TIdentity, TState>(CollectionSnapshot<TKey, TIdentity, TState> snapshot, TKey key)
         where TKey : notnull
@@ -281,4 +352,39 @@ internal static class DerivedCollection
         snapshot.TryGetArrival(key: key, arrival: out long arrival)
             ? arrival
             : throw new InvalidOperationException($"Key '{key}' has no arrival in the snapshot.");
+}
+
+/// <summary>
+///     The items of a collection that an operator makes, and the value that the
+///     operator keeps beside them, such as a count of the members of each group.
+/// </summary>
+/// <remarks>
+///     One looped cell holds the two. Thus, a transaction that fails drops the two,
+///     and the two always agree.
+/// </remarks>
+internal sealed class DerivedContent<TKey, TIdentity, TState, TKept>(
+    in CollectionSnapshot<TKey, TIdentity, TState> snapshot,
+    in TKept kept)
+    where TKey : notnull
+    where TIdentity : notnull
+{
+    internal TKept Kept { get; } = kept;
+
+    internal CollectionSnapshot<TKey, TIdentity, TState> Snapshot { get; } = snapshot;
+}
+
+/// <summary>One change of such a collection, and its content after the change.</summary>
+/// <remarks>
+///     The looped cell holds the content and not the step, because the change of the
+///     step also holds the content from before it.
+/// </remarks>
+internal sealed class DerivedStep<TKey, TIdentity, TState, TKept>(
+    in ItemChange<TKey, TIdentity, TState> change,
+    in TKept kept)
+    where TKey : notnull
+    where TIdentity : notnull
+{
+    internal ItemChange<TKey, TIdentity, TState> Change { get; } = change;
+
+    internal DerivedContent<TKey, TIdentity, TState, TKept> Content { get; } = new(snapshot: change.After, kept: kept);
 }
