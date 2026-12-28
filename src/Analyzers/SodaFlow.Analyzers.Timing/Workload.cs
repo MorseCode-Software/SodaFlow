@@ -230,6 +230,7 @@ internal sealed record Workload(string Name, ImmutableArray<string> Projects)
     {
         string folder = Path.GetDirectoryName(project) ?? throw new ArgumentException($"No folder: {project}");
         string assetsFile = Path.Combine(path1: folder, path2: "obj", path3: "project.assets.json");
+
         string restore =
             $"Run \"dotnet restore {project}\". Measure-Analyzer of build.cake does it before the rounds.";
 
@@ -259,14 +260,14 @@ internal sealed record Workload(string Name, ImmutableArray<string> Projects)
         ];
 
         // A restore before a change of a pinned version has the earlier version.
-        foreach (PinnedPackage package in PinnedPackage.Of(repository: repository, projects: [project]))
+        PinnedPackage? missing =
+            PinnedPackage.Of(repository: repository, projects: [project])
+                .FirstOrDefault(package => !libraries.Contains($"{package.Id}/{package.Pinned}".ToUpperInvariant()));
+
+        if (missing is not null)
         {
-            if (!libraries.Contains($"{package.Id}/{package.Pinned}".ToUpperInvariant()))
-            {
-                throw new InvalidOperationException(
-                    $"The restore of {project} has no {package.Id} {package.Pinned}, which the project pins. "
-                    + restore);
-            }
+            throw new InvalidOperationException(
+                $"The restore of {project} has no {missing.Id} {missing.Pinned}, which the project pins. " + restore);
         }
 
         ImmutableArray<string> packageFolders =
