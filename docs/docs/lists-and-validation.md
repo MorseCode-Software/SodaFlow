@@ -45,8 +45,8 @@ text box in a row, as it does with an `ObservableCollection`.
 
 When one transaction changes a large part of the list, for example a new page or a new sort
 order, the control gets one reset in place of the events. What a control keeps at a reset is up
-to the control. A `ListBox` of WPF or Avalonia builds the rows on the screen again, and the
-selection and the focus can go.
+to the control. A `ListBox` of WPF or Avalonia builds the rows on the screen again. WPF keeps
+the selected row where the list still holds it, and Avalonia 11 loses the selection.
 
 The list is read-only. A control that tries to add or remove an item gets a
 `NotSupportedException`. Change the collection in the graph, and the list follows.
