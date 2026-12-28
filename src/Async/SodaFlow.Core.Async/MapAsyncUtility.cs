@@ -60,22 +60,37 @@ public enum AsyncItemStatus
 }
 
 /// <summary>
-///     An input value that a MapAsync pipeline tracks, and its current
-///     status.
+///     An input value that a MapAsync pipeline tracks, with its current status
+///     and its number in the pipeline.
 /// </summary>
+/// <remarks>
+///     Two items are equal when their values and their statuses are equal. The
+///     comparison does not read <see cref="Id" />.
+/// </remarks>
 [PublicAPI]
 public readonly struct AsyncItem<TInput>
 {
+    // The number of the item, above one bit that is 1 for Running. The two are in the four bytes that the
+    // status had alone. Thus, the number adds nothing to an item, whatever the type of its value is. A
+    // snapshot of a long queue holds many items.
+    private readonly uint idAndStatus;
+
     /// <summary>
-    ///     Holds an input value with its status. The execution engine builds one for
-    ///     each tracked item.
+    ///     Holds an input value with its status, and with 0 as its
+    ///     <see cref="Id" />. The items of a pipeline have a number, and the
+    ///     execution engine makes them.
     /// </summary>
     /// <param name="value">The initial input value from the source stream.</param>
     /// <param name="status">The status of that value: Queued or Running.</param>
     public AsyncItem(TInput value, AsyncItemStatus status)
+        : this(value: value, status: status, id: 0)
+    {
+    }
+
+    internal AsyncItem(TInput value, AsyncItemStatus status, long id)
     {
         this.Value = value;
-        this.Status = status;
+        this.idAndStatus = unchecked((uint)id << 1) | (status == AsyncItemStatus.Running ? 1U : 0U);
     }
 
     /// <summary>The initial input value from the source stream.</summary>
@@ -84,7 +99,41 @@ public readonly struct AsyncItem<TInput>
     /// <summary>
     ///     The status of this value: a wait for a strategy to promote it, or Running.
     /// </summary>
-    public AsyncItemStatus Status { get; }
+    public AsyncItemStatus Status =>
+        (this.idAndStatus & 1U) == 0U ? AsyncItemStatus.Queued : AsyncItemStatus.Running;
+
+    /// <summary>
+    ///     The number of this item in its pipeline. It tells two items with equal
+    ///     values apart. An item of a different pipeline can have the same number.
+    /// </summary>
+    /// <remarks>
+    ///     The numbers go up from 1. After 2,147,483,647 values, a pipeline gives them
+    ///     again from 0. Thus, two items have the same number only where the pipeline
+    ///     admitted that many values between them.
+    /// </remarks>
+    public int Id => (int)(this.idAndStatus >> 1);
+
+    /// <summary>
+    ///     Compares the value and the status with those of a different item.
+    /// </summary>
+    /// <param name="obj">The object to compare with this item.</param>
+    /// <returns>
+    ///     <see langword="true" /> if <paramref name="obj" /> is an item with an equal
+    ///     value and an equal status. Otherwise, <see langword="false" />.
+    /// </returns>
+    public override bool Equals(object? obj) =>
+        obj is AsyncItem<TInput> other
+        && this.Status == other.Status
+        && EqualityComparer<TInput>.Default.Equals(x: this.Value, y: other.Value);
+
+    /// <summary>Gives a hash code of the value and the status.</summary>
+    /// <returns>The hash code.</returns>
+    public override int GetHashCode()
+    {
+        int valueHashCode = this.Value is null ? 0 : EqualityComparer<TInput>.Default.GetHashCode(this.Value);
+
+        return unchecked((valueHashCode * 397) ^ (int)this.Status);
+    }
 }
 
 /// <summary>
@@ -335,14 +384,16 @@ public sealed class ResultFactory<TResult>
 ///     <see cref="AsyncMapStatus.IsRunningCell" /> or stops the pipeline can hold
 ///     the base type. <see cref="AsyncMapStatus{TInput,TResult}" /> extends this
 ///     one with Execute, thus the count of the type parameters a caller keeps
-///     selects what that caller can do.
+///     selects what that caller can do. <see cref="AsyncPipeline{TInput,TResult}" />
+///     also adds the streams of the results and of the failures.
 /// </summary>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public class AsyncMapStatus<TInput> : AsyncMapStatus
 {
-    // private protected, and not internal: AsyncMapStatus<TInput, TResult> is the one subclass,
-    // and it is in this assembly. This prevents a subclass by external code, as the base does.
+    // private protected, and not internal: AsyncMapStatus<TInput, TResult> and AsyncPipeline<TInput,
+    // TResult> are the subclasses, and they are in this assembly. This prevents a subclass by external
+    // code, as the base does.
     private protected AsyncMapStatus(
         Cell<bool> isRunningCell,
         Cell<AsyncItemsSnapshot<TInput>> itemsCell,
@@ -3220,14 +3271,17 @@ internal static class AsyncMapTrampoline
 ///     See <see cref="Publish" />.
 /// </summary>
 /// <remarks>
-///     A subclass is a form of MapAsync. It decides what an error carries, which
-///     cancellation streams it listens to, and what a disposal does with those
-///     listeners. <see cref="AsyncMapSinkExecutionManager{TInput,TResult,TStrategyInput}" />
-///     sends to the sinks of the caller.
+///     The two forms of MapAsync are the two subclasses.
+///     <see cref="AsyncMapSinkExecutionManager{TInput,TResult,TStrategyInput}" />
+///     sends to the sinks of the caller, and
+///     <see cref="AsyncPipelineExecutionManager{TInput,TResult,TStrategyInput}" />
+///     gives streams. A form decides what an error carries, which cancellation
+///     streams it listens to, and what a disposal does with those listeners.
+///     The two forms share each other rule.
 /// </remarks>
-// A form is a subclass and not functions that the constructor gets. A field for each function makes
-// each pipeline larger, and a pipeline calls the abstract methods only at an error, at the attach, and
-// at a disposal.
+// The forms are subclasses and not functions that the constructor gets. A field for each function
+// makes each pipeline larger, and a pipeline calls the abstract methods only at an error, at the
+// attach, and at a disposal.
 // ReSharper disable once InheritdocConsiderUsage
 internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 {
@@ -4058,8 +4112,15 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             state: this);
     }
 
+    private protected bool CancelsOnDispose => this.cancelOnDispose;
+
+    private protected bool HasCancelAllStream => this.cancelAllStream != null;
+
     private protected Cell<TrackedQueue> TrackedCell =>
         this.trackedCell ?? throw new InvalidOperationException("The pipeline is not attached.");
+
+    // True after the transaction of a disposal set it. Read it only in a transaction.
+    private protected bool IsDisposed => this.disposed;
 
     // Removes each listener of a cancellation. A subclass also removes its own.
     private protected virtual void RemoveListeners()
@@ -5265,6 +5326,9 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
         public AsyncItemStatus Status => this.Tracked.Status;
 
+        // The item as a caller of the pipeline sees it.
+        public AsyncItem<TInput> ToItem() => new(value: this.Value, status: this.Status, id: this.Sequence);
+
         public Entry WithStatus(AsyncItemStatus status) =>
             new(
                 value: this.Value,
@@ -5549,7 +5613,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             {
                 return Array.ConvertAll(
                     array: this.array,
-                    converter: static e => new AsyncItem<TInput>(value: e.Value, status: e.Status));
+                    converter: static e => e.ToItem());
             }
 
             AsyncItem<TInput>[] built = new AsyncItem<TInput>[this.tree.Count];
@@ -5557,7 +5621,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
             foreach (Entry entry in this.tree)
             {
-                built[i++] = new AsyncItem<TInput>(value: entry.Value, status: entry.Status);
+                built[i++] = entry.ToItem();
             }
 
             return built;
