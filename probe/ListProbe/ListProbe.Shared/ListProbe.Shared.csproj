@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The probe of G104 part 2. Not for merge. The heads reference this project. -->
+    <PropertyGroup>
+        <TargetFrameworks>net481;net10.0</TargetFrameworks>
+        <LangVersion>14</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <RootNamespace>ListProbe</RootNamespace>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Allocation.cs"/>
+        <Compile Include="IProbeHost.cs"/>
+        <Compile Include="JobMeter.cs"/>
+        <Compile Include="Polyfills.cs"/>
+        <Compile Include="ProbeActions.cs"/>
+        <Compile Include="ProbeList.cs"/>
+        <Compile Include="ProbeReport.cs"/>
+        <Compile Include="ProbeRunner.cs"/>
+        <Compile Include="RowViewModel.cs"/>
+        <Compile Include="Scenario.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\Collections\CSharp\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
+        <ProjectReference Include="..\..\..\src\Bindable\ObjectModel\CSharp\SodaFlow.Bindable.ObjectModel\SodaFlow.Bindable.ObjectModel.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,74 @@
+using System.Collections;
+using System.Threading.Tasks;
+
+namespace ListProbe;
+
+/// <summary>Which list box: the left one binds CreateList, the right one CreateOneWay of ItemsCell.</summary>
+public enum Side
+{
+    Left,
+    Right
+}
+
+/// <summary>The instruments that a UI head gives the probe. Each member runs on the UI thread.</summary>
+public interface IProbeHost
+{
+    /// <summary>The name of the head, as WPF net10.0-windows.</summary>
+    string Name { get; }
+
+    /// <summary>The number of rows that the list box shows at one time.</summary>
+    int RowsOnScreen { get; }
+
+    /// <summary>Binds the list box of the side to the scenario, and unbinds the other one.</summary>
+    void Bind(Side side, Scenario scenario);
+
+    /// <summary>Binds the list box of the side to a plain list, for action 12.</summary>
+    void BindPlain(Side side, IList list);
+
+    void Unbind();
+
+    /// <summary>Completes when the UI thread did each job, the layout, and the render that it has.</summary>
+    Task IdleAsync();
+
+    /// <summary>The containers that the list box made and the containers that it prepared, since the reset.</summary>
+    (int Made, int Prepared) Containers(Side side);
+
+    void ResetContainers();
+
+    /// <summary>Scrolls so that the row at the index is the first row on screen.</summary>
+    void ScrollToIndex(Side side, int index);
+
+    double ScrollOffset(Side side);
+
+    /// <summary>The item of the first row on screen.</summary>
+    object? FirstVisibleItem(Side side);
+
+    object? SelectedItem(Side side);
+
+    /// <summary>Selects the item through the list box, as a click does.</summary>
+    void Select(Side side, object item);
+
+    /// <summary>True where the container of the item is there and is selected.</summary>
+    bool IsSelectedContainer(Side side, object item);
+
+    /// <summary>Focuses the text box of the row and types the text, with no commit.</summary>
+    bool TypeInto(Side side, object item, string text);
+
+    /// <summary>The data context of the element that has the keyboard focus.</summary>
+    object? FocusedItem();
+
+    /// <summary>The text in the text box of the row, or null where the row has no container.</summary>
+    string? TextOf(Side side, object item);
+
+    /// <summary>The number of items that the list box holds now.</summary>
+    int ItemCount(Side side);
+
+    /// <summary>True where the list box holds the item now.</summary>
+    bool Holds(Side side, object item);
+
+    /// <summary>The binding errors and the exceptions of the UI thread since the start.</summary>
+    int Errors { get; }
+
+    /// <summary>The text of the last error, or null.</summary>
+    string? LastError { get; }
+}
