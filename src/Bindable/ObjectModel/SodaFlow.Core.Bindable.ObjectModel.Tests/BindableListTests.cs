@@ -84,6 +84,8 @@ public sealed class BindableListTests
         L rowsList = new("a");
         using IBindableList<string> rows = rowsList.List.ToBindableListImpl(BindingScheduler.Immediate);
         List<int> counts = [];
+
+        // ReSharper disable once AccessToDisposedClosure - The handler runs only in the send, before the dispose.
         rows.CollectionChanged += (_, _) => counts.Add(rows.Count);
 
         rowsList.Send(
@@ -293,6 +295,9 @@ public sealed class BindableListTests
         IListener pumpListener = rowsList.ListChangesStream.Listen(_ =>
         {
             ranInside += context.RunAll();
+
+            // ReSharper disable once AccessToDisposedClosure - The finally block stops the listener before the
+            // dispose.
             insideTheTransaction = mirror.TakeLog();
 
             if (fails)
@@ -340,6 +345,7 @@ public sealed class BindableListTests
         {
             try
             {
+                // ReSharper disable once AccessToDisposedClosure - The thread ends at Join, before the dispose.
                 _ = rows.Count;
             }
             catch (InvalidOperationException e)

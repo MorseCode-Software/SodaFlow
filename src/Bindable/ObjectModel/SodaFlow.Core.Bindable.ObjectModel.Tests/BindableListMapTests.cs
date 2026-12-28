@@ -32,6 +32,8 @@ public sealed class BindableListMapTests
     private static CollectionEdit<int, int, int> Add(int key, int score) =>
         CollectionEdit<int, int, int>.Add(new Item<int, int>(identity: key, state: score));
 
+    private static KeyValuePair<int, int> Score(int key, int value) => new(key: key, value: value);
+
     // BindingScheduler.Immediate raises each event of a send before the send returns.
     [Test]
     public async Task AnEditRaisesItsEventsBeforeTheSendReturns()
@@ -39,7 +41,7 @@ public sealed class BindableListMapTests
         StreamSink<CollectionEdit<int, int, int>> editsStreamSink = CreateEditsStreamSink();
 
         using MappedItems<Row> rowsList =
-            Create(scores: [new(key: 1, value: 10), new(key: 2, value: 20)], editsStream: editsStreamSink)
+            Create(scores: [Score(key: 1, value: 10), Score(key: 2, value: 20)], editsStream: editsStreamSink)
                 .SortBy(static (_, state) => state)
                 .Map(project: static key => new Row(key));
 
@@ -99,41 +101,46 @@ public sealed class BindableListMapTests
 
         for (int step = 0; step < 400; step++)
         {
-            int kind = random.Next(100);
-
-            if (kind < 10)
+            switch (random.Next(100))
             {
-                try
+                case < 10:
+                    try
+                    {
+                        Transaction.RunVoid(() =>
+                        {
+                            editsStreamSink.Send(NextEdit(touched: new HashSet<int>(), commits: false));
+
+                            throw new InvalidOperationException("fails");
+                        });
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        failedTransactions++;
+                    }
+
+                    break;
+
+                case < 25:
                 {
+                    int edits = random.Next(minValue: 10, maxValue: 130);
+
                     Transaction.RunVoid(() =>
                     {
-                        editsStreamSink.Send(NextEdit(touched: [], commits: false));
+                        HashSet<int> touched = [];
 
-                        throw new InvalidOperationException("fails");
+                        for (int edit = 0; edit < edits; edit++)
+                        {
+                            editsStreamSink.Send(NextEdit(touched: touched, commits: true));
+                        }
                     });
-                }
-                catch (InvalidOperationException)
-                {
-                    failedTransactions++;
-                }
-            }
-            else if (kind < 25)
-            {
-                int edits = random.Next(minValue: 10, maxValue: 130);
 
-                Transaction.RunVoid(() =>
-                {
-                    HashSet<int> touched = [];
+                    break;
+                }
 
-                    for (int edit = 0; edit < edits; edit++)
-                    {
-                        editsStreamSink.Send(NextEdit(touched: touched, commits: true));
-                    }
-                });
-            }
-            else
-            {
-                editsStreamSink.Send(NextEdit(touched: [], commits: true));
+                default:
+                    editsStreamSink.Send(NextEdit(touched: new HashSet<int>(), commits: true));
+
+                    break;
             }
 
             if (!usesAContext || random.Next(3) == 0)
@@ -171,7 +178,7 @@ public sealed class BindableListMapTests
 
         // An add, a removal, or a new score, for a key that the open transaction did not touch. The
         // record of the scores changes only for an edit of a transaction that commits.
-        CollectionEdit<int, int, int> NextEdit(HashSet<int> touched, bool commits)
+        CollectionEdit<int, int, int> NextEdit(ISet<int> touched, bool commits)
         {
             int kind = scores.Count < 10 ? 0 : random.Next(3);
             int score = random.Next(1_000);
@@ -180,11 +187,8 @@ public sealed class BindableListMapTests
             {
                 int[] free = [.. scores.Keys.Where(key => !touched.Contains(key))];
 
-                if (free.Length == 0)
-                {
-                    kind = 0;
-                }
-                else
+                // With no free key, the edit is an add.
+                if (free.Length > 0)
                 {
                     int key = free[random.Next(free.Length)];
                     touched.Add(key);
@@ -231,7 +235,7 @@ public sealed class BindableListMapTests
         StreamSink<CollectionEdit<int, int, int>> editsStreamSink = CreateEditsStreamSink();
 
         using MappedItems<Row> rowsList =
-            Create(scores: [new(key: 1, value: 10), new(key: 2, value: 20)], editsStream: editsStreamSink)
+            Create(scores: [Score(key: 1, value: 10), Score(key: 2, value: 20)], editsStream: editsStreamSink)
                 .SortBy(static (_, state) => state)
                 .Map(project: static key => new Row(key));
 
@@ -291,16 +295,18 @@ public sealed class BindableListMapTests
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
         StreamSink<CollectionEdit<int, int, int>> editsStreamSink = CreateEditsStreamSink();
+
         Dictionary<int, Row> rowsByKey =
             Enumerable.Range(start: 1, count: 3)
                 .ToDictionary(keySelector: static key => key, elementSelector: static key => new Row(key));
+
         CellSink<Row?> selectedCellSink = Cell.CreateSink<Row?>(rowsByKey[2]);
         List<string> order = [];
 
         using ITwoWayBindableValue<Row?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
         using MappedItems<Row> rowsList =
-            Create(scores: [new(key: 1, value: 10), new(key: 2, value: 20)], editsStream: editsStreamSink)
+            Create(scores: [Score(key: 1, value: 10), Score(key: 2, value: 20)], editsStream: editsStreamSink)
                 .SortBy(static (_, state) => state)
                 .Map(project: key => rowsByKey[key]);
 
@@ -309,6 +315,7 @@ public sealed class BindableListMapTests
 
         // A list box writes null when its list loses the selected item. It takes a new selected item only
         // from its list.
+        // ReSharper disable AccessToDisposedClosure - The handler runs only in RunAll, before the dispose.
         rows.CollectionChanged += (_, e) =>
         {
             order.Add("rows " + e.Action);
@@ -319,12 +326,15 @@ public sealed class BindableListMapTests
                 selectedValue.Value = null;
             }
         };
+        // ReSharper restore AccessToDisposedClosure
 
+        // ReSharper disable AccessToDisposedClosure - The handler runs only in RunAll, before the dispose.
         selectedValue.PropertyChanged += (_, _) =>
         {
             order.Add("selected " + selectedValue.Value);
             selected = selectedValue.Value is { } value && rows.Contains(value) ? value : null;
         };
+        // ReSharper restore AccessToDisposedClosure
 
         Transaction.RunVoid(() =>
         {
@@ -350,7 +360,7 @@ public sealed class BindableListMapTests
     public async Task ADisposeOfTheRowsRaisesOneReset()
     {
         MappedItems<Row> rowsList =
-            Create(scores: [new(key: 1, value: 10)], editsStream: Stream.Never<CollectionEdit<int, int, int>>())
+            Create(scores: [Score(key: 1, value: 10)], editsStream: Stream.Never<CollectionEdit<int, int, int>>())
                 .Map(project: static key => new Row(key));
 
         using IBindableList<Row> rows = rowsList.ToBindableListImpl(BindingScheduler.Immediate);

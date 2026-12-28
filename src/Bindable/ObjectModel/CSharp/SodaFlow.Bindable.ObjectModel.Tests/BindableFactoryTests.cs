@@ -772,7 +772,7 @@ public sealed class BindableFactoryTests
                     initialItems: [new Item<int, string>(identity: 1, state: "a")])
                 .Map(project: static key => "row " + key.ToString(CultureInfo.InvariantCulture));
 
-        IBindableFactory factory = new BindableFactory(BindingScheduler.Immediate);
+        BindableFactory factory = new(BindingScheduler.Immediate);
         using IBindableList<object> rows = factory.CreateList(rowsList);
 
         await Assert.That(rows[0]).IsEqualTo("row 1");
