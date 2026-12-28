@@ -744,7 +744,7 @@ public sealed class BindableFactoryTests
             comparer: EqualityComparer<int>.Default);
 
         List<string> errorsChanged = [];
-        b.ErrorsChanged += (_, e) => errorsChanged.Add(e.PropertyName ?? "");
+        b.ErrorsChanged += (_, e) => errorsChanged.Add(e.PropertyName ?? string.Empty);
 
         errorsCellSink.Send(["Wrong."]);
         int postsOfTheErrors = scheduler.Posts;

@@ -58,6 +58,7 @@ public sealed class ValidatedBindableValueTests
     public async Task TheValueComesBeforeItsErrorsInOneTransaction(bool withAContext, bool derived)
     {
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 
@@ -124,6 +125,7 @@ public sealed class ValidatedBindableValueTests
     public async Task EachHandlerReadsErrorsThatAgreeAndTheValueReadsTheOldErrors(bool withAContext)
     {
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 
@@ -133,8 +135,10 @@ public sealed class ValidatedBindableValueTests
             cellSink.ToValidatedTwoWayImpl(errorsCell: cellSink.Map(Validate), scheduler: scheduler);
 
         List<string> log = [];
+        // ReSharper disable AccessToDisposedClosure - The handlers run only in the sends, before the dispose.
         name.PropertyChanged += (_, _) => log.Add($"value {name.Value} [{Joined(name)}] {name.HasErrors}");
         name.ErrorsChanged += (_, _) => log.Add($"errors [{Joined(name)}] {name.HasErrors}");
+        // ReSharper restore AccessToDisposedClosure
 
         cellSink.Send("a");
         context.RunAll();
@@ -161,10 +165,11 @@ public sealed class ValidatedBindableValueTests
     public async Task AFailedTransactionRaisesNothingAndKeepsTheErrors(bool withAContext)
     {
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 
-        CellSink<string> cellSink = Cell.CreateSink("");
+        CellSink<string> cellSink = Cell.CreateSink(string.Empty);
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["Required."]);
 
         using IValidatedBindableValue<string> name =
@@ -221,6 +226,7 @@ public sealed class ValidatedBindableValueTests
     public async Task OnlyErrorsWithOtherStringsRaiseErrorsChanged(bool withAContext)
     {
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 
@@ -239,12 +245,12 @@ public sealed class ValidatedBindableValueTests
 
         otherErrorsCellSink.Send(["Taken."]);
         context.RunAll();
-        List<string> afterTheErrors = log.ToList();
+        List<string> afterTheErrors = [.. log];
 
         otherErrorsCellSink.Send(new List<string> { "Taken." });
         cellSink.Send("abcd");
         context.RunAll();
-        List<string> afterTheSameStrings = log.ToList();
+        List<string> afterTheSameStrings = [.. log];
 
         cellSink.Send("a");
         context.RunAll();
@@ -283,14 +289,14 @@ public sealed class ValidatedBindableValueTests
     [Test]
     public async Task GetErrorsGivesTheErrorsForTheValueAndTheObjectOnly()
     {
-        CellSink<string> cellSink = Cell.CreateSink("");
+        CellSink<string> cellSink = Cell.CreateSink(string.Empty);
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["A.", "B."]);
 
         using IValidatedBindableValue<string> name =
             cellSink.ToValidatedTwoWayImpl(errorsCell: errorsCellSink, scheduler: BindingScheduler.Immediate);
 
         List<string> forNull = ErrorsOf(errorInfo: name, propertyName: null);
-        List<string> forAnEmptyName = ErrorsOf(errorInfo: name, propertyName: "");
+        List<string> forAnEmptyName = ErrorsOf(errorInfo: name, propertyName: string.Empty);
         List<string> forTheValue = ErrorsOf(errorInfo: name, propertyName: "Value");
         List<string> forTheCell = ErrorsOf(errorInfo: name, propertyName: "Cell");
         bool hasErrors = name.HasErrors;
@@ -311,7 +317,7 @@ public sealed class ValidatedBindableValueTests
     [Test]
     public async Task ANullListIsNoErrors()
     {
-        CellSink<string> cellSink = Cell.CreateSink("");
+        CellSink<string> cellSink = Cell.CreateSink(string.Empty);
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["A."]);
 
         using IValidatedBindableValue<string> name =
@@ -338,7 +344,7 @@ public sealed class ValidatedBindableValueTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<string> cellSink = Cell.CreateSink("");
+        CellSink<string> cellSink = Cell.CreateSink(string.Empty);
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink(NoErrors);
 
         using IValidatedBindableValue<string> name = Transaction.Run(() =>
@@ -367,7 +373,7 @@ public sealed class ValidatedBindableValueTests
     {
         QueueingContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<string> cellSink = Cell.CreateSink("");
+        CellSink<string> cellSink = Cell.CreateSink(string.Empty);
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink(NoErrors);
         IValidatedBindableValue<string>? built = null;
 
@@ -410,6 +416,7 @@ public sealed class ValidatedBindableValueTests
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<string> cellSink = Cell.CreateSink("a");
         CellSink<IReadOnlyList<string>> errorsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["A."]);
+
         IValidatedBindableValue<string> name =
             cellSink.ToValidatedTwoWayImpl(errorsCell: errorsCellSink, scheduler: scheduler);
 
@@ -456,9 +463,11 @@ public sealed class ValidatedBindableValueTests
 
         Thread reader = new(() =>
         {
-            Read("Value", () => _ = name.Value);
-            Read("GetErrors", () => _ = name.GetErrors(null));
-            Read("HasErrors", () => _ = name.HasErrors);
+            // ReSharper disable AccessToDisposedClosure - The thread ends at Join, before the dispose.
+            Read(member: "Value", read: () => _ = name.Value);
+            Read(member: "GetErrors", read: () => _ = name.GetErrors(null));
+            Read(member: "HasErrors", read: () => _ = name.HasErrors);
+            // ReSharper restore AccessToDisposedClosure
         });
 
         reader.Start();
@@ -493,6 +502,7 @@ public sealed class ValidatedBindableValueTests
     public async Task AWrongValueFromTheViewStaysAndGetsItsError(bool withAContext)
     {
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 
@@ -540,6 +550,7 @@ public sealed class ValidatedBindableValueTests
         const string endIsBeforeStart = "The end is before the start.";
 
         QueueingContext context = new();
+
         IBindingScheduler scheduler =
             withAContext ? new SynchronizationContextBindingScheduler(context) : BindingScheduler.Immediate;
 

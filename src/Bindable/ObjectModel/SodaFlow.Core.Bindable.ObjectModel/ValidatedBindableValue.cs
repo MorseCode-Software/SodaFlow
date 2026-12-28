@@ -113,7 +113,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     errors, thus <see cref="HasErrors" /> and <see cref="GetErrors" /> always
         ///     agree.
         /// </summary>
-        private IReadOnlyList<string> errors = Array.Empty<string>();
+        private IReadOnlyList<string> errors = [];
 
         /// <summary>
         ///     The sample from the constructor, until the first use of the errors. Then it
@@ -216,11 +216,11 @@ internal static partial class BindableCoreExtensionMethods
 
             return string.IsNullOrEmpty(propertyName) || propertyName == nameof(this.Value)
                 ? current
-                : Array.Empty<string>();
+                : [];
         }
 
         private static IReadOnlyList<string> NoErrorsForNull(IReadOnlyList<string>? newErrors) =>
-            newErrors ?? Array.Empty<string>();
+            newErrors ?? [];
 
         private static bool HaveTheSameStrings(IReadOnlyList<string> first, IReadOnlyList<string> second)
         {
@@ -234,6 +234,7 @@ internal static partial class BindableCoreExtensionMethods
                 return false;
             }
 
+            // ReSharper disable once LoopCanBeConvertedToQuery - A for loop makes no enumerator.
             for (int position = 0; position < first.Count; position++)
             {
                 if (!string.Equals(a: first[position], b: second[position], comparisonType: StringComparison.Ordinal))
