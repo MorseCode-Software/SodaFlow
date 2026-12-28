@@ -12,6 +12,25 @@ Sources:
   packages (SodaFlow 6.1.1, SodaFlow.Bindable.ObjectModel 5.1.1). For the two changes of section 6, I changed only my
   scratch copy of `Pair.cs` and `Scenarios.cs`. No library code changed, and nothing was pushed.
 
+## 0. Decisions of 2026-12-28 (the peer session, for the build)
+
+These decide the points that the rest of this document leaves open. Where a later section says otherwise, this one holds.
+
+- **Proposal (i) is taken.** The pair delays its own `Selected` notification until the raise of the list that holds the selection has ended. The pair keeps a copy of the newest list from its update, so a notification needs no sample. 16b and 16c are on first-item controls, which the pair does not support. The page names those controls and says to use a separate one-way value and two-way value there.
+- **Proposal (ii) is not taken.** The page says that the list of the control must be `Items`, and that a filter belongs in the graph.
+- **H3** goes in CONTRIBUTING.md. The page gets one sentence on it only if a user can act on it.
+- **The list on the screen** is the list of the last raise of `Items` that ended, with a test in which a box behind a dialog still has the old list.
+- **The second branch of rule 3 goes**, on one condition: the first build has a randomized test over the box models, with the delay on, that shows that the branch is never reached. After that check passes, the build removes the branch and the check.
+- **`Selected.Value` during the delay** gives the old value, to the control and to any other reader. The page says, in one sentence, that a view model reads the cell, and that `Selected` is for the control, as for each bindable.
+- **The delayed raise** shows the value of the graph at the moment of that raise, also after a write during the delay.
+- **"No refresh of `Selected` waits"** reads the waiting flag of the two-way value, not a comparison of values.
+- **"The raise of `Items`"** is the outermost raise, for "before", the end of the window, the list on the screen, and the delayed raise.
+- **The comparer** of the pair applies to the items only. Two lists compare by reference.
+- **The copy of the newest list** comes from the update of the `Items` value itself, internally. The pair adds no second listener.
+- **Dispose** ends a delay with no raise.
+- **H5** (the race row) runs again with the library code.
+- **Not before the owner answers:** 6.2.0 or not, the names, and the first-item controls. Nothing of the pair is built before that.
+
 ## 1. The rule
 
 The pair owns its two bindables: `Items`, a one-way value of the list, and `Selected`, a two-way value of the selection.
