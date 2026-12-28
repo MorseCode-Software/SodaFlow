@@ -59,8 +59,8 @@ public class AsyncQueueBenchmarks
 
         AsyncMapStatus<int, int> status =
             source.MapAsync(
-                results: results,
-                errors: errors,
+                resultsStreamSink: results,
+                errorsStreamSink: errors,
                 handleException: static e =>
                     throw new InvalidOperationException(
                         message: "The pipeline gave an exception to handleException.",
@@ -71,7 +71,7 @@ public class AsyncQueueBenchmarks
                     return factory.FromValue(value);
                 },
                 strategy: AsyncConcurrencyStrategy.Queue(),
-                cancelAll: cancelAll);
+                cancelAllStream: cancelAll);
 
         for (int i = 0; i < this.ItemCount; i++)
         {

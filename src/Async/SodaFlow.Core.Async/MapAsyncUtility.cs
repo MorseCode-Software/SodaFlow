@@ -483,10 +483,10 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     ///         and the Task obeys the same rules. Read the remarks of that method.
     ///     </para>
     /// </summary>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>The Task of the value that the cell gives.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
-    public Task<TResult> Execute(Cell<TInput> value) => this.executeCell(value);
+    /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
+    public Task<TResult> Execute(Cell<TInput> valueCell) => this.executeCell(valueCell);
 
     // The Execute path for an input that can be missing. This assembly cannot refer to the Maybe
     // type of each language, thus each wrapper adds the public overload and calls this method.
@@ -1558,9 +1558,9 @@ internal static class AsyncStreamUtility
 {
     /// <summary>
     ///     Runs <paramref name="operation" /> for each send of
-    ///     <paramref name="source" />. It sends a value that succeeded to
-    ///     <paramref name="results" /> and a value with an error to
-    ///     <paramref name="errors" />. It needs no relation between
+    ///     <paramref name="sourceStream" />. It sends a value that succeeded to
+    ///     <paramref name="resultsStreamSink" /> and a value with an error to
+    ///     <paramref name="errorsStreamSink" />. It needs no relation between
     ///     <typeparamref name="TInput" /> and <typeparamref name="TStrategyInput" />,
     ///     because the caller gives <paramref name="inputConverter" /> explicitly.
     ///     Thus, the narrower overloads of each wrapper give their own short shape
@@ -1575,7 +1575,7 @@ internal static class AsyncStreamUtility
     /// </typeparam>
     /// <typeparam name="TResult">
     ///     The type that <paramref name="operation" /> gives when it succeeds. The
-    ///     pipeline sends it to <paramref name="results" />.
+    ///     pipeline sends it to <paramref name="resultsStreamSink" />.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
     ///     The input type of <paramref name="strategy" />. The compiler infers it from
@@ -1584,13 +1584,13 @@ internal static class AsyncStreamUtility
     ///     <typeparamref name="TInput" />, because <paramref name="inputConverter" />
     ///     makes it explicitly.
     /// </typeparam>
-    /// <param name="source">
+    /// <param name="sourceStream">
     ///     The stream of inputs. The pipeline gives each send to
     ///     <paramref name="strategy" />, and the strategy starts it immediately or
     ///     makes it wait. After a disposal of the status, the pipeline ignores each
     ///     subsequent send.
     /// </param>
-    /// <param name="results">
+    /// <param name="resultsStreamSink">
     ///     This is necessary. The pipeline sends the return value of each operation
     ///     that succeeded here, in the sequence of their ends and not in the sequence
     ///     of the inputs.
@@ -1598,7 +1598,7 @@ internal static class AsyncStreamUtility
     ///     replaced, or from a run that a cancellation stopped. See
     ///     <paramref name="strategy" />.
     /// </param>
-    /// <param name="errors">
+    /// <param name="errorsStreamSink">
     ///     This is necessary. The pipeline sends each operation with an error here.
     ///     There is no call of this method with no destination for the errors.
     /// </param>
@@ -1673,11 +1673,12 @@ internal static class AsyncStreamUtility
     ///     parameter of Dispose, because IDisposable.Dispose() is the only path to a
     ///     disposal.
     ///     A disposal does not stop the output. Each operation that runs continues to
-    ///     its end and publishes to <paramref name="results" /> or to
-    ///     <paramref name="errors" /> after the call returns. With true that output is
-    ///     usually not important, because the pipeline never publishes a canceled
-    ///     outcome and an operation that obeys its token makes none. An operation that
-    ///     ignores its token makes one, and with false that output is the purpose.
+    ///     its end and publishes to <paramref name="resultsStreamSink" /> or to
+    ///     <paramref name="errorsStreamSink" /> after the call returns. With true
+    ///     that output is usually not important, because the pipeline never
+    ///     publishes a canceled outcome and an operation that obeys its token makes
+    ///     none. An operation that ignores its token makes one, and with false that
+    ///     output is the purpose.
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
@@ -1695,16 +1696,17 @@ internal static class AsyncStreamUtility
     ///     stops the pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="results" />,
-    ///     <paramref name="errors" />, <paramref name="handleException" />,
+    ///     <paramref name="sourceStream" />, <paramref name="resultsStreamSink" />,
+    ///     <paramref name="errorsStreamSink" />,
+    ///     <paramref name="handleException" />,
     ///     <paramref name="createDeliveryException" />,
-    ///     <paramref name="createEndNotRecordedException" />, <paramref name="operation" />,
-    ///     or <paramref name="strategy" /> is null.
+    ///     <paramref name="createEndNotRecordedException" />,
+    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
     /// </exception>
     internal static AsyncMapStatus<TInput, TResult> MapAsyncImpl<TInput, TResult, TStrategyInput>(
-        this Stream<TInput> source,
-        StreamSink<TResult> results,
-        StreamSink<Exception> errors,
+        this Stream<TInput> sourceStream,
+        StreamSink<TResult> resultsStreamSink,
+        StreamSink<Exception> errorsStreamSink,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
@@ -1716,9 +1718,9 @@ internal static class AsyncStreamUtility
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
-        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
-        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: resultsStreamSink, paramName: nameof(resultsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsStreamSink, paramName: nameof(errorsStreamSink));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: createDeliveryException, paramName: nameof(createDeliveryException));
 
@@ -1732,8 +1734,8 @@ internal static class AsyncStreamUtility
         return new AsyncMapExecutionManager<TInput, TResult, TStrategyInput>(
             strategy: strategy,
             inputConverter: inputConverter,
-            resultsStreamSink: results,
-            errorsStreamSink: errors,
+            resultsStreamSink: resultsStreamSink,
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
@@ -1741,7 +1743,7 @@ internal static class AsyncStreamUtility
             cancelAllStream: cancelAllStream,
             cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
-            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(source);
+            cancelMatchingComparer: cancelMatchingComparer ?? EqualityComparer<TInput>.Default).Attach(sourceStream);
     }
 }
 
@@ -3794,14 +3796,14 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
 
     // The read of the cell is in the function that this gives to SendAdmission. Thus, that read
     // is in the transaction of the send and not in this method.
-    private Task<TResult> ExecuteFromCell(Cell<TInput> value)
+    private Task<TResult> ExecuteFromCell(Cell<TInput> valueCell)
     {
-        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+        ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
         ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
 
         this.SendAdmission(
-            send: () => this.SendExecuteRequest(value: value.SampleImpl(), completion: completion),
+            send: () => this.SendExecuteRequest(value: valueCell.SampleImpl(), completion: completion),
             completion: completion);
 
         return completion.Task;

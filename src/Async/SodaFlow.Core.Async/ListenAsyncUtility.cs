@@ -11,9 +11,9 @@ internal static class AsyncListenUtility
 
     /// <summary>
     ///     Runs <paramref name="handler" /> for each send of
-    ///     <paramref name="source" />, through a MapAsync pipeline with no results.
-    ///     The wrappers give their ListenAsync overloads only with the arguments
-    ///     here, as they do for MapAsync.
+    ///     <paramref name="sourceStream" />, through a MapAsync pipeline with no
+    ///     results. The wrappers give their ListenAsync overloads only with the
+    ///     arguments here, as they do for MapAsync.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -38,7 +38,7 @@ internal static class AsyncListenUtility
     ///     </para>
     /// </remarks>
     internal static AsyncListenStatus<TInput> ListenAsyncImpl<TInput, TStrategyInput>(
-        this Stream<TInput> source,
+        this Stream<TInput> sourceStream,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
@@ -50,7 +50,7 @@ internal static class AsyncListenUtility
         bool cancelOnDispose,
         IEqualityComparer<TInput>? cancelMatchingComparer)
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: handler, paramName: nameof(handler));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
@@ -72,9 +72,9 @@ internal static class AsyncListenUtility
                             ReportAfterTheRelease(handleException: handleException, error: error)),
                     discard: NoAction));
 
-        AsyncMapStatus<TInput, UnitInternal> status = source.MapAsyncImpl(
-            results: StreamInternal.CreateSinkImpl<UnitInternal>(),
-            errors: errorsStreamSink,
+        AsyncMapStatus<TInput, UnitInternal> status = sourceStream.MapAsyncImpl(
+            resultsStreamSink: StreamInternal.CreateSinkImpl<UnitInternal>(),
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,

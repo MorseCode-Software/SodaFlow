@@ -46,20 +46,21 @@ public static partial class AsyncStreamExtensions
     ///     The type that <paramref name="operation" /> gives
     ///     when it succeeds.
     /// </typeparam>
-    /// <param name="source">The stream of inputs.</param>
-    /// <param name="results">
+    /// <param name="sourceStream">The stream of inputs.</param>
+    /// <param name="resultsStreamSink">
     ///     The destination of the value of each run that succeeded, in the sequence of
     ///     their ends.
     /// </param>
-    /// <param name="errors">
+    /// <param name="errorsStreamSink">
     ///     The destination of the exception of each run with an error. When a
     ///     listener stops the send of an outcome, the pipeline sends a
     ///     <see cref="MapAsyncDeliveryException" /> here.
     /// </param>
     /// <param name="handleException">
     ///     Gets each exception that has no caller and that
-    ///     <paramref name="errors" /> cannot receive. For one end of an item, it gets
-    ///     three exceptions at the most. A throw from it ends the process.
+    ///     <paramref name="errorsStreamSink" /> cannot receive. For one end of an
+    ///     item, it gets three exceptions at the most. A throw from it ends the
+    ///     process.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. It can start on a thread other than
@@ -67,11 +68,11 @@ public static partial class AsyncStreamExtensions
     ///     context that it captured.
     /// </param>
     /// <param name="strategy">The control of operations that overlap.</param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked
     ///     operation.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked operations with a given
     ///     input value.
     /// </param>
@@ -81,7 +82,7 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
     ///     operation. The default is <see cref="EqualityComparer{T}.Default" />.
     /// </param>
     /// <returns>
@@ -91,40 +92,41 @@ public static partial class AsyncStreamExtensions
     ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="results" />,
-    ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
+    ///     <paramref name="sourceStream" />, <paramref name="resultsStreamSink" />,
+    ///     <paramref name="errorsStreamSink" />,
+    ///     <paramref name="handleException" />, <paramref name="operation" />, or
+    ///     <paramref name="strategy" /> is null.
     /// </exception>
     public static AsyncMapStatus<TInput, TResult> MapAsync<TInput, TResult>(
-        this Stream<TInput> source,
-        StreamSink<TResult> results,
-        StreamSink<Exception> errors,
+        this Stream<TInput> sourceStream,
+        StreamSink<TResult> resultsStreamSink,
+        StreamSink<Exception> errorsStreamSink,
         Action<Exception> handleException,
         MapAsyncOperation<TInput, TResult> operation,
         AsyncConcurrencyStrategyBase<Unit> strategy,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
-        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
-        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: resultsStreamSink, paramName: nameof(resultsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsStreamSink, paramName: nameof(errorsStreamSink));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
 
-        return source.MapAsyncImpl(
-            results: results,
-            errors: errors,
+        return sourceStream.MapAsyncImpl(
+            resultsStreamSink: resultsStreamSink,
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: static _ => Unit.Value,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }
@@ -151,20 +153,21 @@ public static partial class AsyncStreamExtensions
     ///     its own <typeparamref name="TInput" /> in each call. The strategy then uses
     ///     only <typeparamref name="TStrategyInput" />.
     /// </typeparam>
-    /// <param name="source">The stream of inputs.</param>
-    /// <param name="results">
+    /// <param name="sourceStream">The stream of inputs.</param>
+    /// <param name="resultsStreamSink">
     ///     The destination of the value of each run that succeeded, in the sequence of
     ///     their ends.
     /// </param>
-    /// <param name="errors">
+    /// <param name="errorsStreamSink">
     ///     The destination of the exception of each run with an error. When a
     ///     listener stops the send of an outcome, the pipeline sends a
     ///     <see cref="MapAsyncDeliveryException" /> here.
     /// </param>
     /// <param name="handleException">
     ///     Gets each exception that has no caller and that
-    ///     <paramref name="errors" /> cannot receive. For one end of an item, it gets
-    ///     three exceptions at the most. A throw from it ends the process.
+    ///     <paramref name="errorsStreamSink" /> cannot receive. For one end of an
+    ///     item, it gets three exceptions at the most. A throw from it ends the
+    ///     process.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. It can start on a thread other than
@@ -172,11 +175,11 @@ public static partial class AsyncStreamExtensions
     ///     context that it captured.
     /// </param>
     /// <param name="strategy">The control of operations that overlap.</param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked
     ///     operation.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked operations with a given
     ///     input value.
     /// </param>
@@ -186,7 +189,7 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
     ///     operation. The default is <see cref="EqualityComparer{T}.Default" />.
     /// </param>
     /// <returns>
@@ -196,41 +199,42 @@ public static partial class AsyncStreamExtensions
     ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="results" />,
-    ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="operation" />, or <paramref name="strategy" /> is null.
+    ///     <paramref name="sourceStream" />, <paramref name="resultsStreamSink" />,
+    ///     <paramref name="errorsStreamSink" />,
+    ///     <paramref name="handleException" />, <paramref name="operation" />, or
+    ///     <paramref name="strategy" /> is null.
     /// </exception>
     public static AsyncMapStatus<TInput, TResult> MapAsync<TInput, TResult, TStrategyInput>(
-        this Stream<TInput> source,
-        StreamSink<TResult> results,
-        StreamSink<Exception> errors,
+        this Stream<TInput> sourceStream,
+        StreamSink<TResult> resultsStreamSink,
+        StreamSink<Exception> errorsStreamSink,
         Action<Exception> handleException,
         MapAsyncOperation<TInput, TResult> operation,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
         where TInput : TStrategyInput
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
-        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
-        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: resultsStreamSink, paramName: nameof(resultsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsStreamSink, paramName: nameof(errorsStreamSink));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
 
-        return source.MapAsyncImpl(
-            results: results,
-            errors: errors,
+        return sourceStream.MapAsyncImpl(
+            resultsStreamSink: resultsStreamSink,
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: static v => v,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }
@@ -250,11 +254,11 @@ public static partial class AsyncStreamExtensions
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="operation" />, the type in
     ///     <see cref="AsyncMapStatus{TInput}.Items" />, and the type that
-    ///     <paramref name="cancelMatching" /> compares.
+    ///     <paramref name="cancelMatchingStream" /> compares.
     /// </typeparam>
     /// <typeparam name="TResult">
     ///     The type that <paramref name="operation" /> gives when it succeeds. The
-    ///     pipeline sends it to <paramref name="results" />.
+    ///     pipeline sends it to <paramref name="resultsStreamSink" />.
     /// </typeparam>
     /// <typeparam name="TStrategyInput">
     ///     The input type of <paramref name="strategy" />. The compiler infers it from
@@ -263,13 +267,13 @@ public static partial class AsyncStreamExtensions
     ///     <typeparamref name="TInput" />, because <paramref name="inputConverter" />
     ///     makes it explicitly.
     /// </typeparam>
-    /// <param name="source">
+    /// <param name="sourceStream">
     ///     The stream of inputs. The pipeline gives each send to
     ///     <paramref name="strategy" />, and the strategy starts it immediately or
     ///     makes it wait. After a disposal of the status, the pipeline ignores each
     ///     subsequent send.
     /// </param>
-    /// <param name="results">
+    /// <param name="resultsStreamSink">
     ///     This is necessary. The pipeline sends the return value of each operation
     ///     that succeeded here, in the sequence of their ends and not in the sequence
     ///     of the inputs.
@@ -277,7 +281,7 @@ public static partial class AsyncStreamExtensions
     ///     replaced, or from a run that a cancellation stopped. See
     ///     <paramref name="strategy" />.
     /// </param>
-    /// <param name="errors">
+    /// <param name="errorsStreamSink">
     ///     This is necessary. The pipeline sends each operation with an error here.
     ///     It also sends a <see cref="MapAsyncDeliveryException" /> here when a
     ///     listener stops the send of an outcome. There is no call of this method
@@ -285,28 +289,29 @@ public static partial class AsyncStreamExtensions
     /// </param>
     /// <param name="handleException">
     ///     This is necessary. The pipeline gives it each exception that has no caller
-    ///     and that <paramref name="errors" /> cannot receive. A listener can stop a
-    ///     send, and the pipeline can then fail to end the item or to report that
-    ///     failure. The pipeline tries such an end again after each subsequent
-    ///     transaction, and gives this action three failures of one end at the most.
-    ///     A defect in the pipeline also comes here. The pipeline continues after each
-    ///     call. A throw from this action ends the process, as a throw from the
-    ///     handler of a timer system does.
+    ///     and that <paramref name="errorsStreamSink" /> cannot receive. A listener
+    ///     can stop a send, and the pipeline can then fail to end the item or to
+    ///     report that failure. The pipeline tries such an end again after each
+    ///     subsequent transaction, and gives this action three failures of one end
+    ///     at the most. A defect in the pipeline also comes here. The pipeline
+    ///     continues after each call. A throw from this action ends the process, as
+    ///     a throw from the handler of a timer system does.
     /// </param>
     /// <param name="operation">
     ///     The asynchronous work for each input. The pipeline calls it inline, thus it
     ///     does not go to a thread pool before its own await. It receives a
     ///     CancellationToken that combines the cancellation of this item with each
     ///     token from the strategy. An operation that obeys that token lets
-    ///     <paramref name="cancelAll" />, <paramref name="cancelMatching" />, and
+    ///     <paramref name="cancelAllStream" />,
+    ///     <paramref name="cancelMatchingStream" />, and
     ///     <paramref name="cancelOnDispose" /> stop work that started. An operation
-    ///     that ignores the token continues to its end, and the cancellation then only
-    ///     stops the publication of its result. There is no overload with no token.
-    ///     An item that starts at its admission starts on the thread that sent its
-    ///     input. An item that waits starts on the thread that ended an earlier item,
-    ///     usually a thread of the pool. Thus, the operation must not depend on a
-    ///     synchronization context that it captured, and must move work to a different
-    ///     thread itself.
+    ///     that ignores the token continues to its end, and the cancellation then
+    ///     only stops the publication of its result. There is no overload with no
+    ///     token. An item that starts at its admission starts on the thread that
+    ///     sent its input. An item that waits starts on the thread that ended an
+    ///     earlier item, usually a thread of the pool. Thus, the operation must not
+    ///     depend on a synchronization context that it captured, and must move work
+    ///     to a different thread itself.
     /// </param>
     /// <param name="strategy">
     ///     The control of requests that overlap. A strategy instance holds no state of
@@ -320,32 +325,34 @@ public static partial class AsyncStreamExtensions
     ///     <typeparamref name="TStrategyInput" /> of <paramref name="strategy" />,
     ///     before the admission.
     /// </param>
-    /// <param name="cancelAll">
+    /// <param name="cancelAllStream">
     ///     This is optional. Each send cancels each tracked operation, Queued or
     ///     Running. The pipeline does not start a canceled Queued item at its turn. A
     ///     cancellation stops a Running operation only if that operation monitors its
     ///     CancellationToken.
     /// </param>
-    /// <param name="cancelMatching">
+    /// <param name="cancelMatchingStream">
     ///     This is optional. Each send cancels the tracked operations, Queued or
     ///     Running, whose input value is in the collection of that send, as
     ///     <paramref name="cancelMatchingComparer" /> compares them. The limits of
-    ///     <paramref name="cancelAll" /> also apply here.
+    ///     <paramref name="cancelAllStream" /> also apply here.
     /// </param>
     /// <param name="cancelOnDispose">
     ///     True when a disposal of the <see cref="AsyncMapStatus" /> also cancels each
     ///     item that the pipeline tracks at that time, Queued or Running. The default
     ///     is true. At each value, a disposal always stops the admission of more
     ///     values. A disposal does not stop the output. Each operation that runs
-    ///     continues to its end and publishes to <paramref name="results" /> or to
-    ///     <paramref name="errors" /> after the call returns. With true that output is
-    ///     usually not important, because the pipeline never publishes a canceled
-    ///     outcome and an operation that obeys its token makes none. An operation that
-    ///     ignores its token makes one, and with false that output is the purpose.
+    ///     continues to its end and publishes to
+    ///     <paramref name="resultsStreamSink" /> or to
+    ///     <paramref name="errorsStreamSink" /> after the call returns. With true
+    ///     that output is usually not important, because the pipeline never
+    ///     publishes a canceled outcome and an operation that obeys its token makes
+    ///     none. An operation that ignores its token makes one, and with false that
+    ///     output is the purpose.
     /// </param>
     /// <param name="cancelMatchingComparer">
     ///     This is optional. It compares a value of
-    ///     <paramref name="cancelMatching" /> with the input of each tracked
+    ///     <paramref name="cancelMatchingStream" /> with the input of each tracked
     ///     operation. The default is <see cref="EqualityComparer{T}.Default" />. Give
     ///     one where two inputs are the same request but are not equal. Examples are
     ///     a record that holds a time and a key, and a query string compared without
@@ -362,43 +369,44 @@ public static partial class AsyncStreamExtensions
     ///     pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="source" />, <paramref name="results" />,
-    ///     <paramref name="errors" />, <paramref name="handleException" />,
-    ///     <paramref name="operation" />, <paramref name="strategy" />, or
-    ///     <paramref name="inputConverter" /> is null.
+    ///     <paramref name="sourceStream" />, <paramref name="resultsStreamSink" />,
+    ///     <paramref name="errorsStreamSink" />,
+    ///     <paramref name="handleException" />, <paramref name="operation" />,
+    ///     <paramref name="strategy" />, or <paramref name="inputConverter" /> is
+    ///     null.
     /// </exception>
     public static AsyncMapStatus<TInput, TResult> MapAsync<TInput, TResult, TStrategyInput>(
-        this Stream<TInput> source,
-        StreamSink<TResult> results,
-        StreamSink<Exception> errors,
+        this Stream<TInput> sourceStream,
+        StreamSink<TResult> resultsStreamSink,
+        StreamSink<Exception> errorsStreamSink,
         Action<Exception> handleException,
         MapAsyncOperation<TInput, TResult> operation,
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
-        Stream<Unit>? cancelAll = null,
-        Stream<IReadOnlyCollection<TInput>>? cancelMatching = null,
+        Stream<Unit>? cancelAllStream = null,
+        Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream = null,
         bool cancelOnDispose = true,
         IEqualityComparer<TInput>? cancelMatchingComparer = null)
     {
-        ThrowHelper.ThrowIfNull(argument: source, paramName: nameof(source));
-        ThrowHelper.ThrowIfNull(argument: results, paramName: nameof(results));
-        ThrowHelper.ThrowIfNull(argument: errors, paramName: nameof(errors));
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: resultsStreamSink, paramName: nameof(resultsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: errorsStreamSink, paramName: nameof(errorsStreamSink));
         ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
         ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
         ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
-        return source.MapAsyncImpl(
-            results: results,
-            errors: errors,
+        return sourceStream.MapAsyncImpl(
+            resultsStreamSink: resultsStreamSink,
+            errorsStreamSink: errorsStreamSink,
             handleException: handleException,
             createDeliveryException: MapAsyncDeliveryException.Create,
             createEndNotRecordedException: MapAsyncEndNotRecordedException.Create,
             operation: operation,
             strategy: strategy,
             inputConverter: inputConverter,
-            cancelAllStream: ToUnitInternalStream(cancelAll),
-            cancelMatchingStream: cancelMatching,
+            cancelAllStream: ToUnitInternalStream(cancelAllStream),
+            cancelMatchingStream: cancelMatchingStream,
             cancelOnDispose: cancelOnDispose,
             cancelMatchingComparer: cancelMatchingComparer);
     }

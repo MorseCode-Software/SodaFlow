@@ -236,8 +236,8 @@ public sealed class MapAsyncStrategyFailureTests
 
             this.Status =
                 this.Source.MapAsyncImpl(
-                    results: this.Results,
-                    errors: errorsStreamSink,
+                    resultsStreamSink: this.Results,
+                    errorsStreamSink: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,

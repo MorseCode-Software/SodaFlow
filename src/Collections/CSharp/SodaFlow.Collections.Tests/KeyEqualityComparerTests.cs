@@ -108,7 +108,7 @@ public sealed class KeyEqualityComparerTests
         ReactiveCollection<string, SelfNamedIdentity, NamedState> collection =
             ReactiveCollection.Create(
                 keyEqualityComparer: StringComparer.OrdinalIgnoreCase,
-                initialItems: initialItemsCellSink,
+                initialItemsCell: initialItemsCellSink,
                 editsStreamSink);
 
         await Assert.That(collection.SnapshotCell.Sample().ContainsKey("abc")).IsTrue();

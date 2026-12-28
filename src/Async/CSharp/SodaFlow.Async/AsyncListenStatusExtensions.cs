@@ -35,22 +35,22 @@ public static class AsyncListenStatusExtensions
     /// </summary>
     /// <typeparam name="TInput">The type of the input values.</typeparam>
     /// <param name="status">The pipeline that gets the value.</param>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>
     ///     A Task that gives true when the handler of the value completes, or false
     ///     where the cell holds None.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="status" /> or <paramref name="value" /> is null.
+    ///     <paramref name="status" /> or <paramref name="valueCell" /> is null.
     /// </exception>
-    public static Task<bool> Execute<TInput>(this AsyncListenStatus<TInput> status, Cell<Maybe<TInput>> value)
+    public static Task<bool> Execute<TInput>(this AsyncListenStatus<TInput> status, Cell<Maybe<TInput>> valueCell)
     {
         ThrowHelper.ThrowIfNull(argument: status, paramName: nameof(status));
-        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+        ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
         return status.ExecuteIfSome(
             read: () =>
-                value.SampleImpl()
+                valueCell.SampleImpl()
                     .Match(
                         onSome: MaybeInternal.Some,
                         onNone: static () => MaybeInternal<TInput>.None));

@@ -110,21 +110,21 @@ public class AsyncCancelManyBenchmarks
         AsyncMapStatus<int, int> status =
             this.Kind == QueueKind.Queue
                 ? source.MapAsync(
-                    results: results,
-                    errors: errors,
+                    resultsStreamSink: results,
+                    errorsStreamSink: errors,
                     handleException: handleException,
                     operation: operation,
                     strategy: AsyncConcurrencyStrategy.Queue(),
-                    cancelAll: cancelAll,
-                    cancelMatching: cancelMatching)
+                    cancelAllStream: cancelAll,
+                    cancelMatchingStream: cancelMatching)
                 : source.MapAsync(
-                    results: results,
-                    errors: errors,
+                    resultsStreamSink: results,
+                    errorsStreamSink: errors,
                     handleException: handleException,
                     operation: operation,
                     strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(static value => value % 8),
-                    cancelAll: cancelAll,
-                    cancelMatching: cancelMatching);
+                    cancelAllStream: cancelAll,
+                    cancelMatchingStream: cancelMatching);
 
         for (int i = 0; i < this.ItemCount; i++)
         {

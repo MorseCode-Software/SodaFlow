@@ -87,8 +87,8 @@ public sealed class NullArgumentTests
     private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>
         Stream.Never<TInput>()
             .MapAsync(
-                results: Stream.CreateSink<TResult>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<TResult>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: static _ => { },
                 // ReSharper disable once NullableWarningSuppressionIsUsed - The operation never runs.
                 operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),

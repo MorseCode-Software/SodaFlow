@@ -36,10 +36,10 @@ public interface ITimerSystem<T> : IDisposable
     /// <summary>
     ///     A timer that fires at the specified time.
     /// </summary>
-    /// <param name="deadline">The time to fire at.</param>
+    /// <param name="deadlineCell">The time to fire at.</param>
     /// <returns>A stream which fires at the specified time.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="deadline" /> is null.
+    ///     <paramref name="deadlineCell" /> is null.
     /// </exception>
-    Stream<T> At(Cell<Maybe<T>> deadline);
+    Stream<T> At(Cell<Maybe<T>> deadlineCell);
 }

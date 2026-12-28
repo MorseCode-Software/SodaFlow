@@ -47,8 +47,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (n, factory, _) =>
                     {
@@ -91,8 +91,8 @@ public sealed class MapAsyncDepthTests
 
         AsyncMapStatus<int, int> other =
             otherSourceStreamSink.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
                 operation: async (n, factory, token) =>
                 {
@@ -122,8 +122,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (n, factory, _) =>
                     {
@@ -229,8 +229,8 @@ public sealed class MapAsyncDepthTests
             AsyncMapStatus<int, int> status =
                 Stream.Never<int>()
                     .MapAsync(
-                        results: Stream.CreateSink<int>(),
-                        errors: Stream.CreateSink<Exception>(),
+                        resultsStreamSink: Stream.CreateSink<int>(),
+                        errorsStreamSink: Stream.CreateSink<Exception>(),
                         handleException: unhandled.Enqueue,
                         operation: async (n, factory, _) =>
                         {
@@ -304,8 +304,8 @@ public sealed class MapAsyncDepthTests
             AsyncMapStatus<int, int> status =
                 Stream.Never<int>()
                     .MapAsync(
-                        results: Stream.CreateSink<int>(),
-                        errors: Stream.CreateSink<Exception>(),
+                        resultsStreamSink: Stream.CreateSink<int>(),
+                        errorsStreamSink: Stream.CreateSink<Exception>(),
                         handleException: e =>
                         {
                             unhandled.Enqueue(e);
@@ -380,8 +380,8 @@ public sealed class MapAsyncDepthTests
             AsyncMapStatus<int, int> queue =
                 Stream.Never<int>()
                     .MapAsync(
-                        results: Stream.CreateSink<int>(),
-                        errors: Stream.CreateSink<Exception>(),
+                        resultsStreamSink: Stream.CreateSink<int>(),
+                        errorsStreamSink: Stream.CreateSink<Exception>(),
                         handleException: unhandled.Enqueue,
                         operation: async (v, factory, _) =>
                         {
@@ -407,8 +407,8 @@ public sealed class MapAsyncDepthTests
             AsyncMapStatus<int, int> chain =
                 Stream.Never<int>()
                     .MapAsync(
-                        results: Stream.CreateSink<int>(),
-                        errors: Stream.CreateSink<Exception>(),
+                        resultsStreamSink: Stream.CreateSink<int>(),
+                        errorsStreamSink: Stream.CreateSink<Exception>(),
                         handleException: unhandled.Enqueue,
                         operation: async (n, factory, _) =>
                         {
@@ -480,8 +480,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (n, factory, _) =>
                     {
@@ -566,8 +566,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (n, factory, _) =>
                     {
@@ -625,8 +625,8 @@ public sealed class MapAsyncDepthTests
 
         AsyncMapStatus<int, int> other =
             otherSourceStreamSink.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
                 operation: async (n, factory, token) =>
                 {
@@ -654,8 +654,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (n, factory, _) =>
                     {
@@ -841,8 +841,8 @@ public sealed class MapAsyncDepthTests
 
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
                 operation: (n, factory, token) => WaitForTheTokenAndSend(
                     n: n,
@@ -851,7 +851,7 @@ public sealed class MapAsyncDepthTests
                     canceledStreamSink: canceledStreamSink,
                     token: token),
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAllStreamSink);
+                cancelAllStream: cancelAllStreamSink);
 
         sourceStreamSink.Send(1);
 
@@ -888,8 +888,8 @@ public sealed class MapAsyncDepthTests
 
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: unhandled.Enqueue,
                 operation: (n, factory, token) => WaitForTheTokenAndSend(
                     n: n,
@@ -936,8 +936,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> queue =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (v, factory, _) =>
                     {
@@ -958,8 +958,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> chain =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (v, factory, _) =>
                     {
@@ -1047,8 +1047,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> queue =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: async (v, factory, _) =>
                     {
@@ -1118,8 +1118,8 @@ public sealed class MapAsyncDepthTests
         AsyncMapStatus<int, int> status =
             Stream.Never<int>()
                 .MapAsync(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: unhandled.Enqueue,
                     operation: static (v, factory, _) => Task.FromResult(factory.FromValue(v)),
                     strategy: AsyncConcurrencyStrategy.Parallel());
@@ -1226,8 +1226,8 @@ public sealed class MapAsyncDepthTests
 
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: handleException,
                 operation: async (n, factory, token) =>
                 {

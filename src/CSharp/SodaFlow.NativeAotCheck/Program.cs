@@ -344,8 +344,8 @@ internal static class Program
 
         AsyncMapStatus<string> status =
             source.MapAsync(
-                results: results,
-                errors: errors,
+                resultsStreamSink: results,
+                errorsStreamSink: errors,
                 handleException: failures.Enqueue,
                 operation: operation,
                 strategy: strategy,
@@ -423,7 +423,7 @@ internal static class Program
         IListener listener = firings.Listen(handler: fired.Add);
 
         using IOneWayBindableValue<int> oneWay = factory.CreateOneWay(cell: number);
-        using ITwoWayBindableValue<int> twoWay = factory.CreateTwoWay(sink: number);
+        using ITwoWayBindableValue<int> twoWay = factory.CreateTwoWay(cellSink: number);
 
         using IBindableAction<int> action =
             factory.CreateBindableAction(firingsStreamSink: firings, isEnabledCell: isEnabled);

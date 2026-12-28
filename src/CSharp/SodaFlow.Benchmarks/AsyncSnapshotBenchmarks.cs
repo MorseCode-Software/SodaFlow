@@ -42,8 +42,8 @@ public class AsyncSnapshotBenchmarks
 
         this.status =
             source.MapAsync(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: static e =>
                     throw new InvalidOperationException(
                         message: "The pipeline gave an exception to handleException.",

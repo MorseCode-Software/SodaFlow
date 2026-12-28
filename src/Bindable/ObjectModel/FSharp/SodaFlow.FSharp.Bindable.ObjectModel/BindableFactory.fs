@@ -67,7 +67,7 @@ type IBindableFactory =
     ///     Shows a cell sink as a two-way bindable property. This is the simplest condition. The view
     ///     is the only writer, and the sink holds the value that is the authority.
     /// </summary>
-    abstract CreateTwoWay<'T> : sink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
+    abstract CreateTwoWay<'T> : cellSink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
     /// A command that carries its CommandParameter, which must be a 'T. A sink of an option or of
     /// unit that comes here gets the command of CreateBindableOptionAction, or a command that ignores
@@ -127,8 +127,13 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
                 handler
             )
 
-        member this.CreateTwoWay(sink, comparer) =
-            BindableCoreExtensionMethods.ToTwoWayImpl(sink, scheduler, comparer |> Option.defaultValue null, handler)
+        member this.CreateTwoWay(cellSink, comparer) =
+            BindableCoreExtensionMethods.ToTwoWayImpl(
+                cellSink,
+                scheduler,
+                comparer |> Option.defaultValue null,
+                handler
+            )
 
         member this.CreateBindableAction<'T>
             (firingsStreamSink: StreamSink<'T>, isEnabledCell: Cell<bool> option)

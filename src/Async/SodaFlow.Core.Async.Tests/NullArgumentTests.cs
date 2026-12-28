@@ -93,8 +93,8 @@ public sealed class NullArgumentTests
     private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>
         Stream.Never<TInput>()
             .MapAsyncImpl(
-                results: Stream.CreateSink<TResult>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<TResult>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,

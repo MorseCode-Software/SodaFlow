@@ -28,8 +28,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -69,8 +69,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -120,8 +120,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -165,8 +165,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -304,8 +304,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -355,8 +355,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status1 =
             firstSourceStreamSink.MapAsyncImpl(
-                results: firstResultsStreamSink,
-                errors: firstErrorsStreamSink,
+                resultsStreamSink: firstResultsStreamSink,
+                errorsStreamSink: firstErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -366,8 +366,8 @@ public sealed class AsyncConcurrencyStrategyFactoryTests
 
         AsyncMapStatus<string> status2 =
             secondSourceStreamSink.MapAsyncImpl(
-                results: secondResultsStreamSink,
-                errors: secondErrorsStreamSink,
+                resultsStreamSink: secondResultsStreamSink,
+                errorsStreamSink: secondErrorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,

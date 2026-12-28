@@ -65,20 +65,20 @@ public interface IBindableFactory
     ///     is the authority. The default equality comparer of
     ///     <typeparamref name="T" /> tells if a value changed.
     /// </summary>
-    /// <param name="sink">The sink that the property shows and writes.</param>
-    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink);
+    /// <param name="cellSink">The sink that the property shows and writes.</param>
+    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink);
 
     /// <summary>
     ///     Shows a cell sink as a two-way bindable property. This is the simplest
     ///     condition. The view is the only writer, and the sink holds the value that
     ///     is the authority.
     /// </summary>
-    /// <param name="sink">The sink that the property shows and writes.</param>
+    /// <param name="cellSink">The sink that the property shows and writes.</param>
     /// <param name="comparer">Tells if a value changed.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="comparer" /> is null.
     /// </exception>
-    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer);
+    ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, IEqualityComparer<T> comparer);
 
     /// <summary>
     ///     Shows a sink that exists as a command that carries its

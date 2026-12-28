@@ -56,8 +56,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -180,8 +180,8 @@ public sealed class MapAsyncCancellationTests
         // The operation ignores its token.
         AsyncMapStatus<int, int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -246,8 +246,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -296,8 +296,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: handled.Enqueue,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -375,8 +375,8 @@ public sealed class MapAsyncCancellationTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -453,8 +453,8 @@ public sealed class MapAsyncCancellationTests
         {
             status =
                 sourceStreamSink.MapAsyncImpl(
-                    results: resultsStreamSink,
-                    errors: errorsStreamSink,
+                    resultsStreamSink: resultsStreamSink,
+                    errorsStreamSink: errorsStreamSink,
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -560,8 +560,8 @@ public sealed class MapAsyncCancellationTests
             {
                 status =
                     sourceStreamSink.MapAsyncImpl(
-                        results: resultsStreamSink,
-                        errors: errorsStreamSink,
+                        resultsStreamSink: resultsStreamSink,
+                        errorsStreamSink: errorsStreamSink,
                         handleException: TestUtil.Unexpected,
                         createDeliveryException: TestDeliveryException.Create,
                         createEndNotRecordedException: TestEndNotRecordedException.Create,

@@ -302,8 +302,8 @@ public sealed class MapAsyncFailedEndTests
 
             this.Status =
                 this.SourceStreamSink.MapAsyncImpl(
-                    results: resultsStreamSink,
-                    errors: errorsStreamSink,
+                    resultsStreamSink: resultsStreamSink,
+                    errorsStreamSink: errorsStreamSink,
                     handleException: this.Unhandled.Enqueue,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,

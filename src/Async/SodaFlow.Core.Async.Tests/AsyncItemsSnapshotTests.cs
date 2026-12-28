@@ -55,8 +55,8 @@ public sealed class AsyncItemsSnapshotTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: Stream.CreateSink<string>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<string>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -83,8 +83,8 @@ public sealed class AsyncItemsSnapshotTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,

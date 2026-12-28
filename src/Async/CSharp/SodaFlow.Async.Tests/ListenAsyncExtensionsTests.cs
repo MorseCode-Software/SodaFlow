@@ -399,7 +399,7 @@ public sealed class ListenAsyncExtensionsTests
                     }
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAllStreamSink);
+                cancelAllStream: cancelAllStreamSink);
 
         sourceStreamSink.Send(1);
         TestUtil.WaitUntil(() => started.Count == 1 && status.IsRunning.Sample());
@@ -436,7 +436,7 @@ public sealed class ListenAsyncExtensionsTests
                     }
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatchingStreamSink,
+                cancelMatchingStream: cancelMatchingStreamSink,
                 cancelMatchingComparer: StringComparer.OrdinalIgnoreCase);
 
         sourceStreamSink.Send("a");

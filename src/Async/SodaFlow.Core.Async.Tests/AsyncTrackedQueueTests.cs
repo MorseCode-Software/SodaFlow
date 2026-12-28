@@ -771,8 +771,8 @@ public sealed class AsyncTrackedQueueTests
         public TestPipeline(AsyncConcurrencyStrategyBase<int> strategy) =>
             this.status =
                 this.Source.MapAsyncImpl(
-                    results: Stream.CreateSink<int>(),
-                    errors: Stream.CreateSink<Exception>(),
+                    resultsStreamSink: Stream.CreateSink<int>(),
+                    errorsStreamSink: Stream.CreateSink<Exception>(),
                     handleException: TestUtil.Unexpected,
                     createDeliveryException: TestDeliveryException.Create,
                     createEndNotRecordedException: TestEndNotRecordedException.Create,

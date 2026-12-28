@@ -86,14 +86,14 @@ public class TimerSystem<T> : ITimerSystem<T>
 
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="deadline" /> is null.
+    ///     <paramref name="deadlineCell" /> is null.
     /// </exception>
-    public Stream<T> At(Cell<Maybe<T>> deadline)
+    public Stream<T> At(Cell<Maybe<T>> deadlineCell)
     {
-        ThrowHelper.ThrowIfNull(argument: deadline, paramName: nameof(deadline));
+        ThrowHelper.ThrowIfNull(argument: deadlineCell, paramName: nameof(deadlineCell));
 
         return this.timerSystem.At(
-            deadlineCell: deadline,
+            deadlineCell: deadlineCell,
             read: static m => m.Match(onSome: MaybeInternal.Some, onNone: static () => MaybeInternal<T>.None));
     }
 
