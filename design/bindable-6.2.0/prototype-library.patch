@@ -1,0 +1,1310 @@
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableAction.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableAction.cs
+index e9fd985a..8fa4c133 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableAction.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableAction.cs
+@@ -242,8 +242,13 @@ private void PostRefresh()
+ 
+             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
+             // its discard clears the flag.
+-            transaction.Last(this);
+-            this.scheduler.Post(this.refresh);
++
++            _ = SynchronizationContextBindingScheduler.PostRefresh(
++                scheduler: this.scheduler,
++                refresh: this.refresh,
++                transaction: transaction,
++                lastAction: this,
++                kind: RefreshKind.Command);
+         }
+ 
+         // See OneWayBindableValue.PostRefreshWithNoTransaction.
+@@ -251,7 +256,12 @@ private void PostRefreshWithNoTransaction()
+         {
+             try
+             {
+-                this.scheduler.Post(this.refresh);
++                _ = SynchronizationContextBindingScheduler.PostRefresh(
++                    scheduler: this.scheduler,
++                    refresh: this.refresh,
++                    transaction: null,
++                    lastAction: this,
++                    kind: RefreshKind.Command);
+             }
+             catch
+             {
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableValueBase.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableValueBase.cs
+index 7fefaf84..58e069f3 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableValueBase.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindableValueBase.cs
+@@ -1,4 +1,4 @@
+-using System;
++﻿using System;
+ using System.ComponentModel;
+ using System.Threading;
+ 
+@@ -36,6 +36,8 @@ public void Dispose()
+ 
+             this.DisposeCore();
+             this.PropertyChanged = null;
++            this.handlerList = null;
++            this.handlerListOf = null;
+         }
+ 
+         public event PropertyChangedEventHandler? PropertyChanged;
+@@ -44,7 +46,54 @@ public void Dispose()
+         ///     Raises <see cref="PropertyChanged" /> for <c>Value</c>. Call this on
+         ///     the binding thread.
+         /// </summary>
+-        protected void RaiseValueChanged() => this.PropertyChanged?.Invoke(sender: this, e: ValueChangedEventArgs);
++        protected void RaiseValueChanged()
++        {
++            PropertyChangedEventHandler? handler = this.PropertyChanged;
++
++            if (handler == null)
++            {
++                return;
++            }
++
++            // PROTOTYPE: in a job that asks the question, each handler is its own step, so that a dialog
++            // that one handler opened and closed does not make the scheduler unsure in the next handler (R2).
++            if (this.Scheduler is SynchronizationContextBindingScheduler { FencesHandlers: true })
++            {
++                this.RaiseEach(handler);
++
++                return;
++            }
++
++            handler(sender: this, e: ValueChangedEventArgs);
++        }
++
++        // The invocation list of the handler, kept while the handler is the same, thus a raise makes no
++        // array. Only the binding thread touches the two fields.
++        private Delegate[]? handlerList;
++
++        private PropertyChangedEventHandler? handlerListOf;
++
++        private void RaiseEach(PropertyChangedEventHandler handler)
++        {
++            if (!ReferenceEquals(objA: this.handlerListOf, objB: handler))
++            {
++                this.handlerList = handler.GetInvocationList();
++                this.handlerListOf = handler;
++            }
++
++            // ReSharper disable once NullableWarningSuppressionIsUsed - Set above.
++            Delegate[] list = this.handlerList!;
++
++            for (int i = 0; i < list.Length; i++)
++            {
++                if (i > 0)
++                {
++                    SynchronizationContextBindingScheduler.Fence();
++                }
++
++                ((PropertyChangedEventHandler)list[i])(sender: this, e: ValueChangedEventArgs);
++            }
++        }
+ 
+         protected void ThrowIfDisposed() => ThrowHelper.ThrowIfDisposed(condition: this.IsDisposed, instance: this);
+ 
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
+index bf5fdb4f..335dee42 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
+@@ -110,40 +110,50 @@ public interface IBindingScheduler
+ // ReSharper disable once InheritdocConsiderUsage
+ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
+ {
+-    private static readonly SendOrPostCallback Callback =
+-        static state =>
+-        {
+-            Action? a = state as Action;
+-            a?.Invoke();
+-        };
++    // PROTOTYPE of the 6.2.0 design. See design.md in the scratch directory.
+ 
+-    private static readonly SendOrPostCallback BatchCallback =
+-        static state =>
+-        {
+-            if (state is List<Action> actions)
+-            {
+-                RunAll(actions: actions);
+-            }
+-        };
++    private const byte NoQuestion = 0;
++    private const byte QuestionWaits = 1;
++    private const byte LoopRan = 2;
+ 
+-    // The actions that the open transaction posted, and that transaction. Only a thread in a
+-    // transaction reads or writes these two fields, and a transaction holds the lock of the full
+-    // process. Thus, they are usual fields.
+-    private List<Action>? batch;
++    // The number of the newest batch made, and of the newest batch sent, for all schedulers. A batch is
++    // made and sent in one transaction, and a transaction holds the lock of the process. Thus, the numbers
++    // grow in the sequence of the sends.
++    private static long madeBatches;
++    private static long sentBatches;
+ 
+-    private TransactionInternal? batchTransaction;
++    // The jobs of this thread. A context can run its items on more than one thread.
++    [ThreadStatic]
++    private static Jobs? jobs;
+ 
+-    // SodaFlow captures this with the context, because the two identify the binding thread in
+-    // different ways and one alone is not sufficient. It comes from the building thread.
+-    // Capture runs on the binding thread. A caller that supplies
+-    // a context of a different thread makes this identifier incorrect, and makes the test more
+-    // permissive. That is the direction with no risk.
+     private readonly int bindingThreadId;
+-
+     private readonly SynchronizationContext context;
+ 
+-    // One delegate for the life of this scheduler. Before, each batch made one.
++    private readonly SendOrPostCallback runBatch;
++    private readonly SendOrPostCallback runRefresh;
++    private readonly SendOrPostCallback runAction;
++    private readonly SendOrPostCallback runQuestion;
+     private readonly Action sendBatch;
++    private readonly Action sendBatchLast;
++
++    // The batch of the open transaction. Only a thread in a transaction touches these two.
++    private Batch? batch;
++    private TransactionInternal? batchTransaction;
++
++    // A batch to use again, thus a transaction makes no list.
++    private Batch? spareBatch;
++
++    // The number of the newest batch of this scheduler that started. Binding thread only.
++    private long startedBatch;
++
++    // The question is in the queue of the context. Binding thread only.
++    private bool questionQueued;
++
++    // The context gets the question now. A context that runs a post at once is not a message loop.
++    private bool postingQuestion;
++
++    // A refresh of a job that asks the question runs now. Its handlers then run one at a time.
++    private bool fencing;
+ 
+     /// <summary>
+     ///     Creates an instance that posts through the given synchronization context.
+@@ -159,27 +169,24 @@ public SynchronizationContextBindingScheduler(SynchronizationContext context)
+     {
+         this.context = context ?? throw new ArgumentNullException(nameof(context));
+         this.bindingThreadId = Environment.CurrentManagedThreadId;
++        this.runBatch = this.RunBatch;
++        this.runRefresh = this.RunRefresh;
++        this.runAction = this.RunAction;
++        this.runQuestion = this.RunQuestion;
+         this.sendBatch = this.SendBatch;
++        this.sendBatchLast = this.SendBatchLast;
+     }
+ 
++    /// <summary>True where the innermost job of this thread runs a refresh now.</summary>
++    internal static bool InARefresh => jobs?.Top is { IsRefresh: true };
++
++    /// <summary>True where the handlers of a notification run one at a time. See <see cref="Fence" />.</summary>
++    internal bool FencesHandlers => this.fencing;
++
+     // ReSharper disable once InheritdocConsiderUsage
+     /// <summary>
+     ///     Whether the calling thread is the one this scheduler posts to.
+     /// </summary>
+-    /// <remarks>
+-    ///     The answer is yes when the calling thread is the thread that made this
+-    ///     scheduler. The answer is also yes when the current context is the captured
+-    ///     context. A nested message loop, or a copy that carries a priority, can
+-    ///     supply a different context on the same thread. The method answers no only
+-    ///     when the two tests fail. See
+-    ///     <see cref="IBindingScheduler.CheckAccess()" />.
+-    /// </remarks>
+-    // This method compares the thread first, and that sequence is necessary. On .NET Framework, a
+-    // read of SynchronizationContext.Current goes through the execution context and is slow. This
+-    // test measured 13.0ns with the context first and 3.1ns with the thread first. That is most of
+-    // a checked read of a bindable value on that platform, which is 18.3ns against 6.4ns. On .NET 8,
+-    // the same change is 2.3ns against 1.3ns. BindableValueBenchmarks in SodaFlow.Benchmarks
+-    // supplies these numbers, and it runs on the two runtimes for this cause.
+     public bool CheckAccess() =>
+         Environment.CurrentManagedThreadId == this.bindingThreadId
+         || ReferenceEquals(objA: SynchronizationContext.Current, objB: this.context);
+@@ -189,11 +196,6 @@ public SynchronizationContextBindingScheduler(SynchronizationContext context)
+     /// </summary>
+     /// <param name="action">The action to run on the binding thread.</param>
+     /// <exception cref="ArgumentNullException"><paramref name="action" /> is null.</exception>
+-    /// <remarks>
+-    ///     This method always posts and never sends, also when the caller is on the
+-    ///     binding thread. Thus, it obeys the contract on
+-    ///     <see cref="IBindingScheduler.Post" />.
+-    /// </remarks>
+     // ReSharper disable once InheritdocConsiderUsage
+     public void Post(Action action)
+     {
+@@ -203,72 +205,142 @@ public void Post(Action action)
+ 
+         if (transaction == null)
+         {
+-            this.context.Post(d: Callback, state: action);
++            this.context.Post(d: this.runAction, state: action);
+ 
+             return;
+         }
+ 
+-        if (!ReferenceEquals(objA: this.batchTransaction, objB: transaction))
++        this.AddToBatch(action: action, kind: RefreshKind.Action, transaction: transaction);
++    }
++
++    /// <summary>
++    ///     Posts the refresh of a bindable. Gives the number of its batch, or zero
++    ///     where it is in no batch. A scheduler from outside this package gets it as
++    ///     each other action.
++    /// </summary>
++    internal static long PostRefresh(
++        IBindingScheduler scheduler,
++        Action refresh,
++        TransactionInternal? transaction,
++        ILastAction lastAction,
++        RefreshKind kind)
++    {
++        if (scheduler is not SynchronizationContextBindingScheduler batchScheduler)
+         {
+-            this.batch = [];
+-            this.batchTransaction = transaction;
++            // A scheduler from outside can drop the post of a transaction that fails. The discard of the
++            // bindable then clears its flag (6.1.1). This scheduler sends each batch, also after a failure,
++            // and tells each bindable of a batch that the context refused. Thus, it needs no last action.
++            transaction?.Last(lastAction);
++            scheduler.Post(refresh);
+ 
+-            // The batch goes to the context after the transaction sends all its updates, and
+-            // before the work that the transaction posts. That work runs in transactions of its
+-            // own, and their batches must come after this one. A transaction that stops does not
+-            // run its last actions, but it runs their discard actions. Thus, the discard sends the
+-            // batch then, as this scheduler sent each action before it made batches. An empty post
+-            // with a release did this before. Each post runs in a transaction of its own, which
+-            // runs the start hooks a second time.
+-            //
+-            // AfterLast and not Last. A posted action can read the outcome of the transaction, and
+-            // the outcome is known after each last action and each discard. A Last put the send
+-            // before some of those, in the sequence of the listeners. The binding thread can then
+-            // run the batch before the transaction knows that it failed.
+-            transaction.AfterLast(commit: this.sendBatch, discard: this.sendBatch);
++            return 0;
+         }
+ 
+-        // ReSharper disable once NullableWarningSuppressionIsUsed - The code above sets the batch with its transaction.
+-        this.batch!.Add(action);
++        if (transaction == null)
++        {
++            batchScheduler.context.Post(d: batchScheduler.runRefresh, state: refresh);
++
++            return 0;
++        }
++
++        return batchScheduler.AddToBatch(action: refresh, kind: kind, transaction: transaction);
+     }
+ 
+-    // Runs each action of one item, also after an action throws. The binding thread then gets each
+-    // change of the transaction. The throw leaves the item after that, as the contract on Post
+-    // requires.
+-    private static void RunAll(List<Action> actions)
++    /// <summary>
++    ///     Tells if a write that comes now, in a refresh, is surely the answer of a
++    ///     control and not a write of the user in a dialog. Binding thread only.
++    /// </summary>
++    /// <param name="postedInBatch">The batch that holds the refresh of the written value, or zero.</param>
++    internal bool IsAnswerOfAControl(long postedInBatch)
+     {
+-        List<ExceptionDispatchInfo>? failures = null;
++        Frame? top = jobs?.Top;
+ 
+-        foreach (Action action in actions)
++        if (top is not { IsRefresh: true })
+         {
+-            try
++            return false;
++        }
++
++        // WPF gives each job and each message loop a context of its own.
++        if (!ReferenceEquals(objA: SynchronizationContext.Current, objB: top.Context))
++        {
++            return false;
++        }
++
++        if (top.HasOwnContext)
++        {
++            return true;
++        }
++
++        // The refresh of the value is in a batch that waited in the queue when this job started, and that
++        // did not start. A message loop runs the items of its queue before the input of the user. Thus, no
++        // loop runs, or the refresh would have run.
++        if (postedInBatch != 0 && postedInBatch > this.startedBatch && postedInBatch <= top.SentBefore)
++        {
++            return true;
++        }
++
++        // The question waits since the start of this handler: no loop ran in it.
++        return top.Question == QuestionWaits;
++    }
++
++    /// <summary>
++    ///     Between two handlers of one notification: a dialog that the first one
++    ///     opened is closed now. Asks the question again where a loop ran.
++    /// </summary>
++    internal static void Fence()
++    {
++        if (jobs?.Top is { Question: LoopRan, Scheduler: { } scheduler } top)
++        {
++            scheduler.Ask(top);
++        }
++    }
++
++    private long AddToBatch(Action action, RefreshKind kind, TransactionInternal transaction)
++    {
++        Batch? current = this.batch;
++
++        if (current == null || !ReferenceEquals(objA: this.batchTransaction, objB: transaction))
++        {
++            current = Volatile.Read(ref this.spareBatch);
++
++            if (current != null)
+             {
+-                action();
++                Volatile.Write(location: ref this.spareBatch, value: null);
+             }
+-            catch (Exception e)
++            else
+             {
+-                (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
++                current = new Batch();
+             }
++
++            current.Number = ++madeBatches;
++            this.batch = current;
++            this.batchTransaction = transaction;
++
++            // See 6.1.1 for AfterLast and the discard. SendBatchLast goes to the end one time, for B141.
++            transaction.AfterLast(commit: this.sendBatchLast, discard: this.sendBatch);
+         }
+ 
+-        if (failures == null)
++        current.Add(action: action, kind: kind);
++
++        return current.Number;
++    }
++
++    // ListenOn posts in an after-last action too, and it can be behind this one (#505, B141).
++    private void SendBatchLast()
++    {
++        if (this.batchTransaction is { HasAfterLastActions: true } transaction)
+         {
+-            return;
++            transaction.AfterLast(commit: this.sendBatch, discard: this.sendBatch);
+         }
+-
+-        if (failures.Count == 1)
++        else
+         {
+-            failures[0].Throw();
++            this.SendBatch();
+         }
+-
+-        throw new AggregateException(failures.Select(static failure => failure.SourceException));
+     }
+ 
+-    // Sends the batch of the open transaction to the context. The transaction can call this two
+-    // times, from its last actions and from the release of its post. Only the first call sends.
+     private void SendBatch()
+     {
+-        List<Action>? actions = this.batch;
++        Batch? actions = this.batch;
+         this.batch = null;
+         this.batchTransaction = null;
+ 
+@@ -277,34 +349,378 @@ private void SendBatch()
+             return;
+         }
+ 
++        Volatile.Write(location: ref sentBatches, value: actions.Number);
++
+         try
+         {
+-            this.context.Post(d: BatchCallback, state: actions);
++            this.context.Post(d: this.runBatch, state: actions);
+         }
+         catch
+         {
+-            // The context refused the batch, as a WinForms control does after its handle is gone. No
+-            // action of the batch runs. After a commit, no discard runs either. Thus, each bindable of
+-            // the batch keeps the flag of its posted refresh, and posts nothing at its next update.
+-            // The caller gets the exception of the Post, as before.
+-            TellEachDropped(actions: actions);
++            actions.TellEachDropped();
++            actions.Reset(cleared: false);
++            this.GiveBack(actions);
+ 
+             throw;
+         }
+     }
+ 
+-    // Tells each bindable of an item that the context refused that its refresh does not run. A
+-    // bindable posts one delegate, and it is the target of that delegate. Each other action does
+-    // not run, and this tells nothing to its owner.
+-    private static void TellEachDropped(List<Action> actions)
++    private void GiveBack(Batch done)
++    {
++        if (Volatile.Read(ref this.spareBatch) == null)
++        {
++            Volatile.Write(location: ref this.spareBatch, value: done);
++        }
++    }
++
++    private void RunBatch(object? state)
++    {
++        if (state is not Batch actions)
++        {
++            return;
++        }
++
++        Jobs threadJobs = jobs ??= new Jobs();
++
++        // The usual job: one action, and no job below it. It has no waiting actions, no order, and no question.
++        if (actions.Count == 1 && threadJobs.Top == null)
++        {
++            this.RunOne(jobs: threadJobs, actions: actions);
++
++            return;
++        }
++
++        List<ExceptionDispatchInfo>? failures = null;
++        Frame frame = this.Push(jobs: threadJobs, actions: actions, isRefresh: false);
++        this.startedBatch = actions.Number;
++
++        // Each step below catches what an action throws, thus the frame leaves on each path.
++        {
++            if (frame.Outer != null)
++            {
++                RunWaiting(frame: frame.Outer, failures: ref failures);
++            }
++
++            if (actions.NonRefreshBehind || ((actions.WritableBehind || frame.Outer != null) && !frame.HasOwnContext))
++            {
++                frame.Asks = true;
++                this.Ask(frame);
++            }
++
++            int count = actions.Count;
++            int[]? order = actions.Ordered ? null : actions.MakeOrder();
++
++            for (int position = 0; position < count; position++)
++            {
++                int index = order?[position] ?? position;
++                Action? action = actions.Actions[index];
++
++                if (action == null)
++                {
++                    continue;
++                }
++
++                actions.Actions[index] = null;
++                frame.Next = position + 1;
++                bool isRefresh = actions.Kinds[index] != RefreshKind.Action;
++                frame.IsRefresh = isRefresh;
++
++                if (frame.Asks)
++                {
++                    if (frame.Question == LoopRan)
++                    {
++                        this.Ask(frame);
++                    }
++
++                    this.fencing = isRefresh;
++                }
++
++                try
++                {
++                    action();
++                }
++                catch (Exception e)
++                {
++                    (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
++                }
++            }
++        }
++
++        this.fencing = false;
++        Pop(jobs: threadJobs, frame: frame);
++
++        // Each action was taken from its slot before it ran, thus the batch holds no delegate now.
++        actions.Reset(cleared: true);
++        this.GiveBack(actions);
++
++        if (failures != null)
++        {
++            ThrowEach(failures);
++        }
++    }
++
++    private void RunOne(Jobs jobs, Batch actions)
++    {
++        // ReSharper disable once NullableWarningSuppressionIsUsed - A batch of one holds its action.
++        Action action = actions.Actions[0]!;
++        actions.Actions[0] = null;
++
++        Frame frame = this.Push(jobs: jobs, actions: actions, isRefresh: actions.Kinds[0] != RefreshKind.Action);
++        frame.Next = 1;
++        this.startedBatch = actions.Number;
++        ExceptionDispatchInfo? failure = null;
++
++        try
++        {
++            action();
++        }
++        catch (Exception e)
++        {
++            failure = ExceptionDispatchInfo.Capture(e);
++        }
++
++        Pop(jobs: jobs, frame: frame);
++        actions.Reset(cleared: true);
++        this.GiveBack(actions);
++        failure?.Throw();
++    }
++
++    // A refresh posted with no transaction open, such as the one after a write of the view.
++    private void RunRefresh(object? state)
++    {
++        if (state is not Action refresh)
++        {
++            return;
++        }
++
++        List<ExceptionDispatchInfo>? failures = null;
++        Jobs threadJobs = jobs ??= new Jobs();
++        Frame frame = this.Push(jobs: threadJobs, actions: null, isRefresh: true);
++
++        try
++        {
++            if (frame.Outer != null)
++            {
++                frame.IsRefresh = false;
++                RunWaiting(frame: frame.Outer, failures: ref failures);
++                frame.IsRefresh = true;
++
++                if (!frame.HasOwnContext)
++                {
++                    this.Ask(frame);
++                }
++            }
++
++            refresh();
++        }
++        catch (Exception e)
++        {
++            (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
++        }
++        finally
++        {
++            Pop(jobs: threadJobs, frame: frame);
++        }
++
++        if (failures != null)
++        {
++            ThrowEach(failures);
++        }
++    }
++
++    // An action posted with no transaction open. In a dialog, the actions of the jobs below that wait run
++    // first, and the action is no refresh.
++    private void RunAction(object? state)
+     {
+-        foreach (Action action in actions)
++        if (state is not Action action)
+         {
+-            if (action.Target is IPostedRefresh postedRefresh)
++            return;
++        }
++
++        Jobs? threadJobs = jobs;
++
++        if (threadJobs?.Top == null)
++        {
++            // The context of this job, for the next job to tell a copy of its own (#615).
++            (threadJobs ??= jobs = new Jobs()).LastContext = SynchronizationContext.Current;
++            action();
++
++            return;
++        }
++
++        List<ExceptionDispatchInfo>? failures = null;
++        Frame frame = this.Push(jobs: threadJobs, actions: null, isRefresh: false);
++
++        try
++        {
++            // ReSharper disable once NullableWarningSuppressionIsUsed - Top was not null above.
++            RunWaiting(frame: frame.Outer!, failures: ref failures);
++            action();
++        }
++        catch (Exception e)
++        {
++            (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
++        }
++        finally
++        {
++            Pop(jobs: threadJobs, frame: frame);
++        }
++
++        if (failures != null)
++        {
++            ThrowEach(failures);
++        }
++    }
++
++    // The question. A message loop runs it before the first input of the user, because a loop runs the
++    // items of its queue first. While it waits, no loop ran.
++    private void RunQuestion(object? state)
++    {
++        if (this.postingQuestion)
++        {
++            this.postingQuestion = false;
++
++            return;
++        }
++
++        this.questionQueued = false;
++        Jobs? threadJobs = jobs;
++
++        if (threadJobs?.Top == null)
++        {
++            return;
++        }
++
++        List<ExceptionDispatchInfo>? failures = null;
++        Frame frame = this.Push(jobs: threadJobs, actions: null, isRefresh: false);
++
++        try
++        {
++            // ReSharper disable once NullableWarningSuppressionIsUsed - Top was not null above.
++            RunWaiting(frame: frame.Outer!, failures: ref failures);
++        }
++        finally
++        {
++            Pop(jobs: threadJobs, frame: frame);
++        }
++
++        if (failures != null)
++        {
++            ThrowEach(failures);
++        }
++    }
++
++    // Posts the question where it is not in the queue. A frame whose question the context did not take
++    // is never sure.
++    private void Ask(Frame frame)
++    {
++        if (!this.questionQueued)
++        {
++            this.postingQuestion = true;
++
++            try
+             {
+-                postedRefresh.Dropped();
++                this.context.Post(d: this.runQuestion, state: null);
++                this.questionQueued = this.postingQuestion;
+             }
++            catch (Exception)
++            {
++                // The context refused it, as a WinForms control does after its handle is gone.
++            }
++
++            this.postingQuestion = false;
+         }
++
++        frame.Question = this.questionQueued ? QuestionWaits : NoQuestion;
++    }
++
++    private Frame Push(Jobs jobs, Batch? actions, bool isRefresh)
++    {
++        Frame frame = jobs.Free ?? new Frame();
++        jobs.Free = frame.Outer;
++
++        Frame? outer = jobs.Top;
++        SynchronizationContext? current = SynchronizationContext.Current;
++
++        frame.Outer = outer;
++        frame.Scheduler = this;
++        frame.Batch = actions;
++        frame.Next = 0;
++        frame.Context = current;
++        frame.ContextBefore = jobs.LastContext;
++        jobs.LastContext = current;
++        frame.IsRefresh = isRefresh;
++        frame.Asks = false;
++        frame.Question = NoQuestion;
++        frame.SentBefore = Volatile.Read(ref sentBatches);
++        jobs.Top = frame;
++
++        // A job inside a job: a message loop runs in each job below.
++        for (Frame? below = outer; below != null; below = below.Outer)
++        {
++            if (below.Question == QuestionWaits)
++            {
++                below.Question = LoopRan;
++            }
++        }
++
++        return frame;
++    }
++
++    private static void Pop(Jobs jobs, Frame frame)
++    {
++        jobs.Top = frame.Outer;
++        frame.Batch = null;
++        frame.Outer = jobs.Free;
++        jobs.Free = frame;
++    }
++
++    // Runs the actions that are no refreshes and that wait in the jobs below, the oldest first (B192). The
++    // refreshes wait until the action on the stack returns (R2).
++    private static void RunWaiting(Frame frame, ref List<ExceptionDispatchInfo>? failures)
++    {
++        if (frame.Outer != null)
++        {
++            RunWaiting(frame: frame.Outer, failures: ref failures);
++        }
++
++        if (frame.Batch is not { NonRefreshes: > 0 } waiting)
++        {
++            return;
++        }
++
++        int[]? order = waiting.Order;
++
++        for (int position = frame.Next; position < waiting.Count; position++)
++        {
++            int index = waiting.Ordered ? position : order![position];
++
++            if (waiting.Kinds[index] != RefreshKind.Action || waiting.Actions[index] is not { } action)
++            {
++                continue;
++            }
++
++            waiting.Actions[index] = null;
++
++            try
++            {
++                action();
++            }
++            catch (Exception e)
++            {
++                (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
++            }
++        }
++    }
++
++    private static void ThrowEach(List<ExceptionDispatchInfo> failures)
++    {
++        if (failures.Count == 1)
++        {
++            failures[0].Throw();
++        }
++
++        throw new AggregateException(failures.Select(static failure => failure.SourceException));
+     }
+ 
+     /// <summary>Captures the synchronization context of the current thread.</summary>
+@@ -322,6 +738,150 @@ public static SynchronizationContextBindingScheduler Capture()
+ 
+         return new SynchronizationContextBindingScheduler(context);
+     }
++
++    // The actions of one transaction.
++    private sealed class Batch
++    {
++        internal Action?[] Actions = new Action?[4];
++        internal RefreshKind[] Kinds = new RefreshKind[4];
++        internal int[]? Order;
++        internal int Count;
++        internal long Number;
++        internal int Writables;
++        internal int FirstWritable;
++        internal int NonRefreshes;
++
++        // No refresh of a read-only value comes after one of a writable value.
++        internal bool Ordered = true;
++
++        // A writable value refreshes after another action: a dialog of a handler of that action can take
++        // the input of the user for it.
++        internal bool WritableBehind =>
++            this.Writables > 0 && this.Count > 1 && (this.Writables > 1 || this.FirstWritable > 0 || !this.Ordered);
++
++        // An action that is no refresh runs after another action: it must run in a dialog of that one.
++        internal bool NonRefreshBehind =>
++            this.NonRefreshes > 1 || (this.NonRefreshes == 1 && this.Kinds[0] != RefreshKind.Action);
++
++        internal void Add(Action action, RefreshKind kind)
++        {
++            if (this.Count == this.Actions.Length)
++            {
++                Array.Resize(array: ref this.Actions, newSize: this.Count * 2);
++                Array.Resize(array: ref this.Kinds, newSize: this.Count * 2);
++            }
++
++            this.Actions[this.Count] = action;
++            this.Kinds[this.Count] = kind;
++
++            switch (kind)
++            {
++                case RefreshKind.WritableValue:
++                    if (this.Writables++ == 0)
++                    {
++                        this.FirstWritable = this.Count;
++                    }
++
++                    break;
++                case RefreshKind.ReadOnlyValue:
++                    if (this.Writables > 0)
++                    {
++                        this.Ordered = false;
++                    }
++
++                    break;
++                case RefreshKind.Action:
++                    this.NonRefreshes++;
++
++                    break;
++            }
++
++            this.Count++;
++        }
++
++        // The read-only refreshes first (B163, #505): first the actions before the first writable refresh
++        // and each read-only refresh, then the others in the sequence of the posts.
++        internal int[] MakeOrder()
++        {
++            int[] order = this.Order is { } kept && kept.Length >= this.Count ? kept : new int[this.Actions.Length];
++            int first = this.Writables > 0 ? this.FirstWritable : this.Count;
++            int n = 0;
++
++            for (int i = 0; i < this.Count; i++)
++            {
++                if (i < first || this.Kinds[i] == RefreshKind.ReadOnlyValue)
++                {
++                    order[n++] = i;
++                }
++            }
++
++            for (int i = first; i < this.Count; i++)
++            {
++                if (this.Kinds[i] != RefreshKind.ReadOnlyValue)
++                {
++                    order[n++] = i;
++                }
++            }
++
++            this.Order = order;
++
++            return order;
++        }
++
++        internal void TellEachDropped()
++        {
++            for (int i = 0; i < this.Count; i++)
++            {
++                if (this.Actions[i]?.Target is IPostedRefresh postedRefresh)
++                {
++                    postedRefresh.Dropped();
++                }
++            }
++        }
++
++        internal void Reset(bool cleared)
++        {
++            if (!cleared)
++            {
++                Array.Clear(array: this.Actions, index: 0, length: this.Count);
++            }
++
++            this.Count = 0;
++            this.Writables = 0;
++            this.FirstWritable = 0;
++            this.NonRefreshes = 0;
++            this.Ordered = true;
++        }
++    }
++
++    private sealed class Jobs
++    {
++        internal Frame? Top;
++        internal Frame? Free;
++        internal SynchronizationContext? LastContext;
++    }
++
++    private sealed class Frame
++    {
++        internal Frame? Outer;
++        internal SynchronizationContextBindingScheduler? Scheduler;
++        internal Batch? Batch;
++        internal int Next;
++        internal SynchronizationContext? Context;
++        internal SynchronizationContext? ContextBefore;
++
++        // A copy that the job before did not have (#615). WPF makes one for each job and each loop.
++        internal bool HasOwnContext =>
++            this.ContextBefore != null
++            && this.Context != null
++            && !ReferenceEquals(objA: this.Context, objB: this.Scheduler!.context)
++            && !ReferenceEquals(objA: this.Context, objB: this.ContextBefore)
++            && this.Context.GetType() == this.Scheduler.context.GetType();
++        internal bool IsRefresh;
++        internal bool Asks;
++        internal byte Question;
++        internal long SentBefore;
++    }
+ }
+ 
+ /// <summary>
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/IPostedRefresh.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/IPostedRefresh.cs
+index a4e1f50a..cdae287a 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/IPostedRefresh.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/IPostedRefresh.cs
+@@ -20,3 +20,18 @@ internal interface IPostedRefresh
+     /// </summary>
+     void Dropped();
+ }
++
++/// <summary>
++///     What a posted action is. The batch of a transaction runs the refreshes of
++///     read-only values first (rank 0), then the others in the sequence of the
++///     posts (rank 1). A later group (rank 2) can come after them.
++/// </summary>
++internal enum RefreshKind : byte
++{
++    ReadOnlyValue,
++    WritableValue,
++    Command,
++
++    /// <summary>An action that is no refresh, such as a handler of ListenOn.</summary>
++    Action
++}
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/OneWayBindableValue.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/OneWayBindableValue.cs
+index 0946ed2e..b3cdb46c 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/OneWayBindableValue.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/OneWayBindableValue.cs
+@@ -1,4 +1,4 @@
+-using System;
++﻿using System;
+ using System.Collections.Generic;
+ using System.Threading;
+ 
+@@ -168,8 +168,13 @@ private void PostRefresh()
+             // IBindingScheduler.Post. The discard clears the flag, thus the next update posts again
+             // also with such a scheduler. A scheduler that delivers the post after the failure runs
+             // one refresh more, which finds no change.
+-            transaction.Last(this);
+-            this.Scheduler.Post(this.refresh);
++
++            _ = SynchronizationContextBindingScheduler.PostRefresh(
++                scheduler: this.Scheduler,
++                refresh: this.refresh,
++                transaction: transaction,
++                lastAction: this,
++                kind: RefreshKind.ReadOnlyValue);
+         }
+ 
+         // With no transaction open, the scheduler posts immediately, and a context can throw from
+@@ -180,7 +185,12 @@ private void PostRefreshWithNoTransaction()
+         {
+             try
+             {
+-                this.Scheduler.Post(this.refresh);
++                _ = SynchronizationContextBindingScheduler.PostRefresh(
++                    scheduler: this.Scheduler,
++                    refresh: this.refresh,
++                    transaction: null,
++                    lastAction: this,
++                    kind: RefreshKind.ReadOnlyValue);
+             }
+             catch
+             {
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/TwoWayBindableValue.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/TwoWayBindableValue.cs
+index a20f5961..a9216028 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/TwoWayBindableValue.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/TwoWayBindableValue.cs
+@@ -1,4 +1,4 @@
+-using System;
++﻿using System;
+ using System.Collections.Generic;
+ using System.Runtime.ExceptionServices;
+ using System.Threading;
+@@ -63,17 +63,30 @@ private sealed class TwoWayBindableValue<T>
+         private readonly Action refreshFromCell;
+ 
+         /// <summary>
+-        ///     One while a posted refresh did not start. A refresh that finds it set
+-        ///     posts nothing. See <see cref="ScheduleRefreshFromCell" />.
++        ///     Not zero while a posted refresh did not start. The value tells the setter
++        ///     its cause (B176, #508).
+         /// </summary>
+         private int refreshPosted;
+ 
++        // The refresh in the queue is only for a write of the setter of this value.
++        private const int PostedForAWrite = 1;
++
++        // An update that no write of this setter made has a refresh in the queue.
++        private const int PostedForTheGraph = 2;
++
++        // The thread on which the setter writes to the graph now, or zero (#508).
++        private int writingThread;
++
++        // The batch number of the posted refresh, or zero where it is in no batch (PROTOTYPE).
++        private long postedInBatch;
++
+         /// <summary>
+-        ///     The outcome of the transaction of the newest update, for the refresh to
+-        ///     find that transaction open on its own thread. See
+-        ///     <see cref="ScheduleRefreshFromCell" />.
++        ///     The value and the outcome of the newest update. Each change of the cell is
++        ///     an update, thus where the outcome is committed, the cell holds this value.
++        ///     The refresh and the setter read it in place of a sample (PROTOTYPE, replaces
++        ///     latestUpdate and the kept sample of #508).
+         /// </summary>
+-        private TransactionOutcome? latestUpdate;
++        private readonly SingleWriterSlot<(T Value, TransactionOutcome? Outcome)> latest = new();
+ 
+         private readonly Action<T> write;
+ 
+@@ -214,6 +227,18 @@ public T Value
+                 // before it reads the sample, a subsequent read writes the sample over the write.
+                 this.ResolveInitialValue();
+ 
++                // PROTOTYPE: the answer of a control (B163, B176, B177, R1, R2).
++                if (Volatile.Read(ref this.refreshPosted) == PostedForTheGraph
++                    && this.Scheduler is SynchronizationContextBindingScheduler scheduler
++                    && SynchronizationContextBindingScheduler.InARefresh
++                    && this.GraphHasADifferentValue()
++                    && scheduler.IsAnswerOfAControl(postedInBatch: Volatile.Read(ref this.postedInBatch)))
++                {
++                    this.cachedValue = value;
++
++                    return;
++                }
++
+                 // This code can discard a write when the cached value is equal, but only while
+                 // that cached value is the value of the cell. The cached value is a record of the
+                 // cell at the last sample. Thus, between an update and the refresh that it queues,
+@@ -237,7 +262,14 @@ public T Value
+                     // The state carries this object and the value, thus the post captures
+                     // nothing. When no transaction is open, which is the usual condition, the
+                     // write runs now and allocates nothing.
+-                    PostWrite(write: static s => s.Self.WriteToGraph(s.Value), state: (Self: this, Value: value));
++                    if (TransactionInternal.HasCurrentTransaction())
++                    {
++                        this.WriteAfterRelease(value);
++                    }
++                    else
++                    {
++                        this.WriteAsTheWriter(value);
++                    }
+                 }
+                 catch (Exception e)
+                 {
+@@ -341,6 +373,44 @@ private void WriteToGraph(T value)
+             this.write(value);
+         }
+ 
++        // True where the cell holds a value different from the cached one. A committed newest update
++        // gives the value of the cell, and an open transaction gives a free sample. Where neither does,
++        // the answer is false, and the write goes to the graph as with 6.1.1.
++        private bool GraphHasADifferentValue()
++        {
++            (T graphValue, TransactionOutcome? outcome) = this.latest.Read();
++
++            if (outcome is { Committed: true })
++            {
++                return !this.comparer.Equals(x: this.cachedValue, y: graphValue);
++            }
++
++            return TransactionInternal.HasCurrentTransaction()
++                && !this.comparer.Equals(x: this.cachedValue, y: this.Cell.SampleImpl());
++        }
++
++        private void WriteAfterRelease(T value) =>
++            TransactionInternal.AfterReleaseImpl(() => this.WriteAsTheWriter(value));
++
++        // #508: the mark of the writing thread tells the update that this write made it.
++        private void WriteAsTheWriter(T value)
++        {
++            int outerWritingThread = this.writingThread;
++
++            this.writingThread = Environment.CurrentManagedThreadId;
++
++            try
++            {
++                WriteInNewTransaction(
++                    write: static s => s.Self.WriteToGraph(s.Value),
++                    state: (Self: this, Value: value));
++            }
++            finally
++            {
++                this.writingThread = outerWritingThread;
++            }
++        }
++
+         /// <summary>
+         ///     This method discards the value of the update and samples the cell. An
+         ///     update carries the value that the cell held at the firing, and this method
+@@ -349,12 +419,21 @@ private void WriteToGraph(T value)
+         ///     the screen and not a newer one. A sample gets the value that is correct
+         ///     now.
+         /// </summary>
+-        /// <param name="newValue">Ignored. See the summary.</param>
+-        // ReSharper disable once UnusedParameter.Local - Required by the handler signature.
++        /// <param name="newValue">The value of the update, kept with its outcome.</param>
+         private void OnSourceChanged(T newValue)
+         {
+-            Volatile.Write(location: ref this.latestUpdate, value: TransactionInternal.CurrentOutcome());
+-            this.ScheduleRefreshFromCell();
++            this.latest.Write((newValue, TransactionInternal.CurrentOutcome()));
++
++            int writer = this.writingThread;
++
++            if (writer != 0 && writer == Environment.CurrentManagedThreadId)
++            {
++                this.ScheduleRefreshFromCell();
++
++                return;
++            }
++
++            this.ScheduleRefreshForTheGraph();
+         }
+ 
+         /// <summary>
+@@ -405,11 +484,30 @@ private void OnSourceChanged(T newValue)
+         /// </remarks>
+         private void ScheduleRefreshFromCell()
+         {
+-            if (Interlocked.Exchange(location1: ref this.refreshPosted, value: 1) != 0)
++            // A refresh for the graph in the queue stays one for the graph.
++            if (Interlocked.CompareExchange(location1: ref this.refreshPosted, value: PostedForAWrite, comparand: 0)
++                != 0)
+             {
+                 return;
+             }
+ 
++            this.PostRefresh();
++        }
++
++        // As ScheduleRefreshFromCell, for an update that no write of this setter made.
++        private void ScheduleRefreshForTheGraph()
++        {
++            if (Interlocked.Exchange(location1: ref this.refreshPosted, value: PostedForTheGraph) != 0)
++            {
++                return;
++            }
++
++            this.PostRefresh();
++        }
++
++        private void PostRefresh()
++        {
++
+             // This counts before the post and not in it. Thus, a setter that runs between the
+             // two sees that the refresh is in the queue.
+             //
+@@ -433,10 +531,16 @@ private void ScheduleRefreshFromCell()
+ 
+             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
+             // its discard clears the flag.
+-            transaction.Last(this);
+ 
+             // One delegate for the life of this object. Before, each refresh allocated one.
+-            this.Scheduler.Post(this.refreshFromCell);
++            Volatile.Write(
++                location: ref this.postedInBatch,
++                value: SynchronizationContextBindingScheduler.PostRefresh(
++                    scheduler: this.Scheduler,
++                    refresh: this.refreshFromCell,
++                    transaction: transaction,
++                    lastAction: this,
++                    kind: RefreshKind.WritableValue));
+         }
+ 
+         // See OneWayBindableValue.PostRefreshWithNoTransaction. The setter gets to this path.
+@@ -444,7 +548,14 @@ private void PostRefreshWithNoTransaction()
+         {
+             try
+             {
+-                this.Scheduler.Post(this.refreshFromCell);
++                Volatile.Write(location: ref this.postedInBatch, value: 0);
++
++                SynchronizationContextBindingScheduler.PostRefresh(
++                    scheduler: this.Scheduler,
++                    refresh: this.refreshFromCell,
++                    transaction: null,
++                    lastAction: this,
++                    kind: RefreshKind.WritableValue);
+             }
+             catch
+             {
+@@ -467,19 +578,24 @@ void ILastAction.Commit(TransactionInternal transaction)
+         /// <summary>The posted part of <see cref="ScheduleRefreshFromCell" />.</summary>
+         private void RefreshFromCell()
+         {
+-            Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
++            int posted = Interlocked.Exchange(location1: ref this.refreshPosted, value: 0);
+ 
+             if (this.IsDisposed)
+             {
+                 return;
+             }
+ 
++            // PROTOTYPE: the count is read before the slot, as it was read before the sample. An update
++            // after this read posts a refresh that comes after this one.
++            long posts = Volatile.Read(ref this.refreshPosts);
++            (T updateValue, TransactionOutcome? outcome) = this.latest.Read();
++
+             // See OneWayBindableValue.Refresh for the cause, for the wait in the transaction, and for
+             // the post after the release of the lock.
+-            if (Volatile.Read(ref this.latestUpdate) is { Known: false }
+-                && TransactionInternal.GetCurrentTransaction() != null)
++            if (outcome is { Known: false } && TransactionInternal.GetCurrentTransaction() != null)
+             {
+-                TransactionInternal.AfterReleaseImpl(this.ScheduleRefreshFromCell);
++                TransactionInternal.AfterReleaseImpl(
++                    posted == PostedForTheGraph ? this.ScheduleRefreshForTheGraph : this.ScheduleRefreshFromCell);
+ 
+                 return;
+             }
+@@ -488,11 +604,11 @@ private void RefreshFromCell()
+             // after the read finds the flag clear, thus it posts a refresh that comes after this
+             // one. A post before the read comes before the sample below, thus the sample covers
+             // it.
+-            long posts = Volatile.Read(ref this.refreshPosts);
+-
+             this.ResolveInitialValue();
+ 
+-            T authoritative = this.Cell.SampleImpl();
++            // PROTOTYPE: a committed newest update is the value of the cell, thus no sample (and no
++            // transaction) is needed. Each other case samples, as before.
++            T authoritative = outcome is { Committed: true } ? updateValue : this.Cell.SampleImpl();
+ 
+             // Two values can be behind the cell, and each one is a cause to announce.
+             // Thus, there is no work only when the two agree with the cell.
+diff --git a/src/SodaFlow.Core/Transaction.cs b/src/SodaFlow.Core/Transaction.cs
+index ecfc88a8..f67d5d9c 100644
+--- a/src/SodaFlow.Core/Transaction.cs
++++ b/src/SodaFlow.Core/Transaction.cs
+@@ -760,6 +760,12 @@ internal void Sample(ISampleAction sampler)
+     /// </summary>
+     internal bool TargetsAreActivated => this.phase != Phase.Body;
+ 
++    /// <summary>
++    ///     True while an after-last action waits. An after-last action reads this to
++    ///     find if it is the last one. Its own entry left the queue before it ran.
++    /// </summary>
++    internal bool HasAfterLastActions => this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More != null);
++
+     /// <summary>
+     ///     True in the drain. Close sets the phase again after the last phase, but no code of the
+     ///     transaction links after that point.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);NU1603;NU1608</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Tree)/src/SodaFlow.Core/SodaFlow.Core.csproj" />
+    <ProjectReference Include="$(Tree)/src/CSharp/SodaFlow/SodaFlow.csproj" />
+    <ProjectReference Include="$(Tree)/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/SodaFlow.Core.Bindable.ObjectModel.csproj" />
+    <ProjectReference Include="$(Tree)/src/Bindable/ObjectModel/CSharp/SodaFlow.Bindable.ObjectModel/SodaFlow.Bindable.ObjectModel.csproj" />
+  </ItemGroup>
+</Project>

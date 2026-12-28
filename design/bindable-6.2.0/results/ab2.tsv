@@ -1,0 +1,768 @@
+1	nocopies	base	one-way update	534.8	640
+1	nocopies	base	two-way update	611.7	752
+1	nocopies	base	two-way write	639.9	752
+1	nocopies	base	pair in one transaction	1028.0	1168
+1	nocopies	base	mixed batch (two-way, then one-way)	969.3	1136
+1	nocopies	base	20 one-way values	2574.2	2680
+1	nocopies	base	one-way with ListenOn	861.3	1120
+1	nocopies	base	answer of a control (list + selection)	1481.1	1720
+1	nocopies	proto3	one-way update	521.5	552
+1	nocopies	proto3	two-way update	532.9	552
+1	nocopies	proto3	two-way write	589.7	552
+1	nocopies	proto3	pair in one transaction	957.5	968
+1	nocopies	proto3	mixed batch (two-way, then one-way)	927.1	936
+1	nocopies	proto3	20 one-way values	2070.3	2072
+1	nocopies	proto3	one-way with ListenOn	813.4	944
+1	nocopies	proto3	answer of a control (list + selection)	977.6	968
+1	nocopies	e1	one-way update	934.5	552
+1	nocopies	e1	two-way update	544.0	552
+1	nocopies	e1	two-way write	597.9	552
+1	nocopies	e1	pair in one transaction	947.6	968
+1	nocopies	e1	mixed batch (two-way, then one-way)	929.7	936
+1	nocopies	e1	20 one-way values	2112.9	2072
+1	nocopies	e1	one-way with ListenOn	830.0	944
+1	nocopies	e1	answer of a control (list + selection)	967.8	968
+1	nocopies	v611	one-way update	539.4	640
+1	nocopies	v611	two-way update	611.4	752
+1	nocopies	v611	two-way write	645.1	752
+1	nocopies	v611	pair in one transaction	1020.1	1168
+1	nocopies	v611	mixed batch (two-way, then one-way)	982.1	1136
+1	nocopies	v611	20 one-way values	2516.0	2680
+1	nocopies	v611	one-way with ListenOn	845.8	1120
+1	nocopies	v611	answer of a control (list + selection)	1475.2	1720
+1	copies	base	one-way update	540.7	680
+1	copies	base	two-way update	626.6	792
+1	copies	base	two-way write	663.0	792
+1	copies	base	pair in one transaction	1034.4	1208
+1	copies	base	mixed batch (two-way, then one-way)	1022.9	1176
+1	copies	base	20 one-way values	2676.7	2720
+1	copies	base	one-way with ListenOn	947.6	1200
+1	copies	base	answer of a control (list + selection)	1562.2	1760
+1	copies	proto3	one-way update	565.2	592
+1	copies	proto3	two-way update	575.0	592
+1	copies	proto3	two-way write	606.5	592
+1	copies	proto3	pair in one transaction	960.7	1008
+1	copies	proto3	mixed batch (two-way, then one-way)	962.1	976
+1	copies	proto3	20 one-way values	2154.0	2112
+1	copies	proto3	one-way with ListenOn	899.1	1024
+1	copies	proto3	answer of a control (list + selection)	991.5	1008
+1	copies	e1	one-way update	567.6	592
+1	copies	e1	two-way update	581.1	592
+1	copies	e1	two-way write	612.4	592
+1	copies	e1	pair in one transaction	975.6	1008
+1	copies	e1	mixed batch (two-way, then one-way)	955.2	976
+1	copies	e1	20 one-way values	2155.0	2112
+1	copies	e1	one-way with ListenOn	867.1	1024
+1	copies	e1	answer of a control (list + selection)	996.6	1008
+1	copies	v611	one-way update	555.7	680
+1	copies	v611	two-way update	626.2	792
+1	copies	v611	two-way write	664.7	792
+1	copies	v611	pair in one transaction	1016.1	1208
+1	copies	v611	mixed batch (two-way, then one-way)	984.3	1176
+1	copies	v611	20 one-way values	2496.9	2720
+1	copies	v611	one-way with ListenOn	896.7	1200
+1	copies	v611	answer of a control (list + selection)	1513.9	1760
+2	nocopies	proto3	one-way update	534.2	552
+2	nocopies	proto3	two-way update	541.2	552
+2	nocopies	proto3	two-way write	591.4	552
+2	nocopies	proto3	pair in one transaction	982.6	968
+2	nocopies	proto3	mixed batch (two-way, then one-way)	946.9	936
+2	nocopies	proto3	20 one-way values	2126.2	2072
+2	nocopies	proto3	one-way with ListenOn	837.1	944
+2	nocopies	proto3	answer of a control (list + selection)	993.3	968
+2	nocopies	e1	one-way update	527.3	552
+2	nocopies	e1	two-way update	547.0	552
+2	nocopies	e1	two-way write	615.0	552
+2	nocopies	e1	pair in one transaction	949.1	968
+2	nocopies	e1	mixed batch (two-way, then one-way)	923.2	936
+2	nocopies	e1	20 one-way values	2088.8	2072
+2	nocopies	e1	one-way with ListenOn	816.4	944
+2	nocopies	e1	answer of a control (list + selection)	972.3	968
+2	nocopies	v611	one-way update	518.6	640
+2	nocopies	v611	two-way update	585.0	752
+2	nocopies	v611	two-way write	620.5	752
+2	nocopies	v611	pair in one transaction	988.8	1168
+2	nocopies	v611	mixed batch (two-way, then one-way)	938.3	1136
+2	nocopies	v611	20 one-way values	2496.9	2680
+2	nocopies	v611	one-way with ListenOn	831.4	1120
+2	nocopies	v611	answer of a control (list + selection)	1429.7	1720
+2	nocopies	base	one-way update	529.0	640
+2	nocopies	base	two-way update	608.8	752
+2	nocopies	base	two-way write	656.1	752
+2	nocopies	base	pair in one transaction	1011.6	1168
+2	nocopies	base	mixed batch (two-way, then one-way)	958.7	1136
+2	nocopies	base	20 one-way values	2487.1	2680
+2	nocopies	base	one-way with ListenOn	839.7	1120
+2	nocopies	base	answer of a control (list + selection)	1446.2	1720
+2	copies	proto3	one-way update	547.5	592
+2	copies	proto3	two-way update	561.0	592
+2	copies	proto3	two-way write	616.3	592
+2	copies	proto3	pair in one transaction	948.2	1008
+2	copies	proto3	mixed batch (two-way, then one-way)	917.9	976
+2	copies	proto3	20 one-way values	2059.8	2112
+2	copies	proto3	one-way with ListenOn	861.3	1024
+2	copies	proto3	answer of a control (list + selection)	966.9	1008
+2	copies	e1	one-way update	545.6	592
+2	copies	e1	two-way update	553.5	592
+2	copies	e1	two-way write	602.5	592
+2	copies	e1	pair in one transaction	931.4	1008
+2	copies	e1	mixed batch (two-way, then one-way)	912.7	976
+2	copies	e1	20 one-way values	2118.7	2112
+2	copies	e1	one-way with ListenOn	865.4	1024
+2	copies	e1	answer of a control (list + selection)	967.0	1008
+2	copies	v611	one-way update	553.4	680
+2	copies	v611	two-way update	631.4	792
+2	copies	v611	two-way write	664.0	792
+2	copies	v611	pair in one transaction	1022.7	1208
+2	copies	v611	mixed batch (two-way, then one-way)	989.3	1176
+2	copies	v611	20 one-way values	2506.8	2720
+2	copies	v611	one-way with ListenOn	886.4	1200
+2	copies	v611	answer of a control (list + selection)	1484.2	1760
+2	copies	base	one-way update	541.5	680
+2	copies	base	two-way update	629.5	792
+2	copies	base	two-way write	676.7	792
+2	copies	base	pair in one transaction	1050.3	1208
+2	copies	base	mixed batch (two-way, then one-way)	1022.0	1176
+2	copies	base	20 one-way values	2484.8	2720
+2	copies	base	one-way with ListenOn	875.9	1200
+2	copies	base	answer of a control (list + selection)	1492.2	1760
+3	nocopies	e1	one-way update	524.0	552
+3	nocopies	e1	two-way update	539.4	552
+3	nocopies	e1	two-way write	587.5	552
+3	nocopies	e1	pair in one transaction	936.3	968
+3	nocopies	e1	mixed batch (two-way, then one-way)	936.7	936
+3	nocopies	e1	20 one-way values	2110.6	2072
+3	nocopies	e1	one-way with ListenOn	820.7	944
+3	nocopies	e1	answer of a control (list + selection)	959.2	968
+3	nocopies	v611	one-way update	534.4	640
+3	nocopies	v611	two-way update	598.5	752
+3	nocopies	v611	two-way write	649.2	752
+3	nocopies	v611	pair in one transaction	1006.6	1168
+3	nocopies	v611	mixed batch (two-way, then one-way)	968.1	1136
+3	nocopies	v611	20 one-way values	2517.3	2680
+3	nocopies	v611	one-way with ListenOn	860.8	1120
+3	nocopies	v611	answer of a control (list + selection)	1476.4	1720
+3	nocopies	base	one-way update	530.9	640
+3	nocopies	base	two-way update	615.8	752
+3	nocopies	base	two-way write	647.1	752
+3	nocopies	base	pair in one transaction	1003.4	1168
+3	nocopies	base	mixed batch (two-way, then one-way)	959.4	1136
+3	nocopies	base	20 one-way values	2486.5	2680
+3	nocopies	base	one-way with ListenOn	838.9	1120
+3	nocopies	base	answer of a control (list + selection)	1449.8	1720
+3	nocopies	proto3	one-way update	972.5	552
+3	nocopies	proto3	two-way update	942.5	552
+3	nocopies	proto3	two-way write	1027.5	552
+3	nocopies	proto3	pair in one transaction	1710.3	968
+3	nocopies	proto3	mixed batch (two-way, then one-way)	1701.3	936
+3	nocopies	proto3	20 one-way values	3788.6	2072
+3	nocopies	proto3	one-way with ListenOn	1501.1	944
+3	nocopies	proto3	answer of a control (list + selection)	1714.8	968
+3	copies	e1	one-way update	584.2	592
+3	copies	e1	two-way update	565.4	592
+3	copies	e1	two-way write	601.1	592
+3	copies	e1	pair in one transaction	940.8	1008
+3	copies	e1	mixed batch (two-way, then one-way)	947.5	976
+3	copies	e1	20 one-way values	3497.2	2112
+3	copies	e1	one-way with ListenOn	896.8	1024
+3	copies	e1	answer of a control (list + selection)	969.2	1008
+3	copies	v611	one-way update	1027.3	680
+3	copies	v611	two-way update	1177.8	792
+3	copies	v611	two-way write	659.3	792
+3	copies	v611	pair in one transaction	1016.0	1208
+3	copies	v611	mixed batch (two-way, then one-way)	997.5	1176
+3	copies	v611	20 one-way values	2495.1	2720
+3	copies	v611	one-way with ListenOn	884.5	1200
+3	copies	v611	answer of a control (list + selection)	1494.6	1760
+3	copies	base	one-way update	546.2	680
+3	copies	base	two-way update	620.1	792
+3	copies	base	two-way write	655.4	792
+3	copies	base	pair in one transaction	1011.6	1208
+3	copies	base	mixed batch (two-way, then one-way)	964.4	1176
+3	copies	base	20 one-way values	2483.7	2720
+3	copies	base	one-way with ListenOn	885.2	1200
+3	copies	base	answer of a control (list + selection)	1483.5	1760
+3	copies	proto3	one-way update	551.9	592
+3	copies	proto3	two-way update	575.4	592
+3	copies	proto3	two-way write	632.8	592
+3	copies	proto3	pair in one transaction	956.2	1008
+3	copies	proto3	mixed batch (two-way, then one-way)	935.2	976
+3	copies	proto3	20 one-way values	2081.7	2112
+3	copies	proto3	one-way with ListenOn	861.6	1024
+3	copies	proto3	answer of a control (list + selection)	972.0	1008
+4	nocopies	v611	one-way update	519.6	640
+4	nocopies	v611	two-way update	591.5	752
+4	nocopies	v611	two-way write	622.3	752
+4	nocopies	v611	pair in one transaction	973.1	1168
+4	nocopies	v611	mixed batch (two-way, then one-way)	932.8	1136
+4	nocopies	v611	20 one-way values	2418.9	2680
+4	nocopies	v611	one-way with ListenOn	822.8	1120
+4	nocopies	v611	answer of a control (list + selection)	1404.1	1720
+4	nocopies	base	one-way update	1014.4	640
+4	nocopies	base	two-way update	1148.8	752
+4	nocopies	base	two-way write	641.2	752
+4	nocopies	base	pair in one transaction	997.5	1168
+4	nocopies	base	mixed batch (two-way, then one-way)	963.2	1136
+4	nocopies	base	20 one-way values	2478.5	2680
+4	nocopies	base	one-way with ListenOn	853.0	1120
+4	nocopies	base	answer of a control (list + selection)	1463.9	1720
+4	nocopies	proto3	one-way update	526.1	552
+4	nocopies	proto3	two-way update	542.6	552
+4	nocopies	proto3	two-way write	594.5	552
+4	nocopies	proto3	pair in one transaction	968.5	968
+4	nocopies	proto3	mixed batch (two-way, then one-way)	929.6	936
+4	nocopies	proto3	20 one-way values	2065.7	2072
+4	nocopies	proto3	one-way with ListenOn	815.1	944
+4	nocopies	proto3	answer of a control (list + selection)	983.3	968
+4	nocopies	e1	one-way update	533.1	552
+4	nocopies	e1	two-way update	565.5	552
+4	nocopies	e1	two-way write	612.9	552
+4	nocopies	e1	pair in one transaction	973.8	968
+4	nocopies	e1	mixed batch (two-way, then one-way)	954.5	936
+4	nocopies	e1	20 one-way values	2050.3	2072
+4	nocopies	e1	one-way with ListenOn	857.7	944
+4	nocopies	e1	answer of a control (list + selection)	1038.5	968
+4	copies	v611	one-way update	552.4	680
+4	copies	v611	two-way update	646.4	792
+4	copies	v611	two-way write	681.3	792
+4	copies	v611	pair in one transaction	1094.3	1208
+4	copies	v611	mixed batch (two-way, then one-way)	1048.9	1176
+4	copies	v611	20 one-way values	2733.2	2720
+4	copies	v611	one-way with ListenOn	892.3	1200
+4	copies	v611	answer of a control (list + selection)	1556.5	1760
+4	copies	base	one-way update	526.4	680
+4	copies	base	two-way update	595.6	792
+4	copies	base	two-way write	627.9	792
+4	copies	base	pair in one transaction	992.6	1208
+4	copies	base	mixed batch (two-way, then one-way)	960.7	1176
+4	copies	base	20 one-way values	2639.8	2720
+4	copies	base	one-way with ListenOn	860.4	1200
+4	copies	base	answer of a control (list + selection)	1447.6	1760
+4	copies	proto3	one-way update	1051.3	592
+4	copies	proto3	two-way update	1039.8	592
+4	copies	proto3	two-way write	1113.3	592
+4	copies	proto3	pair in one transaction	1762.2	1008
+4	copies	proto3	mixed batch (two-way, then one-way)	1763.7	976
+4	copies	proto3	20 one-way values	3870.6	2112
+4	copies	proto3	one-way with ListenOn	1615.6	1024
+4	copies	proto3	answer of a control (list + selection)	1789.4	1008
+4	copies	e1	one-way update	547.1	592
+4	copies	e1	two-way update	562.8	592
+4	copies	e1	two-way write	617.2	592
+4	copies	e1	pair in one transaction	955.8	1008
+4	copies	e1	mixed batch (two-way, then one-way)	923.9	976
+4	copies	e1	20 one-way values	2117.9	2112
+4	copies	e1	one-way with ListenOn	866.9	1024
+4	copies	e1	answer of a control (list + selection)	981.5	1008
+5	nocopies	base	one-way update	523.4	640
+5	nocopies	base	two-way update	629.7	752
+5	nocopies	base	two-way write	645.7	752
+5	nocopies	base	pair in one transaction	994.6	1168
+5	nocopies	base	mixed batch (two-way, then one-way)	959.0	1136
+5	nocopies	base	20 one-way values	2485.0	2680
+5	nocopies	base	one-way with ListenOn	839.7	1120
+5	nocopies	base	answer of a control (list + selection)	1460.4	1720
+5	nocopies	proto3	one-way update	922.0	552
+5	nocopies	proto3	two-way update	915.2	552
+5	nocopies	proto3	two-way write	976.0	552
+5	nocopies	proto3	pair in one transaction	1669.8	968
+5	nocopies	proto3	mixed batch (two-way, then one-way)	1580.3	936
+5	nocopies	proto3	20 one-way values	2287.0	2072
+5	nocopies	proto3	one-way with ListenOn	829.4	944
+5	nocopies	proto3	answer of a control (list + selection)	975.6	968
+5	nocopies	e1	one-way update	523.8	552
+5	nocopies	e1	two-way update	530.6	552
+5	nocopies	e1	two-way write	575.6	552
+5	nocopies	e1	pair in one transaction	941.1	968
+5	nocopies	e1	mixed batch (two-way, then one-way)	938.7	936
+5	nocopies	e1	20 one-way values	2034.0	2072
+5	nocopies	e1	one-way with ListenOn	805.8	944
+5	nocopies	e1	answer of a control (list + selection)	955.4	968
+5	nocopies	v611	one-way update	527.9	640
+5	nocopies	v611	two-way update	598.2	752
+5	nocopies	v611	two-way write	632.2	752
+5	nocopies	v611	pair in one transaction	1001.3	1168
+5	nocopies	v611	mixed batch (two-way, then one-way)	950.1	1136
+5	nocopies	v611	20 one-way values	2450.9	2680
+5	nocopies	v611	one-way with ListenOn	848.8	1120
+5	nocopies	v611	answer of a control (list + selection)	1442.6	1720
+5	copies	base	one-way update	556.6	680
+5	copies	base	two-way update	633.6	792
+5	copies	base	two-way write	673.0	792
+5	copies	base	pair in one transaction	1033.1	1208
+5	copies	base	mixed batch (two-way, then one-way)	990.6	1176
+5	copies	base	20 one-way values	2528.2	2720
+5	copies	base	one-way with ListenOn	888.1	1200
+5	copies	base	answer of a control (list + selection)	1508.3	1760
+5	copies	proto3	one-way update	556.3	592
+5	copies	proto3	two-way update	571.4	592
+5	copies	proto3	two-way write	620.1	592
+5	copies	proto3	pair in one transaction	966.6	1008
+5	copies	proto3	mixed batch (two-way, then one-way)	945.4	976
+5	copies	proto3	20 one-way values	2109.3	2112
+5	copies	proto3	one-way with ListenOn	868.6	1024
+5	copies	proto3	answer of a control (list + selection)	992.4	1008
+5	copies	e1	one-way update	549.8	592
+5	copies	e1	two-way update	567.9	592
+5	copies	e1	two-way write	612.3	592
+5	copies	e1	pair in one transaction	945.9	1008
+5	copies	e1	mixed batch (two-way, then one-way)	931.0	976
+5	copies	e1	20 one-way values	2067.8	2112
+5	copies	e1	one-way with ListenOn	865.9	1024
+5	copies	e1	answer of a control (list + selection)	954.3	1008
+5	copies	v611	one-way update	543.9	680
+5	copies	v611	two-way update	621.3	792
+5	copies	v611	two-way write	656.4	792
+5	copies	v611	pair in one transaction	1015.2	1208
+5	copies	v611	mixed batch (two-way, then one-way)	1002.3	1176
+5	copies	v611	20 one-way values	2462.3	2720
+5	copies	v611	one-way with ListenOn	881.7	1200
+5	copies	v611	answer of a control (list + selection)	1488.3	1760
+6	nocopies	proto3	one-way update	517.7	552
+6	nocopies	proto3	two-way update	539.7	552
+6	nocopies	proto3	two-way write	571.8	552
+6	nocopies	proto3	pair in one transaction	958.0	968
+6	nocopies	proto3	mixed batch (two-way, then one-way)	922.2	936
+6	nocopies	proto3	20 one-way values	2043.7	2072
+6	nocopies	proto3	one-way with ListenOn	819.6	944
+6	nocopies	proto3	answer of a control (list + selection)	976.9	968
+6	nocopies	e1	one-way update	950.5	552
+6	nocopies	e1	two-way update	564.2	552
+6	nocopies	e1	two-way write	599.0	552
+6	nocopies	e1	pair in one transaction	938.8	968
+6	nocopies	e1	mixed batch (two-way, then one-way)	952.1	936
+6	nocopies	e1	20 one-way values	2118.4	2072
+6	nocopies	e1	one-way with ListenOn	820.9	944
+6	nocopies	e1	answer of a control (list + selection)	966.8	968
+6	nocopies	v611	one-way update	527.0	640
+6	nocopies	v611	two-way update	600.3	752
+6	nocopies	v611	two-way write	630.4	752
+6	nocopies	v611	pair in one transaction	992.6	1168
+6	nocopies	v611	mixed batch (two-way, then one-way)	944.9	1136
+6	nocopies	v611	20 one-way values	2468.0	2680
+6	nocopies	v611	one-way with ListenOn	849.2	1120
+6	nocopies	v611	answer of a control (list + selection)	1459.7	1720
+6	nocopies	base	one-way update	531.4	640
+6	nocopies	base	two-way update	614.1	752
+6	nocopies	base	two-way write	654.7	752
+6	nocopies	base	pair in one transaction	1054.9	1168
+6	nocopies	base	mixed batch (two-way, then one-way)	955.7	1136
+6	nocopies	base	20 one-way values	2455.3	2680
+6	nocopies	base	one-way with ListenOn	841.2	1120
+6	nocopies	base	answer of a control (list + selection)	1450.6	1720
+6	copies	proto3	one-way update	550.6	592
+6	copies	proto3	two-way update	570.4	592
+6	copies	proto3	two-way write	605.3	592
+6	copies	proto3	pair in one transaction	952.8	1008
+6	copies	proto3	mixed batch (two-way, then one-way)	952.5	976
+6	copies	proto3	20 one-way values	2087.0	2112
+6	copies	proto3	one-way with ListenOn	887.6	1024
+6	copies	proto3	answer of a control (list + selection)	987.0	1008
+6	copies	e1	one-way update	927.5	592
+6	copies	e1	two-way update	971.4	592
+6	copies	e1	two-way write	605.8	592
+6	copies	e1	pair in one transaction	939.3	1008
+6	copies	e1	mixed batch (two-way, then one-way)	933.7	976
+6	copies	e1	20 one-way values	2070.3	2112
+6	copies	e1	one-way with ListenOn	867.0	1024
+6	copies	e1	answer of a control (list + selection)	972.6	1008
+6	copies	v611	one-way update	543.8	680
+6	copies	v611	two-way update	642.1	792
+6	copies	v611	two-way write	671.5	792
+6	copies	v611	pair in one transaction	1010.4	1208
+6	copies	v611	mixed batch (two-way, then one-way)	965.6	1176
+6	copies	v611	20 one-way values	2462.1	2720
+6	copies	v611	one-way with ListenOn	885.6	1200
+6	copies	v611	answer of a control (list + selection)	1471.7	1760
+6	copies	base	one-way update	552.1	680
+6	copies	base	two-way update	628.3	792
+6	copies	base	two-way write	661.9	792
+6	copies	base	pair in one transaction	1044.1	1208
+6	copies	base	mixed batch (two-way, then one-way)	1015.4	1176
+6	copies	base	20 one-way values	2508.8	2720
+6	copies	base	one-way with ListenOn	889.6	1200
+6	copies	base	answer of a control (list + selection)	1521.6	1760
+7	nocopies	e1	one-way update	530.4	552
+7	nocopies	e1	two-way update	546.2	552
+7	nocopies	e1	two-way write	578.0	552
+7	nocopies	e1	pair in one transaction	947.9	968
+7	nocopies	e1	mixed batch (two-way, then one-way)	939.5	936
+7	nocopies	e1	20 one-way values	3819.4	2072
+7	nocopies	e1	one-way with ListenOn	1543.0	944
+7	nocopies	e1	answer of a control (list + selection)	1852.1	968
+7	nocopies	v611	one-way update	523.3	640
+7	nocopies	v611	two-way update	605.4	752
+7	nocopies	v611	two-way write	648.9	752
+7	nocopies	v611	pair in one transaction	1011.4	1168
+7	nocopies	v611	mixed batch (two-way, then one-way)	962.6	1136
+7	nocopies	v611	20 one-way values	2503.4	2680
+7	nocopies	v611	one-way with ListenOn	847.5	1120
+7	nocopies	v611	answer of a control (list + selection)	1450.7	1720
+7	nocopies	base	one-way update	520.3	640
+7	nocopies	base	two-way update	597.3	752
+7	nocopies	base	two-way write	628.4	752
+7	nocopies	base	pair in one transaction	1004.6	1168
+7	nocopies	base	mixed batch (two-way, then one-way)	957.5	1136
+7	nocopies	base	20 one-way values	2486.5	2680
+7	nocopies	base	one-way with ListenOn	838.6	1120
+7	nocopies	base	answer of a control (list + selection)	1456.7	1720
+7	nocopies	proto3	one-way update	516.8	552
+7	nocopies	proto3	two-way update	539.9	552
+7	nocopies	proto3	two-way write	593.6	552
+7	nocopies	proto3	pair in one transaction	950.3	968
+7	nocopies	proto3	mixed batch (two-way, then one-way)	927.4	936
+7	nocopies	proto3	20 one-way values	2074.9	2072
+7	nocopies	proto3	one-way with ListenOn	818.4	944
+7	nocopies	proto3	answer of a control (list + selection)	969.9	968
+7	copies	e1	one-way update	538.6	592
+7	copies	e1	two-way update	566.2	592
+7	copies	e1	two-way write	617.6	592
+7	copies	e1	pair in one transaction	958.2	1008
+7	copies	e1	mixed batch (two-way, then one-way)	940.4	976
+7	copies	e1	20 one-way values	2083.6	2112
+7	copies	e1	one-way with ListenOn	858.4	1024
+7	copies	e1	answer of a control (list + selection)	972.7	1008
+7	copies	v611	one-way update	546.2	680
+7	copies	v611	two-way update	632.6	792
+7	copies	v611	two-way write	655.4	792
+7	copies	v611	pair in one transaction	1037.7	1208
+7	copies	v611	mixed batch (two-way, then one-way)	993.1	1176
+7	copies	v611	20 one-way values	2536.9	2720
+7	copies	v611	one-way with ListenOn	887.8	1200
+7	copies	v611	answer of a control (list + selection)	1538.8	1760
+7	copies	base	one-way update	556.8	680
+7	copies	base	two-way update	630.3	792
+7	copies	base	two-way write	655.8	792
+7	copies	base	pair in one transaction	1023.0	1208
+7	copies	base	mixed batch (two-way, then one-way)	991.8	1176
+7	copies	base	20 one-way values	2484.7	2720
+7	copies	base	one-way with ListenOn	893.3	1200
+7	copies	base	answer of a control (list + selection)	1527.2	1760
+7	copies	proto3	one-way update	1068.2	592
+7	copies	proto3	two-way update	990.6	592
+7	copies	proto3	two-way write	1168.4	592
+7	copies	proto3	pair in one transaction	1806.8	1008
+7	copies	proto3	mixed batch (two-way, then one-way)	1714.7	976
+7	copies	proto3	20 one-way values	3879.0	2112
+7	copies	proto3	one-way with ListenOn	884.5	1024
+7	copies	proto3	answer of a control (list + selection)	1015.6	1008
+8	nocopies	v611	one-way update	536.6	640
+8	nocopies	v611	two-way update	618.7	752
+8	nocopies	v611	two-way write	659.8	752
+8	nocopies	v611	pair in one transaction	1047.9	1168
+8	nocopies	v611	mixed batch (two-way, then one-way)	992.4	1136
+8	nocopies	v611	20 one-way values	2571.2	2680
+8	nocopies	v611	one-way with ListenOn	888.0	1120
+8	nocopies	v611	answer of a control (list + selection)	1489.7	1720
+8	nocopies	base	one-way update	898.0	640
+8	nocopies	base	two-way update	1165.8	752
+8	nocopies	base	two-way write	1094.9	752
+8	nocopies	base	pair in one transaction	1041.5	1168
+8	nocopies	base	mixed batch (two-way, then one-way)	981.3	1136
+8	nocopies	base	20 one-way values	2544.6	2680
+8	nocopies	base	one-way with ListenOn	862.6	1120
+8	nocopies	base	answer of a control (list + selection)	1488.3	1720
+8	nocopies	proto3	one-way update	883.2	552
+8	nocopies	proto3	two-way update	895.7	552
+8	nocopies	proto3	two-way write	601.7	552
+8	nocopies	proto3	pair in one transaction	965.4	968
+8	nocopies	proto3	mixed batch (two-way, then one-way)	943.1	936
+8	nocopies	proto3	20 one-way values	2232.3	2072
+8	nocopies	proto3	one-way with ListenOn	850.1	944
+8	nocopies	proto3	answer of a control (list + selection)	985.2	968
+8	nocopies	e1	one-way update	529.0	552
+8	nocopies	e1	two-way update	552.9	552
+8	nocopies	e1	two-way write	611.8	552
+8	nocopies	e1	pair in one transaction	944.7	968
+8	nocopies	e1	mixed batch (two-way, then one-way)	954.6	936
+8	nocopies	e1	20 one-way values	2118.3	2072
+8	nocopies	e1	one-way with ListenOn	831.6	944
+8	nocopies	e1	answer of a control (list + selection)	970.4	968
+8	copies	v611	one-way update	556.8	680
+8	copies	v611	two-way update	625.8	792
+8	copies	v611	two-way write	655.6	792
+8	copies	v611	pair in one transaction	1017.2	1208
+8	copies	v611	mixed batch (two-way, then one-way)	981.4	1176
+8	copies	v611	20 one-way values	2531.0	2720
+8	copies	v611	one-way with ListenOn	912.5	1200
+8	copies	v611	answer of a control (list + selection)	1482.5	1760
+8	copies	base	one-way update	548.4	680
+8	copies	base	two-way update	633.5	792
+8	copies	base	two-way write	665.7	792
+8	copies	base	pair in one transaction	1037.4	1208
+8	copies	base	mixed batch (two-way, then one-way)	1004.0	1176
+8	copies	base	20 one-way values	2503.0	2720
+8	copies	base	one-way with ListenOn	891.9	1200
+8	copies	base	answer of a control (list + selection)	1503.2	1760
+8	copies	proto3	one-way update	552.6	592
+8	copies	proto3	two-way update	571.2	592
+8	copies	proto3	two-way write	603.8	592
+8	copies	proto3	pair in one transaction	992.5	1008
+8	copies	proto3	mixed batch (two-way, then one-way)	943.2	976
+8	copies	proto3	20 one-way values	2122.5	2112
+8	copies	proto3	one-way with ListenOn	880.4	1024
+8	copies	proto3	answer of a control (list + selection)	994.8	1008
+8	copies	e1	one-way update	565.7	592
+8	copies	e1	two-way update	569.5	592
+8	copies	e1	two-way write	623.9	592
+8	copies	e1	pair in one transaction	965.6	1008
+8	copies	e1	mixed batch (two-way, then one-way)	944.1	976
+8	copies	e1	20 one-way values	2253.9	2112
+8	copies	e1	one-way with ListenOn	893.9	1024
+8	copies	e1	answer of a control (list + selection)	986.2	1008
+9	nocopies	base	one-way update	1000.7	640
+9	nocopies	base	two-way update	603.2	752
+9	nocopies	base	two-way write	637.6	752
+9	nocopies	base	pair in one transaction	1013.6	1168
+9	nocopies	base	mixed batch (two-way, then one-way)	963.8	1136
+9	nocopies	base	20 one-way values	2545.9	2680
+9	nocopies	base	one-way with ListenOn	869.9	1120
+9	nocopies	base	answer of a control (list + selection)	1469.0	1720
+9	nocopies	proto3	one-way update	564.7	552
+9	nocopies	proto3	two-way update	573.5	552
+9	nocopies	proto3	two-way write	626.4	552
+9	nocopies	proto3	pair in one transaction	969.1	968
+9	nocopies	proto3	mixed batch (two-way, then one-way)	989.3	936
+9	nocopies	proto3	20 one-way values	2212.2	2072
+9	nocopies	proto3	one-way with ListenOn	876.0	944
+9	nocopies	proto3	answer of a control (list + selection)	1000.0	968
+9	nocopies	e1	one-way update	535.9	552
+9	nocopies	e1	two-way update	542.1	552
+9	nocopies	e1	two-way write	596.8	552
+9	nocopies	e1	pair in one transaction	1005.5	968
+9	nocopies	e1	mixed batch (two-way, then one-way)	984.3	936
+9	nocopies	e1	20 one-way values	2124.5	2072
+9	nocopies	e1	one-way with ListenOn	855.1	944
+9	nocopies	e1	answer of a control (list + selection)	1004.1	968
+9	nocopies	v611	one-way update	639.2	640
+9	nocopies	v611	two-way update	993.0	752
+9	nocopies	v611	two-way write	1081.0	752
+9	nocopies	v611	pair in one transaction	1695.3	1168
+9	nocopies	v611	mixed batch (two-way, then one-way)	1637.3	1136
+9	nocopies	v611	20 one-way values	4029.9	2680
+9	nocopies	v611	one-way with ListenOn	1436.2	1120
+9	nocopies	v611	answer of a control (list + selection)	2470.9	1720
+9	copies	base	one-way update	551.5	680
+9	copies	base	two-way update	627.3	792
+9	copies	base	two-way write	657.8	792
+9	copies	base	pair in one transaction	1040.2	1208
+9	copies	base	mixed batch (two-way, then one-way)	1003.9	1176
+9	copies	base	20 one-way values	2476.0	2720
+9	copies	base	one-way with ListenOn	922.0	1200
+9	copies	base	answer of a control (list + selection)	1575.7	1760
+9	copies	proto3	one-way update	563.7	592
+9	copies	proto3	two-way update	581.3	592
+9	copies	proto3	two-way write	615.1	592
+9	copies	proto3	pair in one transaction	972.3	1008
+9	copies	proto3	mixed batch (two-way, then one-way)	967.8	976
+9	copies	proto3	20 one-way values	2150.4	2112
+9	copies	proto3	one-way with ListenOn	904.5	1024
+9	copies	proto3	answer of a control (list + selection)	1004.6	1008
+9	copies	e1	one-way update	577.9	592
+9	copies	e1	two-way update	586.6	592
+9	copies	e1	two-way write	633.1	592
+9	copies	e1	pair in one transaction	981.9	1008
+9	copies	e1	mixed batch (two-way, then one-way)	973.1	976
+9	copies	e1	20 one-way values	2272.9	2112
+9	copies	e1	one-way with ListenOn	909.2	1024
+9	copies	e1	answer of a control (list + selection)	995.0	1008
+9	copies	v611	one-way update	566.3	680
+9	copies	v611	two-way update	660.4	792
+9	copies	v611	two-way write	704.6	792
+9	copies	v611	pair in one transaction	1174.2	1208
+9	copies	v611	mixed batch (two-way, then one-way)	1054.3	1176
+9	copies	v611	20 one-way values	2532.3	2720
+9	copies	v611	one-way with ListenOn	913.7	1200
+9	copies	v611	answer of a control (list + selection)	1532.6	1760
+10	nocopies	proto3	one-way update	562.3	552
+10	nocopies	proto3	two-way update	543.9	552
+10	nocopies	proto3	two-way write	625.3	552
+10	nocopies	proto3	pair in one transaction	958.4	968
+10	nocopies	proto3	mixed batch (two-way, then one-way)	947.5	936
+10	nocopies	proto3	20 one-way values	2216.8	2072
+10	nocopies	proto3	one-way with ListenOn	829.2	944
+10	nocopies	proto3	answer of a control (list + selection)	988.0	968
+10	nocopies	e1	one-way update	1014.6	552
+10	nocopies	e1	two-way update	1030.3	552
+10	nocopies	e1	two-way write	1142.0	552
+10	nocopies	e1	pair in one transaction	1797.5	968
+10	nocopies	e1	mixed batch (two-way, then one-way)	1773.6	936
+10	nocopies	e1	20 one-way values	4115.8	2072
+10	nocopies	e1	one-way with ListenOn	1542.2	944
+10	nocopies	e1	answer of a control (list + selection)	1860.5	968
+10	nocopies	v611	one-way update	533.9	640
+10	nocopies	v611	two-way update	601.4	752
+10	nocopies	v611	two-way write	638.4	752
+10	nocopies	v611	pair in one transaction	1004.8	1168
+10	nocopies	v611	mixed batch (two-way, then one-way)	972.3	1136
+10	nocopies	v611	20 one-way values	2482.1	2680
+10	nocopies	v611	one-way with ListenOn	857.5	1120
+10	nocopies	v611	answer of a control (list + selection)	1481.6	1720
+10	nocopies	base	one-way update	551.8	640
+10	nocopies	base	two-way update	629.2	752
+10	nocopies	base	two-way write	642.8	752
+10	nocopies	base	pair in one transaction	1037.8	1168
+10	nocopies	base	mixed batch (two-way, then one-way)	1460.6	1136
+10	nocopies	base	20 one-way values	2900.3	2680
+10	nocopies	base	one-way with ListenOn	1373.4	1120
+10	nocopies	base	answer of a control (list + selection)	2360.9	1720
+10	copies	proto3	one-way update	570.1	592
+10	copies	proto3	two-way update	588.4	592
+10	copies	proto3	two-way write	615.1	592
+10	copies	proto3	pair in one transaction	1011.8	1008
+10	copies	proto3	mixed batch (two-way, then one-way)	981.9	976
+10	copies	proto3	20 one-way values	2173.3	2112
+10	copies	proto3	one-way with ListenOn	910.8	1024
+10	copies	proto3	answer of a control (list + selection)	1023.8	1008
+10	copies	e1	one-way update	581.8	592
+10	copies	e1	two-way update	590.3	592
+10	copies	e1	two-way write	622.2	592
+10	copies	e1	pair in one transaction	993.8	1008
+10	copies	e1	mixed batch (two-way, then one-way)	997.7	976
+10	copies	e1	20 one-way values	2178.3	2112
+10	copies	e1	one-way with ListenOn	885.4	1024
+10	copies	e1	answer of a control (list + selection)	1036.9	1008
+10	copies	v611	one-way update	594.0	680
+10	copies	v611	two-way update	696.6	792
+10	copies	v611	two-way write	719.5	792
+10	copies	v611	pair in one transaction	1091.5	1208
+10	copies	v611	mixed batch (two-way, then one-way)	1031.6	1176
+10	copies	v611	20 one-way values	2625.5	2720
+10	copies	v611	one-way with ListenOn	934.8	1200
+10	copies	v611	answer of a control (list + selection)	1586.0	1760
+10	copies	base	one-way update	543.7	680
+10	copies	base	two-way update	623.7	792
+10	copies	base	two-way write	657.4	792
+10	copies	base	pair in one transaction	1007.9	1208
+10	copies	base	mixed batch (two-way, then one-way)	970.9	1176
+10	copies	base	20 one-way values	2466.6	2720
+10	copies	base	one-way with ListenOn	892.8	1200
+10	copies	base	answer of a control (list + selection)	1478.9	1760
+11	nocopies	e1	one-way update	560.1	552
+11	nocopies	e1	two-way update	555.5	552
+11	nocopies	e1	two-way write	599.5	552
+11	nocopies	e1	pair in one transaction	945.3	968
+11	nocopies	e1	mixed batch (two-way, then one-way)	937.9	936
+11	nocopies	e1	20 one-way values	2164.4	2072
+11	nocopies	e1	one-way with ListenOn	828.7	944
+11	nocopies	e1	answer of a control (list + selection)	966.4	968
+11	nocopies	v611	one-way update	537.3	640
+11	nocopies	v611	two-way update	636.6	752
+11	nocopies	v611	two-way write	684.9	752
+11	nocopies	v611	pair in one transaction	1130.1	1168
+11	nocopies	v611	mixed batch (two-way, then one-way)	1040.6	1136
+11	nocopies	v611	20 one-way values	2713.0	2680
+11	nocopies	v611	one-way with ListenOn	866.1	1120
+11	nocopies	v611	answer of a control (list + selection)	1483.4	1720
+11	nocopies	base	one-way update	524.4	640
+11	nocopies	base	two-way update	602.9	752
+11	nocopies	base	two-way write	641.6	752
+11	nocopies	base	pair in one transaction	1043.5	1168
+11	nocopies	base	mixed batch (two-way, then one-way)	1100.3	1136
+11	nocopies	base	20 one-way values	2793.9	2680
+11	nocopies	base	one-way with ListenOn	998.1	1120
+11	nocopies	base	answer of a control (list + selection)	1576.1	1720
+11	nocopies	proto3	one-way update	526.1	552
+11	nocopies	proto3	two-way update	538.0	552
+11	nocopies	proto3	two-way write	677.1	552
+11	nocopies	proto3	pair in one transaction	971.2	968
+11	nocopies	proto3	mixed batch (two-way, then one-way)	986.2	936
+11	nocopies	proto3	20 one-way values	2422.5	2072
+11	nocopies	proto3	one-way with ListenOn	838.5	944
+11	nocopies	proto3	answer of a control (list + selection)	981.9	968
+11	copies	e1	one-way update	581.4	592
+11	copies	e1	two-way update	604.8	592
+11	copies	e1	two-way write	636.9	592
+11	copies	e1	pair in one transaction	974.4	1008
+11	copies	e1	mixed batch (two-way, then one-way)	966.9	976
+11	copies	e1	20 one-way values	2145.2	2112
+11	copies	e1	one-way with ListenOn	890.1	1024
+11	copies	e1	answer of a control (list + selection)	992.9	1008
+11	copies	v611	one-way update	554.7	680
+11	copies	v611	two-way update	643.0	792
+11	copies	v611	two-way write	682.1	792
+11	copies	v611	pair in one transaction	1087.4	1208
+11	copies	v611	mixed batch (two-way, then one-way)	1938.4	1176
+11	copies	v611	20 one-way values	4523.0	2720
+11	copies	v611	one-way with ListenOn	1720.9	1200
+11	copies	v611	answer of a control (list + selection)	2755.7	1760
+11	copies	base	one-way update	550.0	680
+11	copies	base	two-way update	637.7	792
+11	copies	base	two-way write	670.3	792
+11	copies	base	pair in one transaction	1034.3	1208
+11	copies	base	mixed batch (two-way, then one-way)	1032.2	1176
+11	copies	base	20 one-way values	2572.5	2720
+11	copies	base	one-way with ListenOn	902.3	1200
+11	copies	base	answer of a control (list + selection)	1511.0	1760
+11	copies	proto3	one-way update	924.4	592
+11	copies	proto3	two-way update	567.7	592
+11	copies	proto3	two-way write	629.4	592
+11	copies	proto3	pair in one transaction	971.5	1008
+11	copies	proto3	mixed batch (two-way, then one-way)	931.3	976
+11	copies	proto3	20 one-way values	2179.8	2112
+11	copies	proto3	one-way with ListenOn	920.0	1024
+11	copies	proto3	answer of a control (list + selection)	1033.2	1008
+12	nocopies	v611	one-way update	533.5	640
+12	nocopies	v611	two-way update	619.9	752
+12	nocopies	v611	two-way write	655.6	752
+12	nocopies	v611	pair in one transaction	1001.9	1168
+12	nocopies	v611	mixed batch (two-way, then one-way)	957.4	1136
+12	nocopies	v611	20 one-way values	2604.6	2680
+12	nocopies	v611	one-way with ListenOn	914.2	1120
+12	nocopies	v611	answer of a control (list + selection)	1538.6	1720
+12	nocopies	base	one-way update	561.0	640
+12	nocopies	base	two-way update	608.8	752
+12	nocopies	base	two-way write	630.3	752
+12	nocopies	base	pair in one transaction	1018.0	1168
+12	nocopies	base	mixed batch (two-way, then one-way)	979.2	1136
+12	nocopies	base	20 one-way values	2692.1	2680
+12	nocopies	base	one-way with ListenOn	883.1	1120
+12	nocopies	base	answer of a control (list + selection)	1508.0	1720
+12	nocopies	proto3	one-way update	924.9	552
+12	nocopies	proto3	two-way update	966.8	552
+12	nocopies	proto3	two-way write	982.9	552
+12	nocopies	proto3	pair in one transaction	1526.3	968
+12	nocopies	proto3	mixed batch (two-way, then one-way)	1678.5	936
+12	nocopies	proto3	20 one-way values	3642.4	2072
+12	nocopies	proto3	one-way with ListenOn	1496.5	944
+12	nocopies	proto3	answer of a control (list + selection)	1849.0	968
+12	nocopies	e1	one-way update	529.7	552
+12	nocopies	e1	two-way update	544.7	552
+12	nocopies	e1	two-way write	576.5	552
+12	nocopies	e1	pair in one transaction	969.4	968
+12	nocopies	e1	mixed batch (two-way, then one-way)	925.4	936
+12	nocopies	e1	20 one-way values	2168.6	2072
+12	nocopies	e1	one-way with ListenOn	819.2	944
+12	nocopies	e1	answer of a control (list + selection)	990.0	968
+12	copies	v611	one-way update	1021.3	680
+12	copies	v611	two-way update	1147.7	792
+12	copies	v611	two-way write	1207.9	792
+12	copies	v611	pair in one transaction	1825.9	1208
+12	copies	v611	mixed batch (two-way, then one-way)	1786.5	1176
+12	copies	v611	20 one-way values	4287.3	2720
+12	copies	v611	one-way with ListenOn	1635.2	1200
+12	copies	v611	answer of a control (list + selection)	2813.0	1760
+12	copies	base	one-way update	1033.5	680
+12	copies	base	two-way update	1162.1	792
+12	copies	base	two-way write	1216.6	792
+12	copies	base	pair in one transaction	1918.3	1208
+12	copies	base	mixed batch (two-way, then one-way)	1850.8	1176
+12	copies	base	20 one-way values	4595.9	2720
+12	copies	base	one-way with ListenOn	926.1	1200
+12	copies	base	answer of a control (list + selection)	1509.4	1760
+12	copies	proto3	one-way update	578.0	592
+12	copies	proto3	two-way update	586.3	592
+12	copies	proto3	two-way write	612.1	592
+12	copies	proto3	pair in one transaction	971.6	1008
+12	copies	proto3	mixed batch (two-way, then one-way)	958.4	976
+12	copies	proto3	20 one-way values	2277.1	2112
+12	copies	proto3	one-way with ListenOn	936.6	1024
+12	copies	proto3	answer of a control (list + selection)	1012.3	1008
+12	copies	e1	one-way update	548.1	592
+12	copies	e1	two-way update	574.6	592
+12	copies	e1	two-way write	609.9	592
+12	copies	e1	pair in one transaction	951.0	1008
+12	copies	e1	mixed batch (two-way, then one-way)	924.3	976
+12	copies	e1	20 one-way values	2137.8	2112
+12	copies	e1	one-way with ListenOn	1564.9	1024
+12	copies	e1	answer of a control (list + selection)	1776.0	1008
