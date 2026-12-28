@@ -275,8 +275,6 @@ internal static class OperatorTable
             "ListenOnceAsync",
             "Send",
             "Loop",
-            "Fold",
-            "FoldByIdentity",
             "UnorderedFold",
             "UnorderedFoldByIdentity",
             "OrderedFold",
@@ -585,8 +583,6 @@ internal static class OperatorTable
             "Defer",
             "Filter",
             "FilterByIdentity",
-            "Fold",
-            "FoldByIdentity",
             "Lift",
             "Listen",
             "ListenAsync",
@@ -645,8 +641,6 @@ internal static class OperatorTable
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
-            .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
-            .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "OrderedFold", value: ImmutableHashSet.Create("select", "combine"))
@@ -683,8 +677,6 @@ internal static class OperatorTable
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> KeptBesideTheValue =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
-            .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
-            .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
@@ -848,7 +840,7 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" or "OrderedFold"
+            "UnorderedFold" or "UnorderedFoldByIdentity" or "OrderedFold"
                 or "OrderedFoldByIdentity" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,

@@ -13396,7 +13396,7 @@ public static class Shapes
     public static Cell<int> R2ApiFoldOfAViewWithAPendingLimit() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
 
-    // S3014. FoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
+    // S3014. UnorderedFoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
     public static Cell<int> R2ApiFoldByIdentityOfACollectionFromAPendingCell() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).UnorderedFoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 

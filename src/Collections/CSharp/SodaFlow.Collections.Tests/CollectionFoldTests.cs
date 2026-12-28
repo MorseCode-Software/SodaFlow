@@ -16,53 +16,6 @@ namespace SodaFlow.Collections.Tests;
 /// </summary>
 public sealed class CollectionFoldTests
 {
-    /// <summary>
-    ///     Fold and FoldByIdentity are the previous names of UnorderedFold and
-    ///     UnorderedFoldByIdentity. Each gives the same cell as its new name, at the
-    ///     start and after each edit.
-    /// </summary>
-    [Test]
-    public async Task ThePreviousNamesGiveTheSameCellsAsTheNewNames()
-    {
-        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
-            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
-
-        ReactiveCollection<int, ItemIdentity, ItemState> collection =
-            Create(
-                editsStream: editsStreamSink,
-                initial:
-                [
-                    TestUtil.Item(number: 1, name: "a", score: 10), TestUtil.Item(number: 2, name: "b", score: 5)
-                ]);
-
-        Cell<int> newTotalCell =
-            collection.UnorderedFold(select: static (_, state) => state.Score, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
-
-        Cell<int> newNumbersCell =
-            collection.UnorderedFoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
-
-        Cell<int> oldTotalCell = collection.Fold(select: static (_, state) => state.Score, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
-
-        Cell<int> oldNumbersCell =
-            collection.FoldByIdentity(select: static identity => identity.Number, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
-
-        List<(int Total, int Numbers)> oldValues = [(oldTotalCell.Sample(), oldNumbersCell.Sample())];
-        List<(int Total, int Numbers)> newValues = [(newTotalCell.Sample(), newNumbersCell.Sample())];
-
-        editsStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Add(TestUtil.Item(number: 3, name: "c", score: 100)));
-        oldValues.Add((oldTotalCell.Sample(), oldNumbersCell.Sample()));
-        newValues.Add((newTotalCell.Sample(), newNumbersCell.Sample()));
-
-        editsStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.Remove(1));
-        oldValues.Add((oldTotalCell.Sample(), oldNumbersCell.Sample()));
-        newValues.Add((newTotalCell.Sample(), newNumbersCell.Sample()));
-
-        (int Total, int Numbers)[] expected = [(15, 3), (115, 6), (105, 5)];
-
-        await Assert.That(newValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
-        await Assert.That(oldValues).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
-    }
-
     [Test]
     public async Task FoldOfNoItemsIsZero()
     {
@@ -544,7 +497,7 @@ public sealed class CollectionFoldTests
     ///     A view can also name one key in <c>Added</c> and in <c>Removed</c>.
     ///     A replacement on a sorted view does that, and so does a key that moves
     ///     in a window. The fold must then not subtract that key two times. At each
-    ///     step, the fold gives what <c>FoldByIdentity</c> gives.
+    ///     step, the fold gives what <c>UnorderedFoldByIdentity</c> gives.
     /// </summary>
     [Test]
     public async Task AHandWrittenFoldByIdentityReadsEachKeyOfAReset()

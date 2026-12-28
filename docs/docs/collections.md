@@ -422,9 +422,6 @@ same transaction already has the cell's items by then, and so does one that a lo
 receives the identity and the state of each item, as the predicate of `Filter` and the selector of
 `SortBy` do.
 
-`Fold` and `FoldByIdentity`, and `fold` and `foldByIdentity` in F#, are the previous names of
-`UnorderedFold` and `UnorderedFoldByIdentity`. They give the same cells. Use the new names.
-
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
 `UnorderedFold` cannot express it. Neither can it express anything order-dependent (first, last),
 string concatenation (not commutative), or a product where a value might be zero. Use

@@ -211,7 +211,7 @@ Reactive collections page gives only the advice: put a `Filter` before a `Take` 
 
 ### Totals
 
-`KeyedCollectionAggregateBenchmarks` compares `Fold` with this cell over the store, which reads the whole collection on
+`KeyedCollectionAggregateBenchmarks` compares `UnorderedFold` with this cell over the store, which reads the whole collection on
 every edit:
 
 ```csharp

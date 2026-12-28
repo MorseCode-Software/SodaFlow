@@ -35,7 +35,6 @@
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.fs" Link="TestUnobservedTaskExceptions.fs"/>
         <Compile Include="CollectionsTests.fs"/>
         <Compile Include="OrderedFoldTests.fs"/>
-        <Compile Include="PreviousNameTests.fs"/>
         <Compile Include="WrapperInliningTests.fs"/>
     </ItemGroup>
 
