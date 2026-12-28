@@ -3327,11 +3327,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
     private readonly Stream<UnitInternal>? cancelAllStream;
 
-    // This code sets this at the setup, and only Attach and Dispose read it. See the cancelOnDispose
-    // parameter of MapAsync. No code changes it after Attach, thus it needs no transaction and no
-    // Interlocked operation.
-    private readonly bool cancelOnDispose;
-
     // The disposal sends a stream that never fires into this sink. The admissions read the source
     // through a switch on the cell of this sink. Thus, after the disposal, the core removes the link
     // from the source to this pipeline, and a send of the source does no work here. See Attach and
@@ -3443,18 +3438,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // here, thus their handlers capture only this manager.
     private Cell<TrackedQueue>? trackedCell;
 
-    // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The disposed
-    // field above is different, because each thread can call Dispose with no transaction open.
+    // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The
+    // IsDisposed property is different, because each thread can call Dispose with no transaction open.
     // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
     // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
     // AllowAnotherDisposal.
     private int disposeState;
-
-    // This stops a new admission after a disposal. Only code in a SodaFlow transaction reads it
-    // and writes it, in Attach and in Dispose. Thus, it uses the guarantee of one transaction at a
-    // time, as each other field in this class does, and a volatile field is not necessary. The one
-    // other read is in AllowAnotherDisposal, on the thread of the disposal that failed.
-    private bool disposed;
 
     // The canceled ends that this transaction made, and the transaction they belong to. A
     // cancellation can end more than one item at one instant, and no canceled end sends anything.
@@ -3482,7 +3471,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         this.createEndNotRecordedException = createEndNotRecordedException;
         this.operation = operation;
         this.cancelAllStream = cancelAllStream;
-        this.cancelOnDispose = cancelOnDispose;
+        this.CancelsOnDispose = cancelOnDispose;
         this.reportCancelFailure = this.Report;
     }
 
@@ -3567,7 +3556,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // send. In an open transaction, the send waits for the close, and a listener that is gone
         // then cancels nothing. The callbacks of the tokens run after the release of the lock, and
         // not in this callback. See RecordTheCancel.
-        if (this.cancelOnDispose)
+        if (this.CancelsOnDispose)
         {
             this.disposeCancelListener =
                 this.DisposeCancelTrigger
@@ -3617,7 +3606,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 //
                 // After a disposal, this code calls no Admit, and gives no queue. Thus, no value
                 // goes to the queue or starts, and ItemsCell and IsRunningCell get no new value. The switch
-                // removes the source at the commit of the disposal. The test of `disposed` below
+                // removes the source at the commit of the disposal. The test of IsDisposed below
                 // stops each admission that comes before that commit, and each Execute call after
                 // the disposal.
                 Stream<TInput> admittedSourceStream =
@@ -3635,7 +3624,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
                             TInput o = admission.Value;
 
-                            if (this.disposed)
+                            if (this.IsDisposed)
                             {
                                 // Execute answers in each condition, thus a value that arrives after a
                                 // disposal is a cancellation and not a value that disappears. The
@@ -4050,10 +4039,10 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // The transaction of a disposal can fail before its body runs, for example where a start hook
     // throws. The pipeline is then live, thus the next call of Dispose must run. Where the body ran,
     // the pipeline stays disposed. See DisposeInATransaction. Only the disposal that runs writes
-    // `disposed`, and the thread of that disposal reads it here.
+    // IsDisposed, and the thread of that disposal reads it here.
     private void AllowAnotherDisposal()
     {
-        if (!this.disposed)
+        if (!this.IsDisposed)
         {
             Volatile.Write(location: ref this.disposeState, value: 0);
         }
@@ -4063,12 +4052,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         TransactionInternal.Apply(
             code: static (transaction, _, self) =>
             {
-                self.disposed = true;
+                self.IsDisposed = true;
 
                 // The last retry of each kept end. See Keep.
                 self.TryFailedEndsAfterThisTransaction();
 
-                if (!self.cancelOnDispose)
+                if (!self.CancelsOnDispose)
                 {
                     self.EndTheListenersOfADisposalThatDoesNotCancel();
                 }
@@ -4115,7 +4104,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     {
         this.sourceSwitchStreamSink.SendImpl(StreamInternal.NeverImpl<TInput>());
 
-        if (this.cancelOnDispose)
+        if (this.CancelsOnDispose)
         {
             this.DisposeCancelTrigger.SendImpl(UnitInternal.Value);
         }
@@ -4143,15 +4132,20 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             state: this);
     }
 
-    private protected bool CancelsOnDispose => this.cancelOnDispose;
+    // The constructor sets this. See the cancelOnDispose parameter of MapAsync. No code changes it, thus
+    // it needs no transaction and no Interlocked operation.
+    private protected bool CancelsOnDispose { get; }
 
     private protected bool HasCancelAllStream => this.cancelAllStream != null;
 
     private protected Cell<TrackedQueue> TrackedCell =>
         this.trackedCell ?? throw new InvalidOperationException("The pipeline is not attached.");
 
-    // True after the transaction of a disposal set it. Read it only in a transaction.
-    private protected bool IsDisposed => this.disposed;
+    // This stops a new admission after a disposal. Only code in a SodaFlow transaction reads it
+    // and writes it. Thus, it uses the guarantee of one transaction at a time, as each other field in
+    // this class does, and a volatile field is not necessary. The one other read is in
+    // AllowAnotherDisposal, on the thread of the disposal that failed.
+    private protected bool IsDisposed { get; private set; }
 
     // Removes each listener of a cancellation. A subclass also removes its own.
     private protected virtual void RemoveListeners()
@@ -4351,7 +4345,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
         TransactionInternal.PostImpl(
             action: static state => state.Self.RecordTheCancel(entries: state.Entries, trackedCell: state.TrackedCell),
-            state: (Self: this, Entries: entries, TrackedCell: this.TrackedCell));
+            state: (Self: this, Entries: entries, this.TrackedCell));
     }
 
     // Records the cancel of each entry, ends the Queued ones, and cancels the sources after the

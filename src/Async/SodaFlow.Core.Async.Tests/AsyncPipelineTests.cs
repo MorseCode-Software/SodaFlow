@@ -2,7 +2,9 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+#if NET6_0_OR_GREATER
 using System.Runtime.CompilerServices;
+#endif
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -66,6 +68,7 @@ public sealed class AsyncPipelineTests
         // The listener runs after the admission, and a disposal is legal in a listener.
         using (fixture.Source.MapImpl(static value => value)
                    .MapImpl(static value => value)
+                   // ReSharper disable once AccessToDisposedClosure - The listener ends before the fixture.
                    .ListenImpl(_ => fixture.Pipeline.Dispose()))
         {
             fixture.Source.Send(1);
@@ -86,9 +89,12 @@ public sealed class AsyncPipelineTests
         using Fixture fixture = new(strategy: AsyncConcurrencyStrategyFactory.Queue<int>(), cancelOnDispose: false);
 
         bool fails = true;
+
         using IListener throwing =
+            // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
             fixture.Pipeline.ItemsCell.UpdatesImpl.ListenImpl(items =>
             {
+                // ReSharper disable once AccessToModifiedClosure - The test ends the failures at its end.
                 if (fails && items.Count == 0)
                 {
                     throw new InvalidOperationException("The test fails each end.");
@@ -98,7 +104,7 @@ public sealed class AsyncPipelineTests
         fixture.Source.Send(1);
         fixture.Pipeline.Dispose();
         fixture.Gate(1).SetResult(10);
-        TestUtil.WaitUntil(() => fixture.Unhandled.Count > 0 && !fixture.Failures.IsEmpty);
+        TestUtil.WaitUntil(() => !fixture.Unhandled.IsEmpty && !fixture.Failures.IsEmpty);
 
         await Assert.That(fixture.Pipeline.ItemsCell.Sample().Count).IsEqualTo(1);
         await Assert.That(fixture.ListensToCancelWhere()).IsTrue();
@@ -164,22 +170,24 @@ public sealed class AsyncPipelineTests
 
 #if NET6_0_OR_GREATER
     // A snapshot holds an item for each entry of the queue. Thus, the number must not add to an item.
+    // A pair with the status has the layout of an item in 6.1.
     [Test]
     public async Task AnItemIsNotLargerThanItsValueAndItsStatus()
     {
-        await Assert.That(Unsafe.SizeOf<AsyncItem<byte>>()).IsEqualTo(Unsafe.SizeOf<ValueAndStatus<byte>>());
-        await Assert.That(Unsafe.SizeOf<AsyncItem<int>>()).IsEqualTo(Unsafe.SizeOf<ValueAndStatus<int>>());
-        await Assert.That(Unsafe.SizeOf<AsyncItem<long>>()).IsEqualTo(Unsafe.SizeOf<ValueAndStatus<long>>());
-        await Assert.That(Unsafe.SizeOf<AsyncItem<Guid>>()).IsEqualTo(Unsafe.SizeOf<ValueAndStatus<Guid>>());
-        await Assert.That(Unsafe.SizeOf<AsyncItem<string>>()).IsEqualTo(Unsafe.SizeOf<ValueAndStatus<string>>());
-    }
+        await Assert.That(Unsafe.SizeOf<AsyncItem<byte>>())
+            .IsEqualTo(Unsafe.SizeOf<KeyValuePair<byte, AsyncItemStatus>>());
 
-    // The layout of an item in 6.1.
-    private readonly struct ValueAndStatus<TInput>(in TInput value, in AsyncItemStatus status)
-    {
-        public TInput Value { get; } = value;
+        await Assert.That(Unsafe.SizeOf<AsyncItem<int>>())
+            .IsEqualTo(Unsafe.SizeOf<KeyValuePair<int, AsyncItemStatus>>());
 
-        public AsyncItemStatus Status { get; } = status;
+        await Assert.That(Unsafe.SizeOf<AsyncItem<long>>())
+            .IsEqualTo(Unsafe.SizeOf<KeyValuePair<long, AsyncItemStatus>>());
+
+        await Assert.That(Unsafe.SizeOf<AsyncItem<Guid>>())
+            .IsEqualTo(Unsafe.SizeOf<KeyValuePair<Guid, AsyncItemStatus>>());
+
+        await Assert.That(Unsafe.SizeOf<AsyncItem<string>>())
+            .IsEqualTo(Unsafe.SizeOf<KeyValuePair<string, AsyncItemStatus>>());
     }
 #endif
 
@@ -242,7 +250,7 @@ public sealed class AsyncPipelineTests
 
         public StreamSink<UnitInternal> CancelAll { get; } = Stream.CreateSink<UnitInternal>();
 
-        public StreamSink<Func<AsyncItem<int>, bool>> CancelWhere { get; } =
+        private StreamSink<Func<AsyncItem<int>, bool>> CancelWhere { get; } =
             Stream.CreateSink<Func<AsyncItem<int>, bool>>();
 
         public AsyncPipeline<int, int> Pipeline { get; }

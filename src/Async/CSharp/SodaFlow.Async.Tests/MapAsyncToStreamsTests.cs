@@ -274,6 +274,7 @@ public sealed class MapAsyncToStreamsTests
     public async Task CancelWhereStreamCancelsOneOfTwoItemsWithEqualValuesByItsId()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+
         StreamSink<Func<AsyncItem<string>, bool>> cancelWhereStreamSink =
             Stream.CreateSink<Func<AsyncItem<string>, bool>>();
 
@@ -291,6 +292,7 @@ public sealed class MapAsyncToStreamsTests
 
         AsyncItem<string>[] before = [.. pipeline.ItemsCell.Sample()];
         await Assert.That(before.Select(static item => item.Id).Distinct().Count()).IsEqualTo(3);
+
         await Assert.That(before.Select(static item => item.Status))
             .IsEquivalentTo(
                 expected: [AsyncItemStatus.Running, AsyncItemStatus.Queued, AsyncItemStatus.Queued],
@@ -308,6 +310,7 @@ public sealed class MapAsyncToStreamsTests
     public async Task AThrowFromTheFunctionOfCancelWhereStreamFailsItsSendAndCancelsNothing()
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+
         StreamSink<Func<AsyncItem<string>, bool>> cancelWhereStreamSink =
             Stream.CreateSink<Func<AsyncItem<string>, bool>>();
 
@@ -340,6 +343,7 @@ public sealed class MapAsyncToStreamsTests
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
+
         StreamSink<Func<AsyncItem<string>, bool>> cancelWhereStreamSink =
             Stream.CreateSink<Func<AsyncItem<string>, bool>>();
 
@@ -453,6 +457,7 @@ public sealed class MapAsyncToStreamsTests
     {
         StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
         StreamSink<Unit> cancelAllStreamSink = Stream.CreateSink<Unit>();
+
         StreamSink<Func<AsyncItem<string>, bool>> cancelWhereStreamSink =
             Stream.CreateSink<Func<AsyncItem<string>, bool>>();
 
@@ -549,6 +554,7 @@ public sealed class MapAsyncToStreamsTests
         using IListener failuresListener = pipeline.ErrorsStream.Listen(failures.Add);
 
         using IListener throwing =
+            // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
             pipeline.ResultsStream.Listen(length =>
             {
                 if (length == 3)
@@ -589,7 +595,9 @@ public sealed class MapAsyncToStreamsTests
         // The Task has the exception of the operation, and the errors have the same one.
         List<AsyncFailure<string>> failures = [];
         using IListener listener = pipeline.ErrorsStream.Listen(failures.Add);
+
         InvalidOperationException? fault =
+            // ReSharper disable once AccessToDisposedClosure - The assertion ends before the disposal.
             await Assert.That(() => pipeline.Execute("fail")).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(fault).IsSameReferenceAs(thrown);
@@ -605,13 +613,6 @@ public sealed class MapAsyncToStreamsTests
     public async Task TheSourceCanComeFromTheResultsThroughALoop(bool usesForwardReference)
     {
         StreamSink<int> startsStreamSink = Stream.CreateSink<int>();
-
-        AsyncPipeline<int, int> CountDown(Stream<int> resultsStream) =>
-            startsStreamSink.OrElse(resultsStream.Filter(static n => n > 0))
-                .MapAsync(
-                    handleException: TestUtil.Unexpected,
-                    operation: static (n, _) => Task.FromResult(n - 1),
-                    strategy: AsyncConcurrencyStrategy.Queue());
 
         using AsyncPipeline<int, int> pipeline =
             usesForwardReference
@@ -633,6 +634,15 @@ public sealed class MapAsyncToStreamsTests
         TestUtil.WaitUntil(() => results.Count == 4 && pipeline.ItemsCell.Sample().Count == 0);
 
         await Assert.That(results).IsEquivalentTo(expected: [3, 2, 1, 0], ordering: CollectionOrdering.Matching);
+
+        return;
+
+        AsyncPipeline<int, int> CountDown(Stream<int> resultsStream) =>
+            startsStreamSink.OrElse(resultsStream.Filter(static n => n > 0))
+                .MapAsync(
+                    handleException: TestUtil.Unexpected,
+                    operation: static (n, _) => Task.FromResult(n - 1),
+                    strategy: AsyncConcurrencyStrategy.Queue());
     }
 
     // A caller can keep only what it made from a stream of the pipeline.
