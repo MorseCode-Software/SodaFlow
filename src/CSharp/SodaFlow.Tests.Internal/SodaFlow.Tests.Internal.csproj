@@ -69,6 +69,8 @@
         <Compile Include="SecondsClockTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
         <Compile Include="SpillQueueTests.cs"/>
+        <Compile Include="SplitItemsTests.cs"/>
+        <Compile Include="SplitTestExtensions.cs"/>
         <Compile Include="StreamFuzzTests.cs"/>
         <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>

@@ -82,6 +82,7 @@
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
+        <Compile Include="SplitItems.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamAction.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
