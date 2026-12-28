@@ -188,15 +188,28 @@ public sealed class AsyncPipelineTests
     public async Task TheEqualityOfTwoItemsReadsTheValueAndTheStatusOnly()
     {
         AsyncItem<string?> item = new(value: "a", status: AsyncItemStatus.Running, id: 7);
+        AsyncItem<string?> same = new(value: "a", status: AsyncItemStatus.Running);
+        AsyncItem<string?> withADifferentStatus = new(value: "a", status: AsyncItemStatus.Queued);
+        AsyncItem<string?> withADifferentValue = new(value: "b", status: AsyncItemStatus.Running);
+        object text = "a";
 
         await Assert.That(item.Id).IsEqualTo(7);
-        await Assert.That(item.Equals(new AsyncItem<string?>(value: "a", status: AsyncItemStatus.Running))).IsTrue();
-        await Assert.That(item.GetHashCode())
-            .IsEqualTo(new AsyncItem<string?>(value: "a", status: AsyncItemStatus.Running).GetHashCode());
+        await Assert.That(item.GetHashCode()).IsEqualTo(same.GetHashCode());
 
-        await Assert.That(item.Equals(new AsyncItem<string?>(value: "a", status: AsyncItemStatus.Queued))).IsFalse();
-        await Assert.That(item.Equals(new AsyncItem<string?>(value: "b", status: AsyncItemStatus.Running))).IsFalse();
-        await Assert.That(item.Equals("a")).IsFalse();
+        await Assert.That(item.Equals(same)).IsTrue();
+        await Assert.That(item.Equals((object)same)).IsTrue();
+        await Assert.That(item == same).IsTrue();
+        await Assert.That(item != same).IsFalse();
+
+        foreach (AsyncItem<string?> different in (AsyncItem<string?>[])[withADifferentStatus, withADifferentValue])
+        {
+            await Assert.That(item.Equals(different)).IsFalse();
+            await Assert.That(item.Equals((object)different)).IsFalse();
+            await Assert.That(item == different).IsFalse();
+            await Assert.That(item != different).IsTrue();
+        }
+
+        await Assert.That(item.Equals(text)).IsFalse();
         await Assert.That(default(AsyncItem<string?>).GetHashCode()).IsEqualTo(0);
         await Assert.That(default(AsyncItem<string?>).Status).IsEqualTo(AsyncItemStatus.Queued);
     }

@@ -68,7 +68,7 @@ public enum AsyncItemStatus
 ///     comparison does not read <see cref="Id" />.
 /// </remarks>
 [PublicAPI]
-public readonly struct AsyncItem<TInput>
+public readonly struct AsyncItem<TInput> : IEquatable<AsyncItem<TInput>>
 {
     // The number of the item, above one bit that is 1 for Running. The two are in the four bytes that the
     // status had alone. Thus, the number adds nothing to an item, whatever the type of its value is. A
@@ -121,10 +121,41 @@ public readonly struct AsyncItem<TInput>
     ///     <see langword="true" /> if <paramref name="obj" /> is an item with an equal
     ///     value and an equal status. Otherwise, <see langword="false" />.
     /// </returns>
-    public override bool Equals(object? obj) =>
-        obj is AsyncItem<TInput> other
-        && this.Status == other.Status
-        && EqualityComparer<TInput>.Default.Equals(x: this.Value, y: other.Value);
+    public override bool Equals(object? obj) => obj is AsyncItem<TInput> other && this.Equals(other);
+
+    /// <summary>
+    ///     Compares the value and the status with those of a different item.
+    /// </summary>
+    /// <param name="other">The item to compare with this item.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the two have equal values and equal statuses.
+    ///     Otherwise, <see langword="false" />.
+    /// </returns>
+    public bool Equals(AsyncItem<TInput> other) =>
+        this.Status == other.Status && EqualityComparer<TInput>.Default.Equals(x: this.Value, y: other.Value);
+
+    /// <summary>
+    ///     Gives true when two items have equal values and equal statuses.
+    /// </summary>
+    /// <param name="x">The first item.</param>
+    /// <param name="y">The second item.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the two have equal values and equal statuses.
+    ///     Otherwise, <see langword="false" />.
+    /// </returns>
+    public static bool operator ==(AsyncItem<TInput> x, AsyncItem<TInput> y) => x.Equals(y);
+
+    /// <summary>
+    ///     Gives true when two items are different. This negates
+    ///     <see cref="op_Equality" />.
+    /// </summary>
+    /// <param name="x">The first item.</param>
+    /// <param name="y">The second item.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the two have different values or different
+    ///     statuses. Otherwise, <see langword="false" />.
+    /// </returns>
+    public static bool operator !=(AsyncItem<TInput> x, AsyncItem<TInput> y) => !x.Equals(y);
 
     /// <summary>Gives a hash code of the value and the status.</summary>
     /// <returns>The hash code.</returns>
