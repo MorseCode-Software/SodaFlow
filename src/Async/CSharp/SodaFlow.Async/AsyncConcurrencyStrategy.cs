@@ -16,9 +16,10 @@ public abstract class AsyncConcurrencyStrategy<TState>
 
 /// <summary>
 ///     The entry point, which is not generic, for the strategies in the library:
-///     Parallel, Queue, QueuePerGroup, and SwitchLatest. Parallel, Queue, and
-///     SwitchLatest use only the schedule and do not read the <c>TInput</c> of the
-///     call, thus their input type is <see cref="Unit" />.
+///     Parallel, Queue, QueuePerGroup, SwitchLatest, DropWhileRunning, and
+///     QueueLatest. Parallel has a form with a limit and a form with none. Each strategy except
+///     QueuePerGroup uses only the schedule. It does not read the <c>TInput</c> of
+///     the call, thus its input type is <see cref="Unit" />.
 ///     QueuePerGroup reads the input to find its group, thus its input type is the
 ///     <c>TInput</c> of the call.
 ///     <para>
@@ -52,11 +53,32 @@ public abstract class AsyncConcurrencyStrategy
     private static readonly AsyncConcurrencyStrategyBase<Unit> SwitchLatestInstance =
         AsyncConcurrencyStrategyFactory.SwitchLatest<Unit>();
 
+    private static readonly AsyncConcurrencyStrategyBase<Unit> DropWhileRunningInstance =
+        AsyncConcurrencyStrategyFactory.DropWhileRunning<Unit>();
+
+    private static readonly AsyncConcurrencyStrategyBase<Unit> QueueLatestInstance =
+        AsyncConcurrencyStrategyFactory.QueueLatest<Unit>();
+
     /// <summary>
     ///     Each send starts its own operation immediately. The results come in the
     ///     sequence of their ends.
     /// </summary>
     public static AsyncConcurrencyStrategyBase<Unit> Parallel() => ParallelInstance;
+
+    /// <summary>
+    ///     At most <paramref name="maxConcurrency" /> operations run at a time. A send
+    ///     above that limit goes to the queue, and the queue starts in sequence as
+    ///     operations end. The results come in the sequence of their ends.
+    /// </summary>
+    /// <param name="maxConcurrency">
+    ///     The most operations that run at one time. A value of one gives the
+    ///     schedule of <see cref="Queue" />.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="maxConcurrency" /> is less than one.
+    /// </exception>
+    public static AsyncConcurrencyStrategyBase<Unit> Parallel(int maxConcurrency) =>
+        AsyncConcurrencyStrategyFactory.ParallelWithLimit<Unit>(maxConcurrency);
 
     /// <summary>
     ///     One operation or no operation runs at a time. A subsequent send goes to the
@@ -77,6 +99,21 @@ public abstract class AsyncConcurrencyStrategy
 
     /// <summary>A new send cancels the operation that runs and replaces it.</summary>
     public static AsyncConcurrencyStrategyBase<Unit> SwitchLatest() => SwitchLatestInstance;
+
+    /// <summary>
+    ///     One operation or no operation runs at a time. A send while an operation
+    ///     runs does not start. It ends as canceled, thus its <c>Execute</c> Task is
+    ///     canceled, and it sends nothing to the results or to the errors.
+    /// </summary>
+    public static AsyncConcurrencyStrategyBase<Unit> DropWhileRunning() => DropWhileRunningInstance;
+
+    /// <summary>
+    ///     One operation or no operation runs at a time, and only the newest send
+    ///     waits. A send while an operation runs replaces the send that waits. The
+    ///     replaced send ends as canceled, thus its <c>Execute</c> Task is canceled.
+    ///     When the operation ends, the send that waits starts.
+    /// </summary>
+    public static AsyncConcurrencyStrategyBase<Unit> QueueLatest() => QueueLatestInstance;
 
     /// <summary>
     ///     This type lets <see cref="QueuePerGroup{TInput}" /> infer

@@ -539,6 +539,8 @@ public sealed class AsyncTrackedQueueTests
                 && onePass.Count == expected.Count
                 && each.HasRunning == expected.Any(static e => e.Status == AsyncItemStatus.Running)
                 && onePass.HasRunning == each.HasRunning
+                && each.RunningCount == expected.Count(static e => e.Status == AsyncItemStatus.Running)
+                && onePass.RunningCount == each.RunningCount
                 && each.FirstQueued?.Item
                 == expected.FirstOrDefault(static e => e.Status == AsyncItemStatus.Queued)?.Tracked.Item
                 && onePass.FirstQueued?.Item == each.FirstQueued?.Item
@@ -796,6 +798,8 @@ public sealed class AsyncTrackedQueueTests
         public int Count => this.items.Count;
 
         public bool HasRunning => this.items.Exists(static t => t.Status == AsyncItemStatus.Running);
+
+        public int RunningCount => this.items.Count(static t => t.Status == AsyncItemStatus.Running);
 
         public TrackedItem? FirstQueued => this.items.Find(static t => t.Status == AsyncItemStatus.Queued);
 

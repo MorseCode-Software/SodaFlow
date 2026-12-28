@@ -2369,7 +2369,8 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 
 /// <summary>
 ///     The container of the strategies in the library: Parallel, Queue,
-///     QueuePerGroup, and SwitchLatest. Each one uses only the schedule, and not
+///     QueuePerGroup, SwitchLatest, ParallelWithLimit, DropWhileRunning, and
+///     QueueLatest. Each one uses only the schedule, and not
 ///     the <c>TInput</c> or the <c>TResult</c> of the call. Thus, each one is
 ///     generic over a <c>TUnit</c> from the caller. QueuePerGroup is generic over
 ///     the input type also, because it calculates a group key from the input. No
@@ -2398,7 +2399,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> with its three type
 ///     arguments, and that gives the arity at each other use of the name.
 /// </summary>
-internal static class AsyncConcurrencyStrategyFactory
+internal static partial class AsyncConcurrencyStrategyFactory
 {
     /// <summary>
     ///     Each send starts its own operation immediately. The results come in the
@@ -6024,9 +6025,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // value, and it is the start of the index of a queue that becomes long.
         private readonly AsyncTrackedIndex<TStrategyInput>? emptyIndex;
 
-        // The count of the Running entries.
-        private readonly int running;
-
         // The items of a long queue in an array, from the first read through the index. A custom
         // strategy that reads the list by its index then reads the array, and does not search the
         // tree for each position. The library strategies do not use the index, and an edit makes a
@@ -6043,7 +6041,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         {
             this.array = array;
             this.tree = tree;
-            this.running = running;
+            this.RunningCount = running;
             this.emptyIndex = emptyIndex;
             this.Index = index;
         }
@@ -6052,7 +6050,9 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
         public int Count => this.array?.Length ?? this.tree.Count;
 
-        public bool HasRunning => this.running > 0;
+        public bool HasRunning => this.RunningCount > 0;
+
+        public int RunningCount { get; }
 
         public AsyncTrackedItem<TStrategyInput>? FirstQueued
         {
@@ -6128,7 +6128,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // each key in the queue.
         public TrackedQueue Add(Entry entry)
         {
-            int runningAfter = this.running + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
+            int runningAfter = this.RunningCount + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
 
             if (this.array == null)
             {
@@ -6185,7 +6185,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
             SequenceTree<Entry, RunningEntry> updated = this.tree;
             AsyncTrackedIndex<TStrategyInput>? index = this.Index;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < promoted.Count; i++)
@@ -6313,14 +6313,14 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 return new TrackedQueue(
                     array: rest,
                     tree: default,
-                    running: this.running - (entries[only].Status == AsyncItemStatus.Running ? 1 : 0),
+                    running: this.RunningCount - (entries[only].Status == AsyncItemStatus.Running ? 1 : 0),
                     emptyIndex: this.emptyIndex,
                     index: null);
             }
 
             int[] positions = new int[removed.Count];
             int count = 0;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < removed.Count; i++)
@@ -6389,7 +6389,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         {
             SequenceTree<Entry, RunningEntry> kept = this.tree;
             AsyncTrackedIndex<TStrategyInput>? index = this.Index;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < removed.Count; i++)
@@ -6442,7 +6442,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 return this;
             }
 
-            int runningAfter = this.running - counted.RemovedRunning;
+            int runningAfter = this.RunningCount - counted.RemovedRunning;
             KeptEntries kept = new(tree: this.tree, removed: sorted);
 
             if (count < ArrayBelow)
@@ -6510,7 +6510,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         private TrackedQueue PromoteInArray(Entry[] entries, IReadOnlyList<Entry> promoted)
         {
             Entry[]? updated = null;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < promoted.Count; i++)

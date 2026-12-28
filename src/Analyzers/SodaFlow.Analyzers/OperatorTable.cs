@@ -452,6 +452,7 @@ internal static class OperatorTable
             // members of the status of MapAsync, and its Execute gives no result.
             "ListenAsync",
             "Construct",
+            "DropWhileRunning",
             "FromValue",
             "IsRunning",
             "IsRunningCell",
@@ -459,6 +460,7 @@ internal static class OperatorTable
             "ItemsCell",
             "Parallel",
             "Queue",
+            "QueueLatest",
             "QueuePerGroup",
             "Report",
             "Status",
