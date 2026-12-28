@@ -739,6 +739,17 @@ transaction that fails drops both. The function that gives the group runs again 
 take the old value from. A function that gives a different answer then would leave a wrong total behind, so the fold
 throws where it can see that.
 
+The views of single groups share one `GroupIndex`, which the first `Group` makes. A fold alone does not need it. The index
+holds the members of each group and sorts the operations of each change by group. `GroupRouter`, a `KeyedRouter` over
+groups, then sends the change only to the views whose groups it names, so a thousand views cost an edit as much as one.
+A view is a filter with the predicate "is in this group" that hears only those operations. It builds from the members of
+its group, and not from each key of the collection, when it is made, when the collection resets, and when its cell gives
+a different group. The index keeps a set entry for each item. That is the price of a quick selection, and a `Filter`
+with the selection as its criteria does not pay it.
+
+A view with a cell does not go through the router. An edit and a new group can come in one transaction, and the router
+only knows the group from before it.
+
 The first groups come in the order of their first members. The store gives its items in no order, so the fold keeps the
 lowest arrival number of each group for that.
 
