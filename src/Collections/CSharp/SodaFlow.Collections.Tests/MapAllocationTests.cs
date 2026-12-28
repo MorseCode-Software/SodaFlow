@@ -7,6 +7,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using SodaFlow.Bindable.ObjectModel;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -26,8 +27,8 @@ namespace SodaFlow.Collections.Tests;
 ///         two paths the same warm-up and the same edits.
 ///     </para>
 ///     <para>
-///         The bindable list of a later change has its own tests. A one-way and a
-///         two-way bindable value do not change here.
+///         The bytes of one job of a bindable list are in the tests of the
+///         bindables. A one-way and a two-way bindable value do not change here.
 ///     </para>
 /// </remarks>
 public sealed class MapAllocationTests
@@ -196,11 +197,11 @@ public sealed class MapAllocationTests
         }
     }
 
-    // Path 5: with no reader of the items, a move costs the size of the change and not the size of the
-    // view. The bindable list of a later change listens to ListChangesStream only. Until then, a listener
-    // here takes its place.
+    // Path 5: a bindable list reads ListChangesStream only, thus a move costs the size of the change and not
+    // the size of the view. With BindingScheduler.Immediate, the job of the list runs in the edit, and the
+    // handler gets the arguments of one event.
     [Test]
-    public async Task AMoveWithNoReaderOfTheItemsCostsTheSameAtEachSize()
+    public async Task AMoveWithABindableListCostsTheSameAtEachSize()
     {
         long small = BytesOverTheView(1_000);
         long large = BytesOverTheView(10_000);
@@ -219,7 +220,8 @@ public sealed class MapAllocationTests
                 Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
             using MappedItems<object> rows = Sorted(editsStream: editsStreamSink, count: count).Map(static key => (object)key);
-            using IListener changesListener = rows.ListChangesStream.Listen(static _ => { });
+            using IBindableList<object> boundRows = new BindableFactory(BindingScheduler.Immediate).CreateList(rows);
+            boundRows.CollectionChanged += static (_, _) => { };
 
             return BytesForOneEdit(Move(editsStreamSink)) - forTheView;
         }

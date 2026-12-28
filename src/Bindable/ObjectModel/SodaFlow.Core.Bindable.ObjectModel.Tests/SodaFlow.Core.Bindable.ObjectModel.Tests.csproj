@@ -52,6 +52,7 @@
         <Compile Include="..\..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="BindableActionTests.cs"/>
+        <Compile Include="BindableListAllocationTests.cs"/>
         <Compile Include="BindableListMapTests.cs"/>
         <Compile Include="BindableListTests.cs"/>
         <Compile Include="ListMirror.cs"/>

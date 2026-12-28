@@ -83,6 +83,7 @@
         <ProjectReference Include="..\..\..\SodaFlow.Core\SodaFlow.Core.csproj"/>
         <ProjectReference Include="..\..\..\CSharp\SodaFlow\SodaFlow.csproj"/>
         <ProjectReference Include="..\..\..\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
+        <ProjectReference Include="..\..\..\Bindable\ObjectModel\CSharp\SodaFlow.Bindable.ObjectModel\SodaFlow.Bindable.ObjectModel.csproj"/>
         <ProjectReference Include="..\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
         <ProjectReference Include="..\..\SodaFlow.Core.Collections\SodaFlow.Core.Collections.csproj"/>
     </ItemGroup>
