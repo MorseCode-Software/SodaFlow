@@ -49,9 +49,6 @@ public sealed class StatusPropertyNameTests
         StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
         ConcurrentDictionary<int, TaskCompletionSource<int>> gates = new();
 
-        TaskCompletionSource<int> GateFor(int value) =>
-            gates.GetOrAdd(key: value, valueFactory: static _ => new TaskCompletionSource<int>());
-
         using AsyncListenStatus<int> status =
             ListenStatus(sourceStream: sourceStreamSink, handler: (value, _) => GateFor(value).Task);
 
@@ -61,6 +58,11 @@ public sealed class StatusPropertyNameTests
             isRunning: status.IsRunning,
             release: value => GateFor(value).SetResult(value),
             itemsCell: status.ItemsCell);
+
+        return;
+
+        TaskCompletionSource<int> GateFor(int value) =>
+            gates.GetOrAdd(key: value, valueFactory: static _ => new TaskCompletionSource<int>());
     }
 
     // The status makes the calm cell at the first read, and that read can be in a transaction that fails.
