@@ -18,7 +18,7 @@ internal static partial class BindableCoreExtensionMethods
     ///         the binding engine reads back the value that it wrote and does not move
     ///         the caret of the user.
     ///         Then it sends the value into the graph. After the graph becomes stable,
-    ///         a second pass samples the cell and corrects the cached value. The graph
+    ///         a second pass reads the cell and corrects the cached value. The graph
     ///         can refuse the write or change it. An input mask that makes text
     ///         uppercase does this, and so does a rule that discards a value.
     ///     </para>
@@ -69,11 +69,20 @@ internal static partial class BindableCoreExtensionMethods
         private int refreshPosted;
 
         /// <summary>
-        ///     The outcome of the transaction of the newest update, for the refresh to
-        ///     find that transaction open on its own thread. See
-        ///     <see cref="ScheduleRefreshFromCell" />.
+        ///     The outcome of the transaction of the newest update. The refresh uses it
+        ///     to find that transaction open on its own thread, and to know if
+        ///     <see cref="latestUpdateValue" /> is the value of the cell. See
+        ///     <see cref="OnSourceChanged" /> and <see cref="ScheduleRefreshFromCell" />.
         /// </summary>
+        /// <remarks>
+        ///     This is null until the first update, and while an update writes the value.
+        ///     Each transaction has an outcome of its own. Thus, the outcome also tells a
+        ///     reader that no update wrote the value during its read.
+        /// </remarks>
         private TransactionOutcome? latestUpdate;
+
+        /// <summary>The value of the newest update. See <see cref="latestUpdate" />.</summary>
+        private T latestUpdateValue;
 
         private readonly Action<T> write;
 
@@ -119,11 +128,16 @@ internal static partial class BindableCoreExtensionMethods
         ///     The number of refresh operations that this object posted. See
         ///     <see cref="postsAtLastSample" />.
         /// </summary>
-        private long refreshPosts;
+        /// <remarks>
+        ///     This is an int and not a long, thus the value of the newest update adds no
+        ///     size to this object. The count can wrap. See
+        ///     <see cref="ScheduleRefreshFromCell" />.
+        /// </remarks>
+        private int refreshPosts;
 
         /// <summary>
         ///     The value of <see cref="refreshPosts" /> at the start of the last refresh
-        ///     that sampled the cell. A smaller value than the count means that the cached
+        ///     that read the cell. A smaller value than the count means that the cached
         ///     value can disagree with the cell. The equality test in the setter needs
         ///     the two to be equal before it can discard a write. Only the binding thread
         ///     reads and writes this field, for the cause that applies to the cached
@@ -136,9 +150,9 @@ internal static partial class BindableCoreExtensionMethods
         ///     setter sent each write. A discard cannot take the count back. A scheduler
         ///     that keeps its contract runs the post after the discard, and that refresh
         ///     takes the count back a second time. This field changes only when a refresh
-        ///     samples, thus the next refresh corrects it with each scheduler.
+        ///     reads the cell, thus the next refresh corrects it with each scheduler.
         /// </remarks>
-        private long postsAtLastSample;
+        private int postsAtLastSample;
 
         /// <param name="cell">The authoritative value shown to the view.</param>
         /// <param name="write">
@@ -176,6 +190,9 @@ internal static partial class BindableCoreExtensionMethods
 
             // ReSharper disable once NullableWarningSuppressionIsUsed - As above.
             this.lastNotifiedValue = default!;
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read while latestUpdate is null.
+            this.latestUpdateValue = default!;
             this.refreshFromCell = this.RefreshFromCell;
 
             // The attachment of the listener puts this object into the graph before the
@@ -342,18 +359,35 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     This method discards the value of the update and samples the cell. An
-        ///     update carries the value that the cell held at the firing, and this method
-        ///     runs after that, on the binding thread. The setter can write the cached
-        ///     value in that interval, and a captured value can put a previous value on
-        ///     the screen and not a newer one. A sample gets the value that is correct
-        ///     now.
+        ///     Keeps the value of the update with the outcome of its transaction, and
+        ///     posts the refresh.
         /// </summary>
-        /// <param name="newValue">Ignored. See the summary.</param>
-        // ReSharper disable once UnusedParameter.Local - Required by the handler signature.
+        /// <remarks>
+        ///     <para>
+        ///         Each change of the cell is an update. Thus, where the transaction of the
+        ///         newest update committed, the cell holds the value of that update. The
+        ///         refresh then uses that value, and opens no transaction for a sample.
+        ///         In each other condition, the refresh samples the cell, as before.
+        ///     </para>
+        ///     <para>
+        ///         This object keeps only the newest update, and no refresh carries a value
+        ///         of its own. The setter can write the cached value after an update. A
+        ///         write that the graph accepts or changes is a newer update. A write that
+        ///         the graph refuses leaves the cell at the value of the newest update.
+        ///         Thus, the refresh never puts a previous value on the screen.
+        ///     </para>
+        /// </remarks>
+        /// <param name="newValue">The value that the cell has after this update.</param>
         private void OnSourceChanged(T newValue)
         {
-            Volatile.Write(location: ref this.latestUpdate, value: TransactionInternal.CurrentOutcome());
+            TransactionOutcome outcome = TransactionInternal.CurrentOutcome();
+
+            // The clear comes first, and it is a full fence. A reader that finds one outcome before
+            // and after its read of the value then read the value of that outcome. A cell updates
+            // one time in a transaction, and only one transaction runs at a time.
+            Interlocked.Exchange(location1: ref this.latestUpdate, value: null);
+            this.latestUpdateValue = newValue;
+            Volatile.Write(location: ref this.latestUpdate, value: outcome);
             this.ScheduleRefreshFromCell();
         }
 
@@ -363,39 +397,32 @@ internal static partial class BindableCoreExtensionMethods
         /// <remarks>
         ///     <para>
         ///         Each path that can make the cache disagree with the cell ends here.
-        ///         This method samples and carries no value, thus the sequence of these
-        ///         operations does not change the result. Each one of them gives the same
-        ///         answer when it is last. This makes the queue safe, and you do not have
-        ///         to know how a write and the update that it makes come together.
+        ///         The refresh reads the value of the cell when it runs, and carries no
+        ///         value, thus the sequence of these operations does not change the
+        ///         result. Each one of them gives the same answer when it is last. This
+        ///         makes the queue safe, and you do not have to know how a write and the
+        ///         update that it makes come together.
         ///     </para>
         ///     <para>
-        ///         The sample has a cost, and you must know that cost before you remove
-        ///         it.
-        ///         Posted work runs after the transaction that sends closes. Thus, there
-        ///         is no transaction to join and this method opens one. That measured 45ns
-        ///         on .NET 8 and 62ns on .NET Framework, which is the cost of an empty
-        ///         transaction on those platforms. The cost is the transaction and not the
-        ///         sample. One complete update to a two-way value costs 492ns and 696ns,
-        ///         thus the sample is approximately one tenth. A one-way value makes no
-        ///         sample and pays none of this cost.
-        ///     </para>
-        ///     <para>
-        ///         This does make an update take the transaction lock of the process two
-        ///         times and not one time: one time to send, and one more time to sample.
-        ///         That is a delay when threads compete for the lock, and not a cost in
-        ///         throughput. Thus, do not change this unless a measurement tells you
-        ///         differently. See BindableRefreshBenchmarks in SodaFlow.Benchmarks.
+        ///         The refresh reads the value of the newest update where its transaction
+        ///         committed. See <see cref="OnSourceChanged" />. In each other condition,
+        ///         it samples the cell. Posted work runs after the transaction that sends
+        ///         closes. Thus, a sample has no transaction to join, and it opens one.
+        ///         On .NET 10, that sample cost 112 bytes and about one tenth of the time
+        ///         of a complete update. It also takes the lock of the process a second
+        ///         time. The usual refresh comes after a committed update and pays none of
+        ///         this. See BindableRefreshBenchmarks in SodaFlow.Benchmarks.
         ///     </para>
         ///     <para>
         ///         This method posts only when no refresh is in the queue. The refresh
-        ///         operations in the queue give the same result, because they all sample
+        ///         operations in the queue give the same result, because they all read
         ///         the same stable cell, thus one is sufficient. The flag is not what the
         ///         setter reads. The setter compares <see cref="refreshPosts" /> with
         ///         <see cref="postsAtLastSample" />. That tells it if the cache can disagree
         ///         with the cell, and not if a post is in the queue. The flag is
         ///         set with the post and cleared when the refresh starts, before the
-        ///         sample, and the two are full fences. Thus, a cause that finds the flag
-        ///         set comes before the sample of the refresh in the queue. A cause after
+        ///         read of the cell, and the two are full fences. Thus, a cause that finds
+        ///         the flag set comes before that read in the queued refresh. A cause after
         ///         the clear posts again. A refresh that starts while the transaction
         ///         of the newest update is open on its own thread posts again after that
         ///         transaction releases the lock, also when that transaction fails. A
@@ -413,14 +440,10 @@ internal static partial class BindableCoreExtensionMethods
             // This counts before the post and not in it. Thus, a setter that runs between the
             // two sees that the refresh is in the queue.
             //
-            // The setter compares the count only for equality, thus a wrap does no harm before
-            // 2^64 posts. No process gets to long.MaxValue, thus the count fails as each other
-            // count of the library. Interlocked.Increment has no checked form. The count starts at
-            // zero and only increases, thus a negative result shows that this call wrapped it.
-            if (Interlocked.Increment(ref this.refreshPosts) < 0)
-            {
-                throw new OverflowException();
-            }
+            // The setter compares the count only for equality, thus a wrap does no harm. A false
+            // equality needs 2^32 posts with no read of the cell between them. A post waits until
+            // the refresh or the discard of the post before it, thus that does not occur in use.
+            Interlocked.Increment(ref this.refreshPosts);
 
             TransactionInternal? transaction = TransactionInternal.GetCurrentTransaction();
 
@@ -474,25 +497,37 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
+            // The read comes after the clear of the flag, and the clear is a full fence. A post
+            // after the read finds the flag clear, thus it posts a refresh that comes after this
+            // one. An update writes its value before it counts its post. Thus, the read of the value
+            // below covers each post that this count includes.
+            int posts = Volatile.Read(ref this.refreshPosts);
+            TransactionOutcome? outcome = Volatile.Read(ref this.latestUpdate);
+            T updateValue = this.latestUpdateValue;
+            Thread.MemoryBarrier();
+
+            // An update wrote the value during the read. That update posts a refresh after this one,
+            // because this refresh cleared the flag. This one samples, which is correct in each case.
+            if (!ReferenceEquals(objA: outcome, objB: Volatile.Read(ref this.latestUpdate)))
+            {
+                outcome = null;
+            }
+
             // See OneWayBindableValue.Refresh for the cause, for the wait in the transaction, and for
             // the post after the release of the lock.
-            if (Volatile.Read(ref this.latestUpdate) is { Known: false }
-                && TransactionInternal.GetCurrentTransaction() != null)
+            if (outcome is { Known: false } && TransactionInternal.GetCurrentTransaction() != null)
             {
                 TransactionInternal.AfterReleaseImpl(this.ScheduleRefreshFromCell);
 
                 return;
             }
 
-            // The read comes after the clear of the flag, and the clear is a full fence. A post
-            // after the read finds the flag clear, thus it posts a refresh that comes after this
-            // one. A post before the read comes before the sample below, thus the sample covers
-            // it.
-            long posts = Volatile.Read(ref this.refreshPosts);
-
             this.ResolveInitialValue();
 
-            T authoritative = this.Cell.SampleImpl();
+            // Only a committed update gives the value of the cell. Before the first update, after
+            // a failed transaction, and while the transaction of an update is open on a different
+            // thread, the sample gives it. That sample waits for the open transaction.
+            T authoritative = outcome is { Committed: true } ? updateValue : this.Cell.SampleImpl();
 
             // Two values can be behind the cell, and each one is a cause to announce.
             // Thus, there is no work only when the two agree with the cell.

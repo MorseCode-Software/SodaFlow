@@ -620,8 +620,13 @@ The [Data binding](docs/docs/bindable.md) page gives what a user binds and how. 
 they do.
 
 A two-way setter updates its cached value at once, because a setter that waited for a round trip through the graph
-would fight the caret of the user. After the graph settles, a reconciliation pass samples the cell and corrects the
+would fight the caret of the user. After the graph settles, a reconciliation pass reads the cell and corrects the
 cached value if the graph changed or rejected the write.
+
+That pass reads the value of the newest update when the transaction of that update committed. Each change of a cell is
+an update, thus that value is the value of the cell. Before the first update, after a failed transaction, and while an
+update of another thread is still open, the pass samples the cell. A sample opens a transaction, because posted work
+runs after the transaction of the send closes. `TwoWayNewestUpdateTests` holds each of these cases.
 
 A two-way setter posts an exception from the graph to the binding scheduler rather than throw it. The caller of the
 setter is the binding engine, and binding engines catch what a setter throws. Avalonia turns it into a validation
