@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
 
@@ -80,8 +79,8 @@ public sealed class AsyncValue<T> : IEquatable<AsyncValue<T>>
 
         return this.isLoading
             ? onLoading(this.value)
-            : this.exception is { } error
-                ? onFailed(error)
+            : this.exception is not null
+                ? onFailed(this.exception)
                 : this.value.Match(
                     onSome: onLoaded,
                     onNone: static () => throw new InvalidOperationException("A loaded state has a value."));
@@ -136,6 +135,29 @@ public sealed class AsyncValue<T> : IEquatable<AsyncValue<T>>
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is AsyncValue<T> other && this.Equals(other);
+
+    /// <summary>
+    ///     Gives true when two states are the same case with equal values.
+    /// </summary>
+    /// <param name="x">The first state.</param>
+    /// <param name="y">The second state.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the two are equal, or if the two are null.
+    ///     Otherwise, <see langword="false" />.
+    /// </returns>
+    public static bool operator ==(AsyncValue<T>? x, AsyncValue<T>? y) => x?.Equals(y) ?? y is null;
+
+    /// <summary>
+    ///     Gives true when two states are different. This negates
+    ///     <see cref="op_Equality" />.
+    /// </summary>
+    /// <param name="x">The first state.</param>
+    /// <param name="y">The second state.</param>
+    /// <returns>
+    ///     <see langword="true" /> if the two are different. Otherwise,
+    ///     <see langword="false" />.
+    /// </returns>
+    public static bool operator !=(AsyncValue<T>? x, AsyncValue<T>? y) => !(x == y);
 
     /// <inheritdoc />
     public override int GetHashCode()

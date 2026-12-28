@@ -50,7 +50,7 @@ public sealed class MapAsyncOfACellTests
     [Test]
     public async Task NoReaderFindsAnInputWithTheAnswerToADifferentInput()
     {
-        CellSink<string> inputCellSink = Cell.CreateSink("");
+        CellSink<string> inputCellSink = Cell.CreateSink(string.Empty);
         Gates gates = new();
 
         using AsyncCell<int> found =
@@ -62,7 +62,7 @@ public sealed class MapAsyncOfACellTests
             inputCellSink.Lift(cell2: found.ValueCell, f: static (input, state) => $"{input}: {Text(state)}")
                 .Listen(pairs.Enqueue);
 
-        gates.Release(input: "", result: 0);
+        gates.Release(input: string.Empty, result: 0);
         TestUtil.WaitUntil(() => pairs.Count == 2);
         inputCellSink.Send("paris");
         inputCellSink.Send("lyon");
@@ -123,7 +123,9 @@ public sealed class MapAsyncOfACellTests
             gates.Release(input: "b", result: 2);
             TestUtil.WaitUntil(() => pairs.Contains("b: loaded 2"));
 
-            await Assert.That(pairs.Where(static pair => pair.StartsWith("b: failed", StringComparison.Ordinal)))
+            await Assert.That(
+                    pairs.Where(static pair =>
+                        pair.StartsWith(value: "b: failed", comparisonType: StringComparison.Ordinal)))
                 .IsEmpty();
         }
     }
@@ -305,11 +307,18 @@ public sealed class MapAsyncOfACellTests
             {
                 await Assert.That(states[i].Equals(same[j])).IsEqualTo(i == j);
                 await Assert.That(states[i].Equals((object)same[j])).IsEqualTo(i == j);
+                await Assert.That(states[i] == same[j]).IsEqualTo(i == j);
+                await Assert.That(states[i] != same[j]).IsEqualTo(i != j);
             }
         }
 
         await Assert.That(states[2].GetHashCode()).IsEqualTo(same[2].GetHashCode());
         await Assert.That(states[0].Equals(null)).IsFalse();
+
+        AsyncValue<string>? none = null;
+        await Assert.That(states[0] == none).IsFalse();
+        await Assert.That(none == states[0]).IsFalse();
+        await Assert.That(none == null).IsTrue();
 
         await Assert.That(states.Take(5).Select(static state => state.ToString()))
             .IsEquivalentTo(
