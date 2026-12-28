@@ -141,6 +141,7 @@ public sealed class ModalDialogTests
         using IListener secondListener =
             valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => handled.Add($"b {v}"));
 
+        // ReSharper disable once AccessToDisposedClosure - The context runs the handler before the disposal.
         openValue.PropertyChanged += (_, _) => context.ShowDialog(
             openValue.Value == 1 ? static () => { } : () => valueCellSink.Send(3),
             static () => { });
@@ -340,6 +341,83 @@ public sealed class ModalDialogTests
 
         await Assert.That(textCellSink.Sample()).IsEqualTo("typed");
         await Assert.That(textValue.Value).IsEqualTo("typed");
+    }
+
+    // Two schedulers on one thread, each with its own context. The context of a job is then not that of
+    // the job before it, but it is no copy that WPF made for the job.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ATextTypedInADialogReachesTheGraphWhenTheSchedulersOfAThreadHaveDifferentContexts(
+        bool jobsHaveAForeignContext)
+    {
+        DialogContext context = new(ContextCopies.None)
+        {
+            ContextOfJobs = jobsHaveAForeignContext ? new SynchronizationContext() : null
+        };
+
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        DialogContext otherContext = new(ContextCopies.None);
+        SynchronizationContextBindingScheduler otherScheduler = new(otherContext);
+
+        await Assert.That(TypesInADialog(context: context, scheduler: scheduler, runBefore: RunAnOtherJob))
+            .IsEqualTo("typed");
+
+        return;
+
+        void RunAnOtherJob() => RunOneJob(context: otherContext, scheduler: otherScheduler);
+    }
+
+    // An application can make WPF use one copy for all jobs. The first job of the thread cannot know that.
+    [Test]
+    public async Task ATextTypedInADialogOfTheFirstJobOfAThreadReachesTheGraph()
+    {
+        string? text = null;
+
+        Thread thread = new(() =>
+        {
+            DialogContext context = new(ContextCopies.OneForAll);
+
+            text = TypesInADialog(
+                context: context,
+                scheduler: new SynchronizationContextBindingScheduler(context),
+                runBefore: static () => { });
+        });
+
+        thread.Start();
+        thread.Join();
+
+        await Assert.That(text).IsEqualTo("typed");
+    }
+
+    // The refresh before the posted action in the same job ended. The write of the action is not an answer
+    // to it, although the update of the text is behind the action.
+    [Test]
+    public async Task AWriteOfAPostedActionBehindARefreshReachesTheGraph()
+    {
+        DialogContext context = new(ContextCopies.OneForEach);
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        StreamSink<string> editsStreamSink = Stream.CreateSink<string>();
+        List<string> edits = [];
+
+        using IListener editsListener = editsStreamSink.Listen(edits.Add);
+        using IOneWayBindableValue<int> value = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        // Each map ranks the update one step lower, thus the refresh of the text comes last in the job.
+        using ITwoWayBindableValue<string> textValue = valueCellSink.Map(static v => v + 1)
+            .Map(static v => $"text {v}")
+            .ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+
+        // ReSharper disable once AccessToDisposedClosure - The context runs the action before the disposal.
+        using IListener postingListener =
+            valueCellSink.Updates().Listen(_ => scheduler.Post(() => textValue.Value = "action"));
+
+        RunOneJob(context: context, scheduler: scheduler);
+        valueCellSink.Send(1);
+        context.RunAll();
+
+        await Assert.That(edits).IsEquivalentTo(["action"]);
     }
 
     // A handler of ListenOn that runs in the dialog is not a refresh, although one is on the stack.
@@ -567,6 +645,31 @@ public sealed class ModalDialogTests
         await Assert.That(order).IsEquivalentTo(["first 1", "second 1"]);
     }
 
+    // The update comes in the only input, which also writes the text and closes the dialog. Gives the text
+    // of the graph.
+    private static string TypesInADialog(DialogContext context, IBindingScheduler scheduler, Action runBefore)
+    {
+        CellSink<bool> openCellSink = Cell.CreateSink(false);
+        CellSink<string> textCellSink = Cell.CreateSink("old");
+
+        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        openValue.PropertyChanged += (_, _) => context.ShowDialog(() =>
+        {
+            textCellSink.Send("new");
+
+            // ReSharper disable once AccessToDisposedClosure - The context runs this before the disposal.
+            textValue.Value = "typed";
+        });
+
+        runBefore();
+        openCellSink.Send(true);
+        context.RunAll();
+
+        return textCellSink.Sample();
+    }
+
     // The scheduler compares the context of a job with that of the job before it.
     private static void RunOneJob(DialogContext context, IBindingScheduler scheduler)
     {
@@ -600,6 +703,9 @@ public sealed class ModalDialogTests
 
         /// <summary>While this is true, each post throws.</summary>
         internal bool Refuses { get; set; }
+
+        /// <summary>The current context of each job and dialog, where it is not a copy.</summary>
+        internal SynchronizationContext? ContextOfJobs { get; init; }
 
         /// <summary>The first input of a dialog comes before each job that waits.</summary>
         internal bool InputsComeFirst { get; init; }
@@ -649,7 +755,9 @@ public sealed class ModalDialogTests
             SynchronizationContext? outer = Current;
 
             SetSynchronizationContext(
-                this.copies == ContextCopies.OneForEach ? new DialogContext(this) : this.oneCopy ?? this);
+                this.copies == ContextCopies.OneForEach
+                    ? new DialogContext(this)
+                    : this.oneCopy ?? this.ContextOfJobs ?? this);
 
             try
             {
