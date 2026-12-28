@@ -29,13 +29,6 @@ DeferredChainLimitException where its send caused a second send after the transa
 PropertyChanged handler with BindingScheduler.Immediate. Such an operation now starts on the thread pool some levels
 before the limit. (#583)
 
-Fixed: while one long transaction ran, each operation of MapAsync or ListenAsync that ended held a thread of the thread
-pool until that transaction ended. With as many ends as threads, no other work of the process ran. Now one thread at
-most waits with these ends, and the other ends wait in a line and hold no thread. Thus, a call that completes the task
-of an operation, such as TaskCompletionSource.SetResult, can return before the result is on the results stream. An
-operation that ends before its first await gives its result before Send returns, as before, unless an earlier result of
-the same pipeline waits. (#604)
-
 Corrected: the reference page of AsyncMapStatus.Dispose said that a Queued item leaves at its promotion. With
 cancelOnDispose, it leaves immediately after the transaction of the disposal. (#576)
 

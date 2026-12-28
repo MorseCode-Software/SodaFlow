@@ -54,7 +54,8 @@ that sends only before its first await. Suppress the rule there with a pragma an
 
 Added: a code fix for the compiler's CS0618 on a member of SodaFlow that a release renamed. It puts in the new name, and
 a fix of all renames each use in a document. It covers MatchAsyncVoid of SodaFlow.Functional, which is now
-MatchVoidAsync. (#601)
+MatchVoidAsync. It also puts in IsRunningCell, ItemsCell, UnorderedFold, and UnorderedFoldByIdentity where a call uses a
+name that this release marks obsolete. (#601, #620)
 
 Added: Transaction.Run also takes a block that returns nothing. Before, that call did not compile, and the code had to
 call RunVoid. RunVoid does not change. (#618)

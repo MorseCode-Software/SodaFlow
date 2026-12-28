@@ -1,4 +1,4 @@
-4.2.0
+4.1.2
 
 Fixed: TryParseDefinedEnum gives no value for a list of members. "Monday,Tuesday".TryParseDefinedEnum<DayOfWeek>() gave
 Wednesday, because Enum.TryParse reads the comma as a separator and combines the values of the two names. TryParseEnum

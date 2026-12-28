@@ -4,7 +4,7 @@ Requires SodaFlow.Collections.Core 3.2.0 or later and SodaFlow.FSharp 6.x, which
 orderedFoldByIdentity, countCell, and the set edits call members that SodaFlow.Collections.Core 3.2.0 adds.
 
 Added: unorderedFold and unorderedFoldByIdentity. They are the new names of fold and foldByIdentity, and give the same
-cells. fold and foldByIdentity still work. Use the new names. (#519)
+cells. (#519)
 
 Added: orderedFold and orderedFoldByIdentity. They combine the values of the items of a view in the order of the view,
 with one function that must be associative and need not be commutative. (#549)
@@ -17,7 +17,8 @@ setAllEditWith, fromSetsWith, and fromSnapshotsWith. (#570)
 Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
 SodaFlow.Collections.Core. (#571)
 
-Obsolete: fold and foldByIdentity. Use unorderedFold and unorderedFoldByIdentity, which give the same cells. (#599)
+Obsolete: fold and foldByIdentity. Use unorderedFold and unorderedFoldByIdentity, which give the same cells. The next
+major version removes the old names. (#599)
 
 3.1.1
 

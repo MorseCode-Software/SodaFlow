@@ -1,4 +1,4 @@
-5.2.0
+5.1.3
 
 Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
 

@@ -28,8 +28,10 @@ the transaction commits. Each later read of that cell throws the same exception.
 Fixed: where the caller catches the throw of a loop block and the transaction goes on, a Gate, AccumLazy, Lift, Apply,
 or SwitchC that the block built no longer fails that transaction. (#531)
 
-Fixed: a Lift, Merge, SnapshotLatest, or Apply that reads a loop of a failed loop block threw and caught an exception at
-each later firing of its inputs. It now stops its inputs after the first such read. (#531)
+Fixed: after a loop block throws, a Lift, a Lift of a list, Merge, a Merge of a list, SnapshotLatest, or Apply that the
+block built stayed linked to its inputs. On 6.1.2, a later send into an input no longer throws, but each such send still
+ran the operator again, and its read of the loop threw and was caught inside the library. Now the operator stops its
+inputs after the first such read, as an operator of one input does, and gives no value after that. (#531)
 
 Fixed: a Listen or ListenOn call whose handler or post function threw at the current value left its link in the graph
 until a garbage collection. Each later send then ran the handler again and failed, for every other listener too. The
