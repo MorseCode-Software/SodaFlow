@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using SodaFlow.Analyzers.CodeFixes;
 using SodaFlow.Async;
+using SodaFlow.Collections;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -26,7 +27,9 @@ internal sealed class ObsoleteRenameCodeFixTests
         typeof(CellExtensionMethods).Assembly,
         typeof(Unit).Assembly,
         typeof(AsyncMapStatus).Assembly,
-        typeof(AsyncStreamExtensions).Assembly
+        typeof(AsyncStreamExtensions).Assembly,
+        typeof(ReactiveCollection<,,>).Assembly,
+        typeof(CollectionFoldExtensionMethods).Assembly
     ];
 
     [Test]
@@ -160,6 +163,40 @@ internal sealed class ObsoleteRenameCodeFixTests
     }
 
     [Test]
+    public async Task ARemovedExtensionMethodBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using SodaFlow;
+            using SodaFlow.Collections;
+
+            public static class Sample
+            {
+                public static Cell<int> Run(ReactiveCollection<int, int, int> items) =>
+                    items.Fold(
+                        select: static (_, state) => state,
+                        zero: 0,
+                        add: static (a, b) => a + b,
+                        subtract: static (a, b) => a - b);
+
+                public static Cell<int> Count(ReactiveCollection<int, int, int> items) =>
+                    items.FoldByIdentity(
+                        select: static _ => 1,
+                        zero: 0,
+                        add: static (a, b) => a + b,
+                        subtract: static (a, b) => a - b);
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title))
+            .IsEquivalentTo(["Use UnorderedFold", "Use UnorderedFoldByIdentity"]);
+
+        await Assert.That(offers[0].Result).Contains("items.UnorderedFold(\n");
+        await Assert.That(offers[1].Result).Contains("items.UnorderedFoldByIdentity(\n");
+    }
+
+    [Test]
     public async Task ARemovedNameOfAnInterfaceBecomesTheNewName()
     {
         IReadOnlyList<CodeFixHarness.Offer> offers =
@@ -230,7 +267,7 @@ internal sealed class ObsoleteRenameCodeFixTests
         ];
 
         await Assert.That(wrong).IsEmpty();
-        await Assert.That(MemberRenames.All.Count).IsEqualTo(23);
+        await Assert.That(MemberRenames.All.Count).IsEqualTo(25);
     }
 
     // The type of the row is in the libraries, its old member is obsolete or no longer there, and

@@ -1083,7 +1083,8 @@ write. F# gets FS0044, and no fix.
 
 When the major release removes the old name, a use of it gives CS1061, and the same row answers it: the fix reads the
 type before the dot, and looks for the row on that type, its base types, and its interfaces. A member of an interface
-can have no obsolete form, so its rename has only this row.
+can have no obsolete form, so its rename has only this row. The row of an extension method names its static class,
+and the fix renames a call only where an extension method of the new name applies to the type before the dot.
 
 A parameter cannot keep an obsolete name, because two overloads cannot differ only in the names of their parameters.
 A caller that names the argument gets CS1739, or CS1503 or CS0411 where another overload still has the old name. Add a
