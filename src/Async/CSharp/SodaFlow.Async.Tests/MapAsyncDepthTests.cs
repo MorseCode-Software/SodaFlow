@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -566,7 +566,7 @@ public sealed class MapAsyncDepthTests
                             return factory.FromValue(0);
                         }
 
-                        int below = await self[0].Execute(n - 1);
+                        int below = await self[0].Execute(value: n - 1, token: CancellationToken.None);
 
                         return factory.FromValue(below + 1);
                     },
