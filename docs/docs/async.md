@@ -157,6 +157,54 @@ The first operation starts right after the transaction that makes the `AsyncCell
 Use a stream and a strategy instead when every input matters, such as a save, or when you need the
 work in flight as `ItemsCell` or a cancellation stream.
 
+## Progress and partial answers
+
+Give `MapAsync` an operation with an `IProgress<TProgress>` between its input and its token, and the
+pipeline has a `ProgressStream` as well. It gives each value that an operation reports, with the
+`Input` that the value is about:
+
+# [C#](#tab/csharp)
+
+```csharp
+AsyncPipeline<Uri, int, byte[]> downloads = addressesStream.MapAsync(
+    handleException: ReportUnhandled,
+    operation: async (Uri address, IProgress<int> percent, CancellationToken token) =>
+        await DownloadAsync(address, percent, token),
+    strategy: AsyncConcurrencyStrategy.SwitchLatest());
+
+Cell<int> percentCell = downloads.ProgressStream.Map(static progress => progress.Value).Hold(0);
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let downloads =
+    addressesStream
+    |> mapAsyncWithProgressS
+        reportUnhandled
+        (fun (address: Uri) (percent: IProgress<int>) token -> downloadAsync address percent token)
+        (switchLatestStrategy ())
+
+let percentCell = downloads.ProgressStream |> mapS (fun progress -> progress.Value) |> holdS 0
+```
+
+---
+
+In C#, write the types of the parameters, as here. The compiler cannot infer the type of the progress
+from a method group or from a lambda without them.
+
+Do not send progress to a sink of your own from an operation: after a new input replaces that
+operation, its last reports can still arrive, and the bar of the new download jumps to the old one.
+`ProgressStream` gives nothing from an item that ended or that was canceled or replaced, also when its
+operation goes on reporting.
+
+An answer that comes in parts, such as a page at a time, is progress too: report each part, and fold
+`ProgressStream` with `Accum`. A listener that throws while a report goes out does not fail the
+operation: `handleException` gets that exception.
+
+In F#, `mapAsyncByInputWithProgressS` is for a strategy that reads the input, and
+`mapAsyncWithProgressAndOptionsS` and `mapAsyncByInputWithProgressAndOptionsS` take the options.
+
 ## Work with no result
 
 Some work in response to a firing produces nothing for the graph: saving a document, sending a
