@@ -114,6 +114,19 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </remarks>
     public abstract Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
 
+    /// <summary>
+    ///     The operations of the last change that moved a key of this collection.
+    ///     The node of <see cref="KeysCell" /> records them, thus they belong to the
+    ///     update of that cell in the same transaction.
+    /// </summary>
+    /// <remarks>
+    ///     A projection reads them at each update of <see cref="KeysCell" />, and a
+    ///     state edit then costs it nothing. A projection that listens to
+    ///     <see cref="KeyChangesStream" /> gets each state edit also, and a second
+    ///     node on the results of the stage costs more at each state edit.
+    /// </remarks>
+    internal abstract KeyMoves<TKey> KeyMoves { get; }
+
     /// <summary>What this collection holds, at one logical version.</summary>
     public abstract Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell { get; }
 
@@ -231,7 +244,7 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
         return Create(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: CellInternal.ConstantImpl(initialItems),
+            initialItemsCell: CellInternal.ConstantImpl(initialItems),
             editStreams: editStreams);
     }
 
@@ -241,14 +254,14 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     ///     that can change the collection.
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
-    /// <param name="initialItems">
+    /// <param name="initialItemsCell">
     ///     The cell of initial contents. The collection starts from its committed value.
     /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="keySelector" />, <paramref name="initialItems" />, or
-    ///     <paramref name="editStreams" /> is null.
+    ///     <paramref name="keySelector" />, <paramref name="initialItemsCell" />,
+    ///     or <paramref name="editStreams" /> is null.
     /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
@@ -258,17 +271,17 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </remarks>
     public static ReactiveCollection<TKey, TIdentity, TState> Create(
         Func<TIdentity, TKey> keySelector,
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItemsCell,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
     {
         ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
-        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: initialItemsCell, paramName: nameof(initialItemsCell));
         ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
 
         return Create(
             keySelector: keySelector,
             keyEqualityComparer: EqualityComparer<TKey>.Default,
-            initialItems: initialItems,
+            initialItemsCell: initialItemsCell,
             editStreams: editStreams);
     }
 
@@ -279,14 +292,15 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     /// </summary>
     /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">
+    /// <param name="initialItemsCell">
     ///     The cell of initial contents. The collection starts from its committed value.
     /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="keySelector" />, <paramref name="keyEqualityComparer" />,
-    ///     <paramref name="initialItems" />, or <paramref name="editStreams" /> is null.
+    ///     <paramref name="initialItemsCell" />, or <paramref name="editStreams" />
+    ///     is null.
     /// </exception>
     /// <remarks>
     ///     Use the lifting factories of
@@ -297,18 +311,18 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public static ReactiveCollection<TKey, TIdentity, TState> Create(
         Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItemsCell,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
     {
         ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
         ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
-        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: initialItemsCell, paramName: nameof(initialItemsCell));
         ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
 
         return RootCollection<TKey, TIdentity, TState>.CreateImpl(
             keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
-            initialItemsCell: initialItems,
+            initialItemsCell: initialItemsCell,
             editStreams: editStreams);
     }
 
@@ -570,6 +584,32 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     }
 }
 
+/// <summary>
+///     The operations of the last change of a stage that moved a key, as the node
+///     of its keys recorded them.
+/// </summary>
+/// <remarks>
+///     A transaction writes this before the update of the keys in the same
+///     transaction, and no other transaction runs between the two. It keeps the
+///     operations and not the change, thus it keeps no snapshot of the store.
+/// </remarks>
+/// <typeparam name="TKey">The type of the keys.</typeparam>
+internal sealed class KeyMoves<TKey>
+    where TKey : notnull
+{
+    /// <summary>The operations of the change, in sequence. Empty on a reset.</summary>
+    internal IReadOnlyList<ViewOperation<TKey>> Operations { get; private set; } = [];
+
+    /// <summary>Whether the change was a reset. Then read the keys of the update.</summary>
+    internal bool IsReset { get; private set; }
+
+    internal void Record(IReadOnlyList<ViewOperation<TKey>> operations, bool isReset)
+    {
+        this.Operations = operations;
+        this.IsReset = isReset;
+    }
+}
+
 // This is a second class beside ReactiveCollection<TKey, TIdentity, TState>
 // and not more overloads on that class, because a static method cannot add a
 // constraint to the type parameters of its own class. The shape is the shape
@@ -664,26 +704,27 @@ public static class ReactiveCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
-    /// <param name="initialItems">
+    /// <param name="initialItemsCell">
     ///     The cell of initial contents. The collection starts from its committed value.
     /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="initialItems" /> or <paramref name="editStreams" /> is null.
+    ///     <paramref name="initialItemsCell" /> or <paramref name="editStreams" />
+    ///     is null.
     /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItemsCell,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey>
     {
-        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: initialItemsCell, paramName: nameof(initialItemsCell));
         ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
 
         return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
-            initialItems: initialItems,
+            initialItemsCell: initialItemsCell,
             editStreams: editStreams);
     }
 
@@ -696,30 +737,31 @@ public static class ReactiveCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
-    /// <param name="initialItems">
+    /// <param name="initialItemsCell">
     ///     The cell of initial contents. The collection starts from its committed value.
     /// </param>
     /// <param name="editStreams">Each stream that edits the collection.</param>
     /// <returns>The collection.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="keyEqualityComparer" />, <paramref name="initialItems" />, or
-    ///     <paramref name="editStreams" /> is null.
+    ///     <paramref name="keyEqualityComparer" />,
+    ///     <paramref name="initialItemsCell" />, or <paramref name="editStreams" />
+    ///     is null.
     /// </exception>
     public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
         IEqualityComparer<TKey> keyEqualityComparer,
-        Cell<IEnumerable<Item<TIdentity, TState>>> initialItems,
+        Cell<IEnumerable<Item<TIdentity, TState>>> initialItemsCell,
         params Stream<CollectionEdit<TKey, TIdentity, TState>>[] editStreams)
         where TKey : notnull
         where TIdentity : IIdentity<TKey>
     {
         ThrowHelper.ThrowIfNull(argument: keyEqualityComparer, paramName: nameof(keyEqualityComparer));
-        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: initialItemsCell, paramName: nameof(initialItemsCell));
         ThrowHelper.ThrowIfNull(argument: editStreams, paramName: nameof(editStreams));
 
         return ReactiveCollection<TKey, TIdentity, TState>.Create(
             keySelector: static identity => identity.Key,
             keyEqualityComparer: keyEqualityComparer,
-            initialItems: initialItems,
+            initialItemsCell: initialItemsCell,
             editStreams: editStreams);
     }
 }

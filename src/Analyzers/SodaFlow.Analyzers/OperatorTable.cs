@@ -383,6 +383,17 @@ internal static class OperatorTable
             "KeysCell",
             "ShapeCell",
             "SnapshotCell",
+            // The stream of a list that SodaFlow keeps, as the result of Map. It has the state of the list,
+            // as ItemsCell has.
+            "ListChangesStream",
+            // The parts of a change of such a list, and of one of its operations. Each is data that holds
+            // what the list gave it. ApplyTo writes the change into a list of the caller, and reads no cell.
+            // Count, Index, IsReset, Item, and Operations are above.
+            "ApplyTo",
+            "Kind",
+            "OldIndex",
+            "OldItem",
+            "ResetItems",
             // The cell of a bindable, and the members of a bindable action, which CreateBindableAction
             // gives their own state. An event of a bindable keeps its handler and reads no cell. The
             // walk reads the handler after the transaction, where the bindable raises the event.
@@ -425,8 +436,8 @@ internal static class OperatorTable
             "IsActive",
             "OnStart",
             // A clock and its timers. Each member gives the time, moves it, or keeps a callback for a
-            // time. A timer sends into a sink, and reads no cell. Time is the behavior of the clock,
-            // which no loop gives a state. RunTimersTo of a clock of the library base runs each
+            // time. A timer sends into a sink, and reads no cell. TimeBehavior is the behavior of the
+            // clock, which no loop gives a state. RunTimersTo of a clock of the library base runs each
             // callback that is due, and the walk follows that callback.
             "Cancel",
             "Now",
@@ -434,7 +445,7 @@ internal static class OperatorTable
             "SetTimer",
             "Start",
             "Stop",
-            "Time",
+            "TimeBehavior",
             // The scheduler of the binding thread. It holds no value of the graph.
             "Capture",
             "CheckAccess",
@@ -450,8 +461,8 @@ internal static class OperatorTable
             "ListenAsync",
             "Construct",
             "FromValue",
-            "IsRunning",
-            "Items",
+            "IsRunningCell",
+            "ItemsCell",
             "Parallel",
             "Queue",
             "QueuePerGroup",

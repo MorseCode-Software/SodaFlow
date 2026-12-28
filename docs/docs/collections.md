@@ -316,9 +316,13 @@ be able to move a key.
   performance, debounce a predicate that a keystroke drives, and do not drive a filter from
   something that changes every frame. When a predicate changes about as often as the data does,
   derive the view with a `Lift` over the snapshot rather than with a `Filter`, for performance.
-- A reorder inside the window of a `Take` reports as removes and inserts from the first position
-  that differs, not as moves. The `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays
-  in the window with the same item do not fire.
+- A `Take` or a `Slice` reports only the keys that enter its window, as inserts, the keys that
+  leave it, as removes, and the keys that an edit moved inside it, as moves. A key that only shifts
+  because another key entered or left gets no operation: the insert or remove before it already
+  changes its index. A list that applies the operations in order has the window, and it keeps the
+  row of each key that stays. An edit that does not reach the window reports nothing. The
+  `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays in the window with the same item
+  do not fire.
 - `Filter` after `Take` filters the window, so it yields at most `limit` items. That is what
   the chain says; write `Filter` before `Take` if you meant the other thing. Where the meaning
   allows, put a `Filter` before a `Take` or a `Slice`, for performance.
@@ -338,7 +342,7 @@ MappedItems<IAccountRowViewModel> rows = page.Map(
 
 Build each row's bindings from `StateCell` and `IdentityCell` *inside* the projection and every row
 follows its own item — so an edit to one account moves that row and leaves the list, and the other
-rows, alone. Bind to `rows.Items`; put `rows` itself in whatever the caller disposes, the way
+rows, alone. Bind to `rows.ItemsCell`; put `rows` itself in whatever the caller disposes, the way
 `MapAsync`'s status is handled.
 
 It is the end of a chain rather than a stage of one. What comes back is objects, and an object has
@@ -348,17 +352,17 @@ What it keeps is bounded. **The bound counts keys that have left**: everything c
 view is kept whatever the bound says. Departed keys go oldest first — oldest meaning longest since
 departure — so paging back and forth over the same rows gives back the same objects.
 
-`onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
-and no transaction is open. It can therefore send, and each send is a transaction of its own. A
+`onEvicted` runs after the transaction that evicted the row, when `ItemsCell` no longer holds the
+row and no transaction is open. It can therefore send, and each send is a transaction of its own. A
 dispose is the same: every row is released after the transaction of the dispose.
 
 `onEvicted` is where anything a row owns gets released, and disposing the `MappedItems` releases
 everything still held, including the rows that never left and so were never evicted. A projection
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
-dispose, the projection never runs again and `Items` goes empty in the same transaction, so a list
-that is still bound to it, such as a view that outlives its view model, shows nothing that was
+dispose, the projection never runs again and `ItemsCell` goes empty in the same transaction, so a
+list that is still bound to it, such as a view that outlives its view model, shows nothing that was
 released. A dispose from inside a callback, such as a listener or the `onEvicted` of another
-projection, empties `Items` in the transaction just after, and no other thread sees the released
+projection, empties `ItemsCell` in the transaction just after, and no other thread sees the released
 rows in between. Work that the first transaction posted before the dispose, such as the refresh of a
 binding, runs first and does see them.
 
@@ -368,11 +372,11 @@ eviction callback.
 ### Events from the rows
 
 A row often owns a stream of its own, such as the deposits a row's buttons send, and the screen
-wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `Items` give it, and keep the
-link of each row's stream while the row stays:
+wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `ItemsCell` give it, and keep
+the link of each row's stream while the row stays:
 
 ```csharp
-Stream<Deposit> deposits = rows.Items.OrElseStreams(static row => row.DepositsStream);
+Stream<Deposit> deposits = rows.ItemsCell.OrElseStreams(static row => row.DepositsStream);
 ```
 
 [Switch](switch.md#a-stream-from-each-item-of-a-collection) describes both, and their timing. F#
@@ -472,11 +476,10 @@ an item. A balance edit sends nothing, where `Fold` with the same `select` would
 count again. It is to `Fold` what `FilterByIdentity` and `SortByIdentity` are to `Filter` and
 `SortBy`.
 
-Two kinds of change still reach it without changing its value. A `Take` or `Slice` whose window a
-state edit reordered reports the keys that moved as removed and inserted again, and a view that
-resets for a new predicate or a page turn makes it read every key in the view. In both, the cell
-sends a value equal to the one it had. A reset that only reorders the view, such as a sort given a
-new order with no edit in the same transaction, does not reach it.
+One kind of change still reaches it without changing its value. A view that resets for a new
+predicate or a page turn makes it read every key in the view, and the cell then sends a value equal
+to the one it had. A reset that only reorders the view, such as a sort given a new order with no
+edit in the same transaction, does not reach it.
 
 For performance, use `Fold` rather than a `Map` of `SnapshotCell` that reads every item.
 
@@ -537,8 +540,8 @@ operations: recompute from `change.Keys`.
 
 A fold by hand over `ItemChangesStream` reads `ItemChange.IsReset` the same way: on a reset, it reads
 each key of `NewStates`, and not only `Added` and `Removed`. A view can also name one key in `Added`
-and in `Removed`, for a replacement or for a key that moves through a window. `NewStates` then has
-that key, and the fold must not count its removal.
+and in `Removed`, for a replacement. `NewStates` then has that key, and the fold must not count its
+removal.
 
 Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for performance.
 

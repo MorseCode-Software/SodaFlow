@@ -92,6 +92,9 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         this.OrderedByArrival.KeyChangesStream;
 
     /// <inheritdoc />
+    internal override KeyMoves<TKey> KeyMoves => this.OrderedByArrival.KeyMoves;
+
+    /// <inheritdoc />
     /// <remarks>
     ///     On the collection this is the full store, and it sends a value at each
     ///     change.

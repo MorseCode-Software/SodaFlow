@@ -64,7 +64,9 @@
         <Compile Include="EqualStateTests.cs"/>
         <Compile Include="FailedTransactionTests.cs"/>
         <Compile Include="KeyEqualityComparerTests.cs"/>
+        <Compile Include="MapAllocationTests.cs"/>
         <Compile Include="MapEvictionTests.cs"/>
+        <Compile Include="MapListChangeTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="OrElseStreamsTests.cs"/>
         <Compile Include="PerItemCellTests.cs"/>

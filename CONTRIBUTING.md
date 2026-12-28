@@ -45,7 +45,9 @@ at once, and fails if the analyzer got slower by the median of those runners; se
 `.github/workflows/analyzer-timing.yml`. To run the comparison on one machine locally, use
 `dotnet cake --target=Time-Analyzer --baseline=origin/main`. It takes several minutes, and its numbers are only
 meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
-close to the limit does not settle what CI will decide.
+close to the limit does not settle what CI will decide. While the tree releases a later major than the samples pin, the
+timing skips the samples workload and says so in its summary, but it still compiles the samples against their pinned
+packages, so a real compile error in them still fails it.
 
 To build the documentation site, follow [docs/README.md](docs/README.md).
 
@@ -488,7 +490,7 @@ A timer system's constructor registers a `Transaction.OnStart` hook that runs at
 process, and disposing the timer system removes the hook. Thus, a test that makes a timer system per test and does not
 dispose it makes every later transaction in the run pay for its hook.
 
-The hook moves `Time` only when the reading of the clock changes, which is what the updates of a behavior mean
+The hook moves `TimeBehavior` only when the reading of the clock changes, which is what the updates of a behavior mean
 everywhere else in the library. A real clock moves between any two transactions, so without a resolution it never gets
 the saving of an unchanged reading. With a resolution of a millisecond, only the first transaction of each millisecond
 pays for the update and the listeners on it. A resolution of zero does no arithmetic.
@@ -500,8 +502,8 @@ transaction ends, because an alarm on that thread waits for the lock of the tran
 A `Cancel` of a custom `ITimerHandle` can throw when a deadline moves. The move still commits, and the exception goes to
 the handler of the timer system, not to the code that moved the deadline.
 
-`Time` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete sequence of
-moments; see [Cells and behaviors](#cells-and-behaviors).
+`TimeBehavior` is a behavior with no `Listen` and no `Updates`, which is exactly right, since there is no discrete
+sequence of moments; see [Cells and behaviors](#cells-and-behaviors).
 
 There is no `Periodic`. The repeating timer on the Time and timers page is a loop over `At`, and that loop is what
 makes it ordinary FRP rather than a callback that sends into a sink. It is short, and written out, its catch-up behavior
@@ -517,10 +519,10 @@ why the pipeline is shaped as it is.
 ### Strategies
 
 `OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
-that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never
-sees two instants where the pipeline made one. `cancelAll` and `cancelMatching` can end several items at one instant,
-so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each of which
-still sees the others.
+that end happens in the same transaction as its send. Thus, a graph that reads `ItemsCell` and `results` together never
+sees two instants where the pipeline made one. `cancelAllStream` and `cancelMatchingStream` can end several items at one
+instant, so those items arrive in one `OnCanceled` call and one `ItemsCell` edit, rather than a sequence of decisions
+each of which still sees the others.
 
 `AsyncCompletion` carries no result, which is what lets the pipeline build a result, with the `factory.Construct`
 function, only for an item that it is going to publish.
@@ -540,9 +542,9 @@ outcome: a throw leaves no decision about it, and a refused list stops the trans
 
 ### When an outcome cannot be delivered
 
-The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `Items`. When
-a listener on `results`, `errors`, or `Items` throws, it fails as a whole. A listener that ran before the throw has seen
-the outcome, but no cell keeps it. The pipeline then does this:
+The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `ItemsCell`.
+When a listener on `results`, `errors`, or `ItemsCell` throws, it fails as a whole. A listener that ran before the throw
+has seen the outcome, but no cell keeps it. The pipeline then does this:
 
 - It ends the item again in a second transaction that publishes nothing, which lets the next item start. That
   transaction calls the hook of the strategy again, with the state from before the first call, because the state that
@@ -552,14 +554,14 @@ the outcome, but no cell keeps it. The pipeline then does this:
 - When a listener on `errors` throws on that report too, the pipeline carries on, and both exceptions go to
   `handleException` in one `AggregateException`.
 
-The second transaction can fail as well. `errors` still gets the report. The item stays in `Items`, `IsRunning` stays
-true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a cancellation,
-the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that committed. The
-`Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose `Report` is
-the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes nothing, so when
-the failure clears, the next one only frees the item. `handleException` gets at most three exceptions for one such item,
-the first failure and the first two failed retries, so an item that never ends does not flood it. `Dispose` makes one
-last attempt and then drops the item.
+The second transaction can fail as well. `errors` still gets the report. The item stays in `ItemsCell`, `IsRunningCell`
+stays true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a
+cancellation, the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that
+committed. The `Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose
+`Report` is the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes
+nothing, so when the failure clears, the next one only frees the item. `handleException` gets at most three exceptions
+for one such item, the first failure and the first two failed retries, so an item that never ends does not flood it.
+`Dispose` makes one last attempt and then drops the item.
 
 `Admit` runs in the transaction of the input. When that transaction fails after the call, the value is not admitted: the
 queue goes back, no operation starts, no hook runs for that value again, and the state that `Admit` returned is
@@ -589,9 +591,9 @@ task ends as canceled.
 
 It makes no difference how that transaction fails: a throw from its body, a throw while it propagates, and the failure
 of a posted action that called `Execute` all end in the same way. With no transaction open, `Execute` opens one to admit
-the value. When it fails, for example because a listener on `Items` throws, `handleException` gets the exception first,
-and then the task is canceled. When it commits and something after the commit throws, such as a posted action, the value
-is admitted: `handleException` gets the exception, and the task finishes with the item.
+the value. When it fails, for example because a listener on `ItemsCell` throws, `handleException` gets the exception
+first, and then the task is canceled. When it commits and something after the commit throws, such as a posted action,
+the value is admitted: `handleException` gets the exception, and the task finishes with the item.
 
 ### Cancellation and status
 
@@ -602,8 +604,8 @@ polls its token sees the cancellation just after the commit rather than at it.
 
 A cancellation from a stream, or from `Cancel()` in a hook, waits for the commit of its transaction, so a transaction
 that fails cancels nothing: a running operation keeps its token, and a queued item stays queued. A throw from the
-comparer of `cancelMatching` fails the transaction of the send in the same way. A callback on a token that throws does
-not stop the others: the other items are still canceled, and the exception goes to `handleException`.
+comparer of `cancelMatchingStream` fails the transaction of the send in the same way. A callback on a token that throws
+does not stop the others: the other items are still canceled, and the exception goes to `handleException`.
 
 A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
 that transaction then fails. Only in that case can a transaction on another thread run between the end of the
@@ -693,8 +695,9 @@ rather than resolve in an undefined order.
 ### What a stage holds
 
 Each stage of a view keeps its own snapshot current with one graph node, and each change makes one small object, which
-holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
-of the root is built lazily: a collection that nobody lists never builds its ordered key set.
+holds the two maps behind the visible keys of that stage, and the edit of the transaction. The items themselves are
+never copied by a stage. The order of the root is built lazily: a collection that nobody lists never builds its ordered
+key set.
 
 Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what
 makes an edit of one row cost the same whether a hundred rows are bound or ten thousand. A cell that nothing holds any
@@ -719,7 +722,7 @@ Each stage keeps its own ordered key set and applies the operations from above.
 | --- | --- | --- | --- |
 | `Filter` | Test, add or drop | May enter, leave, or move | May enter, leave, or move |
 | `SortBy` | Add or drop | Re-file, O(log n) | Re-file, O(log n) |
-| `Take` | Re-window | Forwarded if inside the window | Re-window |
+| `Take` | Keys enter or leave at the edges | Forwarded if inside the window | May enter, leave, or move |
 
 A re-file is one add of the key at its new sort value, with no removal first. When the comparer finds the new value
 equal to the one filed, the add returns the key set it was given, so the usual update, one that leaves the sort value
@@ -817,22 +820,44 @@ shape. That is why the page tells a user to debounce a predicate that a keystrok
 
 `Take(limit)` is a slice whose offset is zero.
 
-A slice keeps its window current by diffing the old window against the new one rather than by translating the
-operations it is handed: O(limit) per transaction. That is why a reorder inside the window reports as removes and
-inserts from the first differing position rather than as moves. For a top-n, that is the cheap direction to be wrong
-in. It is also why a slice always pays for its window on an edit, even an edit of a key that the window does not hold:
-the diff is how it finds that the edit did not concern it. A `Filter` in front avoids work, and a `Slice` does not,
-which is the reason for the advice to put a `Filter` before a `Take` or a `Slice`.
+A slice keeps its window current by translating the operations it is handed, and it never lists the window. A key
+that no operation names keeps its order against every other such key, so those keys can enter or leave the window only
+at its two edges. The slice reads the keys that the operations name, and walks in from each edge of the old window and
+of the new one until it meets a key that both hold and no operation moves. The cost is the keys named plus the keys
+that crossed an edge, whatever the limit: an edit that does not reach the window reads one key at each edge of the two
+windows and reports nothing. An update alone moves no key, so a change of only updates skips the walks and maps each
+key to its index.
 
-The per-key cells of a window do not pay for those removes and inserts. A key that a removal and then an insert of one
-change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with the same item,
-fires no cell.
+Each key gets one operation or none: a key that enters is an insert, a key that leaves is a removal, a key that the
+stage above moved and that stays is a move in window positions, and a stable key with a new state is an update. A key
+that only shifts gets nothing, because the insert or removal before it already changes its index. A replaced key is
+the one exception, a removal and then an insert, as the root reports it. The operations come in a fixed sequence, so
+that each index is the index at the time its operation applies: removals from the last position, moves in the order of
+their new positions, inserts from the first position, and then updates at their final positions. A moved key goes
+directly after the keys that precede it in the new window. Its index is its gap, the count of stable keys before it,
+plus the moved keys ahead of it, and the slice tracks only the moved keys to know that. A move that leaves its key
+where it was at that point in the sequence is an update. A change that names more keys than
+`GetMaxNumberOfOperations` allows makes the slice rebuild and report a reset, like any other stage.
 
-There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
-collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
-exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the argument
-for one is that it composes. What it cannot do is stop being a view whose size follows the collection, which is the one
-property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
+A `Filter` in front still does less: it stops an edit of a key that it excludes before any stage below it runs, where a
+slice does a few lookups to find that the edit did not reach it. That is the reason for the advice to put a `Filter`
+before a `Take` or a `Slice`.
+
+The per-key cells of a window do not pay for a replacement that gives the same item. A key that a removal and then an
+insert of one change both name gets the test that a key of a reset gets, so such a key fires no cell.
+
+That test asks the edit, and not the `Equals` of the state or the identity. Each change of a view carries the
+`ItemChange` of the root, which every stage hands to the stage below it. When the two sides of a change do not share
+their maps, that edit is the whole difference between them, and a debug build checks it at each change. So a key the
+edit does not name is unchanged, at the cost of one lookup. A key it does name is unchanged only when the edit wrote
+the same instance, or, on .NET 6 and later, a value type with no references and the same bytes. `Equals` cannot decide,
+because a type whose `Equals` compares only an id tells that an updated state is equal, and the cell then keeps the old
+one.
+
+There is no `Skip`. The translation above would serve one, since a skip is a window with one edge: an insert above it
+pushes exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the
+argument for one is that it composes. What it cannot do is stop being a view whose size follows the collection, which
+is the one property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
 
 A negative offset or count on the constant overloads of `Slice` is almost always an arithmetic slip in the caller, and
 clamping it silently would hide that, so those overloads throw. The overloads of `Take` and `Slice` that take a cell
@@ -907,15 +932,49 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback empties `Items` in the transaction just after, because SodaFlow does
-not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
-thread sees the released rows.
+A dispose of a `MappedItems` from inside a callback empties `ItemsCell` in the transaction just after, because SodaFlow
+does not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no
+other thread sees the released rows.
 
-A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
-the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that
-made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`, and
-two or more come out in one `AggregateException`. A dispose whose transaction fails empties `Items` in a transaction
-after the failure, and a transaction on another thread can run before that one.
+A transaction that fails evicts no row that `ItemsCell` still shows. An `onEvicted` that throws runs after the commit,
+so the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call
+that made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`,
+and two or more come out in one `AggregateException`. A dispose whose transaction fails empties `ItemsCell` in a
+transaction after the failure, and a transaction on another thread can run before that one.
+
+`MappedItems` is a `ReactiveList`. Its cache keeps the rows of the view in a list and applies each operation of the
+view to them, so a change costs the size of the change and not the size of the view. An insert, a removal, and a move
+of the view change one row each and give one `ListOperation` each, with the indexes of the view. An update changes no
+row and gives nothing, because the row reads its own state. A removal followed directly by an insert of the same key is
+the same row object, so the two become one move, or nothing at the same index. Each transaction that changes the rows
+sends one `ListChange` on `ListChangesStream`.
+
+The rows follow the node of `KeysCell`, the one that drops a result that only updates. That node also records the
+operations of each result that it passes, in the stage's `KeyMoves`, and the rows read them at each update of
+`KeysCell`. A second node on the results of the stage, or a listener on `KeyChangesStream`, passes every state edit and
+cost 80 B on each one in the measurements on .NET 10. `AStateEditThatMovesNoKeyCostsNothingOverTheView` holds this at
+0 B.
+
+`ItemsCell` is a map of the cell of the changes, so the array of the items is built only for a reader: a sample, a
+listener, or a cell that reads it. With no reader, nothing builds it. The map keeps its value for a version, so a state
+edit that moves no row gives the same list again. A reset gives its `ResetItems` as the items, with no copy.
+
+A reset of the view is a diff of the keys when neither side has more than `MaxRowsToDiff` (1,024) rows. It gives the
+operations when they are at most `MaxOperationsOfADiff` (64) and at most the rows of the larger side, and a reset of the
+list otherwise. `KeyListDiff` counts the operations before it makes them: a count of the new keys that the old rows
+lack stops a page turn after half of the keys. A shift of a window, as a scroll of a `Slice` gives, is found by a
+comparison of the keys, with no dictionary. Otherwise the diff keeps the keys of the longest increasing subsequence of
+the new positions in place and moves each other kept key once, which is the fewest moves. The operations come in the
+canonical order: removals from the highest index down, then moves by descending target, then inserts by ascending
+index. Each move puts its key just before the key after it in the new sequence, or at the end. A move to the number of
+its target is not correct, because a key that stays and is not yet in its place can be before that number;
+`KeyListDiffTests` holds the result, the order, and the count of the moves on random cases, windows, and rotations.
+
+The rows change in the graph, in a transaction that can fail. The cache records each step (an insert, a removal, a
+move, or a reset with the rows from before it), and a failure applies the opposite of each step from the last to the
+first. A read of the items in a transaction that has changed the rows asks for the version from before it, and the
+cache builds that from a copy of the rows with the opposite steps. A dispose sends a reset with no items, as a step of
+its own, so a dispose whose transaction fails gives the rows back with the items from before.
 
 ## SodaFlow.Functional inside the library
 
@@ -1299,10 +1358,10 @@ cannot call the members below, so the release notes of the packages do not descr
 
 ### SodaFlow.Core
 
-`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `Time` and the alarms at
-the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal. Each package
-keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce` does. Thus,
-the two packages share one copy, and they cannot drift.
+`SodaFlow.Core` holds the timer system that the C# and F# packages give: the hook that sends `TimeBehavior` and the
+alarms at the start of each transaction, the scheduling with its timer thread, and the clocks. All of it is internal.
+Each package keeps its public types and passes their members to it, with its own optional type for `At`, as `Debounce`
+does. Thus, the two packages share one copy, and they cannot drift.
 
 A one-shot listener gives the outcome of the transaction of its firing, and `ListenOnceAsync` and `listenOnceAsync` use
 it. It gives the value once that transaction has committed, and the exception of a transaction that fails after the

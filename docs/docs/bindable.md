@@ -55,7 +55,7 @@ Every bindable comes from an `IBindableFactory`; there is no other way to build 
 | You have | You call | You get | Direction |
 | --- | --- | --- | --- |
 | `Cell<T>` | `CreateOneWay(cell)` | `IOneWayBindableValue<T>` | Graph to view |
-| `CellSink<T>` | `CreateTwoWay(sink)` | `ITwoWayBindableValue<T>` | Both |
+| `CellSink<T>` | `CreateTwoWay(cellSink)` | `ITwoWayBindableValue<T>` | Both |
 | `Cell<T>` + `StreamSink<T>` | `CreateTwoWay(cell, editsStreamSink)` | `ITwoWayBindableValue<T>` | Both |
 | `StreamSink<T>` | `CreateBindableAction(sink)` | `IBindableAction<T>` | An `ICommand` |
 

@@ -62,6 +62,7 @@
         <Compile Include="ItemTests.cs"/>
         <Compile Include="KeyedRouterTests.cs"/>
         <Compile Include="KeyedRouterVisitTests.cs"/>
+        <Compile Include="KeyListDiffTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="PerKeyCellLockOrderTests.cs"/>
         <Compile Include="PositionSetTests.cs"/>
@@ -75,6 +76,7 @@
         <Compile Include="ViewChangeIndexTests.cs"/>
         <Compile Include="ViewOperationInvariantTests.cs"/>
         <Compile Include="ViewResetRoutingTests.cs"/>
+        <Compile Include="WindowOperationTests.cs"/>
         <Compile Include="TestUtil.cs"/>
     </ItemGroup>
 

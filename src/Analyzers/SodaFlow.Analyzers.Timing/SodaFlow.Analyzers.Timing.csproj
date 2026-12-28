@@ -36,8 +36,10 @@
         <Compile Include="Arguments.cs"/>
         <Compile Include="Comparison.cs"/>
         <Compile Include="Measurement.cs"/>
+        <Compile Include="PinnedPackage.cs"/>
         <Compile Include="Program.cs"/>
         <Compile Include="Sample.cs"/>
+        <Compile Include="Skip.cs"/>
         <Compile Include="Workload.cs"/>
     </ItemGroup>
 

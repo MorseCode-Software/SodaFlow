@@ -173,7 +173,7 @@ public sealed class DebounceTests
         IListener listener =
             Transaction.Run(() =>
                 Debounced(keysStream: keysStreamSink, clock: clock)
-                    .Snapshot(behavior: clock.Timers.Time, f: static (value, time) => $"{value}@{time}")
+                    .Snapshot(behavior: clock.Timers.TimeBehavior, f: static (value, time) => $"{value}@{time}")
                     .Listen(seen.Add));
 
         keysStreamSink.Send("a");

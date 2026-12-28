@@ -136,13 +136,13 @@ public sealed class BindableFactory : IBindableFactory
 
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="sink" /> is null.
+    ///     <paramref name="cellSink" /> is null.
     /// </exception>
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink)
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink)
     {
-        ThrowHelper.ThrowIfNull(argument: sink, paramName: nameof(sink));
+        ThrowHelper.ThrowIfNull(argument: cellSink, paramName: nameof(cellSink));
 
-        return sink.ToTwoWayImpl(
+        return cellSink.ToTwoWayImpl(
             scheduler: this.bindingScheduler,
             comparer: null,
             handleWriteFailure: this.handleWriteFailure);
@@ -150,14 +150,14 @@ public sealed class BindableFactory : IBindableFactory
 
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="sink" /> or <paramref name="comparer" /> is null.
+    ///     <paramref name="cellSink" /> or <paramref name="comparer" /> is null.
     /// </exception>
-    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> sink, IEqualityComparer<T> comparer)
+    public ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, IEqualityComparer<T> comparer)
     {
-        ThrowHelper.ThrowIfNull(argument: sink, paramName: nameof(sink));
+        ThrowHelper.ThrowIfNull(argument: cellSink, paramName: nameof(cellSink));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return sink.ToTwoWayImpl(
+        return cellSink.ToTwoWayImpl(
             scheduler: this.bindingScheduler,
             comparer: comparer,
             handleWriteFailure: this.handleWriteFailure);

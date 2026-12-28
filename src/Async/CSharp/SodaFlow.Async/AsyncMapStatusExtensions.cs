@@ -35,26 +35,26 @@ public static class AsyncMapStatusExtensions
     /// <typeparam name="TInput">The type of the input values.</typeparam>
     /// <typeparam name="TResult">The type of the results.</typeparam>
     /// <param name="status">The pipeline that gets the value.</param>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>
     ///     The Task of the value that the cell gives, or a Task that gives None where
     ///     the cell holds None.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="status" /> or <paramref name="value" /> is null.
+    ///     <paramref name="status" /> or <paramref name="valueCell" /> is null.
     /// </exception>
     public static Task<Maybe<TResult>> Execute<TInput, TResult>(
         this AsyncMapStatus<TInput, TResult> status,
-        Cell<Maybe<TInput>> value)
+        Cell<Maybe<TInput>> valueCell)
     {
         ThrowHelper.ThrowIfNull(argument: status, paramName: nameof(status));
-        ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
+        ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
         ExecuteCompletion<TResult, Maybe<TResult>> completion = new(Maybe<TResult>.Some);
 
         status.ExecuteIfSome(
             read: () =>
-                value.SampleImpl()
+                valueCell.SampleImpl()
                     .Match(
                         onSome: MaybeInternal.Some,
                         onNone: static () => MaybeInternal<TInput>.None),

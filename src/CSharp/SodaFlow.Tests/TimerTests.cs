@@ -30,7 +30,7 @@ public sealed class TimerTests
                 {
                 }));
 
-        Behavior<DateTime> timeBehavior = ts.Time;
+        Behavior<DateTime> timeBehavior = ts.TimeBehavior;
         List<DateTime> l = [];
 
         // The listener holds the alarms. Thus, the test keeps it until the end.
@@ -103,7 +103,7 @@ public sealed class TimerTests
             Transaction.Run(() =>
                 Listener.CreateComposite(
                 [
-                    Operational.Updates(timers.Time).Listen(times.Add),
+                    Operational.Updates(timers.TimeBehavior).Listen(times.Add),
                     timers.At(Cell.Constant(Maybe.Some(10))).Listen(alarms.Add),
                     timers.At(Cell.Constant(Maybe.Some(11))).Listen(alarms.Add)
                 ]));
@@ -130,7 +130,7 @@ public sealed class TimerTests
             Transaction.Run(() =>
                 Listener.CreateComposite(
                 [
-                    Operational.Updates(timers.Time).Listen(times.Add),
+                    Operational.Updates(timers.TimeBehavior).Listen(times.Add),
                     timers.At(Cell.Constant(Maybe.Some(10))).Listen(alarms.Add)
                 ]));
 
@@ -185,7 +185,7 @@ public sealed class TimerTests
         clock.AdvanceTo(12);
 
         await Assert.That(clock.Stopped).IsTrue();
-        await Assert.That(timers.Time.Sample()).IsEqualTo(5);
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(5);
         await Assert.That(alarms).IsEmpty();
 
         // A second disposal does nothing.
@@ -358,7 +358,7 @@ public sealed class TimerTests
         List<int> alarms = [];
         List<int> times = [];
         IListener listener = timers.At(deadlineCellSink).Listen(alarms.Add);
-        IListener timeListener = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener timeListener = Operational.Updates(timers.TimeBehavior).Listen(times.Add);
 
         IListener throwerListener =
             ThrowAfterAt(deadlineCell: deadlineCellSink, refused: 15, beforeThrow: clock.FireHeldBackTimer);
@@ -810,7 +810,7 @@ public sealed class TimerTests
         TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
         List<int> times = [];
 
-        IListener listener = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener listener = Operational.Updates(timers.TimeBehavior).Listen(times.Add);
         clock.AdvanceTo(12);
         clock.AdvanceTo(5);
         listener.Dispose();
@@ -851,7 +851,7 @@ public sealed class TimerTests
         {
         });
 
-        await Assert.That(timers.Time.Sample()).IsEqualTo(start);
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(start);
         await Assert.That(alarms).IsEmpty();
 
         clock.Now = start.AddMinutes(5);
@@ -862,7 +862,7 @@ public sealed class TimerTests
 
         listener.Dispose();
 
-        await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddMinutes(5));
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(start.AddMinutes(5));
 
         await Assert.That(alarms)
             .IsEquivalentTo(expected: [start.AddMinutes(5)], ordering: CollectionOrdering.Matching);
@@ -887,8 +887,8 @@ public sealed class TimerTests
         {
         });
 
-        await Assert.That(utc.Time.Sample().Kind).IsEqualTo(DateTimeKind.Utc);
-        await Assert.That(local.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+        await Assert.That(utc.TimeBehavior.Sample().Kind).IsEqualTo(DateTimeKind.Utc);
+        await Assert.That(local.TimeBehavior.Sample().Kind).IsEqualTo(DateTimeKind.Local);
     }
 
     /// <summary>Gives the timer system of this test to the cleanup hook, and returns it.</summary>
@@ -974,7 +974,7 @@ public sealed class TimerTests
                     }));
 
         List<DateTime> times = [];
-        IListener listener = Operational.Updates(timers.Time).Listen(times.Add);
+        IListener listener = Operational.Updates(timers.TimeBehavior).Listen(times.Add);
 
         for (int step = 1; step <= 5; step++)
         {
@@ -992,7 +992,7 @@ public sealed class TimerTests
                 expected: [start.AddMilliseconds(1), start.AddMilliseconds(2)],
                 ordering: CollectionOrdering.Matching);
 
-        await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddMilliseconds(2));
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(start.AddMilliseconds(2));
     }
 
     // The value rounds down. Thus, an alarm in a step fires in the first transaction whose value
@@ -1035,7 +1035,7 @@ public sealed class TimerTests
         listener.Dispose();
 
         await Assert.That(alarms).IsEquivalentTo(expected: [alarmTime], ordering: CollectionOrdering.Matching);
-        await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddHours(1));
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(start.AddHours(1));
     }
 
     // Zero is the value as it is, which is what the constructors without a resolution give.
@@ -1054,7 +1054,7 @@ public sealed class TimerTests
                     {
                     }));
 
-        await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddTicks(7));
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(start.AddTicks(7));
     }
 
     [Test]
@@ -1088,8 +1088,8 @@ public sealed class TimerTests
         {
         });
 
-        await Assert.That(hourly.Time.Sample()).IsEqualTo(0.0);
-        await Assert.That(raw.Time.Sample()).IsGreaterThan(0.0);
+        await Assert.That(hourly.TimeBehavior.Sample()).IsEqualTo(0.0);
+        await Assert.That(raw.TimeBehavior.Sample()).IsGreaterThan(0.0);
     }
 
     // The start hook of each transaction runs the timers that are due. A deadline that is far
@@ -1136,7 +1136,7 @@ public sealed class TimerTests
         {
         });
 
-        deadlineCellSink.Send(Maybe.Some(timers.Time.Sample() + ahead));
+        deadlineCellSink.Send(Maybe.Some(timers.TimeBehavior.Sample() + ahead));
         Thread.Sleep(300);
 
         await Assert.That(Volatile.Read(ref handled[0])).IsEqualTo(0);
@@ -1232,7 +1232,7 @@ public sealed class TimerTests
         bool throwNext = true;
         List<int> times = [];
 
-        using IListener listener = Operational.Updates(timers.Time).Listen(t =>
+        using IListener listener = Operational.Updates(timers.TimeBehavior).Listen(t =>
         {
             if (throwNext)
             {
@@ -1261,7 +1261,7 @@ public sealed class TimerTests
         await Assert.That(handledAfterTheFailure).IsEqualTo(1);
         await Assert.That(heldCell.Sample()).IsEqualTo(2);
         await Assert.That(times).IsEquivalentTo(expected: [3], ordering: CollectionOrdering.Matching);
-        await Assert.That(timers.Time.Sample()).IsEqualTo(3);
+        await Assert.That(timers.TimeBehavior.Sample()).IsEqualTo(3);
     }
 
     // A disposal waits for the timer thread to end, and an alarm on that thread opens a

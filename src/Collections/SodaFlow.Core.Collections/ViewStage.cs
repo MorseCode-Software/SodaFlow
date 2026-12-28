@@ -53,10 +53,12 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
         Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
         Cell<OrderedKeys<TKey, TIdentity, TState>> currentKeysCell,
         Func<Cell<CollectionSnapshot<TKey, TIdentity, TState>>> snapshotCell,
+        KeyMoves<TKey> keyMoves,
         Stream<CollectionViewChange<TKey, TIdentity, TState>> keyChangesStream)
     {
         this.source = source;
         this.KeysCell = keysCell;
+        this.KeyMoves = keyMoves;
         this.CurrentKeysCell = currentKeysCell;
         this.KeyChangesStream = keyChangesStream;
         this.snapshotCellFactory = snapshotCell;
@@ -71,6 +73,9 @@ internal sealed class ViewStage<TKey, TIdentity, TState> : ReactiveCollection<TK
 
     /// <inheritdoc />
     public override Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
+
+    /// <inheritdoc />
+    internal override KeyMoves<TKey> KeyMoves { get; }
 
     /// <inheritdoc />
     public override Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell =>
@@ -276,75 +281,4 @@ internal sealed class StageInput<TKey, TIdentity, TState, TCriteria>
     internal MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> Change { get; }
 
     internal MaybeInternal<TCriteria> Criteria { get; }
-}
-
-/// <summary>
-///     What a stage produced in one transaction, before it becomes a change
-///     event.
-/// </summary>
-internal sealed class StageResult<TKey, TIdentity, TState>
-    where TKey : notnull
-    where TIdentity : notnull
-{
-    internal StageResult(
-        OrderedKeys<TKey, TIdentity, TState> keys,
-        IReadOnlyList<ViewOperation<TKey>> operations,
-        bool isReset,
-        CollectionSnapshot<TKey, TIdentity, TState> before,
-        CollectionSnapshot<TKey, TIdentity, TState> after,
-        bool movesKeys,
-        bool changesMembership,
-        bool reordersOnly)
-    {
-        this.Keys = keys;
-        this.Operations = operations;
-        this.IsReset = isReset;
-        this.Before = before;
-        this.After = after;
-        this.MovesKeys = movesKeys;
-        this.ChangesMembership = changesMembership;
-        this.ReordersOnly = reordersOnly;
-    }
-
-    internal OrderedKeys<TKey, TIdentity, TState> Keys { get; }
-
-    internal IReadOnlyList<ViewOperation<TKey>> Operations { get; }
-
-    internal bool IsReset { get; }
-
-    internal CollectionSnapshot<TKey, TIdentity, TState> Before { get; }
-
-    internal CollectionSnapshot<TKey, TIdentity, TState> After { get; }
-
-    /// <summary>
-    ///     Whether this result changes what the stage holds, or the order it
-    ///     holds it in.
-    /// </summary>
-    /// <remarks>
-    ///     Each operation except an update changes this: an add, a removal, a move, or
-    ///     a reset. A result with only updates keeps each key at its position, but its
-    ///     keys can be a new version, because a sort that moved no key builds a
-    ///     version with the new sort value.
-    /// </remarks>
-    internal bool MovesKeys { get; }
-
-    /// <summary>
-    ///     Whether this change alters what the view holds, rather than only
-    ///     where.
-    /// </summary>
-    /// <remarks>
-    ///     A change of order is not a change of the members, thus a cell on the shape
-    ///     sends no value at one.
-    /// </remarks>
-    internal bool ChangesMembership { get; }
-
-    /// <summary>
-    ///     True when this is a reset that changed only the order. The stage holds the
-    ///     keys that it held, and no value of those keys changed.
-    /// </summary>
-    /// <remarks>
-    ///     See
-    ///     <see cref="CollectionViewChange{TKey,TIdentity,TState}.ReordersOnly" />.
-    /// </remarks>
-    internal bool ReordersOnly { get; }
 }

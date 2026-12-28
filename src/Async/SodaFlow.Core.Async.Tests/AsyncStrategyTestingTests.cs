@@ -99,8 +99,8 @@ public sealed class AsyncStrategyTestingTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: errorsStreamSink,
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: errorsStreamSink,
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -189,8 +189,8 @@ public sealed class AsyncStrategyTestingTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: resultsStreamSink,
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: resultsStreamSink,
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -202,10 +202,10 @@ public sealed class AsyncStrategyTestingTests
         recorder.Step();
         sourceStreamSink.Send(2);
         recorder.Step();
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 1);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 1);
         recorder.Step();
         operation.Release(input: 2, result: 2);
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
         status.Dispose();
 

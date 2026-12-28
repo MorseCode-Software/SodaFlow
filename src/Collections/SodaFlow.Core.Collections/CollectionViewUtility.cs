@@ -13,12 +13,13 @@ namespace SodaFlow.Collections;
 ///     a removal. At an update, and at a move above it, the key can enter the
 ///     view, go out of the view, or move in it. Sort adds a key or removes a key
 ///     at an add and at a removal. At an update, and at a move above it, Sort puts
-///     the key in its new position at a cost of <c>O(log n)</c>. Take makes its
-///     window again at an add, a removal, or a move, and it sends an update for a
-///     key in the window. This code sorts a move from above again and does not
-///     ignore it. A sort that moves a key reports only the move, and that report
-///     is the only value with the new sort value of the key. Thus, a stage below
-///     must sort against it, as it sorts against an update.
+///     the key in its new position at a cost of <c>O(log n)</c>. At an add, a
+///     removal, or a move, Take reports the keys that enter its window, leave it,
+///     or move in it, and it sends an update for a key in the window. This code
+///     sorts a move from above again and does not ignore it. A sort that moves a
+///     key reports only the move, and that report is the only value with the new
+///     sort value of the key. Thus, a stage below must sort against it, as it
+///     sorts against an update.
 /// </remarks>
 internal static class CollectionViewUtility
 {
@@ -76,7 +77,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull
     {
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (Collection: collection, Order: order),
@@ -85,7 +86,7 @@ internal static class CollectionViewUtility
                     (ReactiveCollection<TKey, TIdentity, TState> collection, KeyOrder<TKey, TIdentity, TState> order) =
                         state;
 
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
                         collection.ItemChangesStream
                             .SnapshotImpl(
                                 behavior: stateLoopCell,
@@ -98,7 +99,7 @@ internal static class CollectionViewUtility
                                                 OrderedKeys<TKey, TIdentity, TState> rebuilt =
                                                     RebuildRoot(order: order, snapshot: change.After);
 
-                                                return new StageResult<TKey, TIdentity, TState>(
+                                                return new CollectionViewChange<TKey, TIdentity, TState>(
                                                     keys: rebuilt,
                                                     operations: [],
                                                     isReset: true,
@@ -106,7 +107,8 @@ internal static class CollectionViewUtility
                                                     after: change.After,
                                                     movesKeys: true,
                                                     changesMembership: true,
-                                                    reordersOnly: false);
+                                                    reordersOnly: false,
+                                                    edit: change);
                                             }));
 
                     Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
@@ -119,16 +121,17 @@ internal static class CollectionViewUtility
                     return (Cell: keysCell, Captures: resultsStream);
                 });
 
+        KeyMoves<TKey> keyMoves = new();
+
         return new ViewStage<TKey, TIdentity, TState>(
             source: collection,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell, keyMoves: keyMoves),
+            keyMoves: keyMoves,
             currentKeysCell: keysCell,
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
             snapshotCell: () => collection.SnapshotCell,
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
-                keyEqualityComparer: collection.Root.KeyEqualityComparer));
+            keyChangesStream: ToChangesStream(resultsStream));
     }
 
     /// <summary>Reorders by key, over any stage.</summary>
@@ -317,12 +320,12 @@ internal static class CollectionViewUtility
     ///     the order and the filter above this stage.
     /// </summary>
     /// <remarks>
-    ///     This stage compares its previous window against its new window, and does
-    ///     not change the operations from above. That costs <c>O(limit)</c> for each
-    ///     transaction and gives a less accurate list of operations. It reports a
-    ///     change of order in the window as removals and adds from the first different
-    ///     position, and not as moves. For a window of the highest keys, that is the
-    ///     less expensive error.
+    ///     This stage reports only the keys that enter the window, leave it, or move
+    ///     in it, and an update for a key in the window that changed. A key that only
+    ///     shifts gets no operation, because the insert or the removal before it
+    ///     moves its position. The stage reads the keys that the operations from
+    ///     above name and the keys at the edges of the window. Thus, the cost of an
+    ///     edit does not increase with the limit.
     /// </remarks>
     internal static ReactiveCollection<TKey, TIdentity, TState> TakeImpl<TKey, TIdentity, TState>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -398,16 +401,12 @@ internal static class CollectionViewUtility
     ///         and a <c>TakeImpl</c> is a window with an offset of zero.
     ///     </para>
     ///     <para>
-    ///         There is no skip. This stage compares its previous window against its
-    ///         new window and does not change the operations from above, and that
-    ///         keeps the cost at <c>O(limit)</c> for each transaction. A skip has no
-    ///         limit, thus the same method makes the full remainder of the collection
-    ///         two times for each edit. A change of the operations gives a limit, at
-    ///         the cost of the code for the two edges: an add above the window moves
-    ///         one key into it, and a removal above the window moves one key out of
-    ///         it. A skip alone also gives a view whose size follows the collection,
-    ///         and this rule prevents that. A page needs the two ends, and this stage
-    ///         gives them.
+    ///         There is no skip. This stage changes the operations from above into
+    ///         operations of its window. An add above the window moves one key into
+    ///         it, and a removal above the window moves one key out of it. A skip has
+    ///         one edge, thus the same method can serve a skip. But a skip gives a
+    ///         view whose size follows the collection, and this rule prevents that. A
+    ///         page needs the two ends, and this stage gives them.
     ///     </para>
     ///     <para>
     ///         A negative offset or limit in a cell counts as zero. The overload for
@@ -431,7 +430,12 @@ internal static class CollectionViewUtility
             process: static (bounds, keys, change) => ProcessSlice(bounds: bounds, state: keys, change: change),
             // A change of the order above a window changes the keys in the window.
             reorder: null,
-            rebase: null);
+            rebase: null,
+            // A cell can send the offset or the limit that it has, such as a page number that a lift
+            // clamps at each change of the count. A negative bound counts as zero.
+            isSameCriteria: static (bounds, boundsBefore) =>
+                Math.Max(val1: bounds.Offset, val2: 0) == Math.Max(val1: boundsBefore.Offset, val2: 0)
+                && Math.Max(val1: bounds.Limit, val2: 0) == Math.Max(val1: boundsBefore.Limit, val2: 0));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -440,7 +444,8 @@ internal static class CollectionViewUtility
         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
-        Rebase<TKey, TIdentity, TState>? rebase)
+        Rebase<TKey, TIdentity, TState>? rebase,
+        Func<TCriteria, TCriteria, bool>? isSameCriteria = null)
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
@@ -453,7 +458,8 @@ internal static class CollectionViewUtility
                     processNewCriteria: state.ProcessNewCriteria,
                     process: state.Process,
                     reorder: state.Reorder,
-                    rebase: state.Rebase),
+                    rebase: state.Rebase,
+                    isSameCriteria: state.IsSameCriteria),
             state: (
                 Upstream: upstream,
                 CriteriaCell: criteriaCell,
@@ -461,7 +467,8 @@ internal static class CollectionViewUtility
                 ProcessNewCriteria: processNewCriteria,
                 Process: process,
                 Reorder: reorder,
-                Rebase: rebase));
+                Rebase: rebase,
+                IsSameCriteria: isSameCriteria));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         TransactionInternal transaction,
@@ -471,12 +478,13 @@ internal static class CollectionViewUtility
         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
-        Rebase<TKey, TIdentity, TState>? rebase)
+        Rebase<TKey, TIdentity, TState>? rebase,
+        Func<TCriteria, TCriteria, bool>? isSameCriteria)
         where TKey : notnull
         where TIdentity : notnull
     {
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (
@@ -486,7 +494,8 @@ internal static class CollectionViewUtility
                     ProcessNewCriteria: processNewCriteria,
                     Process: process,
                     Reorder: reorder,
-                    Rebase: rebase),
+                    Rebase: rebase,
+                    IsSameCriteria: isSameCriteria),
                 f: static (stateLoopCell, state) =>
                 {
                     (ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -495,7 +504,8 @@ internal static class CollectionViewUtility
                         ProcessNewCriteria<TCriteria, TKey, TIdentity, TState> processNewCriteria,
                         Process<TCriteria, TKey, TIdentity, TState> process,
                         Reorder<TKey, TIdentity, TState>? reorder,
-                        Rebase<TKey, TIdentity, TState>? rebase) = state;
+                        Rebase<TKey, TIdentity, TState>? rebase,
+                        Func<TCriteria, TCriteria, bool>? isSameCriteria) = state;
 
                     // This is the store, and not the view of the store in the stage above. A read of
                     // upstream.SnapshotCell here makes the lazy scoped cell of each stage in the chain,
@@ -516,7 +526,7 @@ internal static class CollectionViewUtility
                     // Before, a lift of the three held them in one object. The lift cost a cell and a hold
                     // at the construction, and an object at each change of any of the three. Each cell
                     // gives the snapshot the value from before the transaction, as the lift did.
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
                         inputStream.SnapshotImpl(
                             firstBehavior: stateLoopCell,
                             secondBehavior: criteriaCell,
@@ -539,8 +549,12 @@ internal static class CollectionViewUtility
                                         onSome: static change => change.Keys,
                                         onNone: () => upstreamKeysBefore);
 
+                                // A stage with a test of its criteria omits a criteria that is the same as the
+                                // one that it holds. An edit in that transaction then stays a list of
+                                // operations, and with no edit the stage sends nothing.
                                 bool hasCriteriaChange =
-                                    input.Criteria.Match(onSome: static _ => true, onNone: static () => false);
+                                    input.Criteria.Match(onSome: static _ => true, onNone: static () => false)
+                                    && (isSameCriteria is null || !isSameCriteria(arg1: criteria, arg2: criteriaBefore));
 
                                 bool mustRebuild =
                                     input.Change.Match(
@@ -576,9 +590,10 @@ internal static class CollectionViewUtility
                                                 state: state);
                                         }
 
-                                        CollectionSnapshot<TKey, TIdentity, TState> beforeAndAfter = snapshot.ScopedTo(state);
+                                        CollectionSnapshot<TKey, TIdentity, TState> beforeAndAfter =
+                                            snapshot.ScopedTo(state);
 
-                                        return new StageResult<TKey, TIdentity, TState>(
+                                        return new CollectionViewChange<TKey, TIdentity, TState>(
                                             keys: state,
                                             operations: [],
                                             isReset: false,
@@ -586,10 +601,17 @@ internal static class CollectionViewUtility
                                             after: beforeAndAfter,
                                             movesKeys: false,
                                             changesMembership: false,
-                                            reordersOnly: false);
+                                            reordersOnly: false,
+                                            edit: null);
                                     });
 
-                                StageResult<TKey, TIdentity, TState> CreateReset(
+                                // With no change from above, the two sides of the result share one store.
+                                ItemChange<TKey, TIdentity, TState>? GetEdit() =>
+                                    input.Change.Match<ItemChange<TKey, TIdentity, TState>?>(
+                                        onSome: static change => change.Edit,
+                                        onNone: static () => null);
+
+                                CollectionViewChange<TKey, TIdentity, TState> CreateReset(
                                     OrderedKeys<TKey, TIdentity, TState> keys,
                                     bool reordersOnly) =>
                                     new(
@@ -600,14 +622,16 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(keys),
                                         movesKeys: true,
                                         changesMembership: !reordersOnly,
-                                        reordersOnly: reordersOnly);
+                                        reordersOnly: reordersOnly,
+                                        edit: GetEdit());
 
-                                StageResult<TKey, TIdentity, TState> CreateReorder(OrderedKeys<TKey, TIdentity, TState> keys) =>
+                                CollectionViewChange<TKey, TIdentity, TState> CreateReorder(
+                                    OrderedKeys<TKey, TIdentity, TState> keys) =>
                                     CreateReset(keys: keys, reordersOnly: true);
 
                                 // A reset from above, with no criteria of this stage, in a transaction
                                 // that edited no item. Each key that stays has its value from before.
-                                StageResult<TKey, TIdentity, TState> RebaseOrRebuild(
+                                CollectionViewChange<TKey, TIdentity, TState> RebaseOrRebuild(
                                     CollectionViewChange<TKey, TIdentity, TState> change) =>
                                     !hasCriteriaChange
                                     && rebase is not null
@@ -616,12 +640,12 @@ internal static class CollectionViewUtility
                                         ? CreateReset(keys: rebased, reordersOnly: false)
                                         : Rebuild();
 
-                                StageResult<TKey, TIdentity, TState> Rebuild() =>
+                                CollectionViewChange<TKey, TIdentity, TState> Rebuild() =>
                                     CreateReset(
                                         keys: rebuild(criteria: criteria, upstreamKeys: upstreamKeys, snapshot: snapshot),
                                         reordersOnly: false);
 
-                                StageResult<TKey, TIdentity, TState> ConvertOutcome(
+                                CollectionViewChange<TKey, TIdentity, TState> ConvertOutcome(
                                     StageOutcome<TKey, TIdentity, TState> outcome) =>
                                     new(
                                         keys: outcome.Keys,
@@ -631,9 +655,10 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(outcome.Keys),
                                         movesKeys: outcome.MovesKeys,
                                         changesMembership: outcome.ChangesMembership,
-                                        reordersOnly: false);
+                                        reordersOnly: false,
+                                        edit: GetEdit());
 
-                                StageResult<TKey, TIdentity, TState> ConvertOutcomeMaybe(
+                                CollectionViewChange<TKey, TIdentity, TState> ConvertOutcomeMaybe(
                                     MaybeInternal<StageOutcome<TKey, TIdentity, TState>> outcome) =>
                                     outcome.Match(onSome: ConvertOutcome, onNone: Rebuild);
                             });
@@ -652,9 +677,12 @@ internal static class CollectionViewUtility
                     return (Cell: keysCell, Captures: resultsStream);
                 });
 
+        KeyMoves<TKey> keyMoves = new();
+
         return new ViewStage<TKey, TIdentity, TState>(
             source: upstream,
-            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell, keyMoves: keyMoves),
+            keyMoves: keyMoves,
             currentKeysCell: keysCell,
             // The cell above it is behind the keys of this stage, and this code builds it
             // only when other code reads it.
@@ -665,31 +693,16 @@ internal static class CollectionViewUtility
                             secondCell: state.KeysCell,
                             f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
                     state: (Upstream: upstream, KeysCell: keysCell)),
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
-                keyEqualityComparer: upstream.Root.KeyEqualityComparer));
+            keyChangesStream: ToChangesStream(resultsStream));
     }
 
     private static Stream<CollectionViewChange<TKey, TIdentity, TState>> ToChangesStream<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
-        IEqualityComparer<TKey> keyEqualityComparer)
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream)
         where TKey : notnull
         where TIdentity : notnull =>
-        // The test comes before the change, thus a result with no operation makes no change.
-        resultsStream.ChooseInternal(result =>
-            result.IsReset || result.Operations.Count > 0
-                ? MaybeInternal.Some(
-                    new CollectionViewChange<TKey, TIdentity, TState>(
-                        before: result.Before,
-                        after: result.After,
-                        keys: result.Keys,
-                        operations: result.Operations,
-                        isReset: result.IsReset,
-                        movesKeys: result.MovesKeys,
-                        changesMembership: result.ChangesMembership,
-                        reordersOnly: result.ReordersOnly,
-                        keyEqualityComparer: keyEqualityComparer))
-                : MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None);
+        // A result with no operation and no reset changes nothing in the view, thus no consumer
+        // gets it.
+        resultsStream.FilterImpl(static result => result.IsReset || result.Operations.Count > 0);
 
     /// <summary>
     ///     The keys that a stage gives to other code. They move only at a change of
@@ -711,17 +724,32 @@ internal static class CollectionViewUtility
     ///         starts from the value of the loop cell, thus the construction builds
     ///         the keys of the stage one time and not two times.
     ///     </para>
+    ///     <para>
+    ///         The node that omits those results also records the operations of each
+    ///         result that it passes, in <paramref name="keyMoves" />. A projection
+    ///         reads them at each update of this cell. A second node on the results,
+    ///         for the projection only, costs 80 bytes at each state edit, as a
+    ///         measurement on .NET 10 showed.
+    ///     </para>
     /// </remarks>
     private static Cell<OrderedKeys<TKey, TIdentity, TState>> PublishedKeys<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
-        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior)
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream,
+        Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior,
+        KeyMoves<TKey> keyMoves)
         where TKey : notnull
         where TIdentity : notnull =>
         resultsStream
-            .ChooseInternal(static result =>
-                result.MovesKeys
-                    ? MaybeInternal.Some(result.Keys)
-                    : MaybeInternal<OrderedKeys<TKey, TIdentity, TState>>.None)
+            .ChooseInternal(result =>
+            {
+                if (!result.MovesKeys)
+                {
+                    return MaybeInternal<OrderedKeys<TKey, TIdentity, TState>>.None;
+                }
+
+                keyMoves.Record(operations: result.Operations, isReset: result.IsReset);
+
+                return MaybeInternal.Some(result.Keys);
+            })
             .HoldLazyImpl(stateKeysBehavior.SampleLazyImpl());
 
     /// <summary>
@@ -750,14 +778,24 @@ internal static class CollectionViewUtility
     #region Map
 
     /// <summary>
-    ///     One object for each key, in the order of the collection. This code builds
-    ///     the list again only at a move of the keys.
+    ///     One object for each key, in the order of the collection. This code keeps
+    ///     the rows by the operations of the view, and builds the list only for a
+    ///     reader.
     /// </summary>
     /// <remarks>
-    ///     The projection runs one time for each key and this code keeps the object.
-    ///     Thus, a collection whose items changed, and whose members and order did not
-    ///     change, gives the same objects in the same sequence. That stops a new build
-    ///     of a bound list at a change to the value of one row.
+    ///     <para>
+    ///         The projection runs one time for each key and this code keeps the object.
+    ///         Thus, a collection whose items changed, and whose members and order did
+    ///         not change, gives the same objects in the same sequence. That stops a new
+    ///         build of a bound list at a change to the value of one row.
+    ///     </para>
+    ///     <para>
+    ///         The rows follow the internal changes of the view that move a key,
+    ///         through the node of <c>KeysCell</c>. That node records the operations
+    ///         of each change that it passes. The rows do not follow
+    ///         <c>KeyChangesStream</c>, which also sends each state edit, and a
+    ///         listener there costs more at each state edit.
+    ///     </para>
     /// </remarks>
     internal static MappedItems<TResult> MapImpl<TKey, TIdentity, TState, TResult>(
         ReactiveCollection<TKey, TIdentity, TState> collection,
@@ -785,17 +823,31 @@ internal static class CollectionViewUtility
         // The disposal sends here.
         StreamSink<UnitInternal> releasesStreamSink = new();
 
-        // One transaction, thus the first value and the first update use one version of the keys.
-        Cell<IReadOnlyList<TResult>> itemsCell =
+        // One transaction, thus the first rows and the first change use one version of the keys. The
+        // first rows come from the keys before the transaction, and the sample phase of the
+        // transaction builds them. A change in the transaction builds them first, and then applies
+        // its operations to them.
+        //
+        // The cell of the items maps the cell of the changes, and that map runs only for a reader.
+        // The cell of the changes keeps the stream linked, thus the rows follow the view with no
+        // reader also.
+        (Cell<IReadOnlyList<TResult>> itemsCell, Stream<ListChange<TResult>> listChangesStream) =
             TransactionInternal.RunImpl(() =>
-                releasesStreamSink.MapToImpl<IReadOnlyList<TResult>>([])
-                    .OrElseImpl(collection.KeysCell.UpdatesImpl.MapImpl(cache.ProjectUnlessReleased).FilterSomeInternal())
-                    .HoldLazyImpl(
-                        collection.KeysCell.SampleLazyMappedImpl(keys =>
-                            cache.ProjectUnlessReleased(keys)
-                                .Match(
-                                    onSome: static projected => projected,
-                                    onNone: static () => []))));
+            {
+                cache.SetInitialRows(collection.KeysCell.SampleLazyMappedImpl(cache.Initialize));
+
+                KeyMoves<TKey> keyMoves = collection.KeyMoves;
+
+                Stream<ListChange<TResult>> changesStream =
+                    releasesStreamSink.MapImpl(_ => cache.ChangeForRelease())
+                        .OrElseImpl(
+                            collection.KeysCell.UpdatesImpl.ChooseInternal(keys =>
+                                cache.ChangeFor(keys: keys, keyMoves: keyMoves)));
+
+                return (
+                    Cell: changesStream.HoldImpl(cache.CommittedChange).MapImpl(cache.ItemsAt),
+                    Stream: changesStream);
+            });
 
         // The release runs at the call and not in the graph. The transaction stops a change of the
         // keys on a different thread during the release. The cache is empty before the first eviction
@@ -824,6 +876,7 @@ internal static class CollectionViewUtility
         // that send must wait for the release of the lock.
         return new MappedItems<TResult>(
             itemsCell: itemsCell,
+            listChangesStream: listChangesStream,
             dispose: () =>
                 TransactionInternal.Apply(
                     code: static (transaction, _, state) =>
@@ -882,10 +935,13 @@ internal static class CollectionViewUtility
         where TKey : notnull
         where TIdentity : notnull;
 
-    private delegate StageResult<TKey, TIdentity, TState> ProcessNewCriteria<in TCriteria, TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private delegate CollectionViewChange<TKey, TIdentity, TState> ProcessNewCriteria<
+        in TCriteria, TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         TCriteria criteria,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -954,7 +1010,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         FileAll(order: order, keys: snapshot.Identities.Keys, snapshot: snapshot);
 
-    private static MaybeInternal<StageResult<TKey, TIdentity, TState>> ProcessRoot<TKey, TIdentity, TState>(
+    private static MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> ProcessRoot<TKey, TIdentity, TState>(
         ItemChange<TKey, TIdentity, TState> change,
         OrderedKeys<TKey, TIdentity, TState> state)
         where TKey : notnull
@@ -967,7 +1023,7 @@ internal static class CollectionViewUtility
         // update costs the root one lookup, and each stage below counts its own cost.
         if (change.Added.Count + change.Removed.Count > maxNumberOfOperations)
         {
-            return MaybeInternal<StageResult<TKey, TIdentity, TState>>.None;
+            return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None;
         }
 
         OrderedKeys<TKey, TIdentity, TState> keys = state;
@@ -1030,8 +1086,8 @@ internal static class CollectionViewUtility
             }
         }
 
-        return MaybeInternal<StageResult<TKey, TIdentity, TState>>.Some(
-            new StageResult<TKey, TIdentity, TState>(
+        return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.Some(
+            new CollectionViewChange<TKey, TIdentity, TState>(
                 keys: keys,
                 operations: operations,
                 isReset: false,
@@ -1039,7 +1095,8 @@ internal static class CollectionViewUtility
                 after: change.After,
                 movesKeys: movesKeys,
                 changesMembership: changesMembership,
-                reordersOnly: false));
+                reordersOnly: false,
+                edit: change));
     }
 
     #endregion
@@ -1092,10 +1149,12 @@ internal static class CollectionViewUtility
             : FileAll(order: change.Keys.Order, keys: state, snapshot: change.After);
     }
 
-    private static StageResult<TKey, TIdentity, TState> ProcessFilterNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessFilterNewCriteria<TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         Func<TIdentity, TState, bool> predicate,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1130,10 +1189,13 @@ internal static class CollectionViewUtility
         return createResultFromStageOutcome(ChangeSides(state: state, changedKeys: changedKeys, snapshot: snapshot));
     }
 
-    private static StageResult<TKey, TIdentity, TState> ProcessFilterByIdentityNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessFilterByIdentityNewCriteria<
+        TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         Func<TIdentity, bool> predicate,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1370,29 +1432,12 @@ internal static class CollectionViewUtility
                     return refilingCostsWork;
                 }
 
-                if (Exclude(key))
-                {
-                    movesKeys = true;
-                    changesMembership = true;
-
-                    return true;
-                }
-
-                return false;
+                // The stage holds the key, thus Exclude removes it, sets the two flags, and returns true.
+                return Exclude(key);
             }
 
-            if (now)
-            {
-                if (Include(key: key, alreadyPassed: true)) // now being true means alreadyPassed can be true
-                {
-                    movesKeys = true;
-                    changesMembership = true;
-
-                    return true;
-                }
-            }
-
-            return false;
+            // The predicate passed, thus Include adds the key, sets the two flags, and returns true.
+            return now && Include(key: key, alreadyPassed: true);
         }
     }
 
@@ -1573,10 +1618,12 @@ internal static class CollectionViewUtility
     ///         cref="SortByImpl{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},Cell{KeyOrder{TKey,TIdentity,TState}})" />
     ///     for why a change of order cannot be reported as moves.
     /// </remarks>
-    private static StageResult<TKey, TIdentity, TState> ProcessSortNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessSortNewCriteria<TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         KeyOrder<TKey, TIdentity, TState> order,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1586,7 +1633,7 @@ internal static class CollectionViewUtility
     {
         if (order.IsEquivalentTo(state.Order))
         {
-            return new StageResult<TKey, TIdentity, TState>(
+            return new CollectionViewChange<TKey, TIdentity, TState>(
                 keys: state,
                 operations: [],
                 before: snapshot,
@@ -1594,7 +1641,8 @@ internal static class CollectionViewUtility
                 movesKeys: false,
                 changesMembership: false,
                 isReset: false,
-                reordersOnly: false);
+                reordersOnly: false,
+                edit: null);
         }
 
         // This code runs only when the order is the one change that came to this stage in the
@@ -1616,35 +1664,6 @@ internal static class CollectionViewUtility
         List<ViewOperation<TKey>> operations = [];
         bool movesKeys = false;
         bool changesMembership = false;
-
-        if (!state.Order.DependsOnState && change is { MovesKeys: false, ChangesMembership: false })
-        {
-            foreach (ViewOperation<TKey> operation in change.Operations)
-            {
-                if (operation is not ViewUpdate<TKey> update)
-                {
-                    throw new InvalidOperationException("Only updates should be handled here.");
-                }
-
-                int index = keys.IndexOfInternal(update.Key);
-
-                // A sort holds each key of its upstream, thus an update for a key that it cannot
-                // find is a defect above it, and not a key that the sort removed.
-                if (index < 0)
-                {
-                    throw new InvalidOperationException("A sort can only hear an update for a key it holds.");
-                }
-
-                operations.Add(new ViewUpdate<TKey>(key: update.Key, index: index));
-            }
-
-            return MaybeInternal.Some(
-                new StageOutcome<TKey, TIdentity, TState>(
-                    keys: keys,
-                    operations: operations,
-                    movesKeys: movesKeys,
-                    changesMembership: changesMembership));
-        }
 
         int maxNumberOfOperations = GetMaxNumberOfOperations(state.Count);
         int numberOfOperations = 0;
@@ -1774,7 +1793,7 @@ internal static class CollectionViewUtility
 
     private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>> ProcessSlice<TKey, TIdentity, TState>(
         (int Offset, int Limit) bounds,
-        IEnumerable<TKey> state,
+        OrderedKeys<TKey, TIdentity, TState> state,
         CollectionViewChange<TKey, TIdentity, TState> change)
         where TKey : notnull
         where TIdentity : notnull
@@ -1782,74 +1801,31 @@ internal static class CollectionViewUtility
         OrderedKeys<TKey, TIdentity, TState> keys =
             new RangeKeys<TKey, TIdentity, TState>(source: change.Keys, offset: bounds.Offset, limit: bounds.Limit);
 
-        List<ViewOperation<TKey>> operations = [];
-        bool changesMembership = false;
-
-        int common = -1;
-
-        List<TKey>? windowBefore = null;
-
         if (change.MovesKeys || change.ChangesMembership)
         {
-            List<TKey> before = [.. state];
-            List<TKey> after = [.. keys];
-
-            windowBefore = before;
-            common = 0;
-
-            while (common < before.Count
-                   && common < after.Count
-                   && change.KeyEqualityComparer.Equals(x: before[common], y: after[common]))
-            {
-                common++;
-            }
-
-            for (int index = before.Count - 1; index >= common; index--)
-            {
-                operations.Add(new ViewRemove<TKey>(key: before[index], index: index));
-                changesMembership = true;
-            }
-
-            for (int index = common; index < after.Count; index++)
-            {
-                operations.Add(new ViewInsert<TKey>(key: after[index], index: index));
-                changesMembership = true;
-            }
+            return CompareWindows(before: state, after: keys, change: change);
         }
 
-        // A key that stays at its position also needs its update, or a stage below this one does
-        // not learn about the change to its state. The comparison of the two windows cannot find
-        // such a key. A move above this stage carries a new state, and the key can end at its
-        // previous position in the window. Thus, the move is an update here. An insert of such a
-        // key replaces its item. This stage reports it as a removal and an insert at its position,
-        // as the root does, because the identity can change.
-        foreach (ViewOperation<TKey> operation in change.Operations)
+        // No key moved above this stage, thus each key keeps its position in the window. A key that
+        // stays in the window also needs its update, or a stage below this one does not learn about
+        // the change to its state.
+        List<ViewOperation<TKey>> operations = [];
+
+        // This code uses an index and not an enumeration, because a foreach on the interface boxes an
+        // enumerator.
+        // ReSharper disable once ForCanBeConvertedToForeach
+        for (int position = 0; position < change.Operations.Count; position++)
         {
-            if (operation is not (ViewUpdate<TKey> or ViewMove<TKey> or ViewInsert<TKey>))
+            ViewOperation<TKey> operation = change.Operations[position];
+
+            if (operation is not (ViewUpdate<TKey> or ViewMove<TKey>))
             {
                 continue;
             }
 
             int index = keys.IndexOfInternal(operation.Key);
 
-            if (index < 0 || (common >= 0 && index >= common))
-            {
-                continue;
-            }
-
-            if (operation is ViewInsert<TKey>)
-            {
-                // The key stays at its position. Thus, the window before this change has the key
-                // that leaves at that position, in its previous spelling. An insert above changes
-                // membership, thus the code above made the list. Without the list, the key of the
-                // insert is the only name.
-                TKey leaving = windowBefore is null ? operation.Key : windowBefore[index];
-
-                operations.Add(new ViewRemove<TKey>(key: leaving, index: index));
-                operations.Add(new ViewInsert<TKey>(key: operation.Key, index: index));
-                changesMembership = true;
-            }
-            else
+            if (index >= 0)
             {
                 operations.Add(new ViewUpdate<TKey>(key: operation.Key, index: index));
             }
@@ -1859,8 +1835,487 @@ internal static class CollectionViewUtility
             new StageOutcome<TKey, TIdentity, TState>(
                 keys: keys,
                 operations: operations,
-                movesKeys: changesMembership,
+                movesKeys: false,
+                changesMembership: false));
+    }
+
+    /// <summary>
+    ///     The operations of a window at a change above it that moves keys or
+    ///     changes the members. They name only the keys that enter the window,
+    ///     leave it, move in it, or have an update.
+    /// </summary>
+    /// <param name="before">The window before the change.</param>
+    /// <param name="after">The window after the change.</param>
+    /// <param name="change">The change of the stage above.</param>
+    /// <returns>
+    ///     The operations, or nothing when the change is too large for a list of
+    ///     operations. The stage then builds again.
+    /// </returns>
+    /// <remarks>
+    ///     <para>
+    ///         A key that only shifts in the window gets no operation. The insert or
+    ///         the removal before it already moves its position. A key that the
+    ///         stage above moves, and that stays in the window, gets a move in the
+    ///         positions of the window. When the move does not change its position
+    ///         at that point in the sequence, it gets an update. A key that the
+    ///         stage above inserts again, and that stays in the window, gets a
+    ///         removal and an insert, as above. Each other key gets one operation or
+    ///         none.
+    ///     </para>
+    ///     <para>
+    ///         The operations above do not name each key that changes position. A
+    ///         key that they do not name keeps its order against each other such
+    ///         key. Thus, such keys enter or leave the window only at its two
+    ///         edges. A walk from each edge of each window finds them, and it stops
+    ///         at the first such key that the other window holds. Thus, this code
+    ///         reads the keys that the operations name and the keys at the edges.
+    ///         It does not read the full window, and the cost does not increase
+    ///         with the limit.
+    ///     </para>
+    ///     <para>
+    ///         The sequence of the operations is the removals from the last
+    ///         position, then the moves in the sequence of their new positions,
+    ///         then the inserts from the first position, and then the updates. Each
+    ///         index is the index at the time that its operation applies. A key
+    ///         that the operations above do not name, and that each window holds,
+    ///         is stable. A key that moves is placed directly after the stable keys
+    ///         and the moved keys that come before it in the new window. Its
+    ///         position is the count of the stable keys before it, its gap, plus
+    ///         the count of the moved keys before it.
+    ///     </para>
+    /// </remarks>
+    private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>> CompareWindows<TKey, TIdentity, TState>(
+        OrderedKeys<TKey, TIdentity, TState> before,
+        OrderedKeys<TKey, TIdentity, TState> after,
+        CollectionViewChange<TKey, TIdentity, TState> change)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        // A walk returns this when the change is too large for a list of operations.
+        const int tooLarge = int.MinValue;
+
+        IEqualityComparer<TKey> keyEqualityComparer = change.KeyEqualityComparer;
+        int maxNumberOfOperations = GetMaxNumberOfOperations(before.Count);
+        int numberOfOperations = 0;
+
+        // Each key that one of the two windows holds, and that an operation above names or that
+        // enters or leaves at an edge.
+        List<WindowKey<TKey>> windowKeys = [];
+
+        // The position of each key in windowKeys, for a change that names more keys than a scan
+        // finds at a low cost.
+        Dictionary<TKey, int>? positions = null;
+
+        // This code uses an index and not an enumeration, because a foreach on the interface boxes an
+        // enumerator.
+        // ReSharper disable once ForCanBeConvertedToForeach
+        for (int position = 0; position < change.Operations.Count; position++)
+        {
+            ViewOperation<TKey> operation = change.Operations[position];
+
+            WindowNaming naming =
+                operation switch
+                {
+                    ViewInsert<TKey> => WindowNaming.Inserted,
+                    ViewRemove<TKey> => WindowNaming.Removed,
+                    ViewMove<TKey> => WindowNaming.Moved,
+                    ViewUpdate<TKey> => WindowNaming.Updated,
+                    _ => throw new InvalidOperationException(
+                        "Unhandled operation type: " + operation.GetType().FullName)
+                };
+
+            int found = Find(operation.Key);
+
+            if (found >= 0)
+            {
+                WindowKey<TKey> windowKey = windowKeys[found];
+
+                if (!windowKey.Shifts
+                    && naming != WindowNaming.Updated
+                    && !OperationAddedWasValid(
+                        numberOfOperations: ref numberOfOperations,
+                        maxNumberOfOperations: maxNumberOfOperations))
+                {
+                    return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+                }
+
+                windowKeys[found] = windowKey.NamedBy(naming: naming, key: operation.Key);
+
+                continue;
+            }
+
+            int beforeIndex = before.IndexOfInternal(operation.Key);
+            int afterIndex = after.IndexOfInternal(operation.Key);
+
+            // A key out of the two windows does not change the window. It can only shift it, and
+            // the walks below find the keys of that shift.
+            if (beforeIndex < 0 && afterIndex < 0)
+            {
+                continue;
+            }
+
+            if (naming != WindowNaming.Updated
+                && !OperationAddedWasValid(
+                    numberOfOperations: ref numberOfOperations,
+                    maxNumberOfOperations: maxNumberOfOperations))
+            {
+                return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+            }
+
+            Add(
+                new WindowKey<TKey>(
+                    key: operation.Key,
+                    beforeIndex: beforeIndex,
+                    afterIndex: afterIndex,
+                    naming: naming));
+        }
+
+        int beforeCount = before.Count;
+        int afterCount = after.Count;
+
+        // A walk from the front stops at the first stable key. A walk from the back then stops
+        // before that position, thus two walks never read one key two times.
+        int frontOfAfter = Walk(window: after, other: before, start: 0, end: afterCount, step: 1, enters: true);
+
+        if (frontOfAfter == tooLarge
+            || (frontOfAfter < afterCount
+                && Walk(window: after, other: before, start: afterCount - 1, end: frontOfAfter, step: -1, enters: true)
+                == tooLarge))
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        int frontOfBefore = Walk(window: before, other: after, start: 0, end: beforeCount, step: 1, enters: false);
+
+        if (frontOfBefore == tooLarge
+            || (frontOfBefore < beforeCount
+                && Walk(
+                    window: before,
+                    other: after,
+                    start: beforeCount - 1,
+                    end: frontOfBefore,
+                    step: -1,
+                    enters: false)
+                == tooLarge))
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        List<ViewOperation<TKey>> operations = [];
+        bool movesKeys = false;
+        bool changesMembership = false;
+
+        // The removals, from the last position. Thus, each index is the index in the window before.
+        windowKeys.Sort(static (first, second) => second.BeforeIndex.CompareTo(first.BeforeIndex));
+
+        // ReSharper disable once ForCanBeConvertedToForeach
+        for (int position = 0; position < windowKeys.Count && windowKeys[position].BeforeIndex >= 0; position++)
+        {
+            WindowKey<TKey> windowKey = windowKeys[position];
+
+            if (windowKey.Leaves)
+            {
+                // The window before has the key that leaves in its previous spelling.
+                operations.Add(
+                    new ViewRemove<TKey>(key: before[windowKey.BeforeIndex], index: windowKey.BeforeIndex));
+
+                movesKeys = true;
+                changesMembership = true;
+            }
+        }
+
+        // The keys that move, in the sequence of the window after the removals, each with its gap
+        // there. A key that leaves or moves is not stable, thus it is not in the count of a gap.
+        List<(int AfterIndex, int Gap, bool Placed)>? moving = null;
+        int unstable = 0;
+
+        for (int position = windowKeys.Count - 1; position >= 0; position--)
+        {
+            WindowKey<TKey> windowKey = windowKeys[position];
+
+            if (windowKey.BeforeIndex < 0)
+            {
+                continue;
+            }
+
+            if (windowKey.Moves)
+            {
+                moving ??= [];
+                moving.Add((windowKey.AfterIndex, Gap: windowKey.BeforeIndex - unstable, Placed: false));
+                unstable++;
+            }
+            else if (windowKey.Leaves)
+            {
+                unstable++;
+            }
+        }
+
+        windowKeys.Sort(static (first, second) => first.AfterIndex.CompareTo(second.AfterIndex));
+
+        if (moving is not null)
+        {
+            // The moves, in the sequence of the window after the change. Each key goes directly
+            // after the keys before it in that window. Those keys are stable, or they moved before
+            // it. In a gap, the keys that this loop placed come before the keys that it did not
+            // place yet.
+            unstable = 0;
+
+            // ReSharper disable once ForCanBeConvertedToForeach
+            for (int position = 0; position < windowKeys.Count; position++)
+            {
+                WindowKey<TKey> windowKey = windowKeys[position];
+
+                if (windowKey.Moves)
+                {
+                    int gap = windowKey.AfterIndex - unstable;
+                    int from = 0;
+
+                    while (moving[from].AfterIndex != windowKey.AfterIndex)
+                    {
+                        from++;
+                    }
+
+                    int fromIndex = moving[from].Gap + from;
+                    moving.RemoveAt(from);
+
+                    int to = 0;
+
+                    while (to < moving.Count
+                           && (moving[to].Gap < gap || (moving[to].Gap == gap && moving[to].Placed)))
+                    {
+                        to++;
+                    }
+
+                    moving.Insert(index: to, item: (windowKey.AfterIndex, Gap: gap, Placed: true));
+
+                    int toIndex = gap + to;
+
+                    if (fromIndex != toIndex)
+                    {
+                        operations.Add(new ViewMove<TKey>(key: windowKey.Key, fromIndex: fromIndex, toIndex: toIndex));
+                        movesKeys = true;
+                    }
+                    else
+                    {
+                        operations.Add(new ViewUpdate<TKey>(key: windowKey.Key, index: toIndex));
+                    }
+
+                    unstable++;
+                }
+                else if (windowKey.Enters)
+                {
+                    unstable++;
+                }
+            }
+        }
+
+        // The inserts, from the first position. Thus, each index is the index in the window after.
+        // ReSharper disable once ForCanBeConvertedToForeach
+        for (int position = 0; position < windowKeys.Count; position++)
+        {
+            WindowKey<TKey> windowKey = windowKeys[position];
+
+            if (windowKey.Enters)
+            {
+                operations.Add(new ViewInsert<TKey>(key: windowKey.Key, index: windowKey.AfterIndex));
+                movesKeys = true;
+                changesMembership = true;
+            }
+        }
+
+        // The updates of the stable keys. Each key is at its position in the window after.
+        // ReSharper disable once ForCanBeConvertedToForeach - An index over the list does not box an enumerator.
+        // ReSharper disable once LoopCanBeConvertedToQuery - A query makes an enumerator and a delegate.
+        for (int position = 0; position < windowKeys.Count; position++)
+        {
+            WindowKey<TKey> windowKey = windowKeys[position];
+
+            if (windowKey.Updates)
+            {
+                operations.Add(new ViewUpdate<TKey>(key: windowKey.Key, index: windowKey.AfterIndex));
+            }
+        }
+
+        return MaybeInternal.Some(
+            new StageOutcome<TKey, TIdentity, TState>(
+                keys: after,
+                operations: operations,
+                movesKeys: movesKeys,
                 changesMembership: changesMembership));
+
+        int Find(TKey key)
+        {
+            if (positions is not null)
+            {
+                // ReSharper disable once CanSimplifyDictionaryTryGetValueWithGetValueOrDefault - netstandard2.0 and net472 have no GetValueOrDefault.
+                return positions.TryGetValue(key: key, value: out int found) ? found : -1;
+            }
+
+            // ReSharper disable once ForCanBeConvertedToForeach
+            for (int position = 0; position < windowKeys.Count; position++)
+            {
+                if (keyEqualityComparer.Equals(x: windowKeys[position].Key, y: key))
+                {
+                    return position;
+                }
+            }
+
+            return -1;
+        }
+
+        void Add(WindowKey<TKey> windowKey)
+        {
+            windowKeys.Add(windowKey);
+
+            if (positions is not null)
+            {
+                positions.Add(key: windowKey.Key, value: windowKeys.Count - 1);
+            }
+            else if (windowKeys.Count > CollectionViewChange<TKey, TIdentity, TState>.MinimumOperationsForIndex)
+            {
+                positions = new Dictionary<TKey, int>(capacity: windowKeys.Count * 2, comparer: keyEqualityComparer);
+
+                for (int position = 0; position < windowKeys.Count; position++)
+                {
+                    positions.Add(key: windowKeys[position].Key, value: position);
+                }
+            }
+        }
+
+        // The position of the first stable key from one edge of a window, or end when there is none.
+        // Each key before it enters the window or leaves it, or an operation above names it.
+        // ReSharper disable once SuggestBaseTypeForParameter - The indexer of OrderedKeys needs no call through an interface.
+        int Walk(
+            OrderedKeys<TKey, TIdentity, TState> window,
+            OrderedKeys<TKey, TIdentity, TState> other,
+            int start,
+            int end,
+            int step,
+            bool enters)
+        {
+            for (int position = start; position != end; position += step)
+            {
+                TKey key = window[position];
+                int found = Find(key);
+
+                if (found >= 0)
+                {
+                    // A key that has only an update keeps its position, thus it can be stable.
+                    WindowKey<TKey> windowKey = windowKeys[found];
+
+                    if (!windowKey.Shifts && windowKey is { BeforeIndex: >= 0, AfterIndex: >= 0 })
+                    {
+                        return position;
+                    }
+
+                    continue;
+                }
+
+                if (other.IndexOfInternal(key) >= 0)
+                {
+                    return position;
+                }
+
+                if (!OperationAddedWasValid(
+                        numberOfOperations: ref numberOfOperations,
+                        maxNumberOfOperations: maxNumberOfOperations))
+                {
+                    return tooLarge;
+                }
+
+                Add(
+                    new WindowKey<TKey>(
+                        key: key,
+                        beforeIndex: enters ? -1 : position,
+                        afterIndex: enters ? position : -1,
+                        naming: WindowNaming.None));
+            }
+
+            return end;
+        }
+    }
+
+    /// <summary>What the operations of the stage above say about a key of a window.</summary>
+    [Flags]
+    private enum WindowNaming : byte
+    {
+        /// <summary>No operation names the key. It entered or left at an edge.</summary>
+        None = 0,
+
+        /// <summary>An insert names the key.</summary>
+        Inserted = 1,
+
+        /// <summary>A removal names the key.</summary>
+        Removed = 2,
+
+        /// <summary>A move names the key.</summary>
+        Moved = 4,
+
+        /// <summary>An update names the key.</summary>
+        Updated = 8
+    }
+
+    /// <summary>
+    ///     A key of one of the two windows of a change, with its two positions.
+    /// </summary>
+    private readonly struct WindowKey<TKey>
+        where TKey : notnull
+    {
+        internal WindowKey(TKey key, int beforeIndex, int afterIndex, WindowNaming naming)
+        {
+            this.Key = key;
+            this.BeforeIndex = beforeIndex;
+            this.AfterIndex = afterIndex;
+            this.Naming = naming;
+        }
+
+        /// <summary>
+        ///     The key in the spelling of the window after the change, or of the
+        ///     window before for a key that leaves.
+        /// </summary>
+        internal TKey Key { get; }
+
+        /// <summary>The position in the window before the change, or -1.</summary>
+        internal int BeforeIndex { get; }
+
+        /// <summary>The position in the window after the change, or -1.</summary>
+        internal int AfterIndex { get; }
+
+        private WindowNaming Naming { get; }
+
+        /// <summary>True when an operation above can change the position of the key.</summary>
+        internal bool Shifts => (this.Naming & ~WindowNaming.Updated) != WindowNaming.None;
+
+        /// <summary>True when the key leaves the window, or leaves it and enters again.</summary>
+        internal bool Leaves => this.BeforeIndex >= 0 && (this.AfterIndex < 0 || this.IsInserted);
+
+        /// <summary>True when the key enters the window, or leaves it and enters again.</summary>
+        internal bool Enters => this.AfterIndex >= 0 && (this.BeforeIndex < 0 || this.IsInserted);
+
+        /// <summary>True when the key stays in the window and the stage above moved it.</summary>
+        internal bool Moves => this.Stays && (this.Naming & WindowNaming.Moved) != WindowNaming.None;
+
+        /// <summary>True when the key stays in the window, is stable, and has an update.</summary>
+        internal bool Updates =>
+            this.Stays
+            && (this.Naming & WindowNaming.Moved) == WindowNaming.None
+            && (this.Naming & WindowNaming.Updated) != WindowNaming.None;
+
+        private bool IsInserted => (this.Naming & WindowNaming.Inserted) != WindowNaming.None;
+
+        private bool Stays => this.BeforeIndex >= 0 && this.AfterIndex >= 0 && !this.IsInserted;
+
+        /// <summary>The same key with one more operation above that names it.</summary>
+        /// <remarks>
+        ///     An insert gives the spelling of the new item. Each other operation
+        ///     keeps the spelling that the key has.
+        /// </remarks>
+        internal WindowKey<TKey> NamedBy(WindowNaming naming, TKey key) =>
+            new(
+                key: naming == WindowNaming.Inserted ? key : this.Key,
+                beforeIndex: this.BeforeIndex,
+                afterIndex: this.AfterIndex,
+                naming: this.Naming | naming);
     }
 
     #endregion

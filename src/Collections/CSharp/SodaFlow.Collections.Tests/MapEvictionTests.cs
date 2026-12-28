@@ -30,8 +30,9 @@ public sealed class MapEvictionTests
 
     // A listener of the items throws while it is on. It runs after the projection, in the drain, thus
     // it fails a transaction after its projection ran.
+    // ReSharper disable once SuggestBaseTypeForParameter - Each caller has a projection, and the helper is for one.
     private static IListener FailWhile(MappedItems<string> mapped, Func<bool> on) =>
-        mapped.Items.Updates()
+        mapped.ItemsCell.Updates()
             .Listen(_ =>
             {
                 if (on())
@@ -57,12 +58,12 @@ public sealed class MapEvictionTests
             collection.Map(project: static key => "row " + key, retainedBeyondTheView: 0, onEvicted: evicted.Add);
 
         using IListener failureListener = FailWhile(mapped: mapped, on: () => fail.Value);
-        IReadOnlyList<string> before = mapped.Items.Sample();
+        IReadOnlyList<string> before = mapped.ItemsCell.Sample();
 
         await Assert.That(() => editsStreamSink.Send(TestUtil.Remove(2))).ThrowsExactly<InvalidOperationException>();
 
         List<string> evictedByTheFailure = [.. evicted];
-        IReadOnlyList<string> afterTheFailure = mapped.Items.Sample();
+        IReadOnlyList<string> afterTheFailure = mapped.ItemsCell.Sample();
         fail.Value = false;
         editsStreamSink.Send(TestUtil.Remove(2));
 
@@ -70,7 +71,7 @@ public sealed class MapEvictionTests
         await Assert.That(ReferenceEquals(objA: afterTheFailure, objB: before)).IsTrue();
         await Assert.That(evicted).IsEquivalentTo(expected: ["row 2"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(mapped.Items.Sample())
+        await Assert.That(mapped.ItemsCell.Sample())
             .IsEquivalentTo(expected: ["row 1", "row 3"], ordering: CollectionOrdering.Matching);
     }
 
@@ -107,7 +108,7 @@ public sealed class MapEvictionTests
         await Assert.That(evicted.Contains("row 4") || evicted.Contains("row 5") || evicted.Contains("row 6"))
             .IsFalse();
 
-        await Assert.That(mapped.Items.Sample())
+        await Assert.That(mapped.ItemsCell.Sample())
             .IsEquivalentTo(expected: ["row 4", "row 5", "row 6"], ordering: CollectionOrdering.Matching);
     }
 
@@ -140,7 +141,7 @@ public sealed class MapEvictionTests
                     onEvicted: evicted.Add);
 
         using IListener failureListener =
-            mapped.Items.Updates()
+            mapped.ItemsCell.Updates()
                 .Listen(_ =>
                 {
                     if (fail.Value)
@@ -149,7 +150,7 @@ public sealed class MapEvictionTests
                     }
                 });
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
 
         Item<ItemIdentity, ItemState> third = TestUtil.Item(number: 3, name: "three", score: 30);
 
@@ -162,10 +163,10 @@ public sealed class MapEvictionTests
 
         bool keeps = retainedBeyondTheView > 0;
 
-        await Assert.That(mapped.Items.Sample().Count).IsEqualTo(3);
+        await Assert.That(mapped.ItemsCell.Sample().Count).IsEqualTo(3);
         await Assert.That(evictedByTheFailure).IsEqualTo(keeps ? 0 : 1);
         await Assert.That(built.Count).IsEqualTo(keeps ? 3 : 4);
-        await Assert.That(ReferenceEquals(objA: mapped.Items.Sample()[2], objB: builtByTheFailure)).IsEqualTo(keeps);
+        await Assert.That(ReferenceEquals(objA: mapped.ItemsCell.Sample()[2], objB: builtByTheFailure)).IsEqualTo(keeps);
     }
 
     // The callback of an eviction runs after the transaction that evicted the row, with no
@@ -188,7 +189,7 @@ public sealed class MapEvictionTests
                 retainedBeyondTheView: 0,
                 onEvicted: releasedStreamSink.Send);
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
         editsStreamSink.Send(TestUtil.Remove(2, 3));
 
         await Assert.That(received.OrderBy(static row => row))
@@ -222,14 +223,14 @@ public sealed class MapEvictionTests
                     }
                 });
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
 
         await Assert.That(() => editsStreamSink.Send(TestUtil.Remove(2, 3))).ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(TestUtil.Keys(collection.KeysCell.Sample()))
             .IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(mapped.Items.Sample())
+        await Assert.That(mapped.ItemsCell.Sample())
             .IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(released.OrderBy(static row => row))
@@ -267,12 +268,12 @@ public sealed class MapEvictionTests
                         }
                     });
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
 
         await Assert.That(mapped.Dispose).ThrowsExactly<InvalidOperationException>();
 
         List<string> releasedByTheFirst = [.. released];
-        IReadOnlyList<string> itemsAfterTheFirst = mapped.Items.Sample();
+        IReadOnlyList<string> itemsAfterTheFirst = mapped.ItemsCell.Sample();
         editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 9, name: "nine", score: 90)));
         mapped.Dispose();
 
@@ -280,7 +281,7 @@ public sealed class MapEvictionTests
             .IsEquivalentTo(expected: ["row 1", "row 2", "row 3", "row 4"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(itemsAfterTheFirst).IsEmpty();
-        await Assert.That(mapped.Items.Sample()).IsEmpty();
+        await Assert.That(mapped.ItemsCell.Sample()).IsEmpty();
         await Assert.That(projections).IsEqualTo(4);
         await Assert.That(released.Count).IsEqualTo(4);
     }
@@ -303,13 +304,13 @@ public sealed class MapEvictionTests
             Create(editsStream: editsStreamSink, count: 2)
                 .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
         using IListener disposerListener = triggerStreamSink.Listen(_ => mapped.Dispose());
         triggerStreamSink.Send(1);
 
         await Assert.That(received.OrderBy(static row => row))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(mapped.Items.Sample()).IsEmpty();
+        await Assert.That(mapped.ItemsCell.Sample()).IsEmpty();
     }
 }

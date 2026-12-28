@@ -855,16 +855,16 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="TItem">The type of the objects of the list.</typeparam>
     /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
-    /// <param name="items">The cell that holds the list.</param>
+    /// <param name="itemsCell">The cell that holds the list.</param>
     /// <param name="selector">Gives the stream of one object.</param>
     /// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="items" /> or <paramref name="selector" /> is null.
+    ///     <paramref name="itemsCell" /> or <paramref name="selector" /> is null.
     /// </exception>
     /// <remarks>
     ///     <para>
     ///         This gives what
-    ///         <c>items.Map(list => list.Select(selector).OrElse()).SwitchS()</c>
+    ///         <c>itemsCell.Map(list => list.Select(selector).OrElse()).SwitchS()</c>
     ///         gives. For performance, use this method, not that switch.
     ///     </para>
     ///     <para>
@@ -889,16 +889,16 @@ public static class CellExtensionMethods
     ///     </para>
     /// </remarks>
     public static Stream<TEvent> OrElseStreams<TItem, TEvent>(
-        this ICell<IReadOnlyList<TItem>> items,
+        this ICell<IReadOnlyList<TItem>> itemsCell,
         Func<TItem, Stream<TEvent>> selector)
     {
         // The switch builds a new merge at each new list, with one link for each object, and
         // removes each link of the previous merge. Here, a new list links only each stream that is
         // new and removes only each stream that left. A stream that stays keeps its link.
-        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
-        return items.OrElseStreamsImpl(selector);
+        return itemsCell.OrElseStreamsImpl(selector);
     }
 
     /// <summary>
@@ -908,11 +908,11 @@ public static class CellExtensionMethods
     /// </summary>
     /// <typeparam name="TItem">The type of the objects of the collection.</typeparam>
     /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
-    /// <param name="items">The cell that holds the collection.</param>
+    /// <param name="itemsCell">The cell that holds the collection.</param>
     /// <param name="selector">Gives the stream of one object.</param>
     /// <returns>The firings of each transaction in which one or more streams fire.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="items" /> or <paramref name="selector" /> is null.
+    ///     <paramref name="itemsCell" /> or <paramref name="selector" /> is null.
     /// </exception>
     /// <remarks>
     ///     <para>
@@ -941,17 +941,17 @@ public static class CellExtensionMethods
     ///     </para>
     /// </remarks>
     public static Stream<IReadOnlyCollection<TEvent>> MergeStreams<TItem, TEvent>(
-        this ICell<IReadOnlyCollection<TItem>> items,
+        this ICell<IReadOnlyCollection<TItem>> itemsCell,
         Func<TItem, Stream<TEvent>> selector)
     {
         // The switch builds a new merge at each new collection, with one link for each object,
         // and removes each link of the previous merge. Here, a new collection links only each
         // stream that is new and removes only each stream that left. A stream that stays keeps
         // its link.
-        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
 
-        return items.MergeStreamsImpl(selector);
+        return itemsCell.MergeStreamsImpl(selector);
     }
 
     /// <summary>

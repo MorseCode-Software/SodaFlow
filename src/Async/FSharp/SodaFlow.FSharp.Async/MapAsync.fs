@@ -270,14 +270,14 @@ let queuePerGroupStrategyWithComparer (groupComparer: IEqualityComparer<'TGroup>
 let queuePerGroupStrategy (getGroup: 'TInput -> 'TGroup) =
     getGroup |> queuePerGroupStrategyWithComparer EqualityComparer<'TGroup>.Default
 
-// The MapAsyncImpl in Core takes its cancelAll as a Stream<UnitInternal>, because Core has no
+// The MapAsyncImpl in Core takes its cancelAllStream as a Stream<UnitInternal>, because Core has no
 // public type for a value that a caller does not use. This code maps and does not cast, and that
 // keeps UnitInternal out of each signature in this module. UnitInternal is internal to
 // SodaFlow.Core, and code that consumes this library cannot name it. This code gives `null` for
 // None, because the parameter in Core is a usual nullable reference.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitInternal> =
-    match cancelAll with
+let private toUnitInternalStream (cancelAllStream: Stream<unit> option) : Stream<UnitInternal> =
+    match cancelAllStream with
     | Some stream -> stream.MapImpl(Func<_, _>(fun (_: unit) -> UnitInternal.Value))
     | None -> null
 
@@ -292,218 +292,228 @@ let private toUnitInternalStream (cancelAll: Stream<unit> option) : Stream<UnitI
 //
 // There is no function for a 'TInput that is a subtype of the input type of the strategy. F#
 // cannot give that constraint between two open type parameters, and `fun v -> v` as the converter
-// gives the same result. `source` is last in each function, thus these functions compose with |>.
-// cancelAll, cancelMatching, and cancelOnDispose are necessary arguments here and are optional in
-// C#. Give None, None, and true for the usual condition.
+// gives the same result. `sourceStream` is last in each function, thus these functions compose
+// with |>. cancelAllStream, cancelMatchingStream, and cancelOnDispose are necessary arguments here
+// and are optional in C#. Give None, None, and true for the usual condition.
 
 /// <summary>
-///     This is <c>mapAsync</c> with the comparer that <paramref name="cancelMatching" /> uses. See
-///     <c>mapAsync</c> for the other parameters.
+///     This is <c>mapAsync</c> with the comparer that <paramref name="cancelMatchingStream" />
+///     uses. See <c>mapAsync</c> for the other parameters.
 /// </summary>
 /// <param name="cancelMatchingComparer">
-///     Compares a value of <paramref name="cancelMatching" /> with the input of each tracked
+///     Compares a value of <paramref name="cancelMatchingStream" /> with the input of each tracked
 ///     operation. <c>mapAsync</c> gives <c>EqualityComparer.Default</c>. Give a comparer where two
 ///     inputs are the same request but are not equal. Examples are a record that holds a time and a
 ///     key, and a query string compared without case. It runs in the transaction of the send.
 /// </param>
-/// <param name="results">The destination of the return value of each operation that succeeded.</param>
-/// <param name="errors">The destination of each operation with an error.</param>
+/// <param name="resultsStreamSink">
+///     The destination of the return value of each operation that succeeded.
+/// </param>
+/// <param name="errorsStreamSink">The destination of each operation with an error.</param>
 /// <param name="handleException">
-///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
-///     process.
+///     Gets each exception that has no caller and that <paramref name="errorsStreamSink" /> cannot
+///     receive. For one end of an item, it gets three exceptions at the most. A throw from it ends
+///     the process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked operation, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked operation, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked operations whose input is in each collection
 ///     that it sends, as <paramref name="cancelMatchingComparer" /> compares them, or <c>None</c>.
 /// </param>
 /// <param name="cancelOnDispose">True when a disposal also cancels the tracked items.</param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>The status of the pipeline. See <c>mapAsync</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapAsyncWithCancelMatchingComparer
     (cancelMatchingComparer: IEqualityComparer<'TInput>)
-    (results: StreamSink<'TResult>)
-    (errors: StreamSink<exn>)
+    (resultsStreamSink: StreamSink<'TResult>)
+    (errorsStreamSink: StreamSink<exn>)
     (handleException: exn -> unit)
     (operation: 'TInput -> ResultFactory<'TResult> -> CancellationToken -> Task<MapAsyncResult<'TResult>>)
     (strategy: AsyncConcurrencyStrategyBase<unit>)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncMapStatus<'TInput, 'TResult> =
     AsyncStreamUtility.MapAsyncImpl<'TInput, 'TResult, unit>(
-        source,
-        results,
-        errors,
+        sourceStream,
+        resultsStreamSink,
+        errorsStreamSink,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _>(fun (_: 'TInput) -> ()),
-        (cancelAll |> toUnitInternalStream),
-        (cancelMatching |> Option.toObj),
+        (cancelAllStream |> toUnitInternalStream),
+        (cancelMatchingStream |> Option.toObj),
         cancelOnDispose,
         cancelMatchingComparer
     )
 
 /// <summary>
 ///     This is <c>mapAsyncWithInputConverter</c> with the comparer that
-///     <paramref name="cancelMatching" /> uses. See <c>mapAsyncWithCancelMatchingComparer</c> for
-///     the comparer and <c>mapAsyncWithInputConverter</c> for the other parameters.
+///     <paramref name="cancelMatchingStream" /> uses. See <c>mapAsyncWithCancelMatchingComparer</c>
+///     for the comparer and <c>mapAsyncWithInputConverter</c> for the other parameters.
 /// </summary>
 /// <param name="cancelMatchingComparer">
-///     Compares a value of <paramref name="cancelMatching" /> with the input of each tracked
+///     Compares a value of <paramref name="cancelMatchingStream" /> with the input of each tracked
 ///     operation. <c>mapAsyncWithInputConverter</c> gives <c>EqualityComparer.Default</c>.
 /// </param>
-/// <param name="results">The destination of the return value of each operation that succeeded.</param>
-/// <param name="errors">The destination of each operation with an error.</param>
+/// <param name="resultsStreamSink">
+///     The destination of the return value of each operation that succeeded.
+/// </param>
+/// <param name="errorsStreamSink">The destination of each operation with an error.</param>
 /// <param name="handleException">
-///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
-///     process.
+///     Gets each exception that has no caller and that <paramref name="errorsStreamSink" /> cannot
+///     receive. For one end of an item, it gets three exceptions at the most. A throw from it ends
+///     the process.
 /// </param>
 /// <param name="operation">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of operations that overlap.</param>
 /// <param name="inputConverter">Makes the value that the strategy reads from each input.</param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked operation, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked operation, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked operations whose input is in each collection
 ///     that it sends, as <paramref name="cancelMatchingComparer" /> compares them, or <c>None</c>.
 /// </param>
 /// <param name="cancelOnDispose">True when a disposal also cancels the tracked items.</param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>The status of the pipeline. See <c>mapAsync</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mapAsyncWithInputConverterAndCancelMatchingComparer
     (cancelMatchingComparer: IEqualityComparer<'TInput>)
-    (results: StreamSink<'TResult>)
-    (errors: StreamSink<exn>)
+    (resultsStreamSink: StreamSink<'TResult>)
+    (errorsStreamSink: StreamSink<exn>)
     (handleException: exn -> unit)
     (operation: 'TInput -> ResultFactory<'TResult> -> CancellationToken -> Task<MapAsyncResult<'TResult>>)
     (strategy: AsyncConcurrencyStrategyBase<'TStrategyInput>)
     (inputConverter: 'TInput -> 'TStrategyInput)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncMapStatus<'TInput, 'TResult> =
     AsyncStreamUtility.MapAsyncImpl<'TInput, 'TResult, 'TStrategyInput>(
-        source,
-        results,
-        errors,
+        sourceStream,
+        resultsStreamSink,
+        errorsStreamSink,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         MapAsyncOperation<_, _> operation,
         strategy,
         Func<_, _> inputConverter,
-        (cancelAll |> toUnitInternalStream),
-        (cancelMatching |> Option.toObj),
+        (cancelAllStream |> toUnitInternalStream),
+        (cancelMatchingStream |> Option.toObj),
         cancelOnDispose,
         cancelMatchingComparer
     )
 
 /// <summary>
-///     Runs <paramref name="operation" /> for each send of <paramref name="source" />. It sends a
-///     value that succeeded to <paramref name="results" /> and a value with an error to
-///     <paramref name="errors" />, and <paramref name="strategy" /> selects the time of each run.
-///     This function is for a strategy that reads no input and no result:
+///     Runs <paramref name="operation" /> for each send of <paramref name="sourceStream" />. It
+///     sends a value that succeeded to <paramref name="resultsStreamSink" /> and a value with an
+///     error to <paramref name="errorsStreamSink" />, and <paramref name="strategy" /> selects the
+///     time of each run. This function is for a strategy that reads no input and no result:
 ///     <c>parallelStrategy</c>, <c>queueStrategy</c>, and <c>switchLatestStrategy</c>.
 /// </summary>
-/// <param name="results">
+/// <param name="resultsStreamSink">
 ///     The pipeline sends the return value of each operation that succeeded here, in the sequence
 ///     of their ends and not in the sequence of the inputs. The pipeline does not send a result
 ///     from a run that a different run replaced, or from a run that a cancellation stopped.
 /// </param>
-/// <param name="errors">
+/// <param name="errorsStreamSink">
 ///     The pipeline sends each operation with an error here. It also sends a
 ///     <see cref="T:SodaFlow.FSharp.Async.MapAsyncDeliveryException" /> here when a listener
 ///     stops the send of an outcome. There is no call of this function with no destination for
 ///     the errors.
 /// </param>
 /// <param name="handleException">
-///     The pipeline gives it each exception that has no caller and that <paramref name="errors" />
-///     cannot receive. A listener can stop a send, and the pipeline can then fail to end the item or
-///     to report that failure. The pipeline tries such an end again after each subsequent
-///     transaction, and gives this function three failures of one end at the most. A defect in the
-///     pipeline also comes here. The pipeline continues after each call. A throw from this function
-///     ends the process, as a throw from the handler of a timer system does.
+///     The pipeline gives it each exception that has no caller and that
+///     <paramref name="errorsStreamSink" /> cannot receive. A listener can stop a send, and the
+///     pipeline can then fail to end the item or to report that failure. The pipeline tries such an
+///     end again after each subsequent transaction, and gives this function three failures of one
+///     end at the most. A defect in the pipeline also comes here. The pipeline continues after each
+///     call. A throw from this function ends the process, as a throw from the handler of a timer
+///     system does.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. The pipeline calls it inline, thus it does not go to
 ///     a thread pool before its own await. It receives a CancellationToken that combines the
 ///     cancellation of this item with each token from the strategy. An operation that obeys that
-///     token lets <paramref name="cancelAll" />, <paramref name="cancelMatching" />, and
-///     <paramref name="cancelOnDispose" /> stop work that started. An operation that ignores the
-///     token continues to its end, and the cancellation then only stops the publication of its
+///     token lets <paramref name="cancelAllStream" />, <paramref name="cancelMatchingStream" />,
+///     and <paramref name="cancelOnDispose" /> stop work that started. An operation that ignores
+///     the token continues to its end, and the cancellation then only stops the publication of its
 ///     result. An item that starts at its admission starts on the thread that sent its input. An
 ///     item that waits starts on the thread that ended an earlier item, usually a thread of the
-///     pool. Thus, the operation must not depend on a synchronization context that it captured,
-///     and must move work to a different thread itself.
+///     pool. Thus, the operation must not depend on a synchronization context that it captured, and
+///     must move work to a different thread itself.
 /// </param>
 /// <param name="strategy">
 ///     The control of operations that overlap. It holds no state of its own, and more than one
 ///     call can use it safely, at the same time.
 /// </param>
-/// <param name="cancelAll">
+/// <param name="cancelAllStream">
 ///     <c>Some</c> stream where each send cancels each tracked operation, Queued or Running, or
 ///     <c>None</c>. The pipeline does not start a canceled Queued item at its turn. A Running
 ///     operation stops only if it monitors its CancellationToken.
 /// </param>
-/// <param name="cancelMatching">
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream where each send cancels the tracked operations, Queued or Running, whose
 ///     input value is in the collection of that send, or <c>None</c>. This uses the default
-///     equality comparer for <c>'TInput</c>. The limits of <paramref name="cancelAll" /> also
+///     equality comparer for <c>'TInput</c>. The limits of <paramref name="cancelAllStream" /> also
 ///     apply here.
 /// </param>
 /// <param name="cancelOnDispose">
 ///     True when a disposal of the status also cancels each item that the pipeline tracks at that
 ///     time, Queued or Running. At each value, a disposal always stops the admission of more
 ///     values. A disposal does not stop the output. Each operation that runs continues to its end
-///     and then publishes to <paramref name="results" /> or to <paramref name="errors" />.
+///     and then publishes to <paramref name="resultsStreamSink" /> or to
+///     <paramref name="errorsStreamSink" />.
 /// </param>
-/// <param name="source">
+/// <param name="sourceStream">
 ///     The stream of inputs. The pipeline gives each send to <paramref name="strategy" />, and the
 ///     strategy starts it immediately or makes it wait. After a disposal of the status, the
 ///     pipeline ignores each subsequent send.
 /// </param>
 /// <returns>
-///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c>. <c>IsRunning</c> is a
+///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c>. <c>IsRunningCell</c> is a
 ///     <c>Cell&lt;bool&gt;</c> that is true while one call or more has the Running status, and a
 ///     Queued item does not make it true. It updates with no glitch, in the transaction of the
-///     event that changes it. <c>Items</c> gives each tracked value with its status.
+///     event that changes it. <c>ItemsCell</c> gives each tracked value with its status.
 ///     <c>Execute</c> puts one value in, for an operation that drives a second pipeline. A
 ///     disposal of it stops the pipeline. Keep it. When no code holds it, the next garbage
 ///     collection stops the pipeline.
 /// </returns>
 let mapAsync
-    (results: StreamSink<'TResult>)
-    (errors: StreamSink<exn>)
+    (resultsStreamSink: StreamSink<'TResult>)
+    (errorsStreamSink: StreamSink<exn>)
     (handleException: exn -> unit)
     (operation: 'TInput -> ResultFactory<'TResult> -> CancellationToken -> Task<MapAsyncResult<'TResult>>)
     (strategy: AsyncConcurrencyStrategyBase<unit>)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncMapStatus<'TInput, 'TResult> =
     mapAsyncWithCancelMatchingComparer
         EqualityComparer<'TInput>.Default
-        results
-        errors
+        resultsStreamSink
+        errorsStreamSink
         handleException
         operation
         strategy
-        cancelAll
-        cancelMatching
+        cancelAllStream
+        cancelMatchingStream
         cancelOnDispose
-        source
+        sourceStream
 
 /// <summary>
 ///     This is <c>mapAsync</c> for a strategy that reads the input, such as
@@ -511,16 +521,18 @@ let mapAsync
 ///     strategy reads. Give <c>fun v -&gt; v</c> where <c>'TInput</c> is that type. See
 ///     <c>mapAsync</c> for the full contract of the parameters that the two functions share.
 /// </summary>
-/// <param name="results">The destination of the return value of each operation that succeeded.</param>
-/// <param name="errors">
+/// <param name="resultsStreamSink">
+///     The destination of the return value of each operation that succeeded.
+/// </param>
+/// <param name="errorsStreamSink">
 ///     The destination of each operation with an error, and of a
 ///     <see cref="T:SodaFlow.FSharp.Async.MapAsyncDeliveryException" /> for each send of an
 ///     outcome that a listener stops.
 /// </param>
 /// <param name="handleException">
-///     Gets each exception that has no caller and that <paramref name="errors" /> cannot receive.
-///     For one end of an item, it gets three exceptions at the most. A throw from it ends the
-///     process.
+///     Gets each exception that has no caller and that <paramref name="errorsStreamSink" /> cannot
+///     receive. For one end of an item, it gets three exceptions at the most. A throw from it ends
+///     the process.
 /// </param>
 /// <param name="operation">
 ///     The asynchronous work for each input. It can start on a thread other than the thread of
@@ -531,8 +543,10 @@ let mapAsync
 ///     Changes each <c>'TInput</c> to the <c>'TStrategyInput</c> of the strategy, before the
 ///     admission.
 /// </param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked operation, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked operation, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked operations with a given input value, or
 ///     <c>None</c>.
 /// </param>
@@ -540,36 +554,36 @@ let mapAsync
 ///     True when a disposal of the status also cancels each item that the pipeline tracks at that
 ///     time.
 /// </param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>
 ///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c> that gives the Queued items, the Running
 ///     items, and <c>Execute</c>. A disposal of it stops the pipeline. Keep it. When no code
 ///     holds it, the next garbage collection stops the pipeline.
 /// </returns>
 let mapAsyncWithInputConverter
-    (results: StreamSink<'TResult>)
-    (errors: StreamSink<exn>)
+    (resultsStreamSink: StreamSink<'TResult>)
+    (errorsStreamSink: StreamSink<exn>)
     (handleException: exn -> unit)
     (operation: 'TInput -> ResultFactory<'TResult> -> CancellationToken -> Task<MapAsyncResult<'TResult>>)
     (strategy: AsyncConcurrencyStrategyBase<'TStrategyInput>)
     (inputConverter: 'TInput -> 'TStrategyInput)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncMapStatus<'TInput, 'TResult> =
     mapAsyncWithInputConverterAndCancelMatchingComparer
         EqualityComparer<'TInput>.Default
-        results
-        errors
+        resultsStreamSink
+        errorsStreamSink
         handleException
         operation
         strategy
         inputConverter
-        cancelAll
-        cancelMatching
+        cancelAllStream
+        cancelMatchingStream
         cancelOnDispose
-        source
+        sourceStream
 
 // The listenAsync functions below are mapAsync with no results, for a handler that only does work.
 // They have the same names and the same arguments as the mapAsync functions, with no results and
@@ -577,12 +591,12 @@ let mapAsyncWithInputConverter
 // Task in the transaction, with the lock held, and no code observes a fault of that Task.
 
 /// <summary>
-///     This is <c>listenAsync</c> with the comparer that <paramref name="cancelMatching" /> uses.
-///     See <c>listenAsync</c> for the other parameters.
+///     This is <c>listenAsync</c> with the comparer that <paramref name="cancelMatchingStream" />
+///     uses. See <c>listenAsync</c> for the other parameters.
 /// </summary>
 /// <param name="cancelMatchingComparer">
-///     Compares a value of <paramref name="cancelMatching" /> with the input of each tracked call.
-///     <c>listenAsync</c> gives <c>EqualityComparer.Default</c>.
+///     Compares a value of <paramref name="cancelMatchingStream" /> with the input of each tracked
+///     call. <c>listenAsync</c> gives <c>EqualityComparer.Default</c>.
 /// </param>
 /// <param name="handleException">
 ///     Gets each fault of <paramref name="handler" />, and each exception that has no caller. A
@@ -590,13 +604,15 @@ let mapAsyncWithInputConverter
 /// </param>
 /// <param name="handler">The asynchronous work for each input.</param>
 /// <param name="strategy">The control of calls that overlap.</param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked call, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked call, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked calls whose input is in each collection that
 ///     it sends, as <paramref name="cancelMatchingComparer" /> compares them, or <c>None</c>.
 /// </param>
 /// <param name="cancelOnDispose">True when a disposal also cancels the tracked items.</param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>The status of the pipeline. See <c>listenAsync</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenAsyncWithCancelMatchingComparer
@@ -604,31 +620,33 @@ let listenAsyncWithCancelMatchingComparer
     (handleException: exn -> unit)
     (handler: 'TInput -> CancellationToken -> Task)
     (strategy: AsyncConcurrencyStrategyBase<unit>)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncListenStatus<'TInput> =
     AsyncListenUtility.ListenAsyncImpl<'TInput, unit>(
-        source,
+        sourceStream,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         Func<_, _, _> handler,
         strategy,
         Func<_, _>(fun (_: 'TInput) -> ()),
-        (cancelAll |> toUnitInternalStream),
-        (cancelMatching |> Option.toObj),
+        (cancelAllStream |> toUnitInternalStream),
+        (cancelMatchingStream |> Option.toObj),
         cancelOnDispose,
         cancelMatchingComparer
     )
 
 /// <summary>
 ///     This is <c>listenAsyncWithInputConverter</c> with the comparer that
-///     <paramref name="cancelMatching" /> uses. See <c>listenAsync</c> for the other parameters.
+///     <paramref name="cancelMatchingStream" /> uses. See <c>listenAsync</c> for the other
+///     parameters.
 /// </summary>
 /// <param name="cancelMatchingComparer">
-///     Compares a value of <paramref name="cancelMatching" /> with the input of each tracked call.
+///     Compares a value of <paramref name="cancelMatchingStream" /> with the input of each tracked
+///     call.
 /// </param>
 /// <param name="handleException">
 ///     Gets each fault of <paramref name="handler" />, and each exception that has no caller. A
@@ -640,12 +658,14 @@ let listenAsyncWithCancelMatchingComparer
 ///     Changes each <c>'TInput</c> to the <c>'TStrategyInput</c> of the strategy, before the
 ///     admission.
 /// </param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked call, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked call, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked calls with a given input value, or <c>None</c>.
 /// </param>
 /// <param name="cancelOnDispose">True when a disposal also cancels the tracked items.</param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>The status of the pipeline. See <c>listenAsync</c>.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let listenAsyncWithInputConverterAndCancelMatchingComparer
@@ -654,27 +674,27 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
     (handler: 'TInput -> CancellationToken -> Task)
     (strategy: AsyncConcurrencyStrategyBase<'TStrategyInput>)
     (inputConverter: 'TInput -> 'TStrategyInput)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncListenStatus<'TInput> =
     AsyncListenUtility.ListenAsyncImpl<'TInput, 'TStrategyInput>(
-        source,
+        sourceStream,
         Action<exn> handleException,
         deliveryExceptionFactory,
         endNotRecordedExceptionFactory,
         Func<_, _, _> handler,
         strategy,
         Func<_, _> inputConverter,
-        (cancelAll |> toUnitInternalStream),
-        (cancelMatching |> Option.toObj),
+        (cancelAllStream |> toUnitInternalStream),
+        (cancelMatchingStream |> Option.toObj),
         cancelOnDispose,
         cancelMatchingComparer
     )
 
 /// <summary>
-///     Runs <paramref name="handler" /> for each send of <paramref name="source" />, and
+///     Runs <paramref name="handler" /> for each send of <paramref name="sourceStream" />, and
 ///     <paramref name="strategy" /> selects the time of each call. This is <c>mapAsync</c> with no
 ///     results. This function is for a strategy that reads no input: <c>parallelStrategy</c>,
 ///     <c>queueStrategy</c>, and <c>switchLatestStrategy</c>.
@@ -698,15 +718,16 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 ///     The control of calls that overlap. It holds no state of its own, and more than one call can
 ///     use it safely, at the same time.
 /// </param>
-/// <param name="cancelAll">
+/// <param name="cancelAllStream">
 ///     <c>Some</c> stream where each send cancels each tracked call, Queued or Running, or
 ///     <c>None</c>. The pipeline does not start a canceled Queued item at its turn. A Running call
 ///     stops only if it monitors its CancellationToken.
 /// </param>
-/// <param name="cancelMatching">
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream where each send cancels the tracked calls, Queued or Running, whose input
 ///     value is in the collection of that send, or <c>None</c>. This uses the default equality
-///     comparer for <c>'TInput</c>. The limits of <paramref name="cancelAll" /> also apply here.
+///     comparer for <c>'TInput</c>. The limits of <paramref name="cancelAllStream" /> also apply
+///     here.
 /// </param>
 /// <param name="cancelOnDispose">
 ///     True when a disposal of the status also cancels each item that the pipeline tracks at that
@@ -714,37 +735,37 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 ///     call that runs at the disposal and ignores its token continues to its end, and
 ///     <paramref name="handleException" /> gets its fault.
 /// </param>
-/// <param name="source">
+/// <param name="sourceStream">
 ///     The stream of inputs. After a disposal of the status, the pipeline ignores each subsequent
 ///     send.
 /// </param>
 /// <returns>
-///     An <c>AsyncListenStatus&lt;'TInput&gt;</c>. <c>IsRunning</c> is true while one call or more
-///     has the Running status. <c>Items</c> gives each tracked value with its status.
+///     An <c>AsyncListenStatus&lt;'TInput&gt;</c>. <c>IsRunningCell</c> is true while one call or
+///     more has the Running status. <c>ItemsCell</c> gives each tracked value with its status.
 ///     <c>Execute</c> starts one call and gives a Task that ends with it. That Task also gets the
 ///     fault of the call, and <paramref name="handleException" /> gets the fault too. A disposal of
 ///     the status stops the pipeline. Keep it. When no code holds it, the next garbage collection
-///     stops the pipeline. A caller that reads only <c>IsRunning</c> can keep the status as an
+///     stops the pipeline. A caller that reads only <c>IsRunningCell</c> can keep the status as an
 ///     <c>AsyncListenStatus</c>.
 /// </returns>
 let listenAsync
     (handleException: exn -> unit)
     (handler: 'TInput -> CancellationToken -> Task)
     (strategy: AsyncConcurrencyStrategyBase<unit>)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncListenStatus<'TInput> =
     listenAsyncWithCancelMatchingComparer
         EqualityComparer<'TInput>.Default
         handleException
         handler
         strategy
-        cancelAll
-        cancelMatching
+        cancelAllStream
+        cancelMatchingStream
         cancelOnDispose
-        source
+        sourceStream
 
 /// <summary>
 ///     This is <c>listenAsync</c> for a strategy that reads the input, such as
@@ -762,22 +783,24 @@ let listenAsync
 ///     Changes each <c>'TInput</c> to the <c>'TStrategyInput</c> of the strategy, before the
 ///     admission.
 /// </param>
-/// <param name="cancelAll"><c>Some</c> stream that cancels each tracked call, or <c>None</c>.</param>
-/// <param name="cancelMatching">
+/// <param name="cancelAllStream">
+///     <c>Some</c> stream that cancels each tracked call, or <c>None</c>.
+/// </param>
+/// <param name="cancelMatchingStream">
 ///     <c>Some</c> stream that cancels the tracked calls with a given input value, or <c>None</c>.
 /// </param>
 /// <param name="cancelOnDispose">True when a disposal also cancels the tracked items.</param>
-/// <param name="source">The stream of inputs.</param>
+/// <param name="sourceStream">The stream of inputs.</param>
 /// <returns>The status of the pipeline. See <c>listenAsync</c>.</returns>
 let listenAsyncWithInputConverter
     (handleException: exn -> unit)
     (handler: 'TInput -> CancellationToken -> Task)
     (strategy: AsyncConcurrencyStrategyBase<'TStrategyInput>)
     (inputConverter: 'TInput -> 'TStrategyInput)
-    (cancelAll: Stream<unit> option)
-    (cancelMatching: Stream<IReadOnlyCollection<'TInput>> option)
+    (cancelAllStream: Stream<unit> option)
+    (cancelMatchingStream: Stream<IReadOnlyCollection<'TInput>> option)
     (cancelOnDispose: bool)
-    (source: Stream<'TInput>)
+    (sourceStream: Stream<'TInput>)
     : AsyncListenStatus<'TInput> =
     listenAsyncWithInputConverterAndCancelMatchingComparer
         EqualityComparer<'TInput>.Default
@@ -785,10 +808,10 @@ let listenAsyncWithInputConverter
         handler
         strategy
         inputConverter
-        cancelAll
-        cancelMatching
+        cancelAllStream
+        cancelMatchingStream
         cancelOnDispose
-        source
+        sourceStream
 
 // The C# wrapper adds the same overload for Maybe<'T>, in AsyncMapStatusExtensions. This assembly
 // adds it as an optional type extension, thus it is in scope where this module is open. An
@@ -813,15 +836,15 @@ type AsyncMapStatus<'TInput, 'TResult> with
     ///         <c>None</c> always tells that the cell held <c>None</c>.
     ///     </para>
     /// </summary>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>
     ///     The Task of the value that the cell gives, or a Task that gives <c>None</c> where the
     ///     cell holds <c>None</c>.
     /// </returns>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member status.Execute(value: Cell<'TInput option>) : Task<'TResult option> =
-        if isNull value then
-            nullArg (nameof value)
+    member status.Execute(valueCell: Cell<'TInput option>) : Task<'TResult option> =
+        if isNull valueCell then
+            nullArg (nameof valueCell)
 
         // The parameter is an inref. F# makes no delegate for an inref argument, and it needs the
         // address of a value that it can point to.
@@ -830,7 +853,7 @@ type AsyncMapStatus<'TInput, 'TResult> with
 
         status.ExecuteIfSome(
             Func<_>(fun () ->
-                match value.SampleImpl() with
+                match valueCell.SampleImpl() with
                 | Some v -> MaybeInternal.Some v
                 | None -> MaybeInternal<'TInput>.None),
             completion,
@@ -860,19 +883,19 @@ type AsyncListenStatus<'TInput> with
     ///         <c>false</c> always tells that the cell held <c>None</c>.
     ///     </para>
     /// </summary>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>
     ///     A Task that gives <c>true</c> when the handler of the value completes, or <c>false</c>
     ///     where the cell holds <c>None</c>.
     /// </returns>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member status.Execute(value: Cell<'TInput option>) : Task<bool> =
-        if isNull value then
-            nullArg (nameof value)
+    member status.Execute(valueCell: Cell<'TInput option>) : Task<bool> =
+        if isNull valueCell then
+            nullArg (nameof valueCell)
 
         status.ExecuteIfSome(
             Func<_>(fun () ->
-                match value.SampleImpl() with
+                match valueCell.SampleImpl() with
                 | Some v -> MaybeInternal.Some v
                 | None -> MaybeInternal<'TInput>.None)
         )

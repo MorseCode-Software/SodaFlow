@@ -55,8 +55,8 @@ public sealed class AsyncItemsSnapshotTests
 
         AsyncMapStatus<string> status =
             sourceStreamSink.MapAsyncImpl(
-                results: Stream.CreateSink<string>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<string>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -64,12 +64,12 @@ public sealed class AsyncItemsSnapshotTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
                 inputConverter: static v => v);
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 0");
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo("Count = 0");
 
         sourceStreamSink.Send("a");
         sourceStreamSink.Send("b");
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo("Count = 2: a (Running), b (Queued)");
 
         status.Dispose();
     }
@@ -83,8 +83,8 @@ public sealed class AsyncItemsSnapshotTests
 
         AsyncMapStatus<int> status =
             sourceStreamSink.MapAsyncImpl(
-                results: Stream.CreateSink<int>(),
-                errors: Stream.CreateSink<Exception>(),
+                resultsStreamSink: Stream.CreateSink<int>(),
+                errorsStreamSink: Stream.CreateSink<Exception>(),
                 handleException: TestUtil.Unexpected,
                 createDeliveryException: TestDeliveryException.Create,
                 createEndNotRecordedException: TestEndNotRecordedException.Create,
@@ -102,7 +102,7 @@ public sealed class AsyncItemsSnapshotTests
             + string.Join(separator: ", ", values: Enumerable.Range(start: 1, count: 19).Select(static i => $"{i} (Queued)"))
             + ", ...";
 
-        await Assert.That(status.Items.Sample().ToString()).IsEqualTo(expected);
+        await Assert.That(status.ItemsCell.Sample().ToString()).IsEqualTo(expected);
 
         status.Dispose();
     }

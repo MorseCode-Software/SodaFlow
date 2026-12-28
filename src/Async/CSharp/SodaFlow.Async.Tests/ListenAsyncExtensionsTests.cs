@@ -35,10 +35,10 @@ public sealed class ListenAsyncExtensionsTests
         sourceStreamSink.Send(1);
         sourceStreamSink.Send(2);
 
-        TestUtil.WaitUntil(() => handled.Count == 2 && status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => handled.Count == 2 && status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(handled).IsEquivalentTo([1, 2]);
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
     }
 
     // A send in a callback throws. Thus, the send in the handler shows that the handler does not run
@@ -168,7 +168,7 @@ public sealed class ListenAsyncExtensionsTests
         await Assert.That(reported.Single()).IsSameReferenceAs(error);
     }
 
-    // A listener on Items throws while the item leaves Items. Thus, the two transactions of the end
+    // A listener on ItemsCell throws while the item leaves ItemsCell. Thus, the two transactions of the end
     // fail, and no caller can get the failure. handleException gets it directly, in an
     // AggregateException. It also gets the report of the outcome that the listener stopped, through
     // the errors of the pipeline. A fault of the handler comes as the exception of the handler. Thus,
@@ -188,7 +188,7 @@ public sealed class ListenAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue());
 
         using IListener itemsListener =
-            status.Items.Updates()
+            status.ItemsCell.Updates()
                 .Listen(items =>
                 {
                     if (Volatile.Read(ref failing.Value) && items.Count == 0)
@@ -198,7 +198,7 @@ public sealed class ListenAsyncExtensionsTests
                 });
 
         Task task = status.Execute(1);
-        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.IsRunningCell.Sample());
 
         Volatile.Write(location: ref failing.Value, value: true);
         gate.SetResult(true);
@@ -214,12 +214,12 @@ public sealed class ListenAsyncExtensionsTests
             throw new InvalidOperationException("The task has no MapAsyncEndNotRecordedException.");
 
         await Assert.That(notRecorded.Report).IsSameReferenceAs(reported.OfType<MapAsyncDeliveryException>().Single());
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(1);
 
         Volatile.Write(location: ref failing.Value, value: false);
     }
 
-    // The handler fails, and a listener on Items fails the transaction that sends that fault and
+    // The handler fails, and a listener on ItemsCell fails the transaction that sends that fault and
     // ends the item. The pipeline then ends the item again, and sends a report that carries the fault
     // as its UndeliveredError. Before, handleException also got the fault from the transaction that
     // failed, thus it got the fault two times. It must get the report only.
@@ -244,7 +244,7 @@ public sealed class ListenAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Queue());
 
         using IListener itemsListener =
-            status.Items.Updates()
+            status.ItemsCell.Updates()
                 .Listen(items =>
                 {
                     if (items.Count == 0 && Interlocked.Decrement(ref failures) >= 0)
@@ -254,7 +254,7 @@ public sealed class ListenAsyncExtensionsTests
                 });
 
         sourceStreamSink.Send(1);
-        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.IsRunningCell.Sample());
 
         gate.SetResult(true);
 
@@ -268,7 +268,7 @@ public sealed class ListenAsyncExtensionsTests
         await Assert.That(report.UndeliveredError).IsEqualTo(Maybe.Some<Exception>(fault));
 
         await Assert.That(report.InnerException?.Message).IsEqualTo("items listener");
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
     }
 
     [Test]
@@ -284,7 +284,7 @@ public sealed class ListenAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
         Task task = status.Execute(1);
-        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.IsRunningCell.Sample());
 
         await Assert.That(task.IsCompleted).IsFalse();
 
@@ -339,10 +339,10 @@ public sealed class ListenAsyncExtensionsTests
 
         await Assert.That(admitted).IsFalse();
         await Assert.That(handled).IsEmpty();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
     }
 
-    // A caller that reads only IsRunning and stops the pipeline keeps the base type, which does not
+    // A caller that reads only IsRunningCell and stops the pipeline keeps the base type, which does not
     // name the input type.
     [Test]
     public async Task TheBaseTypeGivesIsRunningAndStopsThePipeline()
@@ -363,12 +363,12 @@ public sealed class ListenAsyncExtensionsTests
                 strategy: AsyncConcurrencyStrategy.Parallel());
 
         sourceStreamSink.Send(1);
-        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.IsRunningCell.Sample());
 
         status.Dispose();
         sourceStreamSink.Send(2);
         gate.SetResult(true);
-        TestUtil.WaitUntil(() => !status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => !status.IsRunningCell.Sample());
 
         await Assert.That(started).IsEquivalentTo([1]);
     }
@@ -399,16 +399,16 @@ public sealed class ListenAsyncExtensionsTests
                     }
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelAll: cancelAllStreamSink);
+                cancelAllStream: cancelAllStreamSink);
 
         sourceStreamSink.Send(1);
-        TestUtil.WaitUntil(() => started.Count == 1 && status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => started.Count == 1 && status.IsRunningCell.Sample());
 
         cancelAllStreamSink.Send(Unit.Value);
 
-        TestUtil.WaitUntil(() => canceled.Count == 1 && status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => canceled.Count == 1 && status.ItemsCell.Sample().Count == 0);
 
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
     }
 
     [Test]
@@ -436,19 +436,19 @@ public sealed class ListenAsyncExtensionsTests
                     }
                 },
                 strategy: AsyncConcurrencyStrategy.Parallel(),
-                cancelMatching: cancelMatchingStreamSink,
+                cancelMatchingStream: cancelMatchingStreamSink,
                 cancelMatchingComparer: StringComparer.OrdinalIgnoreCase);
 
         sourceStreamSink.Send("a");
         sourceStreamSink.Send("b");
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 2 && status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 2 && status.IsRunningCell.Sample());
 
         cancelMatchingStreamSink.Send(["A"]);
 
-        TestUtil.WaitUntil(() => canceled.Count == 1 && status.Items.Sample().Count == 1);
+        TestUtil.WaitUntil(() => canceled.Count == 1 && status.ItemsCell.Sample().Count == 1);
 
         await Assert.That(canceled.Single()).IsEqualTo("a");
-        await Assert.That(status.Items.Sample().Single().Value).IsEqualTo("b");
+        await Assert.That(status.ItemsCell.Sample().Single().Value).IsEqualTo("b");
 
         cancelMatchingStreamSink.Send(["b"]);
         TestUtil.WaitUntil(() => canceled.Count == 2);
@@ -483,7 +483,7 @@ public sealed class ListenAsyncExtensionsTests
         gates.GetOrAdd(key: 1, valueFactory: static _ => new TaskCompletionSource<bool>()).SetResult(true);
         TestUtil.WaitUntil(() => started.Count == 2);
         gates.GetOrAdd(key: 2, valueFactory: static _ => new TaskCompletionSource<bool>()).SetResult(true);
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(started).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
     }
@@ -545,7 +545,7 @@ public sealed class ListenAsyncExtensionsTests
         await Assert.That(started).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
 
         gate.SetResult(true);
-        TestUtil.WaitUntil(() => started.Count == 3 && status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => started.Count == 3 && status.ItemsCell.Sample().Count == 0);
     }
 
     [Test]

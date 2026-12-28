@@ -8,8 +8,8 @@ namespace SodaFlow.Async;
 ///     The status of a ListenAsync pipeline, without the part that the input type
 ///     decides. It tells if a handler runs, and it is the only handle to stop the
 ///     pipeline. See <see cref="Dispose" />. A caller that does not read
-///     <see cref="AsyncListenStatus{TInput}.Items" /> and does not call Execute
-///     can hold this type, and does not have to name the input type.
+///     <see cref="AsyncListenStatus{TInput}.ItemsCell" /> and does not call
+///     Execute can hold this type, and does not have to name the input type.
 ///     <see cref="AsyncListenStatus{TInput}" /> is the type that ListenAsync
 ///     returns.
 /// </summary>
@@ -29,9 +29,9 @@ public abstract class AsyncListenStatus : IDisposable
 
     /// <summary>
     ///     True while one item or more has Status == Running. An item with the Queued
-    ///     status does not count. See <see cref="AsyncMapStatus.IsRunning" />.
+    ///     status does not count. See <see cref="AsyncMapStatus.IsRunningCell" />.
     /// </summary>
-    public Cell<bool> IsRunning => this.status.IsRunning;
+    public Cell<bool> IsRunningCell => this.status.IsRunningCell;
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source
@@ -52,7 +52,7 @@ public abstract class AsyncListenStatus : IDisposable
 /// <summary>
 ///     The status of a ListenAsync pipeline, with the Execute methods. ListenAsync
 ///     answers with this type. A caller that wants only
-///     <see cref="AsyncListenStatus.IsRunning" /> and the disposal holds
+///     <see cref="AsyncListenStatus.IsRunningCell" /> and the disposal holds
 ///     <see cref="AsyncListenStatus" />. Thus, the count of the type parameters
 ///     that a caller keeps tells what that caller does with the pipeline, as for
 ///     <see cref="AsyncMapStatus{TInput,TResult}" />.
@@ -72,9 +72,9 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
 
     /// <summary>
     ///     Each value that the pipeline tracks now, Queued or Running. See
-    ///     <see cref="AsyncMapStatus{TInput}.Items" />.
+    ///     <see cref="AsyncMapStatus{TInput}.ItemsCell" />.
     /// </summary>
-    public Cell<AsyncItemsSnapshot<TInput>> Items => this.status.Items;
+    public Cell<AsyncItemsSnapshot<TInput>> ItemsCell => this.status.ItemsCell;
 
     /// <summary>
     ///     Puts one value into this pipeline and answers with the Task of that value
@@ -105,10 +105,10 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
     ///     <see cref="AsyncMapStatus{TInput,TResult}.Execute(Cell{TInput})" /> does.
     ///     The Task obeys the rules of <see cref="Execute(TInput)" />.
     /// </summary>
-    /// <param name="value">The cell to read.</param>
+    /// <param name="valueCell">The cell to read.</param>
     /// <returns>The Task of the value that the cell gives.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
-    public Task Execute(Cell<TInput> value) => this.status.Execute(value);
+    /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
+    public Task Execute(Cell<TInput> valueCell) => this.status.Execute(valueCell);
 
     // The Execute path for an input that can be missing. This assembly cannot refer to the Maybe
     // type of each language, thus each wrapper adds the public overload and calls this method.

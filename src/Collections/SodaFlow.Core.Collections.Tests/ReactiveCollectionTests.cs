@@ -527,7 +527,7 @@ public sealed class ReactiveCollectionTests
             Transaction.Run(() =>
             {
                 ReactiveCollection<int, SelfKeyedItemIdentity, ItemState> built =
-                    ReactiveCollection.Create(initialItems: initialItemsCellSink, editsStreamSink);
+                    ReactiveCollection.Create(initialItemsCell: initialItemsCellSink, editsStreamSink);
 
                 initialItemsCellSink.Send(
                 [
@@ -616,10 +616,11 @@ public sealed class ReactiveCollectionTests
     /// <summary>
     ///     A caller can name the argument for the initial contents. Thus, each public
     ///     <c>Create</c> factory of the two classes uses the same name for that
-    ///     parameter.
+    ///     parameter: <c>initialItems</c> for a sequence, and
+    ///     <c>initialItemsCell</c> for a cell.
     /// </summary>
     [Test]
-    public async Task EachCreateFactoryNamesItsInitialContentsInitialItems()
+    public async Task EachCreateFactoryNamesItsInitialContentsInitialItemsOrInitialItemsCell()
     {
         MethodInfo[] factories =
         [
@@ -631,16 +632,21 @@ public sealed class ReactiveCollectionTests
                 .Where(static method => method.Name == nameof(ReactiveCollection.Create))
         ];
 
-        string[] names =
+        ParameterInfo[] parameters =
         [
             .. factories.SelectMany(static method => method.GetParameters())
                 .Where(static parameter => IsTypeOfInitialContents(parameter.ParameterType))
-                .Select(static parameter => parameter.Name ?? string.Empty)
         ];
 
         await Assert.That(factories).IsNotEmpty();
-        await Assert.That(names.Length).IsEqualTo(factories.Length);
-        await Assert.That(names.Where(static name => name != "initialItems")).IsEmpty();
+        await Assert.That(parameters.Length).IsEqualTo(factories.Length);
+        await Assert.That(parameters.Where(static parameter => parameter.Name != ExpectedName(parameter))).IsEmpty();
+        await Assert.That(parameters.Count(static parameter => parameter.Name == "initialItemsCell")).IsEqualTo(4);
+
+        return;
+
+        static string ExpectedName(ParameterInfo parameter) =>
+            parameter.ParameterType.GetGenericTypeDefinition() == typeof(Cell<>) ? "initialItemsCell" : "initialItems";
     }
 
     private static bool IsTypeOfInitialContents(Type type) =>

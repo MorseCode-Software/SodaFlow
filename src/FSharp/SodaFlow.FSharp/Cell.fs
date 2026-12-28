@@ -538,11 +538,13 @@ let switchS (cell: Cell<'a>) : Stream<'b> =
 ///     fire in one transaction, the stream of the object earlier in the list wins.
 /// </summary>
 /// <param name="selector">Gives the stream of one object.</param>
-/// <param name="items">The cell that holds the list. Each type that implements IReadOnlyList binds.</param>
+/// <param name="itemsCell">
+///     The cell that holds the list. Each type that implements IReadOnlyList binds.
+/// </param>
 /// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
 /// <remarks>
 ///     <para>
-///         This gives what <c>items |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS</c>
+///         This gives what <c>itemsCell |> Cell.map (Seq.map selector >> Stream.orElseAll) |> Cell.switchS</c>
 ///         gives. For performance, use this function, not that switch.
 ///     </para>
 ///     <para>
@@ -559,18 +561,18 @@ let switchS (cell: Cell<'a>) : Stream<'b> =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b> when 'list :> IReadOnlyList<'a> =
+let orElseStreams (selector: 'a -> Stream<'b>) (itemsCell: Cell<'list>) : Stream<'b> when 'list :> IReadOnlyList<'a> =
     // The switch builds a new merge at each new list, with one link for each object. Here, a new
     // list links only each stream that is new and removes only each stream that left. A stream
     // that stays keeps its link.
-    BehaviorExtensionMethodsInternal.OrElseStreamsImpl<'list, 'a, 'b>(items, Func<_, _> selector)
+    BehaviorExtensionMethodsInternal.OrElseStreamsImpl<'list, 'a, 'b>(itemsCell, Func<_, _> selector)
 
 /// <summary>
 ///     Merges one stream from each object of the collection that a cell holds. The output gives
 ///     each firing of a transaction, from each object that fires, in one collection.
 /// </summary>
 /// <param name="selector">Gives the stream of one object.</param>
-/// <param name="items">
+/// <param name="itemsCell">
 ///     The cell that holds the collection. Each type that implements IReadOnlyCollection binds.
 /// </param>
 /// <returns>The firings of each transaction in which one or more streams fire.</returns>
@@ -594,9 +596,9 @@ let orElseStreams (selector: 'a -> Stream<'b>) (items: Cell<'list>) : Stream<'b>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mergeStreams
     (selector: 'a -> Stream<'b>)
-    (items: Cell<'collection>)
+    (itemsCell: Cell<'collection>)
     : Stream<IReadOnlyCollection<'b>> when 'collection :> IReadOnlyCollection<'a> =
     // The switch builds a new merge at each new collection, with one link for each object. Here,
     // a new collection links only each stream that is new and removes only each stream that left.
     // A stream that stays keeps its link.
-    BehaviorExtensionMethodsInternal.MergeStreamsImpl<'collection, 'a, 'b>(items, Func<_, _> selector)
+    BehaviorExtensionMethodsInternal.MergeStreamsImpl<'collection, 'a, 'b>(itemsCell, Func<_, _> selector)
