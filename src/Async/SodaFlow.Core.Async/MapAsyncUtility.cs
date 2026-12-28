@@ -363,7 +363,11 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
     /// </remarks>
     public Cell<AsyncItemsSnapshot<TInput>> ItemsCell { get; }
 
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
+    /// <summary>
+    ///     Obsolete: use <see cref="ItemsCell" />, which gives the same cell. The
+    ///     next major version removes Items.
+    /// </summary>
+    [Obsolete("Use ItemsCell.")]
     public Cell<AsyncItemsSnapshot<TInput>> Items => this.ItemsCell;
 }
 
@@ -535,7 +539,11 @@ public abstract class AsyncMapStatus : IDisposable
     /// </summary>
     public Cell<bool> IsRunningCell { get; }
 
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
+    /// <summary>
+    ///     Obsolete: use <see cref="IsRunningCell" />, which gives the same cell. The
+    ///     next major version removes IsRunning.
+    /// </summary>
+    [Obsolete("Use IsRunningCell.")]
     public Cell<bool> IsRunning => this.IsRunningCell;
 
     /// <summary>

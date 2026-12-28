@@ -4,6 +4,8 @@ using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
+#pragma warning disable CS0618 // These tests read the previous names on purpose.
+
 namespace SodaFlow.Async.Tests;
 
 // IsRunning and Items are the names before 6.2.0. Each one forwards to the name with the suffix of

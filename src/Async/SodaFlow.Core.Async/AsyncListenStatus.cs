@@ -33,7 +33,11 @@ public abstract class AsyncListenStatus : IDisposable
     /// </summary>
     public Cell<bool> IsRunningCell => this.status.IsRunningCell;
 
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
+    /// <summary>
+    ///     Obsolete: use <see cref="IsRunningCell" />, which gives the same cell. The
+    ///     next major version removes IsRunning.
+    /// </summary>
+    [Obsolete("Use IsRunningCell.")]
     public Cell<bool> IsRunning => this.IsRunningCell;
 
     /// <summary>
@@ -79,7 +83,11 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
     /// </summary>
     public Cell<AsyncItemsSnapshot<TInput>> ItemsCell => this.status.ItemsCell;
 
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
+    /// <summary>
+    ///     Obsolete: use <see cref="ItemsCell" />, which gives the same cell. The
+    ///     next major version removes Items.
+    /// </summary>
+    [Obsolete("Use ItemsCell.")]
     public Cell<AsyncItemsSnapshot<TInput>> Items => this.ItemsCell;
 
     /// <summary>
