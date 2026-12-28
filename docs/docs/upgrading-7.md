@@ -40,6 +40,15 @@ calls one of them:
 - `SwitchS`, `SwitchC`, and `SwitchB` on a cell are gone. A call binds to the form on `Behavior`.
 - F# `Listener.append` has a type parameter for each of its two listeners.
 
+The packages have no `net6.0` build any more. They build for `net472`, `net8.0`, and
+`netstandard2.0`. An application on .NET 6 or .NET 7 now uses the `netstandard2.0` build. It
+behaves as before, with two exceptions:
+
+- `CanExecute(null)` of a bindable command behaves as in 6.x. On .NET 8 and later, it changes as
+  this page says below.
+- `TryGetValue` of a collection snapshot has no `[MaybeNullWhen(false)]`, so the compiler can give
+  a nullable warning where it gave none.
+
 ## Changes that stop your code from compiling
 
 The compiler finds each of these for you. Work through its errors, and use the table to find what
