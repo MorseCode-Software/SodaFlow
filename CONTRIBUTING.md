@@ -712,6 +712,28 @@ for an extra graph node. It is keyed by the projection as well as the key. Each 
 per cell type, and a cache belongs to the projection that filled it, so the C# and F# surfaces over one collection
 cannot be handed each other's cells.
 
+### Collections that an operator makes
+
+`MapStates` gives a root and not a view. The order, the store, and the router of a view all have the state type of its
+root, so a view cannot have a different one. `DerivedCollection.Create` makes that root. It is a `RootCollection` whose
+`ItemChange` comes from an operator over other collections, where the root of `Create` resolves an edit. An operator
+already has the new states, so an edit with a transform for each key would only be resolved back into them. Everything
+after the change stream is the root as it is: the order by arrival at its first read, the cells, and the views.
+
+- The operator reads `ItemEditsStream`, so a change that only reorders the source costs nothing.
+- Over a root, the result shares the identity map and the arrival map of the source, and only its states are its own.
+  The store of a view holds more keys than the view, so the result has its own three maps there. It writes the two maps
+  of the identities and the arrivals only for a key that enters, leaves, or gets a new item.
+- Each item keeps the arrival number of the source. That is what makes the order the order of arrival in the source, and
+  what gives an item its place back when a filter above lets it in again.
+- A reset of a view names every key. The operator skips an item whose two parts are the same instances on both sides, so
+  a page turn runs the function only for the items that entered the page or changed.
+- The change of a view can name a key as removed and added while the item stays. `DerivedCollection.MembersOf` finds the
+  keys that truly have a new item.
+
+The result does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
+whose order is typed by the state of the source, through each stage below it.
+
 ### How the chain stays incremental
 
 Each stage keeps its own ordered key set and applies the operations from above.
