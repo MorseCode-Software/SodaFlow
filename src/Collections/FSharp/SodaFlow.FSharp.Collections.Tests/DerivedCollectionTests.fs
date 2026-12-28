@@ -111,3 +111,40 @@ type ``Derived Collection Tests``() =
             do! Expect.Sequence([ 3 ], keysOf european)
             do! Expect.Sequence([ 1; 2 ], keysOf selected)
         }
+
+    [<Test>]
+    member _.``leftJoin reads the item that an item names``() =
+        task {
+            let pricesStreamSink = sinkS<CollectionEdit<string, string, int>>()
+            let prices = create id [ item "pen" 2 ] [ pricesStreamSink ]
+
+            let values =
+                createSales []
+                |> leftJoin prices (fun identity _ -> identity.Product) (fun _ sale price ->
+                    match price with
+                    | Some price -> sale.Amount * price.State
+                    | None -> 0)
+
+            use _listener = values |> keysCell |> listenC ignore
+            do! Expect.Equal(Some 10, values |> stateCell 3 |> sampleC)
+            do! Expect.Equal(Some 0, values |> stateCell 1 |> sampleC)
+
+            pricesStreamSink |> sendS (addEdit [ item "ink" 3 ])
+            do! Expect.Equal(Some 21, values |> stateCell 1 |> sampleC)
+        }
+
+    [<Test>]
+    member _.``leftJoinOption takes an item that names no key``() =
+        task {
+            let prices = create id [ item "pen" 2; item "ink" 3 ] []
+
+            let priced =
+                createSales []
+                |> leftJoinOption
+                    prices
+                    (fun identity sale -> if sale.Region = "US" then None else Some identity.Product)
+                    (fun _ _ price -> price |> Option.map _.State)
+
+            do! Expect.Equal(Some(Some 2), priced |> stateCell 3 |> sampleC)
+            do! Expect.Equal(Some None, priced |> stateCell 1 |> sampleC)
+        }
