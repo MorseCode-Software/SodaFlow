@@ -57,6 +57,34 @@ to write in each place.
 | `Either.GetValueAs<T>().From(either)` | `either.Match<T>(first => first, second => second)`, with one function for each case | `either.Match((fun first -> first :> 'T), (fun second -> second :> 'T))`, with one function for each case |
 | A static call to a removed overload, such as `LoopedCellExtensionMethods.AsCell(loop)`, `CellSinkExtensionMethods.AsCell(sink)`, or `CellExtensionMethods.SwitchC(cell)` | Call it as an extension method, such as `loop.AsCell()`, `sink.AsCell()`, or `cell.SwitchC()` | Not applicable |
 
+### Names that end with their type
+
+Some public names now end with the name of their type, as `IsEnabledCell` and `FiringsStream`
+already do. A renamed property stops each use of the old name. A renamed parameter stops only a call
+that names the argument, such as `Merge(stream2, s3: third)`. A call that passes the argument by
+position compiles as before. The analyzer offers a fix that renames each named argument.
+
+| Member | Old name | New name |
+| --- | --- | --- |
+| `IsRunning` of `AsyncMapStatus` and `AsyncListenStatus` | `IsRunning` | `IsRunningCell` |
+| `Items` of `AsyncMapStatus<T>`, `AsyncListenStatus<T>`, and `MappedItems<TResult>` | `Items` | `ItemsCell` |
+| `Time` of `ITimerSystem<T>` and `TimerSystem<T>`, in C# and F# | `Time` | `TimeBehavior` |
+| `Merge` of three to eight streams | `s3` to `s8` | `stream3` to `stream8` |
+| `OrElseStreams` and `MergeStreams` of a cell | `items` | `itemsCell` |
+| `At` of `ITimerSystem<T>` and `TimerSystem<T>` | `deadline` | `deadlineCell` |
+| `MapAsync` and `ListenAsync` | `source` | `sourceStream` |
+| `MapAsync` and `ListenAsync` | `cancelAll` | `cancelAllStream` |
+| `MapAsync` and `ListenAsync` | `cancelMatching` | `cancelMatchingStream` |
+| `MapAsync` | `results` | `resultsStreamSink` |
+| `MapAsync` | `errors` | `errorsStreamSink` |
+| `Execute` of a status, with a cell, in C# and F# | `value` | `valueCell` |
+| `ReactiveCollection.Create`, the forms that take a cell | `initialItems` | `initialItemsCell` |
+| `CreateTwoWay` with a `CellSink<T>`, in C# and F# | `sink` | `cellSink` |
+
+SodaFlow 6.2.0 has `IsRunningCell` and `ItemsCell` beside the old names, and it warns at each use
+of `IsRunning` and `Items`. Move to the new names there, and 7.0 needs no change for them. A type of
+your own that implements `ITimerSystem<T>` renames its `Time` property to `TimeBehavior`.
+
 ## Changes that compile and behave differently
 
 The compiler does not find these. Read each, and look for the code that it describes.
