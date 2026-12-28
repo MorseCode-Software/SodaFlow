@@ -643,26 +643,27 @@ every object. The exception comes out after the last one, and two or more come o
 order. `SynchronizationContextBindingScheduler` throws at the end of the job, `Immediate` throws out of the call that
 started the chain or opened the transaction, and `DisposableGroup` throws out of `Dispose`.
 
-A handler of `PropertyChanged` can open a modal dialog, whose message loop runs jobs and writes of the user while the
-job of the handler is on the stack. `SynchronizationContextBindingScheduler` holds to these rules there:
+A write that comes while a refresh runs has one of two sources. A control can answer the refresh, as a list box does
+when it clears a selection that its new list does not hold. Such an answer stays out while the graph has a different
+value on its way. The user can also write, in a modal dialog that a handler opened, because the dialog runs a message
+loop inside the refresh. That write goes to the graph. `SynchronizationContextBindingScheduler` keeps a write out only
+where it is sure that a control made it. It is sure in two cases:
 
-1. A write of the user goes to the graph, after each update that was sent before it. Thus, the write wins.
-2. A write that a control makes to answer a refresh stays out while the graph has a different value on its way.
-3. The graph gets the writes of one value in order, and never an older write after a newer one.
-4. The actions of an older transaction run before those of a newer one. A job inside a job runs the rest of the outer
-   job first.
-5. Each action runs once.
-6. A notification in the dialog can finish before the outer one reaches its next handler. A handler must read `Value`.
+- WPF gives each job and each message loop a synchronization context of its own. The write comes with the context that
+  the job started with, so no loop runs.
+- A context that makes no copies, as that of WinForms, tells nothing. There, a job with two or more actions posts one
+  more item at its start, the question. A message loop runs it before the first input of the user. While it did not run,
+  no loop runs.
 
-A job that starts inside a job is the proof that a message loop runs, and each write after it counts as the user. It is
-possible that no job comes, so a job with two or more actions posts one more at its start, the question. A dispatcher
-runs it before the first input of the user, unless the context of the scheduler has a priority below that of the input.
-A job with one action posts nothing. A write that stays out there is held: the job of the update that it waits for sends
-it when it runs inside the refresh, and the end of the refresh drops it. An input that writes and closes the dialog
-before that job runs is therefore lost.
+In every other case the write goes to the graph: a job with one action on such a context, a control that a handler
+updates through `Dispatcher.Invoke`, and a scheduler from outside the package. A selection can then be lost, as it was
+before 5.1.2. Losing what the user typed is worse.
 
-A scheduler from outside the package does not know its jobs. There, a write in a dialog stays out while an update of its
-value waits, as if a control made it.
+A job that starts inside a job first runs the actions of the outer job that wait and that are not refreshes, such as
+those of `ListenOn`. That keeps them in the order of the transactions, and a job that has such actions posts the
+question too, so that they do not wait for the dialog to close. The refreshes of the outer job wait until the handler
+returns. If they ran in the dialog, a control bound after the handler that opened it would get its selected item before
+its list.
 
 A bindable that nothing is bound to still costs a little time on the UI thread at each change of its cell. That is what
 keeps every bindable at the same point as the ones on screen. For most views the cost does not matter. It matters for

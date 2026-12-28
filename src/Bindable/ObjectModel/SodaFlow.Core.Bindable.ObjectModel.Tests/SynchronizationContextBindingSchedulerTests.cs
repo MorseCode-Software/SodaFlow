@@ -957,6 +957,10 @@ public sealed class SynchronizationContextBindingSchedulerTests
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
         using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        // The item then has two actions, and the scheduler knows that no message loop runs.
+        using IOneWayBindableValue<IReadOnlyList<string>> otherValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
+
         using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
         Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
@@ -1271,11 +1275,10 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(textValue.Value).IsEqualTo("ab");
     }
 
-    // A scheduler from outside this package can post each action alone. The list then comes first
-    // where the transaction sends it first, and the answer of the control still does not replace the
-    // selection.
+    // A scheduler from outside this package does not tell if a message loop runs. Thus, each write goes to
+    // the graph, also the null of a control that gets its list before its selection.
     [Test]
-    public async Task ASchedulerThatPostsEachActionAloneKeepsTheSelection()
+    public async Task ASchedulerThatPostsEachActionAloneSendsTheAnswerOfASelector()
     {
         QueueingScheduler scheduler = new();
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
@@ -1293,8 +1296,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         scheduler.RunAll();
 
-        await Assert.That(selector.Selected).IsEqualTo("d");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
+        await Assert.That(selector.Selected).IsNull();
+        await Assert.That(selectedCellSink.Sample()).IsNull();
     }
 
     /// <summary>A list control with one selected item, as a list box is.</summary>

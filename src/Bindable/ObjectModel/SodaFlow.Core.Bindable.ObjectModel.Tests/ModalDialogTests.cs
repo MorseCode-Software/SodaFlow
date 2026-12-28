@@ -11,28 +11,49 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 
 /// <summary>
 ///     Tests a handler of PropertyChanged that opens a modal dialog. The dialog
-///     runs a message loop inside the handler. The jobs that wait run there, and
-///     the user writes values there.
+///     runs a message loop inside the handler. Jobs run there, and the user writes
+///     values there. The argument tells which current context a job and a dialog
+///     have.
 /// </summary>
 public sealed class ModalDialogTests
 {
+    /// <summary>The copies that a context makes of itself.</summary>
+    public enum ContextCopies
+    {
+        /// <summary>Each job and each dialog has the captured context, as with WinForms.</summary>
+        None,
+
+        /// <summary>All have one copy, as with WPF where an application asks for that.</summary>
+        OneForAll,
+
+        /// <summary>Each one has a copy of its own, as with WPF.</summary>
+        OneForEach
+    }
+
     // B192: a handler of ListenOn gets its values in the sequence of the transactions, also where a
     // dialog opens before the first one.
     [Test]
-    public async Task AHandlerBehindADialogRunsBeforeTheJobOfALaterTransaction()
+    [Arguments(ContextCopies.None)]
+    [Arguments(ContextCopies.OneForAll)]
+    [Arguments(ContextCopies.OneForEach)]
+    public async Task AHandlerBehindADialogRunsBeforeTheJobOfALaterTransaction(ContextCopies copies)
     {
-        DialogContext context = new();
+        DialogContext context = new(copies);
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<bool> openCellSink = Cell.CreateSink(false);
         CellSink<int> valueCellSink = Cell.CreateSink(0);
-        List<int> handled = [];
+        List<string> order = [];
 
         using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
-        using IListener handlerListener = valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: handled.Add);
 
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            () => valueCellSink.Send(2),
-            static () => { });
+        using IListener handlerListener =
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => order.Add($"handler {v}"));
+
+        openValue.PropertyChanged += (_, _) =>
+        {
+            context.ShowDialog(() => order.Add("input"), () => valueCellSink.Send(2), static () => { });
+            order.Add("closed");
+        };
 
         Transaction.RunVoid(() =>
         {
@@ -42,17 +63,22 @@ public sealed class ModalDialogTests
 
         context.RunAll();
 
-        await Assert.That(handled).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+        // The first value comes with no other job in the dialog.
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: ["handler 1", "input", "handler 2", "closed"],
+                ordering: CollectionOrdering.Matching);
     }
 
-    // The rest of a job keeps its rule in the dialog: a read-only value shows its update before a
-    // writable one. Each action runs one time.
+    // The posted actions of a job run in the dialog, and its refreshes run after it. Each one runs one
+    // time.
     [Test]
-    [Arguments(1)]
-    [Arguments(2)]
-    public async Task TheRestOfAJobRunsOneTimeInItsSequenceInADialog(int opensAt)
+    [Arguments(1, "read-only 1, handler 1, posted, writable 1")]
+    [Arguments(2, "read-only 1, writable 1, handler 1, posted")]
+    [Arguments(3, "read-only 1, writable 1, handler 1, posted")]
+    public async Task EachActionOfAJobRunsOneTimeWhenADialogOpensInIt(int opensAt, string expected)
     {
-        DialogContext context = new();
+        DialogContext context = new(ContextCopies.None);
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<int> valueCellSink = Cell.CreateSink(0);
         List<string> order = [];
@@ -68,10 +94,7 @@ public sealed class ModalDialogTests
         valueCellSink.Send(1);
         context.RunAll();
 
-        await Assert.That(order)
-            .IsEquivalentTo(
-                expected: ["read-only 1", "writable 1", "handler 1", "posted"],
-                ordering: CollectionOrdering.Matching);
+        await Assert.That(string.Join(separator: ", ", values: order)).IsEqualTo(expected);
 
         return;
 
@@ -88,12 +111,245 @@ public sealed class ModalDialogTests
         }
     }
 
-    // A handler of ListenOn that runs in the dialog is not a refresh. Its write is not the answer of a
-    // control, although a refresh is on the stack.
+    // The job of a later transaction runs in the first dialog, and opens the second one while each of
+    // the two jobs has an action that waits.
     [Test]
-    public async Task AWriteOfAHandlerOfListenOnInADialogReachesTheGraph()
+    public async Task HandlersGetTheirValuesInSequenceInADialogOfADialog()
     {
-        DialogContext context = new();
+        DialogContext context = new(ContextCopies.None);
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> openCellSink = Cell.CreateSink(0);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        List<string> handled = [];
+
+        using IOneWayBindableValue<int> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        // The first handler opens a dialog too, while an action of its own job waits behind it.
+        using IListener firstListener = valueCellSink.Updates()
+            .ListenOn(
+                post: scheduler.Post,
+                handler: v =>
+                {
+                    handled.Add($"a {v}");
+
+                    if (v == 1)
+                    {
+                        context.ShowDialog(static () => { });
+                    }
+                });
+
+        using IListener secondListener =
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => handled.Add($"b {v}"));
+
+        openValue.PropertyChanged += (_, _) => context.ShowDialog(
+            openValue.Value == 1 ? static () => { } : () => valueCellSink.Send(3),
+            static () => { });
+
+        for (int i = 1; i <= 2; i++)
+        {
+            int value = i;
+
+            Transaction.RunVoid(() =>
+            {
+                openCellSink.Send(value);
+                valueCellSink.Send(value);
+            });
+        }
+
+        context.RunAll();
+
+        await Assert.That(handled)
+            .IsEquivalentTo(
+                expected: ["a 1", "b 1", "a 2", "b 2", "a 3", "b 3"],
+                ordering: CollectionOrdering.Matching);
+    }
+
+    // The exception of an action that waited comes out of the job in the dialog. The others still run.
+    [Test]
+    public async Task AThrowOfAnActionThatWaitedComesOutOneTime()
+    {
+        DialogContext context = new(ContextCopies.None);
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<bool> openCellSink = Cell.CreateSink(false);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        List<string> handled = [];
+        List<string> thrown = [];
+
+        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        using IListener throwingListener = valueCellSink.Updates()
+            .ListenOn(post: scheduler.Post, handler: static _ => throw new InvalidOperationException("handler"));
+
+        using IListener afterListener =
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => handled.Add($"after {v}"));
+
+        openValue.PropertyChanged += (_, _) =>
+        {
+            try
+            {
+                context.ShowDialog(static () => { });
+            }
+            catch (InvalidOperationException e)
+            {
+                thrown.Add(e.Message);
+            }
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            openCellSink.Send(true);
+            valueCellSink.Send(1);
+        });
+
+        context.RunAll();
+
+        await Assert.That(thrown).IsEquivalentTo(["handler"]);
+        await Assert.That(handled).IsEquivalentTo(["after 1"]);
+    }
+
+    // B177: one transaction opens an editor. It sets the flag that opens the dialog, and the text. The
+    // update of the text is behind the handler in the same job. The first input also closes the dialog.
+    [Test]
+    [Arguments(ContextCopies.None, true)]
+    [Arguments(ContextCopies.None, false)]
+    [Arguments(ContextCopies.OneForAll, false)]
+    [Arguments(ContextCopies.OneForEach, true)]
+    [Arguments(ContextCopies.OneForEach, false)]
+    public async Task ATextTypedInADialogReachesTheGraphWhenItsUpdateIsInTheSameJob(
+        ContextCopies copies,
+        bool opensFromAWritableValue)
+    {
+        DialogContext context = new(copies);
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<bool> openCellSink = Cell.CreateSink(false);
+        CellSink<string> textCellSink = Cell.CreateSink("old");
+        List<string> graph = [];
+
+        using IListener graphListener = textCellSink.Updates().Listen(graph.Add);
+
+        using IReadableBindableValue<bool> openValue = opensFromAWritableValue
+            ? openCellSink.ToTwoWayImpl(scheduler: scheduler)
+            : openCellSink.ToOneWayImpl(scheduler: scheduler);
+
+        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        RunOneJob(context: context, scheduler: scheduler);
+
+        openValue.PropertyChanged += (_, _) => context.ShowDialog(() =>
+        {
+            // ReSharper disable AccessToDisposedClosure - The context runs this before the disposal.
+            textValue.Value = "t";
+            textValue.Value = "typed";
+            // ReSharper restore AccessToDisposedClosure
+        });
+
+        Transaction.RunVoid(() =>
+        {
+            openCellSink.Send(true);
+            textCellSink.Send("new");
+        });
+
+        context.RunAll();
+
+        await Assert.That(graph).IsEquivalentTo(expected: ["new", "t", "typed"], ordering: CollectionOrdering.Matching);
+        await Assert.That(textValue.Value).IsEqualTo("typed");
+    }
+
+    // The update comes in the first input, which also writes the text and closes the dialog. The job of
+    // the handler has one action or two. A scheduler of the application posts each action alone.
+    [Test]
+    [Arguments(ContextCopies.None, false, false)]
+    [Arguments(ContextCopies.None, true, false)]
+    [Arguments(ContextCopies.OneForAll, false, false)]
+    [Arguments(ContextCopies.OneForEach, false, false)]
+    [Arguments(ContextCopies.OneForEach, true, false)]
+    [Arguments(ContextCopies.None, false, true)]
+    public async Task ATextTypedInADialogReachesTheGraphWhenItsUpdateIsInTheSameInput(
+        ContextCopies copies,
+        bool hasTwoActions,
+        bool isAnOutsideScheduler)
+    {
+        DialogContext context = new(copies);
+
+        IBindingScheduler scheduler =
+            isAnOutsideScheduler ? new OutsideScheduler(context) : new SynchronizationContextBindingScheduler(context);
+
+        CellSink<bool> openCellSink = Cell.CreateSink(false);
+        CellSink<int> otherCellSink = Cell.CreateSink(0);
+        CellSink<string> textCellSink = Cell.CreateSink("old");
+        List<string> graph = [];
+
+        using IListener graphListener = textCellSink.Updates().Listen(graph.Add);
+        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> otherValue = otherCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        RunOneJob(context: context, scheduler: scheduler);
+
+        openValue.PropertyChanged += (_, _) => context.ShowDialog(() =>
+        {
+            textCellSink.Send("new");
+
+            // ReSharper disable once AccessToDisposedClosure - The context runs this before the disposal.
+            textValue.Value = "typed";
+        });
+
+        Transaction.RunVoid(() =>
+        {
+            openCellSink.Send(true);
+
+            if (hasTwoActions)
+            {
+                otherCellSink.Send(1);
+            }
+        });
+
+        context.RunAll();
+
+        await Assert.That(graph).IsEquivalentTo(expected: ["new", "typed"], ordering: CollectionOrdering.Matching);
+        await Assert.That(textValue.Value).IsEqualTo("typed");
+    }
+
+    // An application can capture a context whose priority is below that of the input. An input can then
+    // come before the question of the job. The context of WPF still tells.
+    [Test]
+    public async Task ATextTypedBeforeTheQuestionRunsReachesTheGraphWhenTheContextMakesCopies()
+    {
+        DialogContext context = new(ContextCopies.OneForEach) { InputsComeFirst = true };
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<bool> openCellSink = Cell.CreateSink(false);
+        CellSink<string> textCellSink = Cell.CreateSink("old");
+
+        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        // The job then asks a question, also with a context that makes copies.
+        using IListener handlerListener =
+            textCellSink.Updates().ListenOn(post: scheduler.Post, handler: static _ => { });
+
+        // ReSharper disable once AccessToDisposedClosure - The context runs the handler before the disposal.
+        openValue.PropertyChanged += (_, _) => context.ShowDialog(() => textValue.Value = "typed");
+
+        Transaction.RunVoid(() =>
+        {
+            openCellSink.Send(true);
+            textCellSink.Send("new");
+        });
+
+        context.RunAll();
+
+        await Assert.That(textCellSink.Sample()).IsEqualTo("typed");
+        await Assert.That(textValue.Value).IsEqualTo("typed");
+    }
+
+    // A handler of ListenOn that runs in the dialog is not a refresh, although one is on the stack.
+    [Test]
+    [Arguments(ContextCopies.None)]
+    [Arguments(ContextCopies.OneForAll)]
+    [Arguments(ContextCopies.OneForEach)]
+    public async Task AWriteOfAHandlerOfListenOnInADialogReachesTheGraph(ContextCopies copies)
+    {
+        DialogContext context = new(copies);
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<bool> openCellSink = Cell.CreateSink(false);
         CellSink<string> textCellSink = Cell.CreateSink("old");
@@ -121,419 +377,179 @@ public sealed class ModalDialogTests
         await Assert.That(textValue.Value).IsEqualTo("command");
     }
 
-    // B177: one transaction opens an editor. It sets the flag that opens the dialog, and the text. The
-    // update of the text is behind the handler in the same job. The input also closes the dialog, thus
-    // no job runs in the dialog after it.
+    // A control writes null while it applies its list, and the new selection is on its way. The null
+    // stays out, also where a handler of the same notification opens a dialog after it or before it.
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task ATextTypedInADialogReachesTheGraphWhenItsUpdateIsInTheSameJob(bool opensFromAWritableValue)
+    [Arguments(ContextCopies.None, false)]
+    [Arguments(ContextCopies.OneForAll, false)]
+    [Arguments(ContextCopies.OneForEach, false)]
+    [Arguments(ContextCopies.None, true)]
+    [Arguments(ContextCopies.OneForEach, true)]
+    public async Task AnAnswerOfAControlStaysOutWhenADialogOpens(ContextCopies copies, bool opensBeforeTheControl)
     {
-        DialogContext context = new();
+        DialogContext context = new(copies);
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> openCellSink = Cell.CreateSink(false);
-        CellSink<string> textCellSink = Cell.CreateSink("old");
-        List<string> graph = [];
-        string? shownBeforeTheInput = null;
-
-        using IListener graphListener = textCellSink.Updates().Listen(graph.Add);
-
-        using IReadableBindableValue<bool> openValue = opensFromAWritableValue
-            ? openCellSink.ToTwoWayImpl(scheduler: scheduler)
-            : openCellSink.ToOneWayImpl(scheduler: scheduler);
-
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(() =>
-        {
-            // ReSharper disable AccessToDisposedClosure - The context runs this before the disposal.
-            shownBeforeTheInput = textValue.Value;
-            textValue.Value = "t";
-            textValue.Value = "typed";
-            // ReSharper restore AccessToDisposedClosure
-        });
-
-        Transaction.RunVoid(() =>
-        {
-            openCellSink.Send(true);
-            textCellSink.Send("new");
-        });
-
-        context.RunAll();
-
-        await Assert.That(shownBeforeTheInput).IsEqualTo("new");
-        await Assert.That(graph).IsEquivalentTo(expected: ["new", "t", "typed"], ordering: CollectionOrdering.Matching);
-        await Assert.That(textValue.Value).IsEqualTo("typed");
-    }
-
-    // The update comes while the dialog is open, in a job of its own, and the user writes before that
-    // job runs. The dialog opens in the handler of the same value, or of a different one.
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task EachTextTypedInADialogReachesTheGraphWhenItsUpdateIsInAJobOfItsOwn(bool opensFromTheSameValue)
-    {
-        DialogContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<string> otherCellSink = Cell.CreateSink("closed");
-        CellSink<string> textCellSink = Cell.CreateSink("old");
-        List<string> graph = [];
-        List<string> announced = [];
-        bool opened = false;
-
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
-        using IOneWayBindableValue<string> otherValue = otherCellSink.ToOneWayImpl(scheduler: scheduler);
-
-        IReadableBindableValue<string> openValue = opensFromTheSameValue ? textValue : otherValue;
-
-        openValue.PropertyChanged += (_, _) =>
-        {
-            if (opened)
-            {
-                return;
-            }
-
-            opened = true;
-
-            context.ShowDialog(
-                () =>
-                {
-                    textCellSink.Send("new");
-
-                    // ReSharper disable AccessToDisposedClosure - The context runs this before the disposal.
-                    textValue.Value = "t";
-                    textValue.Value = "ty";
-                    // ReSharper restore AccessToDisposedClosure
-                },
-                static () => { });
-        };
-
-        (opensFromTheSameValue ? textCellSink : otherCellSink).Send("open");
-        using IListener graphListener = textCellSink.Updates().Listen(graph.Add);
-        using IDisposable textListener = textValue.ListenForValueChanges(announced.Add);
-        context.RunAll();
-
-        // The text of the user is newer than the update, thus the field never shows that update.
-        await Assert.That(announced).DoesNotContain("new");
-        await Assert.That(graph).IsEquivalentTo(expected: ["new", "t", "ty"], ordering: CollectionOrdering.Matching);
-        await Assert.That(textValue.Value).IsEqualTo("ty");
-    }
-
-    // A job ran in the dialog, thus the scheduler knows of the dialog. The input then also closes it.
-    // The job is a post, or the question that an older job with two actions posted.
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task ATextTypedAfterAJobRanInTheDialogGoesToTheGraphAtOnce(bool isAnOlderQuestion)
-    {
-        DialogContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> openCellSink = Cell.CreateSink(false);
-        CellSink<string> textCellSink = Cell.CreateSink("old");
-        CellSink<string> otherCellSink = Cell.CreateSink("old");
-
-        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
-        using IOneWayBindableValue<string> firstValue = otherCellSink.ToOneWayImpl(scheduler: scheduler);
-        using IOneWayBindableValue<string> secondValue = otherCellSink.ToOneWayImpl(scheduler: scheduler);
-
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            () =>
-            {
-                if (!isAnOlderQuestion)
-                {
-                    scheduler.Post(static () => { });
-                }
-            },
-            () =>
-            {
-                textCellSink.Send("new");
-
-                // ReSharper disable once AccessToDisposedClosure - The context runs this before the disposal.
-                textValue.Value = "typed";
-            });
-
-        if (isAnOlderQuestion)
-        {
-            otherCellSink.Send("new");
-        }
-
-        openCellSink.Send(true);
-        context.RunAll();
-
-        await Assert.That(textCellSink.Sample()).IsEqualTo("typed");
-        await Assert.That(textValue.Value).IsEqualTo("typed");
-    }
-
-    // A dialog opens a second dialog. The user writes there the text that waits behind each of the two.
-    [Test]
-    public async Task ATextTypedInADialogOfADialogReachesTheGraph()
-    {
-        DialogContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> openCellSink = Cell.CreateSink(0);
-        CellSink<string> outerCellSink = Cell.CreateSink("old");
-        CellSink<string> innerCellSink = Cell.CreateSink("old");
-        List<string> graph = [];
-
-        using IListener outerListener = outerCellSink.Updates().Listen(v => graph.Add($"outer {v}"));
-        using IListener innerListener = innerCellSink.Updates().Listen(v => graph.Add($"inner {v}"));
-        using IOneWayBindableValue<int> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string> outerValue = outerCellSink.ToTwoWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string> innerValue = innerCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        openValue.PropertyChanged += (_, _) =>
-        {
-            // ReSharper disable AccessToDisposedClosure - The context runs the handler before the disposal.
-            if (openValue.Value == 1)
-            {
-                context.ShowDialog(
-                    () => Transaction.RunVoid(() =>
-                    {
-                        openCellSink.Send(2);
-                        innerCellSink.Send("new");
-                    }),
-                    static () => { });
-            }
-            else
-            {
-                context.ShowDialog(() =>
-                {
-                    innerValue.Value = "typed";
-                    outerValue.Value = "typed";
-                });
-            }
-            // ReSharper restore AccessToDisposedClosure
-        };
-
-        Transaction.RunVoid(() =>
-        {
-            openCellSink.Send(1);
-            outerCellSink.Send("new");
-        });
-
-        context.RunAll();
-
-        await Assert.That(graph)
-            .IsEquivalentTo(
-                expected: ["outer new", "inner new", "inner typed", "outer typed"],
-                ordering: CollectionOrdering.Matching);
-
-        await Assert.That(innerValue.Value).IsEqualTo("typed");
-        await Assert.That(outerValue.Value).IsEqualTo("typed");
-    }
-
-    // A control writes null while it applies its list. A dialog then opens in a second handler of the
-    // same notification. The null came before the dialog, thus it is not a write of the user.
-    [Test]
-    public async Task AnAnswerOfAControlBeforeADialogOpensStaysOut()
-    {
-        DialogContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> listCellSink = Cell.CreateSink(0);
+        CellSink<string> listCellSink = Cell.CreateSink("old");
+        CellSink<int> otherCellSink = Cell.CreateSink(0);
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("old");
-        string? shownInTheDialog = null;
+        string list = "old";
 
-        using IOneWayBindableValue<int> listValue = listCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<string> listValue = listCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> otherValue = otherCellSink.ToOneWayImpl(scheduler: scheduler);
         using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
         // ReSharper disable AccessToDisposedClosure - The context runs the handlers before the disposal.
-        listValue.PropertyChanged += (_, _) => selectedValue.Value = null;
-        listValue.PropertyChanged += (_, _) => context.ShowDialog(() => shownInTheDialog = selectedValue.Value);
+        if (opensBeforeTheControl)
+        {
+            listValue.PropertyChanged += (_, _) => ShowDialog();
+        }
+
+        listValue.PropertyChanged += (_, _) =>
+        {
+            list = listValue.Value;
+
+            if (!opensBeforeTheControl)
+            {
+                selectedValue.Value = null;
+                ShowDialog();
+            }
+        };
+
+        // The control refuses a selection that its list does not hold.
+        selectedValue.PropertyChanged += (_, _) =>
+        {
+            if (selectedValue.Value != list)
+            {
+                selectedValue.Value = null;
+            }
+        };
         // ReSharper restore AccessToDisposedClosure
 
         Transaction.RunVoid(() =>
         {
-            listCellSink.Send(1);
+            listCellSink.Send("new");
             selectedCellSink.Send("new");
         });
 
         context.RunAll();
 
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("new");
-        await Assert.That(shownInTheDialog).IsEqualTo("new");
         await Assert.That(selectedValue.Value).IsEqualTo("new");
+
+        return;
+
+        void ShowDialog() => context.ShowDialog(() => otherCellSink.Send(1), static () => { });
     }
 
-    // The new selection comes in a transaction after the refresh of the list. That refresh ends with no
-    // dialog, and its end drops the null. The job between the two opens a dialog, or a dialog has the
-    // two jobs. A write that the graph ignores posts a refresh with no transaction.
+    // With a copy for each job, the context tells without a question: in a job with one action, before a
+    // dialog, and after the dialog closed.
     [Test]
-    [Arguments(false, false)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    public async Task AnAnswerOfAControlStaysOutWhenTheUpdateIsInALaterJob(
-        bool postsWithNoTransaction,
-        bool isInADialog)
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnAnswerOfAControlStaysOutInAJobWithOneActionWhenTheContextMakesCopies(bool comesAfterTheDialog)
     {
-        DialogContext context = new();
+        DialogContext context = new(ContextCopies.OneForEach);
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> openCellSink = Cell.CreateSink(false);
         CellSink<int> listCellSink = Cell.CreateSink(0);
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("old");
-        List<string> graph = [];
 
-        using IListener graphListener = selectedCellSink.Updates().Listen(v => graph.Add(v ?? "null"));
-
-        using ITwoWayBindableValue<int> listValue =
-            listCellSink.ToTwoWayImpl(editsStreamSink: Stream.CreateSink<int>(), scheduler: scheduler);
-
-        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> listValue = listCellSink.ToOneWayImpl(scheduler: scheduler);
         using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
 
-        // ReSharper disable once AccessToDisposedClosure - The context runs the handler before the disposal.
-        listValue.PropertyChanged += (_, _) => selectedValue.Value = null;
+        RunOneJob(context: context, scheduler: scheduler);
 
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            isInADialog ? Send : static () => { },
-            static () => { });
-
-        if (isInADialog)
+        listValue.PropertyChanged += (_, _) =>
         {
-            openCellSink.Send(true);
-        }
-        else
-        {
-            Send();
-        }
-
-        context.RunAll();
-
-        await Assert.That(graph).IsEquivalentTo(expected: ["new"], ordering: CollectionOrdering.Matching);
-        await Assert.That(selectedValue.Value).IsEqualTo("new");
-
-        return;
-
-        void Send()
-        {
-            if (postsWithNoTransaction)
+            if (comesAfterTheDialog)
             {
-                // ReSharper disable once AccessToDisposedClosure - This runs before the disposal.
-                listValue.Value = 1;
-            }
-            else
-            {
-                listCellSink.Send(1);
+                context.ShowDialog(() => scheduler.Post(static () => { }), () => selectedCellSink.Send("new"));
             }
 
-            if (!isInADialog)
-            {
-                openCellSink.Send(true);
-            }
+            // ReSharper disable once AccessToDisposedClosure - The context runs the handler before the disposal.
+            selectedValue.Value = null;
 
+            if (!comesAfterTheDialog)
+            {
+                context.ShowDialog(static () => { });
+            }
+        };
+
+        listCellSink.Send(1);
+
+        if (!comesAfterTheDialog)
+        {
             selectedCellSink.Send("new");
         }
-    }
 
-    // The second write goes to the graph at once, because the control has the value of the graph then.
-    // The first write must not come after it.
-    [Test]
-    public async Task AHeldWriteDoesNotReplaceANewerWriteOfTheSameValue()
-    {
-        DialogContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> openCellSink = Cell.CreateSink(false);
-        CellSink<string> textCellSink = Cell.CreateSink("old");
-
-        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            () =>
-            {
-                textCellSink.Send("new");
-
-                // ReSharper disable AccessToDisposedClosure - The context runs this before the disposal.
-                textValue.Value = "new";
-                textValue.Value = "newer";
-                // ReSharper restore AccessToDisposedClosure
-            },
-            static () => { });
-
-        openCellSink.Send(true);
         context.RunAll();
 
-        await Assert.That(textCellSink.Sample()).IsEqualTo("newer");
-        await Assert.That(textValue.Value).IsEqualTo("newer");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("new");
+        await Assert.That(selectedValue.Value).IsEqualTo("new");
     }
 
-    // A write that the graph ignores posts a refresh with no transaction, and its handler opens the
-    // dialog. The user writes there, or a posted action does.
+    // A job of refreshes posts no question where the context makes copies.
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task AWriteInADialogThatAnIgnoredWriteOpenedReachesTheGraph(bool isAPostedAction)
+    [Arguments(ContextCopies.None, false, 2)]
+    [Arguments(ContextCopies.OneForEach, false, 1)]
+    [Arguments(ContextCopies.OneForEach, true, 2)]
+    public async Task AJobPostsAQuestionOnlyWhereItNeedsOne(ContextCopies copies, bool hasAHandler, int posts)
     {
-        DialogContext context = new();
+        DialogContext context = new(copies);
         SynchronizationContextBindingScheduler scheduler = new(context);
-        Cell<int> openCell = Cell.Constant(0);
-        CellSink<string> textCellSink = Cell.CreateSink("old");
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
 
-        using ITwoWayBindableValue<int> openValue =
-            openCell.ToTwoWayImpl(editsStreamSink: Stream.CreateSink<int>(), scheduler: scheduler);
+        using IOneWayBindableValue<int> firstValue = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+        using ITwoWayBindableValue<int> secondValue = valueCellSink.ToTwoWayImpl(scheduler: scheduler);
 
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+        using IListener? handlerListener = hasAHandler
+            ? valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: static _ => { })
+            : null;
 
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            () =>
-            {
-                if (isAPostedAction)
-                {
-                    scheduler.Post(Write);
-                    textCellSink.Send("new");
-                }
-                else
-                {
-                    textCellSink.Send("new");
-                    Write();
-                }
-            },
-            static () => { });
+        RunOneJob(context: context, scheduler: scheduler);
+        int postsBefore = context.Posts;
 
-        openValue.Value = 1;
+        valueCellSink.Send(1);
         context.RunAll();
 
-        await Assert.That(textCellSink.Sample()).IsEqualTo("typed");
-        await Assert.That(textValue.Value).IsEqualTo("typed");
-
-        return;
-
-        // ReSharper disable once AccessToDisposedClosure - The context runs this before the disposal.
-        void Write() => textValue.Value = "typed";
+        await Assert.That(context.Posts - postsBefore).IsEqualTo(posts);
     }
 
-    // The value is gone when the scheduler sends its held write.
+    // A context can run each post at once. Its scheduler is then re-entrant, but each action runs one
+    // time.
     [Test]
-    public async Task AHeldWriteOfADisposedValueStaysOut()
+    public async Task EachActionRunsOneTimeWithAContextThatRunsAPostAtOnce()
     {
-        DialogContext context = new();
+        InlineContext context = new();
         SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<bool> openCellSink = Cell.CreateSink(false);
-        CellSink<string> textCellSink = Cell.CreateSink("old");
+        CellSink<int> firstCellSink = Cell.CreateSink(0);
+        CellSink<int> valueCellSink = Cell.CreateSink(0);
+        List<string> order = [];
 
-        using IOneWayBindableValue<bool> openValue = openCellSink.ToOneWayImpl(scheduler: scheduler);
-        ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> firstValue = firstCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IOneWayBindableValue<int> secondValue = valueCellSink.ToOneWayImpl(scheduler: scheduler);
+        using IDisposable secondListener = secondValue.ListenForValueChanges(v => order.Add($"value {v}"));
 
-        openValue.PropertyChanged += (_, _) => context.ShowDialog(
-            () =>
-            {
-                textCellSink.Send("new");
-                textValue.Value = "typed";
-                textValue.Dispose();
-            },
-            static () => { });
+        using IListener aListener =
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => order.Add($"a {v}"));
 
-        openCellSink.Send(true);
-        context.RunAll();
+        using IListener bListener =
+            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => order.Add($"b {v}"));
 
-        await Assert.That(textCellSink.Sample()).IsEqualTo("new");
+        firstCellSink.Send(1);
+        valueCellSink.Send(1);
+        valueCellSink.Send(2);
+
+        await Assert.That(order)
+            .IsEquivalentTo(
+                expected: ["value 1", "a 1", "b 1", "value 2", "a 2", "b 2"],
+                ordering: CollectionOrdering.Matching);
     }
 
-    // The context can refuse the item that asks for a message loop. The batch then still runs.
+    // The context can refuse the question. The job then still runs.
     [Test]
     public async Task EachActionRunsWhenTheContextRefusesTheQuestion()
     {
-        DialogContext context = new();
+        DialogContext context = new(ContextCopies.None);
         SynchronizationContextBindingScheduler scheduler = new(context);
         CellSink<int> valueCellSink = Cell.CreateSink(0);
         List<string> order = [];
@@ -551,17 +567,42 @@ public sealed class ModalDialogTests
         await Assert.That(order).IsEquivalentTo(["first 1", "second 1"]);
     }
 
-    /// <summary>
-    ///     A dispatcher made by hand. It runs the posted jobs one at a time, and a
-    ///     dialog runs a message loop inside the job that opens it.
-    /// </summary>
+    // The scheduler compares the context of a job with that of the job before it.
+    private static void RunOneJob(DialogContext context, IBindingScheduler scheduler)
+    {
+        scheduler.Post(static () => { });
+        context.RunAll();
+    }
+
+    /// <summary>A dispatcher made by hand. It runs the posted jobs one at a time.</summary>
     // ReSharper disable once InheritdocConsiderUsage
     private sealed class DialogContext : SynchronizationContext
     {
-        private readonly Queue<(SendOrPostCallback Callback, object? State)> jobs = new();
+        private readonly ContextCopies copies;
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> jobs;
+        private readonly DialogContext? oneCopy;
+
+        internal DialogContext(ContextCopies copies)
+        {
+            this.copies = copies;
+            this.jobs = new Queue<(SendOrPostCallback, object?)>();
+            this.oneCopy = copies == ContextCopies.OneForAll ? new DialogContext(this) : null;
+        }
+
+        private DialogContext(DialogContext original)
+        {
+            this.copies = original.copies;
+            this.jobs = original.jobs;
+        }
+
+        /// <summary>The number of posts.</summary>
+        internal int Posts { get; private set; }
 
         /// <summary>While this is true, each post throws.</summary>
         internal bool Refuses { get; set; }
+
+        /// <summary>The first input of a dialog comes before each job that waits.</summary>
+        internal bool InputsComeFirst { get; init; }
 
         public override void Post(SendOrPostCallback d, object? state)
         {
@@ -570,6 +611,7 @@ public sealed class ModalDialogTests
                 throw new InvalidOperationException("post");
             }
 
+            this.Posts++;
             this.jobs.Enqueue((d, state));
         }
 
@@ -581,21 +623,82 @@ public sealed class ModalDialogTests
             while (this.jobs.Count > 0)
             {
                 (SendOrPostCallback callback, object? state) = this.jobs.Dequeue();
-                callback(state);
+                this.RunWithItsContext(() => callback(state));
             }
         }
 
         /// <summary>
-        ///     Gives each input when no job waits, as a dispatcher does. The last
+        ///     Runs a message loop that gives each input when no job waits. The last
         ///     input closes the dialog.
         /// </summary>
         internal void ShowDialog(params Action[] inputs)
         {
             foreach (Action input in inputs)
             {
-                this.RunAll();
-                input();
+                if (!this.InputsComeFirst)
+                {
+                    this.RunAll();
+                }
+
+                this.RunWithItsContext(input);
             }
         }
+
+        private void RunWithItsContext(Action action)
+        {
+            SynchronizationContext? outer = Current;
+
+            SetSynchronizationContext(
+                this.copies == ContextCopies.OneForEach ? new DialogContext(this) : this.oneCopy ?? this);
+
+            try
+            {
+                action();
+            }
+            finally
+            {
+                SetSynchronizationContext(outer);
+            }
+        }
+    }
+
+    /// <summary>A context whose Post runs the item at once.</summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class InlineContext : SynchronizationContext
+    {
+        private int depth;
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            if (this.depth > 20)
+            {
+                throw new InvalidOperationException("The posts nest without end.");
+            }
+
+            this.depth++;
+
+            try
+            {
+                d(state);
+            }
+            finally
+            {
+                this.depth--;
+            }
+        }
+
+        public override void Send(SendOrPostCallback d, object? state) =>
+            throw new NotSupportedException("The scheduler must post and never send.");
+    }
+
+    /// <summary>A scheduler that an application wrote. It posts each action alone.</summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class OutsideScheduler(in DialogContext context) : IBindingScheduler
+    {
+        private readonly DialogContext context = context;
+
+        public bool CheckAccess() => true;
+
+        public void Post(Action action) => this.context.Post(d: _ => action(), state: null);
     }
 }
