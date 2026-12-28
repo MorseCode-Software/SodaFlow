@@ -1049,9 +1049,23 @@ where the new member takes the same arguments and gives the same result, add a r
 `SodaFlow.Analyzers.CodeFixes`: the metadata name of the type that declares the old member, the old name, and the new
 name. `ObsoleteRenameCodeFixProvider` then offers to put in the new name, and its fix of all renames each use in a
 document. A call through an interface binds to the member of the interface, so that interface needs a row of its own.
-`EachRowNamesAnObsoleteMemberAndItsReplacement` fails for a row whose old member is not obsolete or whose new member is
-not there. Do not add a row for an obsolete member whose replacement is a different call: the message must say what to
+`EachRowNamesAnObsoleteOrRemovedMemberAndItsReplacement` fails for a row whose old member is there and not obsolete, or
+whose new member is not there. Do not add a row for an obsolete member whose replacement is a different call: the message must say what to
 write. F# gets FS0044, and no fix.
+
+When the major release removes the old name, a use of it gives CS1061, and the same row answers it: the fix reads the
+type before the dot, and looks for the row on that type, its base types, and its interfaces. A member of an interface
+can have no obsolete form, so its rename has only this row.
+
+A parameter cannot keep an obsolete name, because two overloads cannot differ only in the names of their parameters.
+A caller that names the argument gets CS1739, or CS1503 or CS0411 where another overload still has the old name. Add a
+row to `ArgumentRenames`: the type that declares the method, the method, the old name, and the new name.
+`RenamedArgumentCodeFixProvider` then renames each argument of the call that the table knows, because the compiler
+reports one for each call. Where another overload has the old name, it renames only an argument whose type fits the
+new parameter. Its fix of all compiles the document again after each round, because the compiler does not report a
+call in a lambda of a call with an error. The renames of 6.0 follow one rule and have no rows: in a method of SodaFlow,
+`s`, `c`, and `b` with a number became `stream`, `cell`, and `behavior` with the same number, and the `a` of `Send`
+became `value`.
 
 ### Versions and tags
 

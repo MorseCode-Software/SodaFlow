@@ -13,7 +13,8 @@ namespace SodaFlow.Analyzers.CodeFixes;
 
 /// <summary>
 ///     The fix for the compiler's CS0618 on a member of SodaFlow that a release
-///     renamed. It puts in the new name, from <see cref="MemberRenames" />.
+///     renamed, and for CS1061 where the next major release removed the old name.
+///     It puts in the new name, from <see cref="MemberRenames" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -32,14 +33,18 @@ namespace SodaFlow.Analyzers.CodeFixes;
 // ReSharper disable once InheritdocConsiderUsage - This class has its own summary, which says more than the base class does.
 public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
 {
-    /// <summary>The id of the warning of the compiler that this provider fixes.</summary>
+    /// <summary>The id of the warning of the compiler for an obsolete member.</summary>
     public const string DiagnosticId = "CS0618";
+
+    /// <summary>The id of the error of the compiler for a member that the type does not have.</summary>
+    public const string NoSuchMemberId = "CS1061";
 
     /// <summary>The key of the fix. Each rename has the same key, thus one fix of all renames each one.</summary>
     public const string Key = "SodaFlow.RenameObsolete";
 
     /// <inheritdoc />
-    public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(DiagnosticId);
+    public override ImmutableArray<string> FixableDiagnosticIds { get; } =
+        ImmutableArray.Create(item1: DiagnosticId, item2: NoSuchMemberId);
 
     /// <inheritdoc />
     public override FixAllProvider GetFixAllProvider() => WellKnownFixAllProviders.BatchFixer;
@@ -58,10 +63,12 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
 
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
-            if (NameAt(root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)) is not { } name
-                || Member(model: model, name: name, cancellation: cancellation) is not { } member
-                || MemberRenames.NewName(member) is not { } newName
-                || member.ContainingType.GetMembers(newName).IsEmpty)
+            if (NameAt(root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)) is not
+                {
+                } name
+                || (diagnostic.Id == NoSuchMemberId
+                    ? NewNameOfRemoved(model: model, name: name, cancellation: cancellation)
+                    : NewNameOfObsolete(model: model, name: name, cancellation: cancellation)) is not { } newName)
             {
                 continue;
             }
@@ -69,7 +76,8 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
             context.RegisterCodeFix(
                 action: CodeAction.Create(
                     title: $"Use {newName}",
-                    createChangedDocument: _ => Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
+                    createChangedDocument: _ =>
+                        Task.FromResult(Rename(document: document, root: root, name: name, newName: newName)),
                     equivalenceKey: Key),
                 diagnostic: diagnostic);
         }
@@ -87,19 +95,38 @@ public sealed class ObsoleteRenameCodeFixProvider : CodeFixProvider
             _ => null
         };
 
-    // The member that the name binds to. An overload that the compiler cannot choose still has a
-    // candidate, and the candidates of one name have one type.
-    private static ISymbol? Member(SemanticModel model, ExpressionSyntax name, CancellationToken cancellation)
+    // The new name of the obsolete member that the name binds to. An overload that the compiler
+    // cannot choose still has a candidate, and the candidates of one name have one type.
+    private static string? NewNameOfObsolete(SemanticModel model, ExpressionSyntax name, CancellationToken cancellation)
     {
         SymbolInfo info = model.GetSymbolInfo(expression: name, cancellationToken: cancellation);
 
-        return info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        return (info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is { } member
+               && MemberRenames.NewName(member) is { } newName
+               && !member.ContainingType.GetMembers(newName).IsEmpty
+            ? newName
+            : null;
     }
+
+    // The new name of a member that the type before the dot no longer has. The name binds to
+    // nothing, thus the type of the expression before the dot gives the row. The type must have a
+    // member with the new name.
+    private static string?
+        NewNameOfRemoved(SemanticModel model, SimpleNameSyntax name, CancellationToken cancellation) =>
+        name.Parent is MemberAccessExpressionSyntax access
+        && access.Name == name
+        && model.GetTypeInfo(expression: access.Expression, cancellationToken: cancellation).Type is { } type
+        && MemberRenames.NewNameOfRemoved(type: type, oldName: name.Identifier.ValueText) is { } newName
+        && !model.LookupSymbols(position: name.SpanStart, container: type, name: newName).IsEmpty
+            ? newName
+            : null;
 
     private static Document Rename(Document document, SyntaxNode root, SimpleNameSyntax name, string newName)
     {
         SyntaxToken old = name.Identifier;
-        SyntaxToken renamed = SyntaxFactory.Identifier(leading: old.LeadingTrivia, text: newName, trailing: old.TrailingTrivia);
+
+        SyntaxToken renamed =
+            SyntaxFactory.Identifier(leading: old.LeadingTrivia, text: newName, trailing: old.TrailingTrivia);
 
         return document.WithSyntaxRoot(root.ReplaceToken(oldToken: old, newToken: renamed));
     }

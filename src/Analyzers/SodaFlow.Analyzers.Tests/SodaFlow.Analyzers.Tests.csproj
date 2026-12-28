@@ -51,6 +51,7 @@
         <Compile Include="ObsoleteRenameCodeFixTests.cs"/>
         <Compile Include="OperatorTableTests.cs"/>
         <Compile Include="PlatformCallersTests.cs"/>
+        <Compile Include="RenamedArgumentCodeFixTests.cs"/>
         <Compile Include="ShapeNumberTests.cs"/>
     </ItemGroup>
 

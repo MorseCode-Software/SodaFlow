@@ -8,8 +8,8 @@ namespace SodaFlow.Analyzers.CodeFixes;
 /// <summary>
 ///     The members of SodaFlow that a release renamed. The old name stays beside
 ///     the new one, with the attribute <c>Obsolete</c>, until the next major
-///     release. Each row is a rename only: the new member takes the same
-///     arguments and gives the same result.
+///     release, which removes it. Each row is a rename only: the new member takes
+///     the same arguments and gives the same result.
 /// </summary>
 /// <remarks>
 ///     A row names the type that declares the old member, not each type that
@@ -25,7 +25,9 @@ public static class MemberRenames
     public static IReadOnlyList<MemberRename> All { get; } = Rows();
 
     private static readonly Dictionary<(string Type, string Member), string> NewNames =
-        All.ToDictionary(keySelector: static row => (row.Type, row.OldName), elementSelector: static row => row.NewName);
+        All.ToDictionary(
+            keySelector: static row => (row.Type, row.OldName),
+            elementSelector: static row => row.NewName);
 
     /// <summary>
     ///     Gives the new name of a member, or null when the table has no row for it.
@@ -39,13 +41,45 @@ public static class MemberRenames
             : null;
 
     /// <summary>
+    ///     Gives the new name of a member that the type, its base types, or its
+    ///     interfaces no longer have, or null when the table has no row for it.
+    /// </summary>
+    /// <param name="type">The type of the expression before the dot.</param>
+    /// <param name="oldName">The name after the dot.</param>
+    /// <returns>The new name, or null.</returns>
+    internal static string? NewNameOfRemoved(ITypeSymbol type, string oldName)
+    {
+        IEnumerable<ITypeSymbol> types = [type, .. BaseTypes(type), .. type.AllInterfaces];
+
+        foreach (ITypeSymbol candidate in types)
+        {
+            if (NewNames.TryGetValue(
+                    key: (MetadataName(candidate.OriginalDefinition), oldName),
+                    value: out string? newName))
+            {
+                return newName;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<ITypeSymbol> BaseTypes(ITypeSymbol type)
+    {
+        for (ITypeSymbol? current = type.BaseType; current != null; current = current.BaseType)
+        {
+            yield return current;
+        }
+    }
+
+    /// <summary>
     ///     Gives the name of a type as the table has it: the namespace, each
     ///     containing type with a plus sign, and the metadata name, which ends
     ///     with a grave accent and the count of the type parameters.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The name, such as <c>SodaFlow.Functional.Maybe`1</c>.</returns>
-    private static string MetadataName(ISymbol type)
+    internal static string MetadataName(ISymbol type)
     {
         StringBuilder name = new(type.MetadataName);
 
@@ -65,7 +99,18 @@ public static class MemberRenames
     private static MemberRename[] Rows() =>
     [
         .. TypesWithMatchAsyncVoid()
-            .Select(static type => new MemberRename(type: type, oldName: "MatchAsyncVoid", newName: "MatchVoidAsync"))
+            .Select(static type => new MemberRename(type: type, oldName: "MatchAsyncVoid", newName: "MatchVoidAsync")),
+
+        // 6.2.0 renames these, and 7.0.0 removes the old names (G73).
+        new(type: "SodaFlow.Async.AsyncMapStatus", oldName: "IsRunning", newName: "IsRunningCell"),
+        new(type: "SodaFlow.Async.AsyncListenStatus", oldName: "IsRunning", newName: "IsRunningCell"),
+        new(type: "SodaFlow.Async.AsyncMapStatus`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: "SodaFlow.Async.AsyncListenStatus`1", oldName: "Items", newName: "ItemsCell"),
+        new(type: "SodaFlow.Collections.MappedItems`1", oldName: "Items", newName: "ItemsCell"),
+
+        // 7.0.0 renames these, with no obsolete form, because one is a member of an interface (G73).
+        new(type: "SodaFlow.Time.ITimerSystem`1", oldName: "Time", newName: "TimeBehavior"),
+        new(type: "SodaFlow.Time.TimerSystem`1", oldName: "Time", newName: "TimeBehavior")
     ];
 
     // SodaFlow.Functional 4.1.0 renamed MatchAsyncVoid, and 5.0.0 removes the old name.

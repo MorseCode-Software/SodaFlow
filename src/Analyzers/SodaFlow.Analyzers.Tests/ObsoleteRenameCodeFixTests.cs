@@ -40,7 +40,9 @@ internal sealed class ObsoleteRenameCodeFixTests
                     public static class Sample
                     {
                         public static Task Run(Maybe<int> maybe) =>
-                            maybe.MatchAsyncVoid(onSome: static _ => Task.CompletedTask, onNone: static () => Task.CompletedTask);
+                            maybe.MatchAsyncVoid(
+                                onSome: static _ => Task.CompletedTask,
+                                onNone: static () => Task.CompletedTask);
                     }
                     """))
             .IsEqualTo(
@@ -51,7 +53,9 @@ internal sealed class ObsoleteRenameCodeFixTests
                 public static class Sample
                 {
                     public static Task Run(Maybe<int> maybe) =>
-                        maybe.MatchVoidAsync(onSome: static _ => Task.CompletedTask, onNone: static () => Task.CompletedTask);
+                        maybe.MatchVoidAsync(
+                            onSome: static _ => Task.CompletedTask,
+                            onNone: static () => Task.CompletedTask);
                 }
                 """);
 
@@ -67,10 +71,12 @@ internal sealed class ObsoleteRenameCodeFixTests
                     public static class Sample
                     {
                         public static Task Run(IEitherOfTwo either) =>
-                            either.MatchAsyncVoid(onFirst: static _ => Task.CompletedTask, onSecond: static _ => Task.CompletedTask);
+                            either.MatchAsyncVoid(
+                                onFirst: static _ => Task.CompletedTask,
+                                onSecond: static _ => Task.CompletedTask);
                     }
                     """))
-            .Contains("either.MatchVoidAsync(onFirst:");
+            .Contains("either.MatchVoidAsync(\n");
 
     [Test]
     public async Task AnObsoleteNameOfAnEitherBecomesTheNewName() =>
@@ -83,10 +89,12 @@ internal sealed class ObsoleteRenameCodeFixTests
                     public static class Sample
                     {
                         public static Task Run(Either<int, string> either) =>
-                            either.MatchAsyncVoid(onFirst: static _ => Task.CompletedTask, onSecond: static _ => Task.CompletedTask);
+                            either.MatchAsyncVoid(
+                                onFirst: static _ => Task.CompletedTask,
+                                onSecond: static _ => Task.CompletedTask);
                     }
                     """))
-            .Contains("either.MatchVoidAsync(onFirst:");
+            .Contains("either.MatchVoidAsync(\n");
 
     // A method group is a use of the name too.
     [Test]
@@ -100,10 +108,11 @@ internal sealed class ObsoleteRenameCodeFixTests
 
                     public static class Sample
                     {
-                        public static Func<Func<int, Task>, Func<Task>, Task> Run(Maybe<int> maybe) => maybe.MatchAsyncVoid;
+                        public static Func<Func<int, Task>, Func<Task>, Task> Run(Maybe<int> maybe) =>
+                            maybe.MatchAsyncVoid;
                     }
                     """))
-            .Contains("=> maybe.MatchVoidAsync;");
+            .Contains("    maybe.MatchVoidAsync;");
 
     // The provider does not touch an obsolete member of other code.
     [Test]
@@ -129,13 +138,54 @@ internal sealed class ObsoleteRenameCodeFixTests
                     """))
             .IsEmpty();
 
+    // 7.0.0 removes the old name. The call then gives CS1061, and the type before the dot gives the
+    // row: its base type has the row of IsRunning.
+    [Test]
+    public async Task ARemovedNameOfABaseTypeBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using SodaFlow;
+            using SodaFlow.Async;
+
+            public static class Sample
+            {
+                public static Cell<bool> Run(AsyncListenStatus<int> status) => status.IsRunning;
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use IsRunningCell"]);
+        await Assert.That(offers[0].Result).Contains("=> status.IsRunningCell;");
+    }
+
+    [Test]
+    public async Task ARemovedNameOfAnInterfaceBecomesTheNewName()
+    {
+        IReadOnlyList<CodeFixHarness.Offer> offers =
+            await Offers(
+                """
+            using SodaFlow;
+            using SodaFlow.Time;
+
+            public static class Sample
+            {
+                public static Behavior<long> Run(ITimerSystem<long> timers) => timers.Time;
+            }
+            """);
+
+        await Assert.That(offers.Select(static offer => offer.Title)).IsEquivalentTo(["Use TimeBehavior"]);
+        await Assert.That(offers[0].Result).Contains("=> timers.TimeBehavior;");
+    }
+
     [Test]
     public async Task TheFixOfAllRenamesEachCall()
     {
-        (string text, int left) = await CodeFixHarness.CompilerFixAll(
-            provider: new ObsoleteRenameCodeFixProvider(),
-            source:
-            """
+        (string text, int left) =
+            await CodeFixHarness.CompilerFixAll(
+                provider: new ObsoleteRenameCodeFixProvider(),
+                source:
+                """
             using System.Threading.Tasks;
             using SodaFlow.Functional;
 
@@ -143,48 +193,56 @@ internal sealed class ObsoleteRenameCodeFixTests
             {
                 public static async Task Run(Maybe<int> maybe, IMaybe untyped, Either<int, string> either)
                 {
-                    await maybe.MatchAsyncVoid(onSome: static _ => Task.CompletedTask, onNone: static () => Task.CompletedTask);
-                    await untyped.MatchAsyncVoid(onSome: static _ => Task.CompletedTask, onNone: static () => Task.CompletedTask);
-                    await either.MatchAsyncVoid(onFirst: static _ => Task.CompletedTask, onSecond: static _ => Task.CompletedTask);
+                    await maybe.MatchAsyncVoid(
+                        onSome: static _ => Task.CompletedTask,
+                        onNone: static () => Task.CompletedTask);
+                    await untyped.MatchAsyncVoid(
+                        onSome: static _ => Task.CompletedTask,
+                        onNone: static () => Task.CompletedTask);
+                    await either.MatchAsyncVoid(
+                        onFirst: static _ => Task.CompletedTask,
+                        onSecond: static _ => Task.CompletedTask);
                 }
             }
             """,
-            libraries: Libraries,
-            diagnosticId: ObsoleteRenameCodeFixProvider.DiagnosticId,
-            equivalenceKey: ObsoleteRenameCodeFixProvider.Key);
+                libraries: Libraries,
+                equivalenceKey: ObsoleteRenameCodeFixProvider.Key,
+                diagnosticIds: [ObsoleteRenameCodeFixProvider.DiagnosticId]);
 
         await Assert.That(left).IsEqualTo(0);
         await Assert.That(text.Contains("MatchAsyncVoid")).IsFalse();
         await Assert.That(text.Split("MatchVoidAsync").Length - 1).IsEqualTo(3);
     }
 
-    // Each row names a type of the libraries, an old member with the attribute Obsolete, and a new
+    // Each row names a type of the libraries, an old member that is obsolete or removed, and a new
     // member. A row for a release that is not out yet fails here until its members exist.
     [Test]
-    public async Task EachRowNamesAnObsoleteMemberAndItsReplacement()
+    public async Task EachRowNamesAnObsoleteOrRemovedMemberAndItsReplacement()
     {
-        CSharpCompilation compilation = AnalyzerHarness.Compile(source: string.Empty, libraries: Libraries, assemblyName: "Rows");
+        CSharpCompilation compilation =
+            AnalyzerHarness.Compile(source: string.Empty, libraries: Libraries, assemblyName: "Rows");
 
         string[] wrong =
         [
             .. MemberRenames.All
-                .Where(row => !IsAnObsoleteRename(compilation: compilation, row: row))
+                .Where(row => !IsARename(compilation: compilation, row: row))
                 .Select(static row => $"{row.Type}.{row.OldName} -> {row.NewName}")
         ];
 
         await Assert.That(wrong).IsEmpty();
-        await Assert.That(MemberRenames.All.Count).IsEqualTo(16);
+        await Assert.That(MemberRenames.All.Count).IsEqualTo(23);
     }
 
-    // The type of the row is in the libraries, its old member is obsolete, and its new member is there.
-    private static bool IsAnObsoleteRename(Compilation compilation, MemberRename row)
+    // The type of the row is in the libraries, its old member is obsolete or no longer there, and
+    // its new member is there.
+    private static bool IsARename(Compilation compilation, MemberRename row)
     {
         INamedTypeSymbol? type = compilation.GetTypeByMetadataName(row.Type);
         ISymbol[] old = type == null ? [] : [.. type.GetMembers(row.OldName)];
 
         return type != null
-               && old.Length > 0
-               && old.All(static member => member.GetAttributes().Any(static a => a.AttributeClass?.Name == "ObsoleteAttribute"))
+               && old.All(static member =>
+                   member.GetAttributes().Any(static a => a.AttributeClass?.Name == "ObsoleteAttribute"))
                && !type.GetMembers(row.NewName).IsEmpty;
     }
 
@@ -193,7 +251,7 @@ internal sealed class ObsoleteRenameCodeFixTests
             provider: new ObsoleteRenameCodeFixProvider(),
             source: source,
             libraries: Libraries,
-            diagnosticId: ObsoleteRenameCodeFixProvider.DiagnosticId);
+            diagnosticIds: [ObsoleteRenameCodeFixProvider.DiagnosticId, ObsoleteRenameCodeFixProvider.NoSuchMemberId]);
 
     // The sample after the one fix that the provider offers, with the line ends of the samples.
     private static async Task<string> Fixed(string source)
