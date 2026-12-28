@@ -690,6 +690,28 @@ fails publishes no sample. Then the list samples `ItemsCell` and clears the queu
 change two times. After `Dispose`, the job does nothing, and the list keeps its last content for a control that reads it
 while it unbinds.
 
+### The validated value
+
+The `CreateTwoWay` overloads with an `errorsCell` give an `IValidatedBindableValue<T>`. It holds an inner two-way value
+from `ToTwoWayImpl`, with no change to the two-way value, and raises the `PropertyChanged` of that value again, with
+itself as the sender. Thus, an edit whose errors do not change costs what a two-way value costs.
+`ValidatedBindableValueAllocationTests` holds this.
+
+The listener on `errorsCell` runs in the transaction, as the listener of the bindable list does. It keeps the errors as
+the errors of the open transaction, and registers a last action. The commit of that action moves them to the committed
+errors, and asks for a post after the transaction releases its lock. The discard drops them, thus a transaction that
+fails raises nothing. The post has no transaction, thus it comes after the batch of the transaction, and after each post
+that `Immediate` holds for that transaction. The job takes the committed errors, compares their strings with the errors
+that it has, and sets one field before it raises `ErrorsChanged` for `"Value"`.
+
+The errors do not go into the batch. `RunMixedBatch` runs each read-only refresh before the refreshes of writable
+values, thus a refresh of the errors in the batch comes before the value. A control must validate the value that it
+shows. The cost is a second job for each transaction that changes the errors, and a handler of `PropertyChanged` of the
+value reads the errors from before that transaction.
+
+The follow-up is option 2 of the design: a refresh kind that runs after the writable refreshes of the batch. That gives
+one job again, with no change to the API. It changes `BindingScheduler.cs`, thus it waits for the fix of B177 and B192.
+
 ## Reactive collections
 
 What the [Reactive collections](docs/docs/collections.md) page promises a user rests on the design below, and the
