@@ -201,6 +201,35 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
     }
 
+    // The two transactions of the end of 1 fail after the disposal, thus the pipeline drops that
+    // end. The end of 2 commits after the failure stops. A kept end gets a retry after that end, and
+    // the retry removes 1. Thus, 1 must stay in Items.
+    [Test]
+    public async Task AnEndThatFailsAfterADisposalIsDroppedAndGetsNoRetry()
+    {
+        using Pipeline pipeline = new(strategy: AsyncConcurrencyStrategyFactory.Parallel(0), cancelOnDispose: false);
+
+        pipeline.SourceStreamSink.Send(1);
+        pipeline.SourceStreamSink.Send(2);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1) && pipeline.Operation.HasStarted(2));
+
+        pipeline.Status.Dispose();
+
+        pipeline.Failing = true;
+        pipeline.Operation.Release(input: 1, result: 10);
+        TestUtil.WaitUntil(() => !pipeline.Unhandled.IsEmpty);
+
+        // The end of 2, and a retry after it, run on this thread in the release.
+        pipeline.Failing = false;
+        pipeline.Operation.Release(input: 2, result: 20);
+        TestUtil.WaitUntil(() => pipeline.Results.Contains(20));
+
+        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+
+        await Assert.That(values).IsEquivalentTo([1]);
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
     // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
     // the errors get. The second failure goes to handleException, and the item stays in ItemsCell.
     private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task task)
