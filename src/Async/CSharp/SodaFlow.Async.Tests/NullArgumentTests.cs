@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
+using SodaFlow.Functional;
 using SodaFlow.Tests.Support;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -66,6 +67,14 @@ public sealed class NullArgumentTests
                 .Invoke(obj: null, parameters: []);
         }
 
+        if (definition == typeof(AsyncValue<>))
+        {
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(LoadingValue), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(arguments)
+                .Invoke(obj: null, parameters: []);
+        }
+
         if (definition == typeof(AsyncPipeline<,>))
         {
             return typeof(NullArgumentTests)
@@ -101,6 +110,8 @@ public sealed class NullArgumentTests
                 // ReSharper disable once NullableWarningSuppressionIsUsed - The operation never runs.
                 operation: static (_, _, _) => Task.FromResult<MapAsyncResult<TResult>>(null!),
                 strategy: AsyncConcurrencyStrategy.Parallel());
+
+    private static AsyncValue<T> LoadingValue<T>() => AsyncValue<T>.Loading(Maybe<T>.None);
 
     // A pipeline that gives streams, on a stream that never fires. Thus, the operation never runs.
     private static AsyncPipeline<TInput, TResult> Pipeline<TInput, TResult>() =>

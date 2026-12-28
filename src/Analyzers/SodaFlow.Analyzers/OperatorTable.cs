@@ -469,6 +469,11 @@ internal static class OperatorTable
             "CancelOnDispose",
             "CancelWhereStream",
             "Input",
+            // The state of a MapAsync of a cell. ValueCell has the state of the input cell, because the
+            // state changes in the transaction of the input. A state is data.
+            "Loaded",
+            "Loading",
+            "ValueCell",
             // The data of a custom strategy of MapAsync: an item, a value to start, a step, a result,
             // and an end. Each holds what the pipeline or the strategy gave it, and reads no cell.
             // Match and MatchVoid of an end run one of their functions in the call. Thus, each is in
@@ -722,7 +727,8 @@ internal static class OperatorTable
     ///     the last, and a one-way bindable compares at each refresh. A MapAsync
     ///     pipeline compares each value of <c>cancelMatching</c> with the input of
     ///     each tracked item, when that stream fires, and so does a ListenAsync
-    ///     pipeline. A read in such a comparer is not a read in the block.
+    ///     pipeline. MapAsync of a cell compares as a calm cell does. A read in such a
+    ///     comparer is not a read in the block.
     /// </summary>
     /// <remarks>
     ///     The analyzer does not read this table. The completeness test in the
@@ -734,7 +740,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Calm", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "CreateOneWay", value: ImmutableHashSet.Create("comparer"))
-            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
+            .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer", "comparer"))
             .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
 
     /// <summary>

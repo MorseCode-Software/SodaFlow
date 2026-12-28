@@ -18,6 +18,7 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
     private readonly PipelineStreamSink<AsyncFailure<TInput>> errorsStreamSink;
     private readonly PipelineStreamSink<TResult> resultsStreamSink;
 
+    private Stream<UnitInternal>? admissionsStream;
     private IListener? cancelWhereListener;
 
     // Finds the end of the last item after a disposal that does not cancel. See
@@ -79,6 +80,10 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
         this.errorsStreamSink.Pipeline = this;
     }
 
+    // Fires in the transaction of each value that the pipeline admits.
+    internal Stream<UnitInternal> AdmissionsStream =>
+        this.admissionsStream ?? throw new InvalidOperationException("The pipeline is not attached.");
+
     private bool HasCancellationStream => this.HasCancelAllStream || this.cancelWhereStream != null;
 
     internal AsyncPipeline<TInput, TResult> Attach(Stream<TInput> sourceStream) =>
@@ -134,6 +139,9 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
             state: (Errors: this.errorsStreamSink,
                 Failure: new AsyncFailure<TInput>(input: value, exception: report)));
     }
+
+    private protected override void KeepTheAdmissions(Stream<TrackedQueue> admissionsStream) =>
+        this.admissionsStream = admissionsStream.MapImpl(static _ => UnitInternal.Value);
 
     private protected override void ListenToTheCancellations()
     {

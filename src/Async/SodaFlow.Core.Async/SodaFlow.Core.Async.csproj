@@ -32,6 +32,7 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
+        <Compile Include="AsyncCellUtility.cs"/>
         <Compile Include="AsyncFailure.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
