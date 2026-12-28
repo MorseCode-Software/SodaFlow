@@ -273,19 +273,15 @@ internal static partial class BindableCoreExtensionMethods
 
                     if (TransactionInternal.HasCurrentTransaction())
                     {
-                        if (!this.comparer.Equals(x: this.cachedValue, y: this.Cell.SampleImpl()))
+                        if (this.StaysOut(value: value, graphValue: this.Cell.SampleImpl()))
                         {
-                            this.cachedValue = value;
-
                             return;
                         }
                     }
                     else if (this.keptSampleUpdate is { } keptUpdate && ReferenceEquals(objA: keptUpdate, objB: update))
                     {
-                        if (!this.comparer.Equals(x: this.cachedValue, y: this.keptSample))
+                        if (this.StaysOut(value: value, graphValue: this.keptSample))
                         {
-                            this.cachedValue = value;
-
                             return;
                         }
                     }
@@ -389,6 +385,44 @@ internal static partial class BindableCoreExtensionMethods
             this.Scheduler.Post(() => handler(writeFailure));
         }
 
+        // Tells if the graph has a different value on its way, and then takes the write into the cached
+        // value only. The user can also write in that time, in a dialog that a handler opened. The
+        // scheduler keeps a write that it cannot tell from one of the user (B177).
+        private bool StaysOut(T value, T graphValue)
+        {
+            SynchronizationContextBindingScheduler? scheduler =
+                this.Scheduler as SynchronizationContextBindingScheduler;
+
+            if (this.comparer.Equals(x: this.cachedValue, y: graphValue))
+            {
+                scheduler?.DropHeld(this);
+
+                return false;
+            }
+
+            this.cachedValue = value;
+
+            if (scheduler is { HoldsWrites: true })
+            {
+                this.HoldWrite(scheduler: scheduler, value: value);
+            }
+
+            return true;
+        }
+
+        // The setter runs again when a message loop runs, and it then sends the value. The closure is
+        // made here and not in StaysOut, thus a write that nothing holds allocates nothing.
+        private void HoldWrite(SynchronizationContextBindingScheduler scheduler, T value) =>
+            scheduler.Hold(
+                owner: this,
+                send: () =>
+                {
+                    if (!this.IsDisposed)
+                    {
+                        this.Value = value;
+                    }
+                });
+
         /// <summary>
         ///     Sends a value that the view wrote into the graph.
         /// </summary>
@@ -474,10 +508,8 @@ internal static partial class BindableCoreExtensionMethods
             this.keptSample = sample;
             this.keptSampleUpdate = update;
 
-            if (!this.comparer.Equals(x: this.cachedValue, y: sample))
+            if (this.StaysOut(value: value, graphValue: sample))
             {
-                this.cachedValue = value;
-
                 return false;
             }
 

@@ -520,7 +520,8 @@ public sealed class SynchronizationContextBindingSchedulerTests
                 .Map(static value => value)
                 .Listen(_ => ranInside += context.RunAll());
 
-        context.RefuseNextPosts(3);
+        // The question of the batch, and one refresh of each bindable.
+        context.RefuseNextPosts(4);
         Exception? thrown = null;
 
         try
@@ -663,8 +664,7 @@ public sealed class SynchronizationContextBindingSchedulerTests
         int contextItems = context.Count;
         context.RunNext();
 
-        await Assert.That(contextItems).IsEqualTo(1);
-        await Assert.That(context.Count).IsEqualTo(0).Because("the one item gave both changes");
+        await Assert.That(contextItems).IsEqualTo(1).Because("the one item gave both changes");
 
         await Assert.That(notified)
             .IsEquivalentTo(expected: ["items 3", "selected b"], ordering: CollectionOrdering.Any);
@@ -712,7 +712,9 @@ public sealed class SynchronizationContextBindingSchedulerTests
             }
         });
 
-        int items = context.RunAll();
+        // The count is before the run, because an item with two actions posts a question when it starts.
+        int items = context.Count;
+        context.RunAll();
 
         await Assert.That(items).IsEqualTo(1);
         await Assert.That(selector.Selected).IsEqualTo("d");

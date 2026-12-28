@@ -105,6 +105,11 @@ public interface IBindingScheduler
 ///         context as an item of its own.
 ///     </para>
 ///     <para>
+///         An action can open a modal dialog, which runs a message loop until the
+///         user closes it. The actions behind it in the same item then run in that
+///         loop, before the actions of each later transaction.
+///     </para>
+///     <para>
 ///         The Post of a context can throw, as a WinForms control does after its
 ///         handle is gone. The exception then comes out of the code that sent, and
 ///         the actions of that item do not run. Each bindable value and command of
@@ -140,18 +145,25 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     private const int FirstBatchCapacity = 4;
     private const int LargestKeptScratch = 1024;
 
-    // The four kinds of job, one delegate each for the life of this scheduler. Each kind has a callback
+    // The five kinds of job, one delegate each for the life of this scheduler. Each kind has a callback
     // of its own, thus a batch needs no field for it.
     private readonly SendOrPostCallback runAction;
     private readonly SendOrPostCallback runRefresh;
     private readonly SendOrPostCallback runRefreshes;
     private readonly SendOrPostCallback runMixedBatch;
+    private readonly SendOrPostCallback runQuestion;
 
     // The batch that runs, and the index of its first action that did not start. A handler can open a
     // dialog, whose message loop runs jobs inside this one. Such a job finds here the older actions,
-    // and runs them first. Only the binding thread touches these fields and the scratch below.
+    // and runs them first. Only the binding thread touches these fields and those below.
     private List<Action>? runningBatch;
     private int nextAction;
+
+    // The writes that stayed out in a refresh with nothing behind it. See Hold.
+    private List<(object Owner, Action Send)>? heldWrites;
+
+    // True while the item of runQuestion is in the queue. See AskForAMessageLoop.
+    private bool questionPosted;
 
     // The scratch of PutReadOnlyFirst. It is empty between two calls.
     private List<Action> writableAndOther = [];
@@ -180,6 +192,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.runRefresh = this.RunRefresh;
         this.runRefreshes = this.RunRefreshes;
         this.runMixedBatch = this.RunMixedBatch;
+        this.runQuestion = this.RunQuestion;
     }
 
     /// <summary>
@@ -190,6 +203,42 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     ///     this on the binding thread.
     /// </summary>
     internal bool IsRefreshing { get; private set; }
+
+    /// <summary>
+    ///     True in a refresh with nothing behind it in its item. A write that stays
+    ///     out goes to <see cref="Hold" /> then.
+    /// </summary>
+    // An item with more actions posts a question at its start. A message loop runs that question before
+    // each input of the user, and IsRefreshing is false after it. Thus, a write before it is the answer
+    // of a control.
+    internal bool HoldsWrites => this.runningBatch is not { Count: > 1 };
+
+    /// <summary>
+    ///     Keeps a write until it is known if a control or the user made it.
+    /// </summary>
+    // The value has an update on its way, in a job of its own. Where a message loop delivered the write,
+    // that loop runs that job inside this refresh, and each job sends the held writes first. Where a
+    // control made the write, the refresh ends first, and its end drops the write.
+    internal void Hold(object owner, Action send) => (this.heldWrites ??= []).Add((owner, send));
+
+    /// <summary>
+    ///     Drops the held writes of a value that sends a newer write now.
+    /// </summary>
+    internal void DropHeld(object owner)
+    {
+        if (this.heldWrites is not { } writes)
+        {
+            return;
+        }
+
+        for (int i = writes.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(objA: writes[i].Owner, objB: owner))
+            {
+                writes.RemoveAt(i);
+            }
+        }
+    }
 
     // A job on the stack that can have actions behind it, or a refresh whose state a new job must end.
     private bool IsInJob => this.runningBatch != null || this.IsRefreshing;
@@ -343,6 +392,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         finally
         {
             this.IsRefreshing = false;
+            this.heldWrites = null;
         }
     }
 
@@ -370,6 +420,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         // here and not in Run, because a method with a try does not inline.
         this.IsRefreshing = true;
         this.runningBatch = actions;
+        this.AskForAMessageLoop(actions);
 
         for (this.nextAction = 0; this.nextAction < actions.Count;)
         {
@@ -385,6 +436,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         this.runningBatch = null;
         this.IsRefreshing = false;
+        this.heldWrites = null;
 
         if (failures != null)
         {
@@ -448,9 +500,44 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         }
     }
 
+    // Posts an item that finds a message loop, where actions wait behind the one that runs. A dialog
+    // that an action opens then runs those actions at once, before the user writes. Without this item,
+    // they wait until a different job comes.
+    private void AskForAMessageLoop(List<Action> actions)
+    {
+        if (actions.Count < 2 || this.questionPosted)
+        {
+            return;
+        }
+
+        this.questionPosted = true;
+
+        try
+        {
+            this.context.Post(d: this.runQuestion, state: null);
+        }
+        catch (Exception)
+        {
+            // The context refused the item, as a WinForms control does after its handle is gone. The
+            // batch must run, and it does not need the answer.
+            this.questionPosted = false;
+        }
+    }
+
+    // Does nothing where no job is on the stack, which is the usual condition.
+    private void RunQuestion(object? state)
+    {
+        this.questionPosted = false;
+
+        if (this.IsInJob)
+        {
+            this.RunEach([]);
+        }
+    }
+
     // Runs a batch of any actions. Where a job is on the stack, a message loop runs in its action,
     // because a dialog is open. The rest of the batch of that job is older than this one. Thus,
-    // it runs here first, and does not wait until the dialog closes.
+    // it runs here first, and does not wait until the dialog closes. The held writes are older too.
     private void RunEach(List<Action> actions)
     {
         List<ExceptionDispatchInfo>? failures = null;
@@ -463,7 +550,14 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
                 collection: outerBatch.GetRange(index: this.nextAction, count: outerBatch.Count - this.nextAction));
         }
 
+        if (this.heldWrites != null)
+        {
+            actions.InsertRange(index: 0, collection: this.heldWrites.ConvertAll(static heldWrite => heldWrite.Send));
+            this.heldWrites = null;
+        }
+
         this.runningBatch = actions;
+        this.AskForAMessageLoop(actions);
 
         for (this.nextAction = 0; this.nextAction < actions.Count;)
         {
@@ -474,6 +568,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         }
 
         this.IsRefreshing = false;
+        this.heldWrites = null;
         this.runningBatch = outerBatch;
         this.nextAction = outerBatch?.Count ?? 0;
 

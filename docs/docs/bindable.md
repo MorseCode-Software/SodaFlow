@@ -203,6 +203,10 @@ takes the list, the box may clear a selection that the list no longer holds. Tha
 graph when a different selection is on its way in the same transaction. With no different selection on
 its way, it does, so the graph learns that nothing is selected.
 
+A handler can open a modal dialog. The rest of the job then arrives while the dialog is open, before
+anything that a later transaction posts, so the fields of the dialog show the values of the graph. What
+the user enters there goes to the graph, also for a value whose update has not arrived yet.
+
 There is no process-wide default and no fallback. `BindableFactory` throws
 `ArgumentNullException` for a null scheduler, so a missing scheduler fails at the one line that
 builds the factory.
