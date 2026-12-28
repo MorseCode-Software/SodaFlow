@@ -652,6 +652,44 @@ thousands of bindables behind a view that is often closed while its data changes
 Before `SodaFlow.Bindable.ObjectModel.Core` 5.0, a chain of notifications under `BindingScheduler.Immediate` threw at
 the 33rd step. A chain of any length runs now. The upgrade guide does not give the old depth.
 
+### The bindable list
+
+`CreateList` gives a list control one `CollectionChanged` event for each operation of a `ListChange`. The listener on
+`ListChangesStream` runs in the transaction, before the commit, thus it does not touch the copy that the control reads.
+It keeps the change as the change of the open transaction, and registers a last action. The commit of that action moves
+the change to a queue of committed changes. The discard drops the change, thus a transaction that fails raises nothing.
+One transaction runs at a time, thus one field holds the change that did not commit.
+
+The listener posts the refresh as a one-way value posts it, as a read-only refresh, and only when no refresh of the list
+is in the queue. Thus, `SynchronizationContextBindingScheduler` runs it in the batch of its transaction, before the
+refresh of each two-way value, and a list box gets its rows before its selected item. The refresh is the job of the
+list. It clears the flag of the post, and then takes each committed change. Thus, a binding thread that falls behind
+applies many transactions in one job. A job never takes a part of a transaction, because the queue holds each change
+whole.
+
+A job can find a change that did not commit, when a scheduler runs it while the transaction propagates. On a different
+thread, the job opens a transaction of its own, which waits for the lock, and then takes the change. On the same thread,
+a nested message loop runs the job in that transaction. Then the job posts again after the transaction releases the
+lock, as a one-way value does.
+
+The job applies each operation to its copy and then raises its event, as `ObservableCollection` does. Thus, a handler
+that reads the list sees the state of that event. A job with more than `MaxOperationsOfAJob` (256) operations, or with a
+reset, applies each one with no event and raises one `Reset`. A control does work for each event, and builds each row
+that it shows again at a reset. Action 12 of the check on a real control sets the number. The number is internal, and
+not a parameter of `CreateList`. After the events, the job raises `"Count"`, where the count changed, and `"Item[]"`.
+The arguments of a reset and of the two properties are cached. Thus, a job allocates one argument object for each event
+that it raises, and none for a list with no handler. `BindableListAllocationTests` holds this.
+
+A handler can open a dialog, which runs a nested message loop, and that loop can run a second job of the list. The
+position of the next operation is a field of the list, thus the second job continues from it. Each operation then
+raises one event, in sequence.
+
+The first content is the committed value of `ItemsCell` at the close of the building transaction, as for a bindable
+value. The listener ignores the change of that transaction, because the sample holds it. A building transaction that
+fails publishes no sample. Then the list samples `ItemsCell` and clears the queue in one transaction, thus it applies no
+change two times. After `Dispose`, the job does nothing, and the list keeps its last content for a control that reads it
+while it unbinds.
+
 ## Reactive collections
 
 What the [Reactive collections](docs/docs/collections.md) page promises a user rests on the design below, and the

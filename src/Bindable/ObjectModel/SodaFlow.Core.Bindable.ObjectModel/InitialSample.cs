@@ -42,6 +42,13 @@ internal static partial class BindableCoreExtensionMethods
         private T value = default!;
 
         /// <summary>
+        ///     True after the last phase of the building transaction published the
+        ///     value. A bindable list reads it. Without the published value, the list
+        ///     takes its first content and the changes after it in one transaction.
+        /// </summary>
+        internal bool IsPublished => this.sampled;
+
+        /// <summary>
         ///     Makes a sample of <paramref name="cell" /> that gets its value when
         ///     <paramref name="transaction" /> closes.
         /// </summary>

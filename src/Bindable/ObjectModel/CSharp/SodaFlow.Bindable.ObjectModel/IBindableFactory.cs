@@ -81,6 +81,19 @@ public interface IBindableFactory
     ITwoWayBindableValue<T> CreateTwoWay<T>(CellSink<T> cellSink, IEqualityComparer<T> comparer);
 
     /// <summary>
+    ///     Shows a list, such as the result of <c>Map</c>, to a list control. The control
+    ///     gets each change by position, on the binding thread, and keeps the rows, the
+    ///     selection, and the scroll position of each item that stays.
+    /// </summary>
+    /// <param name="list">The list to show.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="list" /> is null.</exception>
+    /// <remarks>
+    ///     Bind <c>ItemsSource</c> to the result, with no <c>.Value</c>. The list does not
+    ///     own <paramref name="list" />: dispose the two.
+    /// </remarks>
+    IBindableList<T> CreateList<T>(ReactiveList<T> list);
+
+    /// <summary>
     ///     Shows a sink that exists as a command that carries its
     ///     <c>CommandParameter</c>. The command is always available.
     /// </summary>

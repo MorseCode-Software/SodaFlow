@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows.Input;
 using JetBrains.Annotations;
@@ -182,3 +184,27 @@ public interface IBindableAction<T> : IBindable, ICommand
     /// </remarks>
     Stream<T> FiringsStream { get; }
 }
+
+/// <summary>
+///     A list that a list control binds to directly. It tells the control each
+///     change by position, thus the control keeps the rows, the selection, and the
+///     scroll position of each item that stays.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Bind <c>ItemsSource</c> to this object, with no <c>.Value</c>. The object is
+///         also a read-only <see cref="System.Collections.IList" />, thus WPF, Avalonia,
+///         and WinUI read it by index.
+///     </para>
+///     <para>
+///         Only the binding thread reads it, as with <c>Value</c> of a bindable value.
+///         Use the <c>ItemsCell</c> of the source in the graph.
+///     </para>
+/// </remarks>
+/// <typeparam name="T">The type of the items.</typeparam>
+// The interface has no Cell member, thus it can be covariant. A list of row view models is then a list of an
+// interface of the rows.
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public interface IBindableList<out T>
+    : IBindable, IReadOnlyList<T>, INotifyCollectionChanged, INotifyPropertyChanged;

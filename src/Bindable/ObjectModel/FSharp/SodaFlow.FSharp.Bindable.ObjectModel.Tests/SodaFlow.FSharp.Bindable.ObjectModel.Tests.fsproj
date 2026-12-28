@@ -44,6 +44,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\..\..\FSharp\SodaFlow.FSharp.Tests.Assertions\SodaFlow.FSharp.Tests.Assertions.csproj"/>
         <ProjectReference Include="..\..\..\..\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj"/>
+        <ProjectReference Include="..\..\..\..\Collections\FSharp\SodaFlow.FSharp.Collections\SodaFlow.FSharp.Collections.fsproj"/>
         <ProjectReference Include="..\..\SodaFlow.Core.Bindable.ObjectModel\SodaFlow.Core.Bindable.ObjectModel.csproj"/>
         <ProjectReference Include="..\SodaFlow.FSharp.Bindable.ObjectModel\SodaFlow.FSharp.Bindable.ObjectModel.fsproj"/>
     </ItemGroup>

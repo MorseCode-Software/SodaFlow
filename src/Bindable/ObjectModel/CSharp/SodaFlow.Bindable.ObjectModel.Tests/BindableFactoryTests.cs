@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using SodaFlow.Collections;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -722,6 +723,61 @@ public sealed class BindableFactoryTests
     ///     scheduler.
     ///     Thus, the bindable in the test continues to operate.
     /// </summary>
+    // The list posts each change through the scheduler of the factory, and the control gets one event
+    // for each operation.
+    [Test]
+    public async Task ListUsesTheInjectedScheduler()
+    {
+        RecordingScheduler scheduler = new();
+        StreamSink<CollectionEdit<int, int, string>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, int, string>>();
+
+        using MappedItems<string> rowsList =
+            ReactiveCollection<int, int, string>.Create(
+                    keySelector: static identity => identity,
+                    initialItems: [new Item<int, string>(identity: 1, state: "a")],
+                    editsStreamSink)
+                .Map(project: static key => "row " + key.ToString(CultureInfo.InvariantCulture));
+
+        using IBindableList<string> rows = new BindableFactory(scheduler).CreateList(rowsList);
+        List<string> events = [];
+        rows.CollectionChanged += (_, e) => events.Add($"{e.Action} {e.NewStartingIndex}");
+
+        editsStreamSink.Send(CollectionEdit<int, int, string>.Add(new Item<int, string>(identity: 2, state: "b")));
+
+        await Assert.That(scheduler.Posts).IsEqualTo(1);
+        await Assert.That(events).IsEquivalentTo(expected: ["Add 1"], ordering: CollectionOrdering.Matching);
+        await Assert.That(rows).IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ListWithANullListThrowsAndNamesTheList()
+    {
+        BindableFactory factory = new(BindingScheduler.Immediate);
+
+        ArgumentNullException? e =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(() => factory.CreateList<string>(null!)).ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(e?.ParamName).IsEqualTo("list");
+    }
+
+    // The list has no Cell member, thus it is covariant. A list of row view models is a list of an
+    // interface of the rows, with no Map that casts each row.
+    [Test]
+    public async Task AListOfATypeIsAListOfItsBase()
+    {
+        using MappedItems<string> rowsList =
+            ReactiveCollection<int, int, string>.Create(
+                    keySelector: static identity => identity,
+                    initialItems: [new Item<int, string>(identity: 1, state: "a")])
+                .Map(project: static key => "row " + key.ToString(CultureInfo.InvariantCulture));
+
+        BindableFactory factory = new(BindingScheduler.Immediate);
+        using IBindableList<object> rows = factory.CreateList(rowsList);
+
+        await Assert.That(rows[0]).IsEqualTo("row 1");
+    }
+
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
     [Test]
     public async Task TheFactoryIsSealed() => await Assert.That(typeof(BindableFactory).IsSealed).IsTrue();

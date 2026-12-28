@@ -69,6 +69,12 @@ type IBindableFactory =
     /// </summary>
     abstract CreateTwoWay<'T> : cellSink: CellSink<'T> * ?comparer: IEqualityComparer<'T> -> ITwoWayBindableValue<'T>
 
+    /// <summary>
+    ///     Shows a list, such as the result of <c>map</c>, to a list control. The control gets each
+    ///     change by position, on the binding thread. Bind <c>ItemsSource</c> to it, with no <c>.Value</c>.
+    /// </summary>
+    abstract CreateList<'T> : list: ReactiveList<'T> -> IBindableList<'T>
+
     /// A command that carries its CommandParameter, which must be a 'T. A sink of an option or of
     /// unit that comes here gets the command of CreateBindableOptionAction, or a command that ignores
     /// its parameter. A function that is generic in 'T comes here with each type of sink.
@@ -134,6 +140,9 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
                 comparer |> Option.defaultValue null,
                 handler
             )
+
+        member this.CreateList(list) =
+            BindableCoreExtensionMethods.ToBindableListImpl(list, scheduler)
 
         member this.CreateBindableAction<'T>
             (firingsStreamSink: StreamSink<'T>, isEnabledCell: Cell<bool> option)

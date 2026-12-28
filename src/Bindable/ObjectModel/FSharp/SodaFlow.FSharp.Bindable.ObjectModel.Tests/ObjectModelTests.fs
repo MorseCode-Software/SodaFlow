@@ -5,6 +5,7 @@ open System.Windows.Input
 open SodaFlow
 open SodaFlow.FSharp
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.Collections
 open SodaFlow.FSharp.Bindable.ObjectModel
 open SodaFlow.Tests
 open TUnit.Core
@@ -355,6 +356,36 @@ type ``Object Model Tests``() =
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     BindableFactory.createWithWriteFailureHandler (Unchecked.defaultof<IBindingScheduler>) ignore
                     |> ignore)
+        }
+
+    // The list posts each change through the scheduler of the factory. The control gets one event for
+    // each operation.
+    [<Test>]
+    member _.``create list follows the rows of a map through the scheduler of the factory``() =
+        task {
+            let scheduler = RecordingScheduler()
+            let factory = BindableFactory.create scheduler
+            let editsStreamSink = sinkS<CollectionEdit<int, int, string>>()
+
+            use rowsList =
+                SodaFlow.FSharp.Collections.create id [ Item(1, "a") ] [ editsStreamSink ]
+                |> SodaFlow.FSharp.Collections.map (fun key -> sprintf "row %d" key)
+
+            use rows = factory.CreateList rowsList
+            let events = List<string>()
+            rows.CollectionChanged.Add(fun e -> events.Add(sprintf "%O %d" e.Action e.NewStartingIndex))
+            editsStreamSink |> sendS (CollectionEdit<int, int, string>.Add(Item(2, "b")))
+            do! Expect.Equal(1, scheduler.Posts)
+            do! Expect.Sequence([ "Add 1" ], events)
+            do! Expect.Sequence([ "row 1"; "row 2" ], rows)
+        }
+
+    [<Test>]
+    member _.``create list rejects a null list``() =
+        task {
+            do!
+                Expect.Throws<System.ArgumentNullException>(fun () ->
+                    immediate.CreateList(Unchecked.defaultof<ReactiveList<string>>) |> ignore)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
