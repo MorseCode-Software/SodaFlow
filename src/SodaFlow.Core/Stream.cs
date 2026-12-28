@@ -157,15 +157,6 @@ public class Stream<T> : ILastAction, IStream<T>
     // does nothing.
     internal static void StopTheLinkOfAFailedListen(IListener listener) => listener.Dispose();
 
-    // For a caller that holds the transaction, such as a cell's Listen, which makes the value
-    // stream and listens to it in one.
-    internal IListenerInternal ListenImpl(TransactionInternal transaction, Action<T> handler) =>
-        this.Listen(
-            target: Node<T>.Null,
-            transaction: transaction,
-            action: new HandlerAction<T>(handler),
-            suppressEarlierFirings: false);
-
     internal Stream<T> AttachListenerInternal(IListenerInternal listener)
     {
         lock (this.AttachListenerLock)
