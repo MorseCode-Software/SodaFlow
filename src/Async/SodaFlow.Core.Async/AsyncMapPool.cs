@@ -46,7 +46,9 @@ namespace SodaFlow.Async;
 ///         free. The thread with the turn passes it on when it has the lock, and
 ///         the oldest end in the line then gets it, on a thread of the pool. Thus,
 ///         one thread at most waits, and the code of a user that runs after the
-///         release does not stop the ends in the line. An end that follows from a
+///         release does not stop the ends in the line. That thread can run
+///         several ends in one hold of the lock. See
+///         <see cref="AsyncMapEndBatch" />. An end that follows from a
 ///         transaction of its own thread does not take the turn. The pipeline
 ///         gives the cause.
 ///     </para>
@@ -64,9 +66,14 @@ internal sealed class AsyncMapPool
 
     // The ends that wait for the turn, with the oldest one first.
     private readonly ConcurrentQueue<WorkUnit> line = new();
+
     private readonly ConcurrentQueue<WorkUnit> others = new();
     private readonly Action<Action> post;
     private readonly Action runOne;
+
+    // A unit that left the line and could not go into a batch. It goes before each unit in the line.
+    // Only the thread that has the turn, or that gives it, reads this and writes it.
+    private MaybeInternal<WorkUnit> kept = MaybeInternal<WorkUnit>.None;
 
     // The object of the unit that has the turn, or null. Only the thread that gives, takes, or
     // passes the turn writes it. A different thread can read an old value, but never its own object,
@@ -169,6 +176,27 @@ internal sealed class AsyncMapPool
             this.GiveTheTurnToTheOldest();
         }
     }
+
+    /// <summary>
+    ///     Puts an end in the line. A thread of the pool runs it, in the execution
+    ///     context of this call. That thread can also run the ends behind it. See
+    ///     <see cref="AsyncMapEndBatch" />.
+    /// </summary>
+    /// <remarks>
+    ///     The end runs as a step of the trampoline. Thus, an operation that it starts
+    ///     runs after it, as for an end that does not wait.
+    /// </remarks>
+    /// <param name="end">The end. It is also the object of its turn.</param>
+    internal void WaitForTheTurn(AsyncMapEndInTheLine end) =>
+        this.WaitForTheTurn(
+            turn: end,
+            work: () =>
+                AsyncMapTrampoline.Run(
+                    step: static state => AsyncMapEndBatch.Run(pool: state.Pool, first: state.End),
+                    state: (Pool: this, End: end),
+                    report: static (state, failure) => state.End.Report(failure),
+                    keepsTheContext: false),
+            onFailure: end.Report);
 
     /// <summary>
     ///     Gives the turn to the oldest unit in the line, or to no unit. This does
@@ -279,14 +307,63 @@ internal sealed class AsyncMapPool
 
     private void GiveTheTurnToTheOldest()
     {
-        if (!this.line.TryDequeue(out WorkUnit oldest))
+        WorkUnit next = this.TakeTheOldest();
+
+        this.turnHolder = next.Turn;
+        this.ends.Enqueue(next);
+        this.post(this.runOne);
+    }
+
+    private WorkUnit TakeTheOldest()
+    {
+        if (this.kept.TryGetValue(out WorkUnit unit))
         {
-            throw NoUnit(failure: null);
+            this.kept = MaybeInternal<WorkUnit>.None;
+
+            return unit;
         }
 
-        this.turnHolder = oldest.Turn;
-        this.ends.Enqueue(oldest);
-        this.post(this.runOne);
+        return this.line.TryDequeue(out unit) ? unit : throw NoUnit(failure: null);
+    }
+
+    /// <summary>
+    ///     True where <paramref name="turn" /> has the turn, and a unit is in the
+    ///     line.
+    /// </summary>
+    /// <param name="turn">The object of the turn of the caller.</param>
+    internal bool AnEndWaitsBehind(object turn) =>
+        ReferenceEquals(objA: this.turnHolder, objB: turn) && Volatile.Read(ref this.turns) > 1;
+
+    /// <summary>
+    ///     Takes the oldest end from the line, with its execution context. The turn
+    ///     stays with the caller.
+    /// </summary>
+    /// <param name="turn">The object of the turn of the caller.</param>
+    /// <returns>
+    ///     The end, or null where the line is empty, or where the oldest unit cannot
+    ///     go into a batch. That is a unit that needs a turn of its own, or an end
+    ///     with no execution context. It stays the oldest one.
+    /// </returns>
+    internal (AsyncMapEndInTheLine End, ExecutionContext Context)? TakeTheNextEnd(object turn)
+    {
+        if (!this.AnEndWaitsBehind(turn))
+        {
+            return null;
+        }
+
+        WorkUnit unit = this.TakeTheOldest();
+
+        if (unit is not { Turn: AsyncMapEndInTheLine end, Context: { } context })
+        {
+            this.kept = MaybeInternal.Some(unit);
+
+            return null;
+        }
+
+        // The caller has the turn, and one unit less is in the line.
+        Interlocked.Decrement(ref this.turns);
+
+        return (end, context);
     }
 
     // Each call above adds one unit and then posts one work item, and each work item takes one unit.
@@ -364,7 +441,8 @@ internal sealed class AsyncMapPool
     {
         private readonly Action work = work;
         private readonly Action<Exception> onFailure = onFailure;
-        private readonly ExecutionContext? context = context;
+
+        public ExecutionContext? Context { get; } = context;
 
         // The object of the turn that this unit waits for, or null for a unit that needs no turn.
         public object? Turn { get; } = turn;
@@ -373,13 +451,13 @@ internal sealed class AsyncMapPool
         // can use the initial one. A later runtime makes no copy.
         public void Run() =>
             AsyncMapContext.Run(
-                context: this.context?.CreateCopy(),
+                context: this.Context?.CreateCopy(),
                 code: static work => work(),
                 state: this.work);
 
         public void Fail(Exception failure) =>
             AsyncMapContext.Run(
-                context: this.context,
+                context: this.Context,
                 code: static state => state.OnFailure(state.Failure),
                 state: (OnFailure: this.onFailure, Failure: failure));
     }

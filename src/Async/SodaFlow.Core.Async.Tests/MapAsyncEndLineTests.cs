@@ -269,6 +269,96 @@ public sealed class MapAsyncEndLineTests
         await Assert.That(second.Unhandled).IsEmpty();
     }
 
+    // The same on the thread that took the turn itself, with no line at the start.
+    [Test]
+    public async Task AnActionThatBlocksTheThreadOfAnEndDoesNotKeepTheTurn()
+    {
+        using ManualResetEventSlim release = new();
+        using Pipeline first = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+        using Pipeline second = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        ControlledOperation<int, int> operation = first.Operation;
+
+        first.BlockAfterTheEndOf(value: 1, release: release);
+        first.SourceStreamSink.Send(1);
+        second.SourceStreamSink.Send(1);
+
+        Thread thread = new(() => operation.Release(input: 1, result: 1)) { IsBackground = true };
+
+        try
+        {
+            thread.Start();
+            TestUtil.WaitUntil(() => first.Blocked);
+            RunOnAThread(() => second.Operation.Release(input: 1, result: 1));
+            TestUtil.WaitUntil(() => second.Results.Count == 1);
+        }
+        finally
+        {
+            release.Set();
+            thread.Join();
+        }
+
+        await Assert.That(first.Unhandled).IsEmpty();
+        await Assert.That(second.Unhandled).IsEmpty();
+    }
+
+    // The first transaction of the end of 1 fails, and a different end gets the turn before the second
+    // transaction. Thus, the second transaction and the send of the report go into the line. The second
+    // transaction starts 2, whose operation blocks its thread.
+    [Test]
+    public async Task TheSecondTransactionOfAnEndWaitsInTheLineAsAnEndDoes()
+    {
+        using ManualResetEventSlim release = new();
+        using Pipeline failing = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+        using Pipeline other = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        HeldTurn held = new(isHeld: false);
+
+        failing.BlockTheStartOf(value: 2, release: release);
+        failing.SourceStreamSink.Send(1);
+        failing.SourceStreamSink.Send(2);
+        other.SourceStreamSink.Send(1);
+
+        failing.FailOneTime(held.Take);
+
+        try
+        {
+            RunOnAThread(() =>
+            {
+                failing.Operation.Release(input: 1, result: 1);
+                other.Operation.Release(input: 1, result: 1);
+            });
+
+            await Assert.That(failing.Status.Items.Sample().Count).IsEqualTo(2);
+
+            held.Dispose();
+
+            TestUtil.WaitUntil(() => failing.Blocked && other.Results.Count == 1);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        failing.Operation.Release(input: 2, result: 2);
+
+        TestUtil.WaitUntil(() => failing.Reported.Count == 1 && failing.Results.Contains("2 "));
+        TestUtil.WaitUntil(TheTurnIsFree);
+
+        await Assert.That(failing.BlockedBelowATransaction).IsFalse();
+        await Assert.That(failing.Unhandled).IsEmpty();
+
+        // The line has no transaction of this pipeline, thus an end in its own send waits in the send.
+        failing.Operation.Release(input: 3, result: 3);
+
+        using (new HeldTurn())
+        {
+            failing.SourceStreamSink.Send(3);
+
+            await Assert.That(failing.Results.Contains("3 ")).IsTrue();
+        }
+    }
+
     // The two transactions of the end of 1 fail in the line, and the send of the report has a third
     // transaction. The ends after it go on, and a later transaction ends 1.
     [Test]
@@ -515,7 +605,15 @@ public sealed class MapAsyncEndLineTests
     {
         private readonly object turn = new();
 
-        public HeldTurn() => TestUtil.WaitUntil(() => AsyncMapPool.Shared.TryTakeTheTurn(this.turn));
+        public HeldTurn(bool isHeld = true)
+        {
+            if (isHeld)
+            {
+                this.Take();
+            }
+        }
+
+        public void Take() => TestUtil.WaitUntil(() => AsyncMapPool.Shared.TryTakeTheTurn(this.turn));
 
         public void Dispose() => AsyncMapPool.Shared.PassTheTurn(this.turn);
     }
@@ -526,6 +624,7 @@ public sealed class MapAsyncEndLineTests
         private readonly IListener errorsListener;
         private readonly IListener itemsListener;
         private readonly IListener resultsListener;
+        private Action? beforeTheOneFailure;
         private volatile bool blocked;
         private int blockedEnd;
         private int blockedStart;
@@ -570,6 +669,12 @@ public sealed class MapAsyncEndLineTests
                     {
                         if (this.failing && items.All(static i => i.Value != 1))
                         {
+                            if (this.beforeTheOneFailure is { } action)
+                            {
+                                this.failing = false;
+                                action();
+                            }
+
                             throw new InvalidOperationException("items listener");
                         }
                     });
@@ -594,6 +699,13 @@ public sealed class MapAsyncEndLineTests
         public bool Failing
         {
             set => this.failing = value;
+        }
+
+        // Only the first transaction that ends 1 fails. The action runs in it, before the throw.
+        public void FailOneTime(Action action)
+        {
+            this.beforeTheOneFailure = action;
+            this.failing = true;
         }
 
         public void BlockTheStartOf(int value, ManualResetEventSlim release)

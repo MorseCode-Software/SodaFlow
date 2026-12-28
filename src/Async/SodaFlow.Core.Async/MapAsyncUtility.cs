@@ -3722,7 +3722,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                                     transaction: transaction,
                                     toStart: toStart[i],
                                     value: promote[i].Value,
-                                    trackedCell: trackedCellLoop);
+                                    trackedCell: trackedCellLoop,
+                                    batch: null);
                             }
 
                             // The completion records the commit, because a throw after the commit
@@ -4176,7 +4177,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         TransactionInternal transaction,
         AsyncToStart<TStrategyInput> toStart,
         TInput value,
-        Cell<TrackedQueue> trackedCell)
+        Cell<TrackedQueue> trackedCell,
+        AsyncMapEndBatch? batch)
     {
         if (toStart.Item.Cancellation.IsCancelCommitted)
         {
@@ -4217,12 +4219,32 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         // record again before it calls the operation. Thus, an item that this transaction admits
         // does not start after a disposal that this transaction posts. See
         // AnItemThatTheTransactionOfAPostedDisposalAdmitsDoesNotStart.
+        //
+        // An end from the line gives the start to its batch, which obeys the same rule.
+        if (batch != null)
+        {
+            this.AddStart(transaction: transaction, toStart: toStart, value: value, trackedCell: trackedCell, batch: batch);
+
+            return;
+        }
+
         transaction.AfterLast(
             commit: () =>
                 TransactionInternal.AfterReleaseImpl(() =>
                     this.Launch(toStart: toStart, value: value, trackedCell: trackedCell)),
             discard: static () => { });
     }
+
+    // A method of its own, thus the closure of the usual path does not hold the batch.
+    private void AddStart(
+        TransactionInternal transaction,
+        AsyncToStart<TStrategyInput> toStart,
+        TInput value,
+        Cell<TrackedQueue> trackedCell,
+        AsyncMapEndBatch batch) =>
+        transaction.AfterLast(
+            commit: () => batch.AddStart(() => this.Launch(toStart: toStart, value: value, trackedCell: trackedCell)),
+            discard: static () => { });
 
     // At the depth limit of the core, the code of the operation before its first await cannot open
     // a transaction on this thread. Near the limit, that code can send, but the work that follows
@@ -4769,14 +4791,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         }
     }
 
-    // A method of its own, thus only an end that goes into the line makes the closure. A kept end that
-    // an earlier end in the line left gets its retry here also. It goes behind this end.
-    private void FlushFromTheLine(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell) =>
-        this.WaitInTheLine(turn =>
-        {
-            this.TryFailedEndsAgain();
-            this.FlushInItsTurn(ends: ends, sends: sends, trackedCell: trackedCell, turn: turn);
-        });
+    private void FlushFromTheLine(IReadOnlyList<PendingEnd> ends, bool sends, Cell<TrackedQueue> trackedCell)
+    {
+        Interlocked.Increment(ref this.turnsInTheLine);
+
+        AsyncMapPool.Shared.WaitForTheTurn(
+            new FlushInTheLine(manager: this, ends: ends, sends: sends, trackedCell: trackedCell));
+    }
 
     // True where this thread can open a transaction of an end now, and wait for the transaction lock
     // there. Otherwise, the end goes into the line of AsyncMapPool, and this thread is free. One long
@@ -5092,7 +5113,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                         ends: state.Ends,
                         sends: state.Sends,
                         trackedCell: state.TrackedCell,
-                        report: state.Report);
+                        report: state.Report,
+                        batch: null);
 
                     return UnitInternal.Value;
                 },
@@ -5127,7 +5149,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         IReadOnlyList<PendingEnd> ends,
         bool sends,
         Cell<TrackedQueue> trackedCell,
-        MapAsyncDeliveryExceptionBase? report)
+        MapAsyncDeliveryExceptionBase? report,
+        AsyncMapEndBatch? batch)
     {
         TrackedQueue queue = this.CurrentQueue(transaction: transaction, trackedBehavior: trackedCell);
 
@@ -5337,7 +5360,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 transaction: transaction,
                 toStart: next[i],
                 value: promote[i].Value,
-                trackedCell: trackedCell);
+                trackedCell: trackedCell,
+                batch: batch);
         }
     }
 
@@ -5414,6 +5438,57 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
         public MapAsyncDeliveryExceptionBase Report { get; } = report;
 
         public int Reports { get; set; } = 1;
+    }
+
+    // The first transaction of an end that waits in the line of AsyncMapPool. See AsyncMapEndBatch. The
+    // transactions after a failure go into the line again, each with a turn of its own. See RunInATurn.
+    private sealed class FlushInTheLine(
+        in AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager,
+        in IReadOnlyList<PendingEnd> ends,
+        in bool sends,
+        in Cell<TrackedQueue> trackedCell) : AsyncMapEndInTheLine
+    {
+        private readonly IReadOnlyList<PendingEnd> ends = ends;
+        private readonly AsyncMapExecutionManager<TInput, TResult, TStrategyInput> manager = manager;
+        private readonly bool sends = sends;
+        private readonly Cell<TrackedQueue> trackedCell = trackedCell;
+        private bool leftTheLine;
+
+        public override void Run(TransactionInternal transaction, AsyncMapEndBatch? batch)
+        {
+            this.LeaveTheLine();
+
+            // An end is a transaction of this pipeline, thus a kept end gets its retry after it. See
+            // Keep.
+            this.manager.TryFailedEndsAfterThisTransaction();
+
+            this.manager.FlushInTransaction(
+                transaction: transaction,
+                ends: this.ends,
+                sends: this.sends,
+                trackedCell: this.trackedCell,
+                report: null,
+                batch: batch);
+        }
+
+        public override void Report(Exception failure) => this.manager.Report(failure);
+
+        public override void Fail(Exception failure)
+        {
+            this.LeaveTheLine();
+            this.manager.Recover(ends: this.ends, sends: this.sends, trackedCell: this.trackedCell, failure: failure);
+        }
+
+        private void LeaveTheLine()
+        {
+            if (this.leftTheLine)
+            {
+                return;
+            }
+
+            this.leftTheLine = true;
+            Interlocked.Decrement(ref this.manager.turnsInTheLine);
+        }
     }
 
     // The turn of an end that waits in the line of AsyncMapPool. HasTheLock is true after the end got

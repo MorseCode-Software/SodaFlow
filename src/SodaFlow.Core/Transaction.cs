@@ -317,6 +317,20 @@ internal sealed class TransactionInternal
     internal static bool IsInAnAfterReleaseRun() => threadsInAfterRelease != 0 && afterReleaseDepth != 0;
 
     /// <summary>
+    ///     True when work waits for the commit of this transaction, or for the release
+    ///     of the lock, or when an action after the commit threw.
+    /// </summary>
+    /// <remarks>
+    ///     The pipeline of MapAsync reads this before it puts the next end in the same
+    ///     hold of the lock. Only the thread of this transaction can call it.
+    /// </remarks>
+    internal bool HasWorkAfterTheCommit =>
+        afterReleaseQueue != null
+        || this.postQueue is { Count: > 0 }
+        || this.splitQueue is { Count: > 0 }
+        || this.deferredFailures != null;
+
+    /// <summary>
     ///     Gives the current transaction, or <code>null</code>.
     /// </summary>
     /// <returns>The current transaction, or <code>null</code>.</returns>
