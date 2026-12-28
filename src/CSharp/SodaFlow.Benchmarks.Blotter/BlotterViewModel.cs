@@ -408,14 +408,14 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                     clearInactive.Snapshot(cell: inactive.KeysCell, f: static (_, keys) => OrderEdit.Remove([.. keys]));
 
                 Cell<int> working =
-                    orders.Fold(
+                    orders.UnorderedFold(
                         select: static (_, state) => state.IsWorking ? 1 : 0,
                         zero: 0,
                         add: static (x, y) => x + y,
                         subtract: static (x, y) => x - y);
 
                 Cell<Exposure> exposure =
-                    orders.Fold(
+                    orders.UnorderedFold(
                         select: Exposure.Of,
                         zero: default,
                         add: Exposure.Add,
