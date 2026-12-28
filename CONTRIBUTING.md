@@ -940,6 +940,40 @@ that made the edit. A dispose follows the same rule: every row is released, then
 and two or more come out in one `AggregateException`. A dispose whose transaction fails empties `ItemsCell` in a
 transaction after the failure, and a transaction on another thread can run before that one.
 
+`MappedItems` is a `ReactiveList`. Its cache keeps the rows of the view in a list and applies each operation of the
+view to them, so a change costs the size of the change and not the size of the view. An insert, a removal, and a move
+of the view change one row each and give one `ListOperation` each, with the indexes of the view. An update changes no
+row and gives nothing, because the row reads its own state. A removal followed directly by an insert of the same key is
+the same row object, so the two become one move, or nothing at the same index. Each transaction that changes the rows
+sends one `ListChange` on `ListChangesStream`.
+
+The rows follow the node of `KeysCell`, the one that drops a result that only updates. That node also records the
+operations of each result that it passes, in the stage's `KeyMoves`, and the rows read them at each update of
+`KeysCell`. A second node on the results of the stage, or a listener on `KeyChangesStream`, passes every state edit and
+cost 80 B on each one in the measurements on .NET 10. `AStateEditThatMovesNoKeyCostsNothingOverTheView` holds this at
+0 B.
+
+`ItemsCell` is a map of the cell of the changes, so the array of the items is built only for a reader: a sample, a
+listener, or a cell that reads it. With no reader, nothing builds it. The map keeps its value for a version, so a state
+edit that moves no row gives the same list again. A reset gives its `ResetItems` as the items, with no copy.
+
+A reset of the view is a diff of the keys when neither side has more than `MaxRowsToDiff` (1,024) rows. It gives the
+operations when they are at most `MaxOperationsOfADiff` (64) and at most the rows of the larger side, and a reset of the
+list otherwise. `KeyListDiff` counts the operations before it makes them: a count of the new keys that the old rows
+lack stops a page turn after half of the keys. A shift of a window, as a scroll of a `Slice` gives, is found by a
+comparison of the keys, with no dictionary. Otherwise the diff keeps the keys of the longest increasing subsequence of
+the new positions in place and moves each other kept key once, which is the fewest moves. The operations come in the
+canonical order: removals from the highest index down, then moves by descending target, then inserts by ascending
+index. Each move puts its key just before the key after it in the new sequence, or at the end. A move to the number of
+its target is not correct, because a key that stays and is not yet in its place can be before that number;
+`KeyListDiffTests` holds the result, the order, and the count of the moves on random cases, windows, and rotations.
+
+The rows change in the graph, in a transaction that can fail. The cache records each step (an insert, a removal, a
+move, or a reset with the rows from before it), and a failure applies the opposite of each step from the last to the
+first. A read of the items in a transaction that has changed the rows asks for the version from before it, and the
+cache builds that from a copy of the rows with the opposite steps. A dispose sends a reset with no items, as a step of
+its own, so a dispose whose transaction fails gives the rows back with the items from before.
+
 ## SodaFlow.Functional inside the library
 
 The [Maybe, Either and Unit](docs/docs/functional.md) page gives what a user does with `SodaFlow.Functional`. This is
