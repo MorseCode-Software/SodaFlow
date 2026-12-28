@@ -184,4 +184,12 @@ public sealed class AsyncListenStatus<TInput> : AsyncListenStatus
 
         return completion.Task;
     }
+
+    // SodaFlow.Async and SodaFlow.FSharp.Async 6.1.0 and 6.1.1 call this overload, and they accept a 6.x core.
+    // Keep it until 7.0.0. See "Why a wrapper and its core move together" in CONTRIBUTING.md.
+    [Obsolete(
+        "Give the token. SodaFlow.Async and SodaFlow.FSharp.Async 6.1 call this overload. "
+        + "The next major version removes it.")]
+    internal Task<bool> ExecuteIfSome(Func<MaybeInternal<TInput>> read) =>
+        this.ExecuteIfSome(read: read, token: CancellationToken.None);
 }
