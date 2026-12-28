@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
@@ -45,12 +46,51 @@ public static class AsyncMapStatusExtensions
     /// </exception>
     public static Task<Maybe<TResult>> Execute<TInput, TResult>(
         this AsyncMapStatus<TInput, TResult> status,
-        Cell<Maybe<TInput>> value)
+        Cell<Maybe<TInput>> value) =>
+        status.Execute(value: value, token: CancellationToken.None);
+
+    /// <summary>
+    ///     Puts the value of a cell into the pipeline only where the cell holds Some,
+    ///     with a token that cancels this one value. An operation gives its own token
+    ///     here. Thus, a cancellation of its item also cancels the work that it waits
+    ///     for.
+    /// </summary>
+    /// <remarks>
+    ///     This has the rules of the overload with no token, and the token has the
+    ///     rules of
+    ///     <see cref="AsyncMapStatus{TInput,TResult}.Execute(TInput,CancellationToken)" />.
+    /// </remarks>
+    /// <typeparam name="TInput">The type of the input values.</typeparam>
+    /// <typeparam name="TResult">The type of the results.</typeparam>
+    /// <param name="status">The pipeline that gets the value.</param>
+    /// <param name="value">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>
+    ///     The Task of the value that the cell gives, or a Task that gives None where
+    ///     the cell holds None.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="status" /> or <paramref name="value" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> Execute<TInput, TResult>(
+        this AsyncMapStatus<TInput, TResult> status,
+        Cell<Maybe<TInput>> value,
+        CancellationToken token)
     {
         ThrowHelper.ThrowIfNull(argument: status, paramName: nameof(status));
         ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
 
-        ExecuteCompletion<TResult, Maybe<TResult>> completion = new(Maybe<TResult>.Some);
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<Maybe<TResult>>(token);
+        }
+
+        ExecuteCompletion<TResult, Maybe<TResult>> completion =
+            ExecuteCompletion<TResult, Maybe<TResult>>.Create(toOutput: Maybe<TResult>.Some, token: token);
 
         status.ExecuteIfSome(
             read: () =>

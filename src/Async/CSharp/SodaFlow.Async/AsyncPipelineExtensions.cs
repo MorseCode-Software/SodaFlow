@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using SodaFlow.Functional;
@@ -6,11 +7,11 @@ using SodaFlow.Functional;
 namespace SodaFlow.Async;
 
 /// <summary>
-///     The Execute overload of <see cref="AsyncPipeline{TInput,TResult}" /> that
-///     uses <see cref="Maybe{T}" />. This overload is an extension method, and not
-///     a member of the type.
+///     The Execute overloads of <see cref="AsyncPipeline{TInput,TResult}" /> that
+///     use <see cref="Maybe{T}" />. These overloads are extension methods, and not
+///     members of the type.
 /// </summary>
-// SodaFlow.Core.Async cannot refer to Maybe, thus this overload is here and not on the type.
+// SodaFlow.Core.Async cannot refer to Maybe, thus these overloads are here and not on the type.
 [PublicAPI]
 public static class AsyncPipelineExtensions
 {
@@ -44,12 +45,51 @@ public static class AsyncPipelineExtensions
     /// </exception>
     public static Task<Maybe<TResult>> Execute<TInput, TResult>(
         this AsyncPipeline<TInput, TResult> pipeline,
-        Cell<Maybe<TInput>> valueCell)
+        Cell<Maybe<TInput>> valueCell) =>
+        pipeline.Execute(valueCell: valueCell, token: CancellationToken.None);
+
+    /// <summary>
+    ///     Puts the value of a cell into the pipeline only where the cell holds Some,
+    ///     with a token that cancels this one value. An operation gives its own token
+    ///     here. Thus, a cancellation of its item also cancels the work that it waits
+    ///     for.
+    /// </summary>
+    /// <remarks>
+    ///     This has the rules of the overload with no token, and the token has the
+    ///     rules of
+    ///     <see cref="AsyncPipeline{TInput,TResult}.Execute(TInput,CancellationToken)" />.
+    /// </remarks>
+    /// <typeparam name="TInput">The type of the input values.</typeparam>
+    /// <typeparam name="TResult">The type of the results.</typeparam>
+    /// <param name="pipeline">The pipeline that gets the value.</param>
+    /// <param name="valueCell">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>
+    ///     The Task of the value that the cell gives, or a Task that gives None where
+    ///     the cell holds None.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="pipeline" /> or <paramref name="valueCell" /> is null.
+    /// </exception>
+    public static Task<Maybe<TResult>> Execute<TInput, TResult>(
+        this AsyncPipeline<TInput, TResult> pipeline,
+        Cell<Maybe<TInput>> valueCell,
+        CancellationToken token)
     {
         ThrowHelper.ThrowIfNull(argument: pipeline, paramName: nameof(pipeline));
         ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
-        ExecuteCompletion<TResult, Maybe<TResult>> completion = new(Maybe<TResult>.Some);
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<Maybe<TResult>>(token);
+        }
+
+        ExecuteCompletion<TResult, Maybe<TResult>> completion =
+            ExecuteCompletion<TResult, Maybe<TResult>>.Create(toOutput: Maybe<TResult>.Some, token: token);
 
         pipeline.ExecuteIfSome(
             read: () =>

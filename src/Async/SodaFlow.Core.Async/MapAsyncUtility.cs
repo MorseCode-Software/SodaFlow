@@ -439,16 +439,16 @@ public class AsyncMapStatus<TInput> : AsyncMapStatus
 // ReSharper disable once InheritdocConsiderUsage
 public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
 {
-    private readonly Func<TInput, Task<TResult>> execute;
-    private readonly Func<Cell<TInput>, Task<TResult>> executeCell;
+    private readonly Func<TInput, CancellationToken, Task<TResult>> execute;
+    private readonly Func<Cell<TInput>, CancellationToken, Task<TResult>> executeCell;
     private readonly ExecuteIfSomeAction<TInput, TResult> executeIfSome;
 
     internal AsyncMapStatus(
         Cell<bool> isRunningCell,
         Cell<AsyncItemsSnapshot<TInput>> itemsCell,
         Action dispose,
-        Func<TInput, Task<TResult>> execute,
-        Func<Cell<TInput>, Task<TResult>> executeCell,
+        Func<TInput, CancellationToken, Task<TResult>> execute,
+        Func<Cell<TInput>, CancellationToken, Task<TResult>> executeCell,
         ExecuteIfSomeAction<TInput, TResult> executeIfSome)
         : base(isRunningCell: isRunningCell, itemsCell: itemsCell, dispose: dispose)
     {
@@ -523,7 +523,7 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     /// </summary>
     /// <param name="value">The value to put into the pipeline.</param>
     /// <returns>The Task of this value alone.</returns>
-    public Task<TResult> Execute(TInput value) => this.execute(value);
+    public Task<TResult> Execute(TInput value) => this.execute(arg1: value, arg2: CancellationToken.None);
 
     /// <summary>
     ///     Puts the value of a cell into this pipeline and answers with the Task of
@@ -541,7 +541,51 @@ public sealed class AsyncMapStatus<TInput, TResult> : AsyncMapStatus<TInput>
     /// <param name="value">The cell to read.</param>
     /// <returns>The Task of the value that the cell gives.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
-    public Task<TResult> Execute(Cell<TInput> value) => this.executeCell(value);
+    public Task<TResult> Execute(Cell<TInput> value) => this.executeCell(arg1: value, arg2: CancellationToken.None);
+
+    /// <summary>
+    ///     This is <see cref="Execute(TInput)" /> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="value">The value to put into the pipeline.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of this value alone.</returns>
+    public Task<TResult> Execute(TInput value, CancellationToken token) => this.execute(arg1: value, arg2: token);
+
+    /// <summary>
+    ///     This is <see cref="Execute(Cell{TInput})" /> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="value">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value" /> is null.</exception>
+    public Task<TResult> Execute(Cell<TInput> value, CancellationToken token) =>
+        this.executeCell(arg1: value, arg2: token);
 
     // The Execute path for an input that can be missing. This assembly cannot refer to the Maybe
     // type of each language, thus each wrapper adds the public overload and calls this method.
@@ -665,6 +709,12 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
 
     public abstract void TrySetCanceled();
 
+    // The admission calls this before its transaction commits. Only a completion with a token uses
+    // it. See CancelableExecuteCompletion.
+    public virtual void Admit(ICancelableItem item)
+    {
+    }
+
     void ILastAction.Commit(TransactionInternal transaction) => this.IsAdmitted = true;
 
     void ILastAction.Discard(TransactionInternal transaction)
@@ -672,7 +722,7 @@ internal abstract class ExecuteCompletion<TResult> : ILastAction
     }
 }
 
-internal sealed class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutput> toOutput)
+internal class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutput> toOutput)
     : ExecuteCompletion<TResult>
 {
     // RunContinuationsAsynchronously, and it is necessary and not a preference. Flush answers this
@@ -685,6 +735,12 @@ internal sealed class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutp
     private readonly Func<TResult, TOutput> toOutput = toOutput;
 
     public Task<TOutput> Task => this.source.Task;
+
+    // The completion of a call with a token. A token that no code can cancel needs no registration.
+    internal static ExecuteCompletion<TResult, TOutput> Create(Func<TResult, TOutput> toOutput, CancellationToken token) =>
+        token.CanBeCanceled
+            ? new CancelableExecuteCompletion<TResult, TOutput>(toOutput: toOutput, token: token)
+            : new ExecuteCompletion<TResult, TOutput>(toOutput);
 
     public override Action PrepareResult(TResult result)
     {
@@ -700,6 +756,125 @@ internal sealed class ExecuteCompletion<TResult, TOutput>(in Func<TResult, TOutp
     // Gives an answer that no result made. The overload for an optional input calls this when it
     // reads no input.
     public void TrySetOutput(TOutput output) => this.source.TrySetResult(output);
+
+    private protected void TrySetCanceled(CancellationToken token) => this.source.TrySetCanceled(token);
+}
+
+// The completion of an Execute call with a token. The token cancels the item of the call. This is a
+// type of its own, thus a call with no token does not pay for the fields.
+internal sealed class CancelableExecuteCompletion<TResult, TOutput>(
+    in Func<TResult, TOutput> toOutput,
+    in CancellationToken token) : ExecuteCompletion<TResult, TOutput>(in toOutput)
+{
+    private readonly CancellationToken token = token;
+
+    // Guards the two fields below. The item can end on a different thread while Register runs.
+    private readonly object registrationLock = new();
+
+    private bool hasEnded;
+    private CancellationTokenRegistration registration;
+
+    private ICancelableItem? item;
+
+    // The registration waits for the commit, thus a transaction that fails registers nothing. It is
+    // before the start of the operation, because the admission calls this before it promotes the item.
+    // A token that is canceled runs the callback in the call of Register, and the callback then waits
+    // for the release of the lock.
+    public override void Admit(ICancelableItem item)
+    {
+        this.item = item;
+
+        TransactionInternal.CurrentTransaction().AfterLast(commit: this.Register, discard: static () => { });
+    }
+
+    public override Action PrepareResult(TResult result)
+    {
+        Action settle = base.PrepareResult(result);
+
+        return () =>
+        {
+            this.EndTheRegistration();
+            settle();
+        };
+    }
+
+    public override void TrySetException(Exception error)
+    {
+        this.EndTheRegistration();
+        base.TrySetException(error);
+    }
+
+    // The Task carries the token where the token is the cause, as the Task of each method of the
+    // platform does.
+    public override void TrySetCanceled()
+    {
+        this.EndTheRegistration();
+
+        if (this.token.IsCancellationRequested)
+        {
+            this.TrySetCanceled(this.token);
+        }
+        else
+        {
+            base.TrySetCanceled();
+        }
+    }
+
+    private static void Release(CancellationTokenRegistration registration)
+    {
+#if NET6_0_OR_GREATER
+        registration.Unregister();
+#else
+        // Dispose waits for a callback that runs now. That callback can wait for the transaction lock,
+        // which the caller of this holds. Thus, the wait goes to a thread with no lock.
+        ThreadPool.QueueUserWorkItem(
+            callBack: static state => ((CancellationTokenRegistration)state).Dispose(),
+            state: registration);
+#endif
+    }
+
+    private void Register()
+    {
+        CancellationTokenRegistration made =
+            this.token.Register(
+                callback: static state => (state as CancelableExecuteCompletion<TResult, TOutput>)?.item?.CancelForTheCaller(),
+                state: this);
+
+        lock (this.registrationLock)
+        {
+            if (!this.hasEnded)
+            {
+                this.registration = made;
+
+                return;
+            }
+        }
+
+        Release(made);
+    }
+
+    private void EndTheRegistration()
+    {
+        CancellationTokenRegistration made;
+
+        lock (this.registrationLock)
+        {
+            this.hasEnded = true;
+            made = this.registration;
+            this.registration = default;
+        }
+
+        if (made != default)
+        {
+            Release(made);
+        }
+    }
+}
+
+// The item of an Execute call, without the input type of the strategy.
+internal interface ICancelableItem
+{
+    void CancelForTheCaller();
 }
 
 // The Execute path for an input that can be missing. See ExecuteIfSome on
@@ -1121,7 +1296,8 @@ file sealed class StateManager<TInput, TState>(
 ///     state. An equal <see cref="Id" /> gives the same answer.
 /// </summary>
 [PublicAPI]
-public sealed class AsyncQueuedItem<TInput>
+// ReSharper disable once InheritdocConsiderUsage - The interface is internal, and no caller sees it.
+public sealed class AsyncQueuedItem<TInput> : ICancelableItem
 {
     // Asks the pipeline of this item for its end, where the item has the Queued status. A Queued
     // item runs no operation, thus nothing observes its token, and no other code ends it.
@@ -1283,6 +1459,29 @@ public sealed class AsyncQueuedItem<TInput>
 
             return current != null && current.Id == this.cancelAskedIn;
         }
+    }
+
+    // The cancel for the token of an Execute call. The token stays canceled where a transaction on this
+    // thread fails, thus this waits for the end of that transaction and not for its commit. A throw
+    // from a callback of the token of the item goes to handleException, because the caller canceled a
+    // token of its own and cannot know that callback.
+    void ICancelableItem.CancelForTheCaller()
+    {
+        if (TransactionInternal.HasCurrentTransaction())
+        {
+            TransactionInternal.AfterReleaseImpl((this as ICancelableItem).CancelForTheCaller);
+
+            return;
+        }
+
+        if (this.IsCancelRequested)
+        {
+            return;
+        }
+
+        this.Cancellation.CommitCancel();
+        this.CancelAfterTheRelease();
+        this.endIfQueued(this);
     }
 
     // The cancel with no transaction open. It does not get the lock, because the record and the
@@ -3653,6 +3852,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                                     value: o,
                                     completion: admission.Completion);
 
+                            admission.Completion?.Admit(incoming);
+
                             IReadOnlyList<AsyncToStart<TStrategyInput>> toStart =
                                 this.stateManager.Admit(incoming: incoming, tracked: tracked);
 
@@ -3840,9 +4041,14 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
     // The three Execute methods of AsyncMapStatus<TInput, TResult> call these three. The remarks of
     // those methods give the contract, and SendAdmission below gives the mechanism.
-    private protected Task<TResult> Execute(TInput value)
+    private protected Task<TResult> Execute(TInput value, CancellationToken token)
     {
-        ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<TResult>(token);
+        }
+
+        ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion(token);
 
         this.SendAdmission(
             send: () => this.SendExecuteRequest(value: value, completion: completion),
@@ -3853,11 +4059,16 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
     // The read of the cell is in the function that this gives to SendAdmission. Thus, that read
     // is in the transaction of the send and not in this method.
-    private protected Task<TResult> ExecuteFromCell(Cell<TInput> value)
+    private protected Task<TResult> ExecuteFromCell(Cell<TInput> value, CancellationToken token)
     {
         ThrowHelper.ThrowIfNull(argument: value, paramName: nameof(value));
 
-        ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion();
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<TResult>(token);
+        }
+
+        ExecuteCompletion<TResult, TResult> completion = NewExecuteCompletion(token);
 
         this.SendAdmission(
             send: () => this.SendExecuteRequest(value: value.SampleImpl(), completion: completion),
@@ -3970,7 +4181,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     private void SendExecuteRequest(TInput value, ExecuteCompletion<TResult> completion) =>
         this.executeRequestsStreamSink.SendImpl(new Admission(value: value, completion: completion));
 
-    private static ExecuteCompletion<TResult, TResult> NewExecuteCompletion() => new(static result => result);
+    private static ExecuteCompletion<TResult, TResult> NewExecuteCompletion(CancellationToken token) =>
+        ExecuteCompletion<TResult, TResult>.Create(toOutput: static result => result, token: token);
 
     /// <summary>
     ///     Stops this pipeline. See <see cref="AsyncMapStatus.Dispose" /> for the full

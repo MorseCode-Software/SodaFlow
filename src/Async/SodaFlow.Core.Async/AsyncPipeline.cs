@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 
@@ -77,7 +78,8 @@ public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
     /// </summary>
     /// <param name="value">The value to put into the pipeline.</param>
     /// <returns>The Task of this value alone.</returns>
-    public Task<TResult> Execute(TInput value) => this.engine.Execute(value);
+    public Task<TResult> Execute(TInput value) =>
+        this.engine.Execute(value: value, token: CancellationToken.None);
 
     /// <summary>
     ///     Puts the value of a cell into this pipeline and answers with the Task of
@@ -87,11 +89,56 @@ public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
     /// <param name="valueCell">The cell to read.</param>
     /// <returns>The Task of the value that the cell gives.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
-    public Task<TResult> Execute(Cell<TInput> valueCell)
+    public Task<TResult> Execute(Cell<TInput> valueCell) =>
+        this.Execute(valueCell: valueCell, token: CancellationToken.None);
+
+    /// <summary>
+    ///     This is <see cref="Execute(TInput)" /> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="value">The value to put into the pipeline.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of this value alone.</returns>
+    public Task<TResult> Execute(TInput value, CancellationToken token) =>
+        this.engine.Execute(value: value, token: token);
+
+    /// <summary>
+    ///     This is <see cref="Execute(Cell{TInput})" /> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a
+    ///     cancellation of its item also cancels the work that it waits for.
+    /// </summary>
+    /// <remarks>
+    ///     A cancellation of the token cancels the value as a cancellation stream of
+    ///     the pipeline does. It cancels the Task also, and the Task then carries the
+    ///     token. Where a cancellation of the token comes before the call, the
+    ///     pipeline admits nothing. In an open transaction, the cancellation occurs
+    ///     after that transaction. After the end of the value, the token has no effect.
+    /// </remarks>
+    /// <param name="valueCell">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation
+    ///     of an item that runs gets the cancellation through its own token. The
+    ///     pipeline never publishes the outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
+    public Task<TResult> Execute(Cell<TInput> valueCell, CancellationToken token)
     {
         ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
 
-        return this.engine.ExecuteFromCell(valueCell);
+        return this.engine.ExecuteFromCell(value: valueCell, token: token);
     }
 
     // The Execute path for an input that can be missing. Each wrapper adds the public overload with
@@ -110,9 +157,9 @@ internal interface IAsyncPipelineEngine<TInput, TResult>
 {
     void Dispose();
 
-    Task<TResult> Execute(TInput value);
+    Task<TResult> Execute(TInput value, CancellationToken token);
 
-    Task<TResult> ExecuteFromCell(Cell<TInput> value);
+    Task<TResult> ExecuteFromCell(Cell<TInput> value, CancellationToken token);
 
     void ExecuteIfSome(Func<MaybeInternal<TInput>> read, ExecuteCompletion<TResult> completion, Action onNone);
 }

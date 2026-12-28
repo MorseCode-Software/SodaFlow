@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace SodaFlow.Async;
@@ -98,10 +99,11 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
 
     void IAsyncPipelineEngine<TInput, TResult>.Dispose() => this.Dispose();
 
-    Task<TResult> IAsyncPipelineEngine<TInput, TResult>.Execute(TInput value) => this.Execute(value);
+    Task<TResult> IAsyncPipelineEngine<TInput, TResult>.Execute(TInput value, CancellationToken token) =>
+        this.Execute(value: value, token: token);
 
-    Task<TResult> IAsyncPipelineEngine<TInput, TResult>.ExecuteFromCell(Cell<TInput> value) =>
-        this.ExecuteFromCell(value);
+    Task<TResult> IAsyncPipelineEngine<TInput, TResult>.ExecuteFromCell(Cell<TInput> value, CancellationToken token) =>
+        this.ExecuteFromCell(value: value, token: token);
 
     void IAsyncPipelineEngine<TInput, TResult>.ExecuteIfSome(
         Func<MaybeInternal<TInput>> read,
