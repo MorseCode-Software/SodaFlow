@@ -1355,8 +1355,8 @@ let unorderedFoldByIdentity
 ///         that agrees with a condition, and text in the order of the view are examples.
 ///     </para>
 ///     <para>
-///         <c>zero</c> is the value of an empty collection. The fold combines only the values of
-///         items. Thus, <c>zero</c> need not be an identity of <c>combine</c>. A maximum can use a
+///         <c>empty</c> is the value of an empty collection. The fold combines only the values of
+///         items. Thus, <c>empty</c> need not be an identity of <c>combine</c>. A maximum can use a
 ///         value that tells that there are no items, such as <c>None</c>.
 ///     </para>
 ///     <para>
@@ -1377,7 +1377,7 @@ let unorderedFoldByIdentity
 /// <param name="select">
 ///     The value of an item, from its identity and its state, such as a score or a name.
 /// </param>
-/// <param name="zero">The value for no items.</param>
+/// <param name="empty">The value for no items.</param>
 /// <param name="combine">
 ///     Combines the value of the items before with the value of the items after. It must be
 ///     associative.
@@ -1390,13 +1390,13 @@ let unorderedFoldByIdentity
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderedFold
     (select: 'TIdentity -> 'TState -> 'TAccumulate)
-    (zero: 'TAccumulate)
+    (empty: 'TAccumulate)
     (combine: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     // The fold keeps a balanced tree over the positions of the view, with the combined value of each
     // branch. Thus, an edit combines again only the nodes on one path from the root.
-    CollectionOrderedFoldUtility.OrderedFoldImpl(collection, Func<_, _, _> select, zero, Func<_, _, _> combine)
+    CollectionOrderedFoldUtility.OrderedFoldImpl(collection, Func<_, _, _> select, empty, Func<_, _, _> combine)
 
 /// <summary>
 ///     Folds the value of the identity of each item into one cell, in the order of the collection,
@@ -1405,7 +1405,7 @@ let orderedFold
 /// <remarks>
 ///     <para>
 ///         This gives the same value as <c>orderedFold</c> with a select that reads only the
-///         identity. The rules of <c>combine</c> and <c>zero</c> are the rules of
+///         identity. The rules of <c>combine</c> and <c>empty</c> are the rules of
 ///         <c>orderedFold</c>.
 ///     </para>
 ///     <para>
@@ -1415,7 +1415,7 @@ let orderedFold
 ///     </para>
 /// </remarks>
 /// <param name="select">The value of an item, from its identity.</param>
-/// <param name="zero">The value for no items.</param>
+/// <param name="empty">The value for no items.</param>
 /// <param name="combine">
 ///     Combines the value of the items before with the value of the items after. It must be
 ///     associative.
@@ -1428,14 +1428,14 @@ let orderedFold
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let orderedFoldByIdentity
     (select: 'TIdentity -> 'TAccumulate)
-    (zero: 'TAccumulate)
+    (empty: 'TAccumulate)
     (combine: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
     // This fold reads only the changes that move a key, because a state edit cannot change an
     // identity. The select receives the identity and not the state, thus it cannot read the state
     // that it says it does not read.
-    CollectionOrderedFoldUtility.OrderedFoldByIdentityImpl(collection, Func<_, _> select, zero, Func<_, _, _> combine)
+    CollectionOrderedFoldUtility.OrderedFoldByIdentityImpl(collection, Func<_, _> select, empty, Func<_, _, _> combine)
 
 /// <summary>The previous name of <c>unorderedFold</c>, which gives the same cell.</summary>
 /// <param name="select">

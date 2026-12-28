@@ -197,7 +197,7 @@ public static class CollectionFoldExtensionMethods
     ///     The value of an item, from its identity and its state, such as a score
     ///     or a name.
     /// </param>
-    /// <param name="zero">The value for no items.</param>
+    /// <param name="empty">The value for no items.</param>
     /// <param name="combine">
     ///     Combines the value of the items before with the value of the items
     ///     after. It must be associative.
@@ -221,8 +221,8 @@ public static class CollectionFoldExtensionMethods
     ///         examples.
     ///     </para>
     ///     <para>
-    ///         <paramref name="zero" /> is the value of an empty collection. The fold
-    ///         combines only the values of items. Thus, <paramref name="zero" /> need
+    ///         <paramref name="empty" /> is the value of an empty collection. The fold
+    ///         combines only the values of items. Thus, <paramref name="empty" /> need
     ///         not be an identity of <paramref name="combine" />. A maximum can use a
     ///         value that tells that there are no items, such as null.
     ///     </para>
@@ -248,7 +248,7 @@ public static class CollectionFoldExtensionMethods
     public static Cell<TAccumulate> OrderedFold<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull
@@ -263,7 +263,7 @@ public static class CollectionFoldExtensionMethods
         return CollectionOrderedFoldUtility.OrderedFoldImpl(
             collection: collection,
             select: select,
-            zero: zero,
+            empty: empty,
             combine: combine);
     }
 
@@ -278,7 +278,7 @@ public static class CollectionFoldExtensionMethods
     /// <typeparam name="TAccumulate">The type of the value that the fold gives.</typeparam>
     /// <param name="collection">The collection or view to fold.</param>
     /// <param name="select">The value of an item, from its identity.</param>
-    /// <param name="zero">The value for no items.</param>
+    /// <param name="empty">The value for no items.</param>
     /// <param name="combine">
     ///     Combines the value of the items before with the value of the items
     ///     after. It must be associative.
@@ -297,7 +297,7 @@ public static class CollectionFoldExtensionMethods
     ///         <see
     ///             cref="OrderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate})" />
     ///         with a select that reads only the identity. The rules of
-    ///         <paramref name="combine" /> and <paramref name="zero" /> are the
+    ///         <paramref name="combine" /> and <paramref name="empty" /> are the
     ///         rules of OrderedFold.
     ///     </para>
     ///     <para>
@@ -310,7 +310,7 @@ public static class CollectionFoldExtensionMethods
     public static Cell<TAccumulate> OrderedFoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull
@@ -326,7 +326,7 @@ public static class CollectionFoldExtensionMethods
         return CollectionOrderedFoldUtility.OrderedFoldByIdentityImpl(
             collection: collection,
             select: select,
-            zero: zero,
+            empty: empty,
             combine: combine);
     }
 

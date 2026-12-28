@@ -19,7 +19,7 @@ namespace SodaFlow.Collections;
 ///     </para>
 ///     <para>
 ///         <c>combine</c> must be associative. It need not be commutative,
-///         because the tree keeps the order of the view. <c>zero</c> is the value
+///         because the tree keeps the order of the view. <c>empty</c> is the value
 ///         of an empty view, and it need not be an identity of <c>combine</c>,
 ///         because the tree combines only the values of items.
 ///     </para>
@@ -44,7 +44,7 @@ internal static class CollectionOrderedFoldUtility
     /// <param name="select">
     ///     The value of an item, from its identity and its state.
     /// </param>
-    /// <param name="zero">The value for no items.</param>
+    /// <param name="empty">The value for no items.</param>
     /// <param name="combine">
     ///     Combines the value of the items before with the value of the items
     ///     after. It must be associative.
@@ -53,7 +53,7 @@ internal static class CollectionOrderedFoldUtility
     internal static Cell<TAccumulate> OrderedFoldImpl<TKey, TIdentity, TState, TAccumulate>(
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull =>
@@ -63,9 +63,9 @@ internal static class CollectionOrderedFoldUtility
                     transaction: transaction,
                     collection: state.Collection,
                     select: state.Select,
-                    zero: state.Zero,
+                    empty: state.Empty,
                     combine: state.Combine),
-            state: (Collection: collection, Select: select, Zero: zero, Combine: combine));
+            state: (Collection: collection, Select: select, Empty: empty, Combine: combine));
 
     /// <summary>
     ///     Folds the identity of each item of a collection into one cell, in the
@@ -85,7 +85,7 @@ internal static class CollectionOrderedFoldUtility
     /// <typeparam name="TAccumulate">The type of the value that the fold gives.</typeparam>
     /// <param name="collection">The collection to fold.</param>
     /// <param name="select">The value of an item, from its identity.</param>
-    /// <param name="zero">The value for no items.</param>
+    /// <param name="empty">The value for no items.</param>
     /// <param name="combine">
     ///     Combines the value of the items before with the value of the items
     ///     after. It must be associative.
@@ -94,7 +94,7 @@ internal static class CollectionOrderedFoldUtility
     internal static Cell<TAccumulate> OrderedFoldByIdentityImpl<TKey, TIdentity, TState, TAccumulate>(
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull =>
@@ -104,15 +104,15 @@ internal static class CollectionOrderedFoldUtility
                     transaction: transaction,
                     collection: state.Collection,
                     select: state.Select,
-                    zero: state.Zero,
+                    empty: state.Empty,
                     combine: state.Combine),
-            state: (Collection: collection, Select: select, Zero: zero, Combine: combine));
+            state: (Collection: collection, Select: select, Empty: empty, Combine: combine));
 
     private static Cell<TAccumulate> OrderedFold<TKey, TIdentity, TState, TAccumulate>(
         TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull
@@ -146,14 +146,14 @@ internal static class CollectionOrderedFoldUtility
                         change: change,
                         node: node,
                         select: select))
-            .MapImpl(node => node is null ? zero : node.Combined);
+            .MapImpl(node => node is null ? empty : node.Combined);
     }
 
     private static Cell<TAccumulate> OrderedFoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
         TransactionInternal transaction,
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TAccumulate> select,
-        TAccumulate zero,
+        TAccumulate empty,
         Func<TAccumulate, TAccumulate, TAccumulate> combine)
         where TKey : notnull
         where TIdentity : notnull
@@ -185,7 +185,7 @@ internal static class CollectionOrderedFoldUtility
                         change: change,
                         node: node,
                         select: select))
-            .MapImpl(node => node is null ? zero : node.Combined);
+            .MapImpl(node => node is null ? empty : node.Combined);
     }
 
     /// <summary>The tree after one change.</summary>

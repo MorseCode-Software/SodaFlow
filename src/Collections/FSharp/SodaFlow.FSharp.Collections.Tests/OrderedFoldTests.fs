@@ -164,12 +164,12 @@ let private checkSeed seed =
 type ``Ordered Fold Tests``() =
 
     [<Test>]
-    member _.``an ordered fold of no items is zero``() =
+    member _.``an ordered fold of no items gives the empty value``() =
         task {
             let editsStreamSink = sinkS<CollectionEdit<int, RowIdentity, RowState>>()
             let collection = create idOf [] [ editsStreamSink ]
 
-            // The zero is not an identity of the combine. The fold combines only the values of items.
+            // The empty value is not an identity of the combine. The fold combines only the values of items.
             let labelsCell = collection |> orderedFold (fun _ state -> state.Label) "-" (+)
 
             let tagsCell =

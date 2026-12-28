@@ -906,7 +906,7 @@ sequence of changes retains no more than following their `After` alone would.
 `OrderedFold` takes one associative `combine` and no inverse, so it cannot subtract an old value. It keeps an immutable
 AVL tree over the positions of the view instead, in `CollectionOrderedFoldUtility.cs`. Each node holds the value of one
 item and the combined value of its branch, left branch first. The value of the cell is the combined value of the root,
-or `zero` for an empty tree, so `zero` never meets `combine` and need not be its identity.
+or `empty` for a tree with no nodes. Thus, `combine` never gets `empty`, and `empty` need not be its identity.
 
 The tree has no keys. `KeyChangesStream` gives each insert, removal, move, and update with its position, in sequence,
 and the fold applies them in that sequence: an insert and a removal at an index, a move as a removal and an insert, an

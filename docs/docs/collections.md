@@ -495,7 +495,7 @@ of a group:
 ```csharp
 Cell<long?> largest = accounts.OrderedFold<Guid, AccountId, AccountState, long?>(
     select: static (_, state) => state.Balance,
-    zero: null,
+    empty: null,
     combine: static (a, b) => a > b ? a : b);
 ```
 
@@ -505,9 +505,9 @@ that **`combine` must be associative**: `combine(combine(a, b), c)` must equal
 nothing has to undo it. A maximum, a minimum, the first item that matches, and text in the order of
 the view all qualify.
 
-`zero` is the value of an empty view and nothing more. The fold combines only the values of items,
-so `zero` need not be an identity of `combine`: `null` above says "no accounts", and is never
-compared with a balance.
+`empty` is the value of a view with no items, and nothing more. The fold combines only the values
+of items. Thus, `empty` need not be an identity of `combine`. Above, `null` means "no accounts", and
+the fold never compares it with a balance.
 
 The value follows the view: its filter, its sort, and its window, also when a new sort order or new
 filter criteria rebuild the view. Text in the order of a short view is an example:
@@ -516,7 +516,7 @@ filter criteria rebuild the view. Text in the order of a short view is an exampl
 Cell<string> names = accounts
     .SortByDescending(static (_, state) => state.Balance)
     .Take(5)
-    .OrderedFold(select: static (identity, _) => identity.Number, zero: "", combine: static (a, b) => a + ", " + b);
+    .OrderedFold(select: static (identity, _) => identity.Number, empty: "", combine: static (a, b) => a + ", " + b);
 ```
 
 Use it for a value of a fixed size. Text or a list of every item in a large view grows with the

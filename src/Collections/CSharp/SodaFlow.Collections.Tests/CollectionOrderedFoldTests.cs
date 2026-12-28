@@ -17,25 +17,25 @@ namespace SodaFlow.Collections.Tests;
 public sealed class CollectionOrderedFoldTests
 {
     [Test]
-    public async Task AnOrderedFoldOfNoItemsIsZero()
+    public async Task AnOrderedFoldOfNoItemsGivesTheEmptyValue()
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStreamSink);
 
-        // The zero here is not an identity of the combine. The fold combines only the values of
-        // items, thus the zero is never a part of a value of items.
+        // The empty value here is not an identity of the combine. The fold combines only the values
+        // of items, thus the empty value is never a part of a value of items.
         Cell<string> namesCell =
             collection.OrderedFold(
                 select: static (_, state) => state.Name,
-                zero: "-",
+                empty: "-",
                 combine: static (a, b) => a + b);
 
         Cell<string> codesCell =
             collection.OrderedFoldByIdentity(
                 select: static identity => identity.Code,
-                zero: "-",
+                empty: "-",
                 combine: static (a, b) => a + b);
 
         await Assert.That(namesCell.Sample()).IsEqualTo("-");
@@ -71,7 +71,7 @@ public sealed class CollectionOrderedFoldTests
         Cell<int?> bestCell =
             collection.OrderedFold<int, ItemIdentity, ItemState, int?>(
                 select: static (_, state) => state.Score,
-                zero: null,
+                empty: null,
                 combine: static (a, b) => Math.Max(val1: a ?? int.MinValue, val2: b ?? int.MinValue));
 
         List<int?> values = [bestCell.Sample()];
@@ -287,7 +287,7 @@ public sealed class CollectionOrderedFoldTests
                     selects++;
                     return identity.Code;
                 },
-                zero: string.Empty,
+                empty: string.Empty,
                 combine: static (a, b) => a + b);
 
         List<string> seen = [];
@@ -615,13 +615,13 @@ public sealed class CollectionOrderedFoldTests
 
     /// <summary>The names of the items of a view, in its order.</summary>
     private static Cell<string> Names(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
-        view.OrderedFold(select: static (_, state) => state.Name, zero: string.Empty, combine: static (a, b) => a + b);
+        view.OrderedFold(select: static (_, state) => state.Name, empty: string.Empty, combine: static (a, b) => a + b);
 
     /// <summary>The codes of the identities of a view, in its order.</summary>
     private static Cell<string> Codes(ReactiveCollection<int, ItemIdentity, ItemState> view) =>
         view.OrderedFoldByIdentity(
             select: static identity => identity.Code,
-            zero: string.Empty,
+            empty: string.Empty,
             combine: static (a, b) => a + b);
 
     /// <summary>The names from the keys and the snapshot of a view, with no fold.</summary>
