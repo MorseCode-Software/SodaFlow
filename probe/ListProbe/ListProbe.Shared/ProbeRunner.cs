@@ -36,7 +36,7 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool ch
     private readonly TimeSpan limit = limit ?? DefaultLimit;
 
     private static readonly int[] TableSizes = [200, 10_000];
-    private static readonly int[] TableBursts = [1, 8, 32, 64, 128];
+    private static readonly int[] TableBursts = [1, 8, 32, 64, 128, 256, 512];
 
     public async Task<int> RunAsync(string summaryPath)
     {

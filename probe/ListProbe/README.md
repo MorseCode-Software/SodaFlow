@@ -35,8 +35,9 @@ A step passes on the left where the events are the expected ones, a copy that ap
 each event and after the step, no exception or binding error occurred, the box made at most the containers that the
 step allows, and the selection, the focus, and the typed text survived where the step expects that. On the right, a
 step passes where no error occurred: its numbers are for the comparison. Action 12 prints the table that sets the
-limit of 64: the time and the bytes of k single `Add` events against one `Reset`, for k of 1, 8, 32, 64, and 128, at
-200 and 10,000 rows, through a plain list.
+limit of 64: the time and the bytes of k single `Add` events against one `Reset`, for k of 1, 8, 32, 64, 128, 256,
+and 512, at 200 and 10,000 rows, through a plain list. Each measurement starts from a new list of the size and inserts
+the k new rows at index 0, one after the other, thus a k larger than the list fits at both sizes.
 
 Actions 1, 3, 5, and 9 also run on two controls, which use the left box with a plain `ObservableCollection` and no
 SodaFlow: `Control` gets the same `Insert`, `RemoveAt`, and `Move` that the bindable list raised for the step, and
