@@ -1,0 +1,15 @@
+diff --git a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
+index 52854f88..4accbfcd 100644
+--- a/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
++++ b/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/BindingScheduler.cs
+@@ -403,7 +403,9 @@ private void RunBatch(object? state)
+                 RunWaiting(frame: frame.Outer, failures: ref failures);
+             }
+ 
+-            if (actions.NonRefreshBehind || ((actions.WritableBehind || frame.Outer != null) && !frame.HasOwnContext))
++            // VARIANT V2: no question for a writable refresh behind another action. A context with no copies then
++            // keeps no answer of a control out of the graph in the rest of a job, as 6.1.1.
++            if (actions.NonRefreshBehind || (frame.Outer != null && !frame.HasOwnContext))
+             {
+                 frame.Asks = true;
+                 this.Ask(frame);
