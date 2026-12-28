@@ -731,7 +731,18 @@ after the change stream is the root as it is: the order by arrival at its first 
 - The change of a view can name a key as removed and added while the item stays. `DerivedCollection.MembersOf` finds the
   keys that truly have a new item.
 
-The result does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
+A fold of the groups of a collection is such a root too. `GroupFold` reads the change and moves the totals of only the
+groups that it names, so the number of groups does not matter to an edit. It keeps a count of the members of each group
+beside the store, because a total of zero does not say that a group is empty. An edit that keeps its item in its group
+does not write the counts. The counts are in the same looped cell as the store (`DerivedContent`), so a
+transaction that fails drops both. The function that gives the group runs again on the old item, to find the group to
+take the old value from. A function that gives a different answer then would leave a wrong total behind, so the fold
+throws where it can see that.
+
+The first groups come in the order of their first members. The store gives its items in no order, so the fold keeps the
+lowest arrival number of each group for that.
+
+The result of `MapStates` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
 
 ### How the chain stays incremental

@@ -417,7 +417,7 @@ ReactiveCollection<Guid, AccountId, string> labels =
 ```
 
 The result is a collection like any other. It has its own cells and streams, and `Filter`, `SortBy`, `Take`, `Map`, and
-`Fold` work on it. Each change of the source reaches it in the same transaction.
+`UnorderedFold` work on it. Each change of the source reaches it in the same transaction.
 
 It lists its items in the order in which they arrived in the source, also when the source is a sorted view. Put the sort
 after it, where it can read the new state:
@@ -470,9 +470,8 @@ Cell<double> average = parts.Map(static p => p.Count == 0 ? 0 : (double)p.Sum / 
 ```
 
 Carry `(n, Σx, Σx²)` the same way for a variance, or several unrelated totals to get them in one
-fold. Carry a map for group-by counts, where `add` increments a bucket and `subtract` decrements it,
-dropping a bucket that reaches zero — an update that moves an item between buckets falls out of
-subtracting its old contribution and adding its new one. `select: (_, state) => state.IsOpen ? 1 :
+fold. For a value for each group, such as a count for each region, use
+[`GroupBy`](#a-total-for-each-group). `select: (_, state) => state.IsOpen ? 1 :
 0` counts matching items with no `Filter` stage at all. And where `add` and `subtract` are the
 *same* function, as with exclusive or, you get an order-independent fingerprint of the states, which
 answers "are these the same?" without comparing them.
@@ -569,6 +568,48 @@ and in `Removed`, for a replacement. `NewStates` then has that key, and the fold
 removal.
 
 Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for performance.
+
+### A total for each group
+
+`GroupBy` puts each item into the group that a function gives, and `UnorderedFold` of the groups gives a collection with
+one item for each group. Its key and its identity are the group, and its state is the total:
+
+```csharp
+CollectionGroups<string, Guid, AccountId, AccountState> byBranch =
+    accounts.GroupBy(static (_, state) => state.Branch);
+
+ReactiveCollection<string, string, long> branchTotals = byBranch
+    .UnorderedFold(
+        select: static (_, state) => state.Balance,
+        zero: 0L,
+        add: static (a, b) => a + b,
+        subtract: static (a, b) => a - b)
+    .SortByDescending(static (_, total) => total);
+
+Cell<Maybe<long>> northTotal = branchTotals.StateCell("North");
+```
+
+The result is a collection like any other, so it can be sorted, filtered, paged, and mapped to rows.
+
+- A group is there while it has at least one member, also when its total is zero. When the last member leaves, the group
+  leaves, and its `StateCell` has no value until a member comes back.
+- An edit that moves an item to another group changes both groups in one change.
+- The groups are in the order in which each one got its first member. A group that left and comes back goes to the end.
+- The function must give the same group for the same item each time. If it reads something else that changes, an edit can
+  throw an `InvalidOperationException` that says so.
+
+An overload takes an equality comparer for the groups. With one that ignores case, `"north"` and `"North"` are one group,
+and it keeps the spelling of its first member while it has one.
+
+In F#, the functions are `groupBy`, `groupByWith` for the comparer, and `unorderedFoldGroups`:
+
+```fsharp
+let branchTotals =
+    accounts
+    |> groupBy (fun _ state -> state.Branch)
+    |> unorderedFoldGroups (fun _ state -> state.Balance) 0L (+) (-)
+    |> sortByDescending (fun _ total -> total)
+```
 
 ## Simultaneous edits
 
