@@ -25,7 +25,7 @@ public static class Program
         {
             try
             {
-                exitCode = await new ProbeRunner(host, limit).RunAsync(summaryPath);
+                exitCode = await new ProbeRunner(host, limit, ProbeRunner.ChecksFocusFrom(args)).RunAsync(summaryPath);
             }
             catch (Exception e)
             {

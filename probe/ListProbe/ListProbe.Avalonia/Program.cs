@@ -21,11 +21,14 @@ public static class Program
 
     internal static TimeSpan Limit { get; private set; } = ProbeRunner.DefaultLimit;
 
+    internal static bool ChecksFocus { get; private set; } = true;
+
     [STAThread]
     public static int Main(string[] args)
     {
         Headless = args.Contains("--headless");
         Limit = ProbeRunner.LimitFrom(args);
+        ChecksFocus = ProbeRunner.ChecksFocusFrom(args);
         SummaryPath = Path.GetFullPath(
             ProbeRunner.PathFrom(args) ?? (Headless ? "listprobe-avalonia-headless.txt" : "listprobe-avalonia.txt"));
         AppBuilder builder = AppBuilder.Configure<ProbeApplication>();
@@ -55,7 +58,7 @@ public static class Program
 
                     try
                     {
-                        exitCode = await new ProbeRunner(host, Limit).RunAsync(SummaryPath);
+                        exitCode = await new ProbeRunner(host, Limit, ChecksFocus).RunAsync(SummaryPath);
                     }
                     catch (Exception e)
                     {

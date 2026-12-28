@@ -21,7 +21,7 @@ namespace ListProbe;
 ///     text stayed where the step expects that. On the right, the old binding, a
 ///     step passes where no error occurred. Its numbers are for the comparison.
 /// </remarks>
-public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
+public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null, bool checksFocus = true)
 {
     /// <summary>
     ///     The longest run before the watchdog writes the summary and exits with 3. A
@@ -89,6 +89,11 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
         JobMeter meter = new(context);
         BindableFactory factory = new(new SynchronizationContextBindingScheduler(meter));
         report.Line($"ListProbe on {host.Name}, {host.RowsOnScreen} rows on screen, bytes per thread: {Allocation.IsPerThread}");
+        report.Groups =
+            "Check groups: events, mirror, containers, and selection run; the scroll offset is recorded; focus and typed "
+            + (checksFocus ? "text run" : "text do not run (--no-focus)");
+
+        report.Line(report.Groups);
 
         foreach (ProbeAction action in ProbeActions.All)
         {
@@ -165,14 +170,19 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
                 context.Selected = items[firstIndex + 5];
                 host.Select(side, context.Selected);
                 await host.IdleAsync();
-                context.Typed = items[firstIndex + 10];
-
-                if (!host.TypeInto(side, context.Typed, typed))
+                // A locked desktop gives no window the focus, thus --no-focus leaves out the text box, the
+                // typing, and the checks of the two.
+                if (checksFocus)
                 {
-                    context.Notes.Add("could not type");
-                }
+                    context.Typed = items[firstIndex + 10];
 
-                await host.IdleAsync();
+                    if (!host.TypeInto(side, context.Typed, typed))
+                    {
+                        context.Notes.Add("could not type");
+                    }
+
+                    await host.IdleAsync();
+                }
             }
 
             // The copy follows the bindable list on each side that has one. On a control, the copy comes before
@@ -208,7 +218,8 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
                 + $"reused {Math.Max(0, prepared - made)}; jobs {meter.Jobs}, {meter.Bytes} B, "
                 + $"{meter.Time.TotalMilliseconds:0.000} ms (longest {meter.LongestJob.TotalMilliseconds:0.000} ms); "
                 + $"until idle {windowBytes} B, {stopwatch.Elapsed.TotalMilliseconds:0.0} ms; selection "
-                + $"{Kept(selectionKept)}, focus {Kept(focusKept)}, text {Kept(textKept)}; offset {offsetBefore:0.#} -> "
+                + $"{Kept(selectionKept)}, {(checksFocus ? $"focus {Kept(focusKept)}, text {Kept(textKept)}" : "focus not checked")}; "
+                + $"offset {offsetBefore:0.#} -> "
                 + $"{host.ScrollOffset(side):0.#}, first row {firstBefore} -> {host.FirstVisibleItem(side)}"
                 + (context.Notes.Count == 0 ? string.Empty : "; " + string.Join("; ", context.Notes));
 
@@ -227,8 +238,8 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
                     ?? (made > step.MostMade ? $"made {made} containers, more than {step.MostMade}" : null)
                     ?? (step.MostPrepared >= 0 && prepared > step.MostPrepared ? $"prepared {prepared} containers" : null)
                     ?? (step.KeepsSelection && !selectionKept ? "the selection was lost" : null)
-                    ?? (step.KeepsFocus && !focusKept ? "the focus was lost" : null)
-                    ?? (step.KeepsText && !textKept ? "the typed text was lost" : null);
+                    ?? (checksFocus && step.KeepsFocus && !focusKept ? "the focus was lost" : null)
+                    ?? (checksFocus && step.KeepsText && !textKept ? "the typed text was lost" : null);
             }
 
             if (control != null)
@@ -315,6 +326,9 @@ public sealed class ProbeRunner(IProbeHost host, TimeSpan? limit = null)
 
         return DefaultLimit;
     }
+
+    /// <summary>False with --no-focus: the probe types nothing and checks no focus and no typed text.</summary>
+    public static bool ChecksFocusFrom(IEnumerable<string> args) => !args.Contains("--no-focus");
 
     /// <summary>The first argument that is not an option: the path of the summary, or null.</summary>
     public static string? PathFrom(IEnumerable<string> args) =>

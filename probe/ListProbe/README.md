@@ -57,6 +57,29 @@ took 11 seconds in a Linux container).
 | 2 | The run threw an exception outside a step (the console shows it). |
 | 3 | The watchdog stopped a run that did not finish in time. |
 
+### A locked screen: --no-focus
+
+The checks run in two groups. The first group needs no desktop: the events of the left list, the copy that the events
+give, the containers made and reused, the selection, and the jobs and their bytes and times. The scroll offset and the
+first row on screen are recorded in each line, and are not a pass criterion. The second group is the focus: the probe
+focuses the text box of a row, types text with no commit, and checks after each step that the focus and the text
+survived. A locked or disconnected desktop gives no window the keyboard focus, thus that group fails there.
+
+`--no-focus` leaves the second group out. The probe then focuses nothing and types nothing, each step line says
+`focus not checked`, and the first group runs as before. The selection stays in the first group: the probe sets
+`SelectedItem` from code, and WPF and Avalonia select an item and keep it with no active window and no keyboard focus.
+The first lines of the console and of the summary say which groups ran, for example:
+
+```
+Check groups: events, mirror, containers, and selection run; the scroll offset is recorded; focus and typed text do not run (--no-focus)
+```
+
+For a run at night on a locked desktop:
+
+```powershell
+.\ListProbe.Wpf\bin\Release\net10.0-windows\ListProbe.Wpf.exe --no-focus listprobe-wpf-net10.txt; "exit $LASTEXITCODE"
+```
+
 ### What a failure prints
 
 A step that fails prints one line, with the reason before the bar and the numbers after it:
@@ -71,8 +94,8 @@ run is `passed N, failed M; summary in <path>`, or `TIMEOUT after N min`.
 
 ### The desktop
 
-The focus and typed-text checks need an interactive, unlocked desktop, with the probe window in front for the whole
-run. Do not lock the screen, use the machine, or run it in a service or a disconnected remote session: the focus then
+Without `--no-focus`, the focus and typed-text checks need an interactive, unlocked desktop, with the probe window in
+front for the whole run. Do not lock the screen, use the machine, or run it in a service or a disconnected remote session: the focus then
 moves away, and the focus checks fail. The headless Avalonia head needs no desktop.
 
 ## Build and run on Windows

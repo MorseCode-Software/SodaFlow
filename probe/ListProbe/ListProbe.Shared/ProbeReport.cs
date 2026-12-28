@@ -17,6 +17,9 @@ public sealed class ProbeReport
 
     public List<string> Failures { get; } = [];
 
+    /// <summary>The line that says which check groups run. The summary gives it after the counts.</summary>
+    public string? Groups { get; set; }
+
     public void Line(string line)
     {
         lock (this.text)
@@ -51,6 +54,11 @@ public sealed class ProbeReport
         summary.AppendLine($"ListProbe {head}");
         summary.AppendLine(DateTime.UtcNow.ToString("u", CultureInfo.InvariantCulture));
         summary.AppendLine($"passed {this.Passed}, failed {this.Failed}");
+
+        if (this.Groups != null)
+        {
+            summary.AppendLine(this.Groups);
+        }
 
         foreach (string failure in this.Failures)
         {
