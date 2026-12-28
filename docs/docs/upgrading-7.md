@@ -101,8 +101,10 @@ each argument that 6.0 renamed. It also puts in `IsRunningCell`, `ItemsCell`, `T
 | `CreateTwoWay` with a `CellSink<T>`, in C# and F# | `sink` | `cellSink` |
 
 SodaFlow 6.2.0 has `IsRunningCell` and `ItemsCell` beside the old names, and it warns at each use
-of `IsRunning` and `Items`. Move to the new names there, and 7.0 needs no change for them. A type of
-your own that implements `ITimerSystem<T>` renames its `Time` property to `TimeBehavior`.
+of `IsRunning` and `Items`. Move to the new names there, and 7.0 needs no change for them.
+`IsRunningCell` updates only when its value changes, where `IsRunning` updates at each change of the
+queue, so a handler of it can run less often. A type of your own that implements `ITimerSystem<T>`
+renames its `Time` property to `TimeBehavior`.
 
 ## Changes that compile and behave differently
 
