@@ -20,7 +20,7 @@ internal static class CollectionInternals
     ///     <see cref="IReadOnlyDictionary{TKey,TValue}.TryGetValue" /> gives the
     ///     default value as its output when it answers false, and an
     ///     <see langword="out" /> parameter of a type with no constraint can give no
-    ///     more. net6.0 declares that, and net472 and netstandard2.0 declare nothing,
+    ///     more. net8.0 declares that, and net472 and netstandard2.0 declare nothing,
     ///     which causes the warning.
     /// </remarks>
     internal static bool TryGet<TKey, TValue>(

@@ -557,11 +557,10 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     </para>
     ///     <para>
     ///         Each other value type asks its default Equals. That is a value type
-    ///         that holds references, and each value type on .NET Framework and .NET
-    ///         Standard. A test that is never equal makes each cell of the key fire
-    ///         when the key only shifts in a window. Thus, this code does not use
-    ///         one. A cell can then keep an old value when Equals does not see the
-    ///         change.
+    ///         that holds references, and each value type on .NET Framework. A test
+    ///         that is never equal makes each cell of the key fire when the key only
+    ///         shifts in a window. Thus, this code does not use one. A cell can then
+    ///         keep an old value when Equals does not see the change.
     ///     </para>
     ///     <para>
     ///         The two parts come by reference, from the out parameters of the two
@@ -570,12 +569,12 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     </para>
     /// </remarks>
     // ReSharper disable NullableWarningSuppressionIsUsed - A value type is not null, and .NET Framework has no AllowNull on Equals.
-#if NET
+#if !NETFRAMEWORK
     private static bool IsSamePart<T>(ref T? before, ref T? after) =>
         typeof(T).IsValueType
             ? SameInstanceComparer<T>.ComparesBytes
                 ? SameInstanceComparer<T>.HaveSameValue(x: ref before, y: ref after)
-                : EqualityComparer<T>.Default.Equals(x: before, y: after)
+                : EqualityComparer<T>.Default.Equals(x: before!, y: after!)
             : ReferenceEquals(objA: before, objB: after);
 #else
     private static bool IsSamePart<T>(ref T? before, ref T? after) =>
