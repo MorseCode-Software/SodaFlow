@@ -63,6 +63,7 @@
         <Compile Include="AsyncStrategyTestingTests.cs"/>
         <Compile Include="AsyncTrackedQueueTests.cs"/>
         <Compile Include="MapAsyncCancellationTests.cs"/>
+        <Compile Include="MapAsyncEndLineTests.cs"/>
         <Compile Include="MapAsyncFailedEndTests.cs"/>
         <Compile Include="MapAsyncImplTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
