@@ -18,7 +18,8 @@ namespace SodaFlow.Collections.Tests;
 // ReSharper disable once InheritdocConsiderUsage - The summary says what the model does, which IDisposable does not.
 internal sealed class DerivedCollectionModel : IDisposable
 {
-    private static readonly IReadOnlyList<string> Names = ["a", "b", "c", "d"];
+    /// <summary>The names of the states.</summary>
+    internal static readonly IReadOnlyList<string> Names = ["a", "b", "c", "d"];
 
     private const int FailingScore = 77;
 
@@ -65,6 +66,9 @@ internal sealed class DerivedCollectionModel : IDisposable
         ];
     }
 
+    /// <summary>More sends for each transaction, such as an edit of a second collection.</summary>
+    internal List<Action<Random>> MoreSends { get; } = [];
+
     /// <summary>The root, a filter, a sort, a window of a sort, and a page of a filter.</summary>
     internal IReadOnlyList<ReactiveCollection<int, ItemIdentity, ItemState>> Sources { get; }
 
@@ -96,14 +100,31 @@ internal sealed class DerivedCollectionModel : IDisposable
     ///     middle, after an edit in that transaction. The action runs after that
     ///     transaction.
     /// </param>
-    internal static int Run(int seeds, Func<DerivedCollectionModel, Action> build)
+    internal static int Run(int seeds, Func<DerivedCollectionModel, Action> build) =>
+        Run(
+            seeds: seeds,
+            prepare: static _ => 0,
+            build: (model, _) => build(model));
+
+    /// <summary>The same, with values that a test makes one time for each seed.</summary>
+    /// <param name="seeds">The number of seeds.</param>
+    /// <param name="prepare">
+    ///     Makes those values, such as a second collection. It can add to
+    ///     <see cref="MoreSends" />.
+    /// </param>
+    /// <param name="build">Makes the collections under test, as above.</param>
+    internal static int Run<TPrepared>(
+        int seeds,
+        Func<DerivedCollectionModel, TPrepared> prepare,
+        Func<DerivedCollectionModel, TPrepared, Action> build)
     {
         int failures = 0;
 
         for (int seed = 0; seed < seeds; seed++)
         {
             using DerivedCollectionModel model = new(seed);
-            failures += model.Run(build);
+            TPrepared prepared = prepare(model);
+            failures += model.Run(m => build(arg1: m, arg2: prepared));
         }
 
         return failures;
@@ -400,6 +421,8 @@ internal sealed class DerivedCollectionModel : IDisposable
         {
             this.editsStreamSink.Send(this.NewEdit(fails));
         }
+
+        this.MoreSends.ForEach(send => send(this.random));
 
         if (this.random.Next(10) == 0)
         {

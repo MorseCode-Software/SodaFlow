@@ -56,6 +56,7 @@
         <Compile Include="DefaultOrderComparer.cs"/>
         <Compile Include="DerivedCollection.cs"/>
         <Compile Include="GroupFold.cs"/>
+        <Compile Include="GroupIndex.cs"/>
         <Compile Include="MapStatesUtility.cs"/>
         <Compile Include="Item.cs"/>
         <Compile Include="KeyOrder.cs"/>

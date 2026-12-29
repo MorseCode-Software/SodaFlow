@@ -315,7 +315,9 @@ internal static class OperatorTable
             // The methods of those names on a collection get this rule also.
             "FilterByIdentity",
             // The groups of a collection. They keep the collection and the function, and each of their
-            // operators samples the collection lazily.
+            // operators samples the collection lazily. A cell that gives the group of a view makes the
+            // view pending.
+            "Group",
             "GroupBy",
             "Slice",
             "SortBy",

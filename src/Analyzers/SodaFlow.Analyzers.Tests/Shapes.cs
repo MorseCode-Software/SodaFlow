@@ -65630,6 +65630,14 @@ public static class Shapes
     public static Cell<int> G103FoldOfTheGroupsSelectReturnsALinkedCell() =>
         Cell.Loop<int>().WithoutCaptures(l => Items().GroupBy((_, _) => 1).UnorderedFold(select: (_, state) => l.Map(v => v + state), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC());
 
+    // S15913. G103. The cell that gives the group of a view is the placeholder. A read of the view in the block then reads the placeholder.
+    public static Cell<int> G103GroupOfAPendingCellRead() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().GroupBy((_, state) => state).Group(l.Map(Maybe.Some)).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15914. G103. A control. The view keeps the pending cell, and nothing reads the view before the loop closes.
+    public static Cell<int> G103GroupOfAPendingCellSnapshot() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().GroupBy((_, state) => state).Group(l.Map(Maybe.Some)).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

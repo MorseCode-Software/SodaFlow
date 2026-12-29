@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -71,6 +72,33 @@ public sealed class NullArgumentTests
                     Array.CreateInstance(elementType: item, length: 0),
                     Array.CreateInstance(elementType: edit, length: 0)
                 ]);
+        }
+
+        if (definition == typeof(CollectionGroups<,,,>))
+        {
+            // The groups of an empty collection. The function of the groups never runs.
+            Type group = arguments[0];
+            Type identity = arguments[2];
+            Type state = arguments[3];
+            Type groupSelector = typeof(Func<,,>).MakeGenericType(identity, state, group);
+
+            MethodInfo groupBy =
+                typeof(CollectionGroupExtensionMethods).GetMethods()
+                    .Single(static method => method.Name == "GroupBy" && method.GetParameters().Length == 2);
+
+            return groupBy.MakeGenericMethod(arguments[1], identity, state, group)
+                .Invoke(
+                    obj: null,
+                    parameters:
+                    [
+                        Value(typeof(ReactiveCollection<,,>).MakeGenericType(arguments[1], identity, state)),
+                        Expression.Lambda(
+                                delegateType: groupSelector,
+                                body: Expression.Default(group),
+                                Expression.Parameter(identity),
+                                Expression.Parameter(state))
+                            .Compile()
+                    ]);
         }
 
         return definition == typeof(KeyOrder<,,>) ? type.GetMethod("ByArrival")?.Invoke(obj: null, parameters: []) : null;

@@ -611,6 +611,30 @@ let branchTotals =
     |> sortByDescending (fun _ total -> total)
 ```
 
+### The members of one group
+
+`Group` of the same groups gives the members of one group as a view, in the order of the collection. With a cell of the
+group, the view follows a selection, such as a master list of branches with the accounts of the selected one:
+
+```csharp
+CellSink<Maybe<string>> selectedBranch = Cell.CreateSink(Maybe<string>.None);
+
+ReactiveCollection<Guid, AccountId, AccountState> branchAccounts = byBranch
+    .Group(selectedBranch)
+    .SortByDescending(static (_, state) => state.Balance);
+
+ReactiveCollection<Guid, AccountId, AccountState> north = byBranch.Group("North");
+```
+
+- The view is empty while the cell has no value, and while the group has no member. It fills when a member comes.
+- An edit that moves an item to another group takes it out of the one view and puts it into the other in the same
+  transaction.
+- A different group in the cell resets the view. The same group again does nothing.
+
+A `Filter` with the selection as its criteria gives the same view. For performance, use the `Filter` for one selection
+that changes now and then, and `Group` for a selection that changes often or for the members of many groups at the same
+time. In F#, the functions are `group` and `groupC`.
+
 ## Simultaneous edits
 
 Edits arriving from different input streams in the same transaction merge into one change

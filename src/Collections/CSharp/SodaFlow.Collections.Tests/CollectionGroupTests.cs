@@ -250,6 +250,150 @@ public sealed class CollectionGroupTests
         await Assert.That(e?.Message).Contains("gave null");
     }
 
+    // Each source has a view of each group, and a view of the group of a cell. A sort, a filter, and a window below each view
+    // read its operations.
+    [Test]
+    public async Task EachViewOfAGroupFollowsAModelOfItsSource()
+    {
+        int failures =
+            DerivedCollectionModel.Run(
+                seeds: 25,
+                prepare: static model =>
+                {
+                    CellSink<Maybe<string>> selectedCellSink = Cell.CreateSink(Maybe.Some(DerivedCollectionModel.Names[1]));
+
+                    model.MoreSends.Add(random =>
+                    {
+                        if (random.Next(5) == 0)
+                        {
+                            int index = random.Next(DerivedCollectionModel.Names.Count + 1);
+
+                            selectedCellSink.Send(
+                                index < DerivedCollectionModel.Names.Count
+                                    ? Maybe.Some(DerivedCollectionModel.Names[index])
+                                    : Maybe<string>.None);
+                        }
+                    });
+
+                    return selectedCellSink;
+                },
+                build: static (model, selectedCellSink) =>
+                {
+                    List<Action> watches =
+                    [
+                        .. model.Sources.SelectMany(source =>
+                        {
+                            CollectionGroups<string, int, ItemIdentity, ItemState> groups = source.GroupBy(NameOf);
+
+                            return DerivedCollectionModel.Names
+                                .Select(name =>
+                                    WatchMembers(
+                                        model: model,
+                                        source: source,
+                                        view: groups.Group(name),
+                                        contains: state => state.Name == name))
+                                .Append(
+                                    WatchMembers(
+                                        model: model,
+                                        source: source,
+                                        view: groups.Group(selectedCellSink),
+                                        contains: state =>
+                                            selectedCellSink.Sample()
+                                                .Match(onSome: name => state.Name == name, onNone: static () => false)));
+                        })
+                    ];
+
+                    return () => watches.ForEach(static watch => watch());
+                });
+
+        await Assert.That(failures).IsGreaterThan(25);
+    }
+
+    [Test]
+    public async Task AViewOfAGroupWithNoMemberFillsLater()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> members =
+            Create(editsStreamSink).GroupBy(static (_, state) => state.Name).Group("af");
+
+        List<int> counts = [];
+        using IListener listener = members.KeysCell.Listen(keys => counts.Add(keys.Count));
+
+        editsStreamSink.Send(TestUtil.Rename(key: 3, name: "af"));
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 9));
+        editsStreamSink.Send(TestUtil.Rename(key: 3, name: "us"));
+
+        await Assert.That(string.Join(separator: ",", values: counts)).IsEqualTo("0,1,0");
+    }
+
+    [Test]
+    public async Task AViewOfAGroupGetsNoChangeOfADifferentGroupAndNoSecondValueForTheSameGroup()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        CellSink<Maybe<string>> selectedCellSink = Cell.CreateSink(Maybe.Some("us"));
+
+        CollectionGroups<string, int, ItemIdentity, ItemState> groups =
+            Create(editsStreamSink).GroupBy(static (_, state) => state.Name);
+
+        int fixedChanges = 0;
+        int selectedChanges = 0;
+        using IListener fixedListener = groups.Group("us").KeyChangesStream.Listen(_ => fixedChanges++);
+        using IListener selectedListener = groups.Group(selectedCellSink).KeyChangesStream.Listen(_ => selectedChanges++);
+
+        editsStreamSink.Send(TestUtil.Score(key: 1, score: 9));
+        selectedCellSink.Send(Maybe.Some("us"));
+        await Assert.That(fixedChanges).IsEqualTo(0);
+        await Assert.That(selectedChanges).IsEqualTo(0);
+
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 9));
+        selectedCellSink.Send(Maybe.Some("eu"));
+        await Assert.That(fixedChanges).IsEqualTo(1);
+        await Assert.That(selectedChanges).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task WithAComparerAViewHasTheMembersOfEachSpelling()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> members =
+            Create(editsStreamSink)
+                .GroupBy(groupSelector: static (_, state) => state.Name, groupEqualityComparer: StringComparer.OrdinalIgnoreCase)
+                .Group("US");
+
+        using IListener listener = members.KeysCell.Listen(static _ => { });
+        editsStreamSink.Send(TestUtil.Rename(key: 1, name: "Us"));
+
+        await Assert.That(string.Join(separator: ",", values: members.KeysCell.Sample())).IsEqualTo("5,1,3");
+    }
+
+    [Test]
+    public async Task AFunctionThatGivesADifferentGroupForTheSameItemFailsTheTransactionOfAView()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        string suffix = string.Empty;
+
+        ReactiveCollection<int, ItemIdentity, ItemState> members =
+            // ReSharper disable once AccessToModifiedClosure - The change of the suffix gives one item a second answer.
+            Create(editsStreamSink).GroupBy((_, state) => state.Name + suffix).Group("us");
+
+        using IListener listener = members.KeysCell.Listen(static _ => { });
+        suffix = " 2";
+
+        InvalidOperationException? e =
+            await Assert.That(() => editsStreamSink.Send(TestUtil.Remove(5))).Throws<InvalidOperationException>();
+
+        await Assert.That(e?.Message).Contains("two different groups for one item");
+        await Assert.That(string.Join(separator: ",", values: members.KeysCell.Sample())).IsEqualTo("5,3");
+    }
+
     // 5 and 3 are in us, and 1 is in eu.
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
@@ -278,6 +422,13 @@ public sealed class CollectionGroupTests
                 add: static (a, b) => (Total: a.Total + b.Total, Count: a.Count + b.Count),
                 subtract: static (a, b) => (Total: a.Total - b.Total, Count: a.Count - b.Count));
 
+    private static string NameOf(ItemIdentity identity, ItemState state)
+    {
+        DerivedCollectionModel.CheckItem(state);
+
+        return state.Name;
+    }
+
     private static string Text(ReactiveCollection<string, string, int> totals) =>
         string.Join(
             separator: ", ",
@@ -292,4 +443,29 @@ public sealed class CollectionGroupTests
                 zero: 0,
                 add: static (a, b) => a + b,
                 subtract: static (a, b) => a - b);
+
+    // Gives an action that watches a view of a group, and a window over it.
+    private static Action WatchMembers(
+        DerivedCollectionModel model,
+        ReactiveCollection<int, ItemIdentity, ItemState> source,
+        ReactiveCollection<int, ItemIdentity, ItemState> view,
+        Func<ItemState, bool> contains)
+    {
+        ReactiveCollection<int, ItemIdentity, ItemState> window =
+            view.SortByKey().Filter(static (_, state) => state.Score % 2 == 0).Take(2);
+
+        return () =>
+        {
+            model.Watch(name: "a group", collection: view, expected: Members);
+
+            model.Watch(
+                name: "a window of a group",
+                collection: window,
+                expected: () =>
+                    Members().OrderBy(static item => item.Key).Where(static item => item.State.Score % 2 == 0).Take(2));
+        };
+
+        IEnumerable<(int Key, ItemIdentity Identity, ItemState State)> Members() =>
+            DerivedCollectionModel.ItemsOf(source).Where(item => contains(item.State));
+    }
 }

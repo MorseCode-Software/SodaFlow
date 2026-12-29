@@ -34,6 +34,9 @@ public sealed class CollectionGroups<TGroup, TKey, TIdentity, TState>
     private readonly ReactiveCollection<TKey, TIdentity, TState> collection;
     private readonly GroupSelector<TGroup, TIdentity, TState> groupSelector;
 
+    // The transaction of the first view of a group makes it. A fold of the groups does not need it.
+    private GroupIndex<TGroup, TKey, TIdentity, TState>? index;
+
     internal CollectionGroups(
         ReactiveCollection<TKey, TIdentity, TState> collection,
         Func<TIdentity, TState, TGroup> groupSelector,
@@ -44,6 +47,39 @@ public sealed class CollectionGroups<TGroup, TKey, TIdentity, TState>
         this.groupSelector =
             new GroupSelector<TGroup, TIdentity, TState>(select: groupSelector, equalityComparer: groupEqualityComparer);
     }
+
+    /// <summary>The number of groups that have a view in the router. Tests read it.</summary>
+    internal int RoutedGroupCount => this.index?.RoutedGroupCount ?? 0;
+
+    /// <summary>
+    ///     The members of one group, as a view in the order of the collection.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <returns>
+    ///     The view. It is empty while the group has no member, and it gets the
+    ///     members that come to the group later.
+    /// </returns>
+    /// <remarks>
+    ///     This is a view, as a <c>Filter</c> of the collection is. An edit can move an
+    ///     item to a different group. The item then leaves the view of the one group and
+    ///     enters the view of the other in the transaction of the edit.
+    /// </remarks>
+    public ReactiveCollection<TKey, TIdentity, TState> Group(TGroup group) =>
+        TransactionInternal.Apply(
+            code: static (transaction, _, state) =>
+                state.Self.Index(transaction).View(transaction: transaction, group: state.Group),
+            state: (Self: this, Group: group));
+
+    /// <summary>
+    ///     The members of the group that a cell gives, or no item while the cell gives
+    ///     nothing. Each language wrapper gives this with its own optional type.
+    /// </summary>
+    /// <param name="groupCell">The group of the view.</param>
+    internal ReactiveCollection<TKey, TIdentity, TState> GroupImpl(Cell<MaybeInternal<TGroup>> groupCell) =>
+        TransactionInternal.Apply(
+            code: static (transaction, _, state) =>
+                state.Self.Index(transaction).View(transaction: transaction, groupCell: state.GroupCell),
+            state: (Self: this, GroupCell: groupCell));
 
     /// <summary>
     ///     A collection with one item for each group that has a member. The key of the
@@ -106,6 +142,14 @@ public sealed class CollectionGroups<TGroup, TKey, TIdentity, TState>
                 subtract: subtract)
             .Create(this.collection);
     }
+
+    // The caller holds the transaction lock, thus one index serves all the views.
+    private GroupIndex<TGroup, TKey, TIdentity, TState> Index(TransactionInternal transaction) =>
+        this.index ??=
+            new GroupIndex<TGroup, TKey, TIdentity, TState>(
+                transaction: transaction,
+                collection: this.collection,
+                groupSelector: this.groupSelector);
 }
 
 /// <summary>The function that gives the group of an item, and the comparer of the groups.</summary>
