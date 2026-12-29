@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+// ReSharper disable once RedundantUsingDirective - .NET 11 has a Max for a span, and the other targets take Max from LINQ.
 using System.Linq;
 using System.Threading.Tasks;
 using TUnit.Assertions;
