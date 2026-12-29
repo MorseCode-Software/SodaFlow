@@ -1,8 +1,9 @@
 3.2.0
 
-Requires SodaFlow.Collections.Core 3.2.0 or later and SodaFlow.FSharp 6.x, which ship in the same release. orderedFold,
-orderedFoldByIdentity, countCell, the set edits, createMultipleSelection, and selected call members that
-SodaFlow.Collections.Core 3.2.0 adds.
+Requires SodaFlow.Collections.Core 3.2.0 or later and SodaFlow.FSharp 6.2.0 or later, which ship in the same release.
+orderedFold, orderedFoldByIdentity, countCell, the set edits, createMultipleSelection, and selected call members that
+SodaFlow.Collections.Core 3.2.0 adds. createSingleSelection and createSingleSelectionWith give the SingleSelection of
+SodaFlow.FSharp 6.2.0.
 
 Added: unorderedFold and unorderedFoldByIdentity. They are the new names of fold and foldByIdentity, and give the same
 cells. (#519)
@@ -17,6 +18,9 @@ setAllEditWith, fromSetsWith, and fromSnapshotsWith. (#570)
 
 Added: createMultipleSelection and selected do the same as CreateMultipleSelection and Selected of SodaFlow.Collections.
 (#641)
+
+Added: createSingleSelection and createSingleSelectionWith do the same as CreateSingleSelection of SodaFlow.Collections.
+(#643)
 
 Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
 SodaFlow.Collections.Core. (#571)

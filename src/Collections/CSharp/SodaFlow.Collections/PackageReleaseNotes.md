@@ -1,8 +1,8 @@
 3.2.0
 
-Requires SodaFlow.Collections.Core 3.2.0 or later, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same
-release. OrderedFold, OrderedFoldByIdentity, CountCell, and CreateMultipleSelection call members that
-SodaFlow.Collections.Core 3.2.0 adds.
+Requires SodaFlow.Collections.Core 3.2.0 or later, SodaFlow 6.2.0 or later, and SodaFlow.Functional 4.x, which ship in
+the same release. OrderedFold, OrderedFoldByIdentity, CountCell, and CreateMultipleSelection call members that
+SodaFlow.Collections.Core 3.2.0 adds. CreateSingleSelection gives the SingleSelection of SodaFlow 6.2.0.
 
 Added: UnorderedFold and UnorderedFoldByIdentity. They are the new names of Fold and FoldByIdentity, and give the same
 cells. The new names say that these folds do not follow the order of a view. (#519)
@@ -16,6 +16,9 @@ Added: CountCell(), a cell of the number of items that fires only when the numbe
 Added: CreateMultipleSelection makes a selection of several items of a collection by their keys, such as the selected
 rows of a grid. An item that leaves the collection leaves the selection in the same transaction. IsSelectedCell gives a
 cell for one key, and Selected gives the selected items as a view, for example for a total of the selected rows. (#641)
+
+Added: CreateSingleSelection makes a selection of one item of a collection or of a view by its key. When the item
+leaves, the selection becomes empty, or a callback gives the key to select, for example the next row. (#643)
 
 Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
 SodaFlow.Collections.Core. (#571)
