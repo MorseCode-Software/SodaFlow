@@ -330,6 +330,22 @@ internal static class OperatorTable
             "SortByKey",
             "SortByKeyDescending",
             "Take",
+            // A selection in a collection, its cells, and the view of the selected items. A selection is
+            // pending when its collection is, because it samples the keys lazily for its first value. A
+            // linked stream of requests links it. It enumerates its first keys in the call.
+            "CreateMultipleSelection",
+            "IsSelectedCell",
+            "Selected",
+            "SelectedCell",
+            // The requests of a selection, and a range of keys. Each is data, as an edit is.
+            "Between",
+            "Clear",
+            "Deselect",
+            "Replace",
+            "Select",
+            "SelectAll",
+            "Then",
+            "Toggle",
             // A bindable is pending when its cell is. A read of its value is a read of the cell.
             "CreateOneWay",
             "CreateTwoWay",
