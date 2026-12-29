@@ -191,7 +191,7 @@ public sealed class MapEvictionTests
         _ = mapped.Items.Sample();
         editsStreamSink.Send(TestUtil.Remove(2, 3));
 
-        await Assert.That(received.OrderBy(static row => row))
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 2", "row 3"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(1);
@@ -232,7 +232,7 @@ public sealed class MapEvictionTests
         await Assert.That(mapped.Items.Sample())
             .IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(released.OrderBy(static row => row))
+        await Assert.That(released.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 2", "row 3"], ordering: CollectionOrdering.Matching);
     }
 
@@ -276,7 +276,7 @@ public sealed class MapEvictionTests
         editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 9, name: "nine", score: 90)));
         mapped.Dispose();
 
-        await Assert.That(releasedByTheFirst.OrderBy(static row => row))
+        await Assert.That(releasedByTheFirst.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2", "row 3", "row 4"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(itemsAfterTheFirst).IsEmpty();
@@ -307,9 +307,51 @@ public sealed class MapEvictionTests
         using IListener disposerListener = triggerStreamSink.Listen(_ => mapped.Dispose());
         triggerStreamSink.Send(1);
 
-        await Assert.That(received.OrderBy(static row => row))
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(mapped.Items.Sample()).IsEmpty();
+    }
+
+    // A disposal in the function of a lift runs in the drain, where a send throws. Thus, the
+    // release goes in a posted action, as in a listener. Before, the release sent in the drain,
+    // and the transaction failed after its last actions.
+    [Test]
+    public async Task ADisposalInTheFunctionOfALiftRunsCallbacksThatCanSend()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        CellSink<int> triggerCellSink = Cell.CreateSink(0);
+        StreamSink<string> releasedStreamSink = Stream.CreateSink<string>();
+        List<string> received = [];
+        using IListener listener = releasedStreamSink.Listen(received.Add);
+
+        MappedItems<string> mapped =
+            Create(editsStream: editsStreamSink, count: 2)
+                .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
+
+        _ = mapped.Items.Sample();
+
+        Cell<int> disposerCell = triggerCellSink.Lift(
+            cell2: Cell.Constant(0),
+            f: (trigger, _) =>
+            {
+                if (trigger == 1)
+                {
+                    mapped.Dispose();
+                }
+
+                return trigger;
+            });
+
+        using IListener disposerListener = disposerCell.Listen(static _ => { });
+        triggerCellSink.Send(1);
+
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
+            .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(mapped.Items.Sample()).IsEmpty();
+        await Assert.That(triggerCellSink.Sample()).IsEqualTo(1);
     }
 }
