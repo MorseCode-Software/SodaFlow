@@ -324,15 +324,14 @@ internal static partial class BehaviorExtensionMethodsInternal
 
         // A later link of the transaction threw, and the outer behavior keeps its previous value. A
         // previous stream that a break of a cycle stopped links again in Reattach, after each new
-        // link goes. A previous stream that the new selection kept links again here.
+        // link goes. Where the new selection is the previous stream, the new link is a link of that
+        // stream. Thus, the switch keeps it.
         void ILinkAction.Unlink(TransactionInternal transaction, object undo)
         {
             Stream<T> previousStream = (Stream<T>)undo;
 
             if (ReferenceEquals(objA: previousStream, objB: this.selectedStream))
             {
-                this.Select(transaction: transaction, stream: previousStream, suppressEarlierFirings: true);
-
                 return;
             }
 
