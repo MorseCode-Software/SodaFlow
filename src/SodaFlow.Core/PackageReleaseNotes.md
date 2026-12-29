@@ -6,7 +6,12 @@ Send did not throw, and the operator or the handler got no value after that.
 
 Fixed: after a loop block throws, a Lift, Merge, SnapshotLatest, Apply, or switch that the block built no longer makes
 each later send into its input throw. 6.1.1 fixed this for the operators with one input. The same holds after a block
-that returns null.
+that returns null. One case is left. When the function of a switch builds a cell from the loop, for example with Map,
+each later send into the outer cell of that switch still throws, as long as the switch is in memory.
+
+With SodaFlow or SodaFlow.FSharp 6.1.1 on this version, a send can throw that did not throw before: where code catches
+the exception of a loop block in an open transaction, and then sends in that transaction into an operator that reads the
+loop. Update SodaFlow or SodaFlow.FSharp to 6.1.2 together with this package.
 
 Fixed: code that runs on a thread while that thread waits for a transaction of a different thread no longer runs in a
 transaction that did not start. On a UI thread, Windows can call a window procedure in that wait. A Send there then did

@@ -392,12 +392,14 @@ A read of a loop with no definition always throws the same exception, and there 
   `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry. A switch whose outer cell
   reads such a loop does the same (see `SwitchFailure.SampleOuter`).
 
-The block forms call `EndBlock` in a `finally`, so a block that returns null, whose close then throws, also ends. A
+The block forms of a cell and a behavior call `EndBlock` in a `finally`, so a block that returns null, whose close then
+throws, also ends. The block forms of a stream do not need it, because only a cell and a behavior read `BlockCanRun`. A
 wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` therefore also compares the transaction:
 once the transaction that made the loop is over, its block is too.
 
 A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
-transaction that built it, and that read fails the transaction.
+transaction that built it, and that read fails the transaction. A function that the block left, such as the selector of
+a switch, can build such a cell again in each later transaction, and each of those transactions fails too.
 
 ## Listener lifetimes inside the library
 
