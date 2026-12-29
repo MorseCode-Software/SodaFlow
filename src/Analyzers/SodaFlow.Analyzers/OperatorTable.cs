@@ -277,6 +277,8 @@ internal static class OperatorTable
             "Loop",
             "Fold",
             "FoldByIdentity",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -607,6 +609,8 @@ internal static class OperatorTable
             "ThenByDescending",
             "ThenByIdentity",
             "ThenByIdentityDescending",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "Update");
 
     /// <summary>
@@ -637,6 +641,8 @@ internal static class OperatorTable
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -671,6 +677,8 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
 
     /// <summary>
@@ -832,7 +840,7 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>

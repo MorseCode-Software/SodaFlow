@@ -38,8 +38,8 @@ public sealed class EqualStateTests
 
         // These readers exist before the updates.
         Cell<Maybe<Account>> oldStateCell = graph.Root.StateCell(1);
-        Cell<int> oldFoldCell = graph.Root.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
-        Cell<int> oldFilteredFoldCell = graph.Filtered.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFoldCell = graph.Root.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFilteredFoldCell = graph.Filtered.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
         graph.Keep(oldStateCell);
         graph.Keep(oldFoldCell, oldFilteredFoldCell);
 
@@ -48,7 +48,7 @@ public sealed class EqualStateTests
 
         // These readers come after the updates.
         Cell<Maybe<Account>> newStateCell = graph.Root.StateCell(1);
-        Cell<int> newFoldCell = graph.Root.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> newFoldCell = graph.Root.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
 
         ReactiveCollection<int, Customer, Account> newFiltered =
             graph.Root.Filter(static (_, account) => account.Credit >= 50);
@@ -153,7 +153,7 @@ public sealed class EqualStateTests
                 editsStreamSink);
 
         Cell<Maybe<Balance>> oldStateCell = root.StateCell(1);
-        Cell<int> oldFoldCell = root.Fold(select: static (_, balance) => balance.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFoldCell = root.UnorderedFold(select: static (_, balance) => balance.Credit, zero: 0, add: Add, subtract: Subtract);
         using IListener stateListener = oldStateCell.Updates().Listen(static _ => { });
         using IListener foldListener = oldFoldCell.Updates().Listen(static _ => { });
 
