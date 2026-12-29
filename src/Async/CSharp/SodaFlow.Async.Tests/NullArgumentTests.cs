@@ -28,7 +28,7 @@ public sealed class NullArgumentTests
     {
         ArgumentNullException? e =
             // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
-            await Assert.That(static () => AsyncConcurrencyStrategy.QueuePerGroup<int>().Create<int>(getGroup: null!))
+            await Assert.That(static () => AsyncConcurrencyStrategy.QueuePerGroup<int, int>(getGroup: null!))
                 .ThrowsExactly<ArgumentNullException>();
 
         await Assert.That(e?.ParamName).IsEqualTo("getGroup");
@@ -45,10 +45,15 @@ public sealed class NullArgumentTests
         Type definition = type.GetGenericTypeDefinition();
         Type[] arguments = type.GetGenericArguments();
 
+#pragma warning disable CS0618 // The check covers the obsolete helper until its removal.
         if (definition == typeof(AsyncConcurrencyStrategy.QueuePerGroupHelper<>))
         {
-            return Helper(arguments[0]);
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(Helper), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(arguments)
+                .Invoke(obj: null, parameters: []);
         }
+#pragma warning restore CS0618 // The check covers the obsolete helper until its removal.
 
         if (definition == typeof(AsyncConcurrencyStrategyBase<>))
         {
@@ -74,14 +79,13 @@ public sealed class NullArgumentTests
             : null;
     }
 
-    private static object? Helper(Type input) =>
-        typeof(AsyncConcurrencyStrategy)
-            .GetMethod(nameof(AsyncConcurrencyStrategy.QueuePerGroup))
-            ?.MakeGenericMethod(input)
-            .Invoke(obj: null, parameters: []);
+#pragma warning disable CS0618 // The check covers the obsolete helper until its removal.
+    private static AsyncConcurrencyStrategy.QueuePerGroupHelper<TInput> Helper<TInput>() =>
+        AsyncConcurrencyStrategy.QueuePerGroup<TInput>();
+#pragma warning restore CS0618 // The check covers the obsolete helper until its removal.
 
     private static AsyncConcurrencyStrategyBase<TInput> QueuePerGroup<TInput>() =>
-        AsyncConcurrencyStrategy.QueuePerGroup<TInput>().Create(static _ => 0);
+        AsyncConcurrencyStrategy.QueuePerGroup(static (TInput _) => 0);
 
     // The status of a map of a stream that never fires. Thus, the operation never runs.
     private static AsyncMapStatus<TInput, TResult> Status<TInput, TResult>() =>

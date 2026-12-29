@@ -122,7 +122,7 @@ public class AsyncCancelManyBenchmarks
                     errors: errors,
                     handleException: handleException,
                     operation: operation,
-                    strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(static value => value % 8),
+                    strategy: AsyncConcurrencyStrategy.QueuePerGroup(static (int value) => value % 8),
                     cancelAll: cancelAll,
                     cancelMatching: cancelMatching);
 

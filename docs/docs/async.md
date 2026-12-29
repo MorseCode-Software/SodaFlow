@@ -184,7 +184,7 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | --- | --- |
 | `Parallel()` | Every firing starts its own operation immediately; results arrive in completion order. |
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
-| `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
+| `QueuePerGroup(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
 
 In F# they are `parallelStrategy ()`, `queueStrategy ()`, `switchLatestStrategy ()`, and
@@ -204,9 +204,8 @@ AsyncMapStatus<SaveRequest> status = saves.MapAsync(
     handleException: ReportUnhandled,
     operation: static async (request, factory, token) =>
         factory.FromValue(await SaveAsync(request, token)),
-    strategy: AsyncConcurrencyStrategy
-        .QueuePerGroup<SaveRequest>()
-        .Create(static request => request.DocumentId));
+    strategy: AsyncConcurrencyStrategy.QueuePerGroup(
+        static (SaveRequest request) => request.DocumentId));
 ```
 
 The function must return the same group every time it is given the same input.
@@ -588,9 +587,8 @@ AsyncMapStatus<SaveRequest, SaveReceipt> saver = saveRequests.MapAsync(
     handleException: ReportUnhandled,
     operation: static async (request, factory, token) =>
         factory.FromValue(await SaveAsync(request, token)),
-    strategy: AsyncConcurrencyStrategy
-        .QueuePerGroup<SaveRequest>()
-        .Create(static request => request.DocumentId));
+    strategy: AsyncConcurrencyStrategy.QueuePerGroup(
+        static (SaveRequest request) => request.DocumentId));
 
 // The outer pipeline: its operation drives the inner one and awaits each save.
 AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
