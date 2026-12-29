@@ -167,7 +167,9 @@ it is disposed.
 For a `StreamSink<Unit>` the parameterless overload wins overload resolution and yields the
 non-generic `IBindableAction`, whose command ignores its `CommandParameter`. A
 `StreamSink<Maybe<T>>` gives a command whose `CommandParameter` can be null, a `T`, or a
-`Maybe<T>`.
+`Maybe<T>`. Use it where the parameter can be missing, such as one bound to a selection that can
+be empty. For a `StreamSink<int>`, or any other value type that can't be null, the command stays
+enabled while its parameter is null, and `Execute` then throws an `InvalidOperationException`.
 
 The compiler makes both choices from the type of the sink. A method that is generic in `T`, or a
 call that writes the type argument, as in `CreateBindableAction<Unit>(sink)`, reaches the generic
@@ -192,15 +194,18 @@ it on any thread, and its notifications still reach the thread the factory was g
 
 `SynchronizationContextBindingScheduler` sends everything one transaction posts to the UI thread
 as a single job, in the order it was posted. The UI therefore gets all of a transaction's changes
-in one turn of its message loop, with nothing else running in between. That matters to a control
-whose properties depend on each other. When a transaction changes a combo box's list and its
-selected item together, both arrive in the same job, so the control can apply them as a pair
-instead of reacting to a new list whose selection hasn't arrived yet. The handlers of
+in one turn of its message loop, with nothing else running in between. The handlers of
 [`ListenOn`](#running-a-listener-on-the-ui-thread) that use the same scheduler run in that job too.
 
 A handler can open a modal dialog, which runs the message loop until it closes. The `ListenOn`
 handlers still get their values in the order of the transactions while it is open. A bindable whose
 update was waiting behind the handler, in the same job, shows it when the dialog has closed.
+
+Each change still reaches the control on its own, so a control can react to the first one before
+it has the second. A list box or a combo box in WPF or Avalonia does: when it gets a new list that
+doesn't hold its selected item, it clears the selection, and a two-way binding writes that null
+into the graph. When one transaction changes the list and the selected item together, the new
+selection can be lost this way.
 
 There is no process-wide default and no fallback. `BindableFactory` throws
 `ArgumentNullException` for a null scheduler, so a missing scheduler fails at the one line that
@@ -224,6 +229,11 @@ A handler passed to `Listen` runs inside the transaction, which holds a lock for
 until it ends. A handler that waits for the UI thread, as `Dispatcher.Invoke` does, therefore
 deadlocks as soon as the UI thread opens a transaction of its own, and commands and two-way writes
 do exactly that. A listener must not wait for the UI thread.
+
+Some calls wait for the UI thread without saying so. In Windows Forms, setting a property of a
+control from another thread, such as `Text`, can do that, and so does a call to a COM object that
+belongs to the UI thread. Do not make such a call in a `Listen` handler that can run on another
+thread.
 
 `ListenOn` gives each value to the binding scheduler instead, which runs the handler on the UI
 thread after the transaction has ended:

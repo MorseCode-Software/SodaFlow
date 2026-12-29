@@ -169,6 +169,12 @@ internal sealed class TransactionInternal
 
     private static readonly EntryPriorityQueue PrioritizedQueue = new();
 
+    // The message of a send that the transaction refuses before its last phase. See RefusesSend.
+    private const string SendInACallback =
+        "Send may not be called inside a callback, such as a listener or the function of Map. To send from there, "
+        + "call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value "
+        + "in the graph.";
+
     // The message of the throw in the last phase. See Phase.LastPhase.
     internal const string LastPhaseReadsNoValue =
         "The last phase of a transaction reads no value. It only commits and publishes the values that the drain "
@@ -374,9 +380,27 @@ internal sealed class TransactionInternal
 
             if (newTransaction == null)
             {
-                newTransaction = new TransactionInternal();
+                TransactionInternal rootTransaction = new();
 
-                localTransaction = newTransaction;
+                // The lock comes first, and then the transaction is open. A wait for the lock can run
+                // other code on this thread. On an STA thread, Windows calls a window procedure in the
+                // wait. That code must not find a transaction that is open but does not hold the lock.
+                // It opens a transaction of its own, which waits too.
+                //
+                // Thread.Interrupt can also stop the wait. The field newTransaction is then null, thus
+                // the failure path below does not run. That path empties the static queues, and they
+                // are the queues of the thread that holds the lock.
+                //
+                // A transaction that a start hook opens does not get the lock, but the transaction of
+                // the hook holds it on this thread.
+                if (!runningOnStartHooks)
+                {
+                    Monitor.Enter(TransactionLock);
+                    rootTransaction.obtainedLock = true;
+                }
+
+                newTransaction = rootTransaction;
+                localTransaction = rootTransaction;
             }
 
             EnsureElevated(newTransaction);
@@ -609,19 +633,14 @@ internal sealed class TransactionInternal
         {
             transaction.isElevated = true;
 
-            if (!runningOnStartHooks)
+            // A root that a start hook opens did not get the lock, and it runs no start hooks. Thus, the
+            // field tells this for a root, and only a child reads the thread-static field.
+            if (transaction.obtainedLock || (transaction.hasParentTransaction && !runningOnStartHooks))
             {
-                if (!transaction.hasParentTransaction)
-                {
-                    Monitor.Enter(TransactionLock);
-                    transaction.obtainedLock = true;
-                }
-
                 RunStartHooks(transaction);
             }
 
-            // After the lock. A transaction that a start hook opens does not get the lock, but the
-            // transaction of the hook holds it on this thread.
+            // After the lock, because the count changes only under it.
             if (transaction.Id == 0)
             {
                 transaction.Id = TransactionIdSequence.Next(ref lastId);
@@ -670,9 +689,19 @@ internal sealed class TransactionInternal
 
     internal void Send(SendEntry entry)
     {
-        this.ThrowIfInLastPhase();
+        if (this.RefusesSend)
+        {
+            this.ThrowRefusedSend();
+        }
+
         (this.sendQueue ??= TakeSpare(ref spareSendQueue)).Add(entry);
     }
+
+    // Not inlined, thus the test in Send stays small. A send in the last phase, or after it, gets
+    // the message of the last phase. That includes a send in Discard.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ThrowRefusedSend() =>
+        throw new InvalidOperationException(this.phase >= Phase.LastPhase ? LastPhaseReadsNoValue : SendInACallback);
 
     internal void AddTargetToActivate(Node.Target target)
     {
@@ -768,10 +797,16 @@ internal sealed class TransactionInternal
         this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More is { Count: > 0 });
 
     /// <summary>
-    ///     True in the drain. Close sets the phase again after the last phase, but no code of the
-    ///     transaction links after that point.
+    ///     True in the drain, and only there.
     /// </summary>
     internal bool InDrain => this.phase == Phase.TargetsActivated;
+
+    /// <summary>
+    ///     True where a send throws: in a callback, and from the drain on. Close runs the sends of
+    ///     the body before the drain, thus a send in the drain has no step that runs it. Code that
+    ///     sends where this is true posts the send. See <see cref="Phase.Sending" />.
+    /// </summary>
+    internal bool RefusesSend => this.InCallback > 0 || this.phase >= Phase.TargetsActivated;
 
     /// <summary>
     ///     True in the last phase. The link actions run in this phase, before the other
@@ -780,15 +815,17 @@ internal sealed class TransactionInternal
     internal bool InLastPhase => this.phase == Phase.LastPhase;
 
     /// <summary>
-    ///     Throws when this transaction is in its last phase. A send, a sample action,
-    ///     and the force of a first value call this.
+    ///     Throws when this transaction is in its last phase. A sample action and the
+    ///     force of a first value call this. A send tests RefusesSend.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The transaction is in its last phase.
     /// </exception>
     internal void ThrowIfInLastPhase()
     {
-        if (this.phase >= Phase.LastPhase)
+        // Not after the last phase. A discard can read a cell for the first time there. See
+        // Phase.AfterTheLastPhase.
+        if (this.phase is Phase.LastPhase or Phase.CommittingLast)
         {
             ThrowInLastPhase();
         }
@@ -1121,10 +1158,10 @@ internal sealed class TransactionInternal
                 }
             }
 
-            this.phase = Phase.TargetsActivated;
-
             if (this.sendQueue != null)
             {
+                this.phase = Phase.Sending;
+
                 // ReSharper disable once ForCanBeConvertedToForeach
                 for (int i = 0; i < this.sendQueue.Count; i++)
                 {
@@ -1133,6 +1170,8 @@ internal sealed class TransactionInternal
 
                 this.sendQueue.Clear();
             }
+
+            this.phase = Phase.TargetsActivated;
 
             while (!PrioritizedQueue.IsEmpty() || this.sampleQueue?.Count > 0)
             {
@@ -1266,7 +1305,7 @@ internal sealed class TransactionInternal
             }
 
             // The last phase stops here.
-            this.phase = Phase.TargetsActivated;
+            this.phase = Phase.AfterTheLastPhase;
 
             // A last action and an after-last action run after the drain, thus work that they queue
             // on this transaction has no drain to run in. A prioritized entry stayed in the static
@@ -1723,7 +1762,8 @@ internal sealed class TransactionInternal
         // This also stops the last phase, because the discard is not part of that phase. A throw in
         // the last phase comes here. The code above in Discard does not read the phase. It only
         // writes the outcome and the IsActivated field of each link. Thus, one write here is enough.
-        this.phase = Phase.TargetsActivated;
+        // The discard is not the drain, thus InDrain is false from here.
+        this.phase = Phase.AfterTheLastPhase;
 
         // The releases come first. Each entry that remains here kept no promise, because this
         // transaction stops before it runs, and the queues below hold that deferred work. An
@@ -2206,8 +2246,16 @@ internal sealed class TransactionInternal
         // The body runs. A link that the body makes is inactive until Close or Discard activates it.
         Body,
 
-        // The links that the body made are active, and a new link is active immediately. Close sets
-        // this before the drain, and again at the end of the last phase. Discard also sets it.
+        // Close runs the sends of the body. The links that the body made are active. The function
+        // that combines two sends to one sink runs here, and a send from that function joins the
+        // queue. A transaction with no send skips this phase.
+        Sending,
+
+        // The drain. The links that the body made are active, and a new link is active
+        // immediately. Close sets this after the sends of the body. A send throws in this phase,
+        // because no step runs it. See RefusesSend. Before, a send from the function of a lift or
+        // a merge got into the queue. The late-work check then failed the transaction after its
+        // last actions committed (B160).
         TargetsActivated,
 
         // From the end of the drain through the after-last loop. The last phase reads no value. It
@@ -2222,7 +2270,13 @@ internal sealed class TransactionInternal
         // not fail the transaction. The catch of Close adds the throw to the deferred failures, and
         // starts the try again at the drain. See Close. This is a phase and not a flag, because a
         // fifth field of one byte made each transaction 8 bytes larger.
-        CommittingLast
+        CommittingLast,
+
+        // After the last phase: the late-work check, the posted actions, and the splits. Discard also
+        // sets this. A send throws in it, because no drain follows. A sample action and the force
+        // of a first value do not throw in it. The work of a discard can read a cell for the first
+        // time. Before, the phase went back to TargetsActivated here.
+        AfterTheLastPhase
     }
 
     // The throws of a posted child that committed, and that child. The child throws this from its
