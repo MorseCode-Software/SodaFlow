@@ -112,6 +112,7 @@ internal sealed class AsyncMapSinkExecutionManager<TInput, TResult, TStrategyInp
                         // The selection runs here, in the transaction, and not with the cancel
                         // after it. It calls the comparer, which is code of the caller.
                         // A throw from that code here fails the transaction and cancels nothing.
+                        // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each input, and a spread makes it grow.
                         HashSet<TInput> targets = new(collection: pair.ToCancel, comparer: this.cancelMatchingComparer);
 
                         this.CancelAfterCommit(pair.Queue.FindAll(e => targets.Contains(e.Value)));
