@@ -613,7 +613,7 @@ AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
 ```
 
 Note the discarded token in that outer operation. `Execute` takes no `CancellationToken`, so an
-outer item's token cannot reach the inner pipeline: cancelling the outer item does not cancel the
+outer item's token cannot reach the inner pipeline: canceling the outer item does not cancel the
 inner work it started. If you need that, cancel the inner pipeline through its own `cancelAll` or
 `cancelMatching`.
 
@@ -665,7 +665,7 @@ late, so the task treats it as one. A `MapAsyncEndNotRecordedException` means th
 not be taken off the queue either, so it is still in `Items`.
 
 One thing can leave it pending, and it is outside the position `Execute` is for: a custom strategy
-that parks a value in the queue forever without cancelling it. Nothing ends such an item, so nothing
+that parks a value in the queue forever without canceling it. Nothing ends such an item, so nothing
 completes its task. The documented way to refuse a value — cancel it in `Admit` and do not promote
 it — does complete the task, as a cancellation, and every built-in strategy completes it.
 
