@@ -380,9 +380,27 @@ internal sealed class TransactionInternal
 
             if (newTransaction == null)
             {
-                newTransaction = new TransactionInternal();
+                TransactionInternal rootTransaction = new();
 
-                localTransaction = newTransaction;
+                // The lock comes first, and then the transaction is open. A wait for the lock can run
+                // other code on this thread. On an STA thread, Windows calls a window procedure in the
+                // wait. That code must not find a transaction that is open but does not hold the lock.
+                // It opens a transaction of its own, which waits too.
+                //
+                // Thread.Interrupt can also stop the wait. The field newTransaction is then null, thus
+                // the failure path below does not run. That path empties the static queues, and they
+                // are the queues of the thread that holds the lock.
+                //
+                // A transaction that a start hook opens does not get the lock, but the transaction of
+                // the hook holds it on this thread.
+                if (!runningOnStartHooks)
+                {
+                    Monitor.Enter(TransactionLock);
+                    rootTransaction.obtainedLock = true;
+                }
+
+                newTransaction = rootTransaction;
+                localTransaction = rootTransaction;
             }
 
             EnsureElevated(newTransaction);
@@ -615,19 +633,14 @@ internal sealed class TransactionInternal
         {
             transaction.isElevated = true;
 
-            if (!runningOnStartHooks)
+            // A root that a start hook opens did not get the lock, and it runs no start hooks. Thus, the
+            // field tells this for a root, and only a child reads the thread-static field.
+            if (transaction.obtainedLock || (transaction.hasParentTransaction && !runningOnStartHooks))
             {
-                if (!transaction.hasParentTransaction)
-                {
-                    Monitor.Enter(TransactionLock);
-                    transaction.obtainedLock = true;
-                }
-
                 RunStartHooks(transaction);
             }
 
-            // After the lock. A transaction that a start hook opens does not get the lock, but the
-            // transaction of the hook holds it on this thread.
+            // After the lock, because the count changes only under it.
             if (transaction.Id == 0)
             {
                 transaction.Id = TransactionIdSequence.Next(ref lastId);
@@ -775,12 +788,6 @@ internal sealed class TransactionInternal
     ///     new link is then active immediately.
     /// </summary>
     internal bool TargetsAreActivated => this.phase != Phase.Body;
-
-    /// <summary>
-    ///     True while an after-last action waits. An after-last action reads this to
-    ///     find if it is the last one. Its own entry left the queue before it ran.
-    /// </summary>
-    internal bool HasAfterLastActions => this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More != null);
 
     /// <summary>
     ///     True in the drain, and only there.

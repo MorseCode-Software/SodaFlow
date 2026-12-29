@@ -61,6 +61,7 @@
         <Compile Include="CollectionViewTests.cs"/>
         <Compile Include="ArrivalTieBreakTests.cs"/>
         <Compile Include="DefaultComparerTests.cs"/>
+        <Compile Include="EqualStateTests.cs"/>
         <Compile Include="FailedTransactionTests.cs"/>
         <Compile Include="KeyEqualityComparerTests.cs"/>
         <Compile Include="MapEvictionTests.cs"/>
@@ -69,7 +70,9 @@
         <Compile Include="PerItemCellTests.cs"/>
         <Compile Include="PerKeyRoutingTests.cs"/>
         <Compile Include="SortOrderChangeTests.cs"/>
+        <Compile Include="SortTieTests.cs"/>
         <Compile Include="TestUtil.cs"/>
+        <Compile Include="ValueTypePartTests.cs"/>
         <Compile Include="ViewChangeDeltaTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
