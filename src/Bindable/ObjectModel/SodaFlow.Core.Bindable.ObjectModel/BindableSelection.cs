@@ -32,7 +32,7 @@ internal static partial class BindableCoreExtensionMethods
     /// <param name="scheduler">Moves notifications to the binding thread.</param>
     /// <param name="handleWriteFailure">Gets each write that the graph threw on.</param>
     internal static ISelectionCore<T, TOption> ToSelectionImpl<T, TOption>(
-        this IItemSelectionCore<T, TOption> selection,
+        this ISingleSelectionCore<T, TOption> selection,
         IBindingScheduler scheduler,
         Action<BindableWriteFailure>? handleWriteFailure = null)
     {
@@ -48,7 +48,7 @@ internal static partial class BindableCoreExtensionMethods
     /// <summary>A list and its selection, as one pair.</summary>
     /// <remarks>
     ///     <para>
-    ///         The selection of the graph is always valid. See ItemSelectionCore in the
+    ///         The selection of the graph is always valid. See SingleSelectionCore in the
     ///         core package. A write of the view is a request to that selection.
     ///     </para>
     ///     <para>
@@ -87,7 +87,7 @@ internal static partial class BindableCoreExtensionMethods
         private readonly TwoWayBindableValue<TOption> selected;
 
         /// <summary>The list and its valid selection in the graph.</summary>
-        private readonly IItemSelectionCore<T, TOption> source;
+        private readonly ISingleSelectionCore<T, TOption> source;
 
         private readonly SelectionOptionKind<T, TOption> kind;
 
@@ -163,7 +163,7 @@ internal static partial class BindableCoreExtensionMethods
         private bool writeCanStayOut;
 
         internal BindableSelection(
-            IItemSelectionCore<T, TOption> source,
+            ISingleSelectionCore<T, TOption> source,
             IBindingScheduler scheduler,
             Action<BindableWriteFailure>? handleWriteFailure)
         {

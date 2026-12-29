@@ -55,7 +55,6 @@
         <Compile Include="DiscardThrowsTests.cs"/>
         <Compile Include="FuzzSupport.cs"/>
         <Compile Include="GenerationalRegistryTests.cs"/>
-        <Compile Include="ItemSelectionInternalTests.cs"/>
         <Compile Include="KeepListenersAliveCombineTests.cs"/>
         <Compile Include="LastPhaseTests.cs"/>
         <Compile Include="LazySampleTests.cs"/>
@@ -67,6 +66,7 @@
         <Compile Include="PrioritizedTests.cs"/>
         <Compile Include="PublishedWrapperOverloadTests.cs"/>
         <Compile Include="SecondsClockTests.cs"/>
+        <Compile Include="SingleSelectionInternalTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
         <Compile Include="SpillQueueTests.cs"/>
         <Compile Include="StreamFuzzTests.cs"/>

@@ -51,7 +51,7 @@
         <Compile Include="Cell.fs"/>
         <Compile Include="ForwardReference.fs"/>
         <Compile Include="Stream.fs"/>
-        <Compile Include="ItemSelection.fs"/>
+        <Compile Include="SingleSelection.fs"/>
         <Compile Include="Operational.fs"/>
         <Compile Include="Time.fs"/>
         <Compile Include="Shorthand.fs"/>

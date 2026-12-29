@@ -30,14 +30,14 @@ type SelectionFallback<'T> =
 ///     <c>SelectedCell</c> fires only where the selection changes.
 /// </summary>
 [<Sealed>]
-type ItemSelection<'T> internal (core: ItemSelectionCore<'T, 'T option>) =
+type SingleSelection<'T> internal (core: SingleSelectionCore<'T, 'T option>) =
     /// The list.
     member val ItemsCell: Cell<IReadOnlyList<'T>> = core.ItemsCell
 
     /// The selection: always an item of the list, or None.
     member val SelectedCell: Cell<'T option> = core.SelectedCell
 
-    interface IItemSelectionCore<'T, 'T option> with
+    interface ISingleSelectionCore<'T, 'T option> with
         member _.ItemsCell = core.ItemsCell
         member _.SelectedCell = core.SelectedCell
         member _.Kind = core.Kind
@@ -45,9 +45,9 @@ type ItemSelection<'T> internal (core: ItemSelectionCore<'T, 'T option>) =
         member _.HasFallback = core.HasFallback
         member _.Select selection = core.Select selection
 
-/// Creates an ItemSelection: a list and its selection in the graph.
+/// Creates an SingleSelection: a list and its selection in the graph.
 [<Sealed; AbstractClass>]
-type ItemSelection =
+type SingleSelection =
     static member private OptionKind<'T>() =
         SelectionOptionKind<'T, 'T option>(
             None,
@@ -74,7 +74,7 @@ type ItemSelection =
             ?selectionsStream: Stream<'T option>,
             ?chooseSelection: SelectionFallback<'T> -> 'T,
             ?comparer: IEqualityComparer<'T>
-        ) : ItemSelection<'T> =
+        ) : SingleSelection<'T> =
         if isNull (box itemsCell) then
             raise (ArgumentNullException(nameof itemsCell))
 
@@ -90,13 +90,13 @@ type ItemSelection =
                           LostIndex = lostIndex })
 
         let core =
-            ItemSelectionCore<'T, 'T option>(
+            SingleSelectionCore<'T, 'T option>(
                 itemsCell,
                 initialSelection,
                 selectionsStream |> Option.toObj,
-                ItemSelection.OptionKind<'T>(),
+                SingleSelection.OptionKind<'T>(),
                 comparer |> Option.toObj,
                 choose
             )
 
-        ItemSelection<'T>(core)
+        SingleSelection<'T>(core)

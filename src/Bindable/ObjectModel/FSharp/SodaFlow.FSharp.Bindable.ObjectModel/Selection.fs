@@ -7,10 +7,10 @@ open SodaFlow.Bindable.ObjectModel
 open SodaFlow.FSharp
 
 /// <summary>
-///     A list and its selection, as one pair, over an <c>ItemSelection</c>. Bind <c>Items</c> to the
+///     A list and its selection, as one pair, over an <c>SingleSelection</c>. Bind <c>Items</c> to the
 ///     list of a selector control, and <c>Selected</c> to its selected item. Each choice of the user
 ///     goes to the selection as a request. Read the selection in the graph from the
-///     <c>SelectedCell</c> of the <c>ItemSelection</c>. The list of the control must be <c>Items</c>
+///     <c>SelectedCell</c> of the <c>SingleSelection</c>. The list of the control must be <c>Items</c>
 ///     itself: put a filter in the graph. Dispose the pair.
 /// </summary>
 type IBindableSelection<'T> =
@@ -31,11 +31,11 @@ type IBindableSelection<'T> =
 [<Sealed>]
 type internal BindableSelection<'T> private (core: ISelectionCore<'T, 'T option>) =
     static member Create
-        (selection: ItemSelection<'T>, scheduler: IBindingScheduler, handleWriteFailure: Action<BindableWriteFailure>)
+        (selection: SingleSelection<'T>, scheduler: IBindingScheduler, handleWriteFailure: Action<BindableWriteFailure>)
         =
         let core =
             BindableCoreExtensionMethods.ToSelectionImpl(
-                selection :> IItemSelectionCore<'T, 'T option>,
+                selection :> ISingleSelectionCore<'T, 'T option>,
                 scheduler,
                 handleWriteFailure
             )

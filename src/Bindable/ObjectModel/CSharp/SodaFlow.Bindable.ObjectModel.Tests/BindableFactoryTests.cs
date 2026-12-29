@@ -669,7 +669,7 @@ public sealed class BindableFactoryTests
         CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
         StreamSink<Maybe<int>> requestsStreamSink = Stream.CreateSink<Maybe<int>>();
 
-        ItemSelection<int> selection = ItemSelection.Create(
+        SingleSelection<int> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some(1),
             selectionsStream: requestsStreamSink);
@@ -694,7 +694,7 @@ public sealed class BindableFactoryTests
     public async Task ASelectionOfAStructShowsNullForNoSelection()
     {
         CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
-        ItemSelection<int> selection = ItemSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some(2));
+        SingleSelection<int> selection = SingleSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some(2));
 
         using IBindableSelection<int> bindable = new BindableFactory(BindingScheduler.Immediate).CreateSelection(selection);
 
@@ -713,7 +713,7 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task TwoControlsOnTheTwoPropertiesOfOnePairShowOneSelection()
     {
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: Cell.Constant<IReadOnlyList<string>>(["a", "b"]),
             initialSelection: Maybe<string>.None);
 
@@ -746,7 +746,7 @@ public sealed class BindableFactoryTests
         List<BindableWriteFailure> failures = [];
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
 
-        ItemSelection<int> selection = ItemSelection.Create(
+        SingleSelection<int> selection = SingleSelection.Create(
             itemsCell: Cell.Constant<IReadOnlyList<int>>([-1, 0]),
             initialSelection: Maybe.Some(0));
 
@@ -772,7 +772,7 @@ public sealed class BindableFactoryTests
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b", "c"]);
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some("b"),
             chooseSelection: static fallback =>

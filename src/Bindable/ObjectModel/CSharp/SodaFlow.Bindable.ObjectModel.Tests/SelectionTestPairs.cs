@@ -11,14 +11,14 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 /// </summary>
 internal sealed class GraphSelection(string? initialSelection)
 {
-    private ItemSelection<string>? selection;
+    private SingleSelection<string>? selection;
 
     internal string? InitialSelection { get; } = initialSelection;
 
     /// <summary>The requests of the graph.</summary>
     internal StreamSink<Maybe<string>> RequestsStreamSink { get; } = Stream.CreateSink<Maybe<string>>();
 
-    internal ItemSelection<string> Selection =>
+    internal SingleSelection<string> Selection =>
         this.selection ?? throw new InvalidOperationException("The test makes the pair before it reads the selection.");
 
     internal static Maybe<string> ToMaybe(string? value) => value == null ? Maybe<string>.None : Maybe.Some(value);
@@ -31,7 +31,7 @@ internal sealed class GraphSelection(string? initialSelection)
 
     internal Stream<string?> Updates() => this.Selection.SelectedCell.Updates().Map(FromMaybe);
 
-    internal void Attach(ItemSelection<string> made) => this.selection = made;
+    internal void Attach(SingleSelection<string> made) => this.selection = made;
 }
 
 /// <summary>Builds a pair for the tests, with the public members only.</summary>
@@ -47,13 +47,13 @@ internal static class SelectionTestPairs
         Maybe<string> initial = GraphSelection.ToMaybe(graph.InitialSelection);
         IEqualityComparer<string> itemComparer = comparer ?? EqualityComparer<string>.Default;
 
-        ItemSelection<string> selection = chooseSelection == null
-            ? ItemSelection.Create(
+        SingleSelection<string> selection = chooseSelection == null
+            ? SingleSelection.Create(
                 itemsCell: itemsCell,
                 initialSelection: initial,
                 selectionsStream: graph.RequestsStreamSink,
                 comparer: itemComparer)
-            : ItemSelection.Create(
+            : SingleSelection.Create(
                 itemsCell: itemsCell,
                 initialSelection: initial,
                 selectionsStream: graph.RequestsStreamSink,

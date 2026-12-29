@@ -365,7 +365,7 @@ type ``Object Model Tests``() =
             let itemsCellSink: CellSink<IReadOnlyList<string>> =
                 sinkC ([| "a"; "b" |] :> IReadOnlyList<_>)
 
-            let selection = ItemSelection.Create(itemsCellSink, Some "a")
+            let selection = SingleSelection.Create(itemsCellSink, Some "a")
 
             use pair = BindableFactory(BindingScheduler.Immediate).CreateSelection(selection)
 
@@ -383,7 +383,7 @@ type ``Object Model Tests``() =
     member _.``two pairs of one selection show one selection``() =
         task {
             let selection =
-                ItemSelection.Create(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), Some "a")
+                SingleSelection.Create(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), Some "a")
 
             let factory = BindableFactory(BindingScheduler.Immediate)
             use first = factory.CreateSelection(selection)
@@ -397,7 +397,7 @@ type ``Object Model Tests``() =
     member _.``a selection with a callback is not empty while the list holds an item``() =
         task {
             let selection =
-                ItemSelection.Create(
+                SingleSelection.Create(
                     constantC ([| "a"; "b" |] :> IReadOnlyList<_>),
                     Some "b",
                     chooseSelection = (fun fallback -> fallback.Items[0])

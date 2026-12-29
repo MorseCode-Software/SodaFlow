@@ -6,11 +6,11 @@ using SodaFlow.Functional;
 namespace SodaFlow;
 
 /// <summary>
-///     Creates an <see cref="ItemSelection{T}" />: a list and its selection in the
+///     Creates an <see cref="SingleSelection{T}" />: a list and its selection in the
 ///     graph, which is always an item of the list or no selection.
 /// </summary>
 [PublicAPI]
-public static class ItemSelection
+public static class SingleSelection
 {
     /// <summary>
     ///     Creates a list and its valid selection in the graph.
@@ -22,13 +22,13 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: null,
@@ -47,7 +47,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> or <paramref name="comparer" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         IEqualityComparer<T> comparer)
@@ -55,7 +55,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: null,
@@ -79,7 +79,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> or <paramref name="chooseSelection" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Func<SelectionFallback<T>, T> chooseSelection)
@@ -87,7 +87,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: null,
@@ -112,7 +112,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Func<SelectionFallback<T>, T> chooseSelection,
@@ -122,7 +122,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: null,
@@ -145,7 +145,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> or <paramref name="selectionsStream" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Stream<Maybe<T>> selectionsStream)
@@ -153,7 +153,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selectionsStream, paramName: nameof(selectionsStream));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: selectionsStream,
@@ -177,7 +177,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="selectionsStream" />, or <paramref name="comparer" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Stream<Maybe<T>> selectionsStream,
@@ -187,7 +187,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: selectionsStream, paramName: nameof(selectionsStream));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: selectionsStream,
@@ -216,7 +216,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="selectionsStream" />, or <paramref name="chooseSelection" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Stream<Maybe<T>> selectionsStream,
@@ -226,7 +226,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: selectionsStream, paramName: nameof(selectionsStream));
         ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: selectionsStream,
@@ -256,7 +256,7 @@ public static class ItemSelection
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="selectionsStream" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.
     /// </exception>
-    public static ItemSelection<T> Create<T>(
+    public static SingleSelection<T> Create<T>(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Stream<Maybe<T>> selectionsStream,
@@ -268,7 +268,7 @@ public static class ItemSelection
         ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return new ItemSelection<T>(
+        return new SingleSelection<T>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: selectionsStream,
@@ -297,7 +297,7 @@ public static class ItemSelection
 /// <typeparam name="T">The type of an item.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public sealed class ItemSelection<T> : IItemSelectionCore<T, Maybe<T>>
+public sealed class SingleSelection<T> : ISingleSelectionCore<T, Maybe<T>>
 {
     /// <summary>How a <see cref="Maybe{T}" /> shows a selection to the core package.</summary>
     // ReSharper disable once StaticMemberInGenericType - Each T gets one instance. It is read-only, thus that is safe.
@@ -307,15 +307,15 @@ public sealed class ItemSelection<T> : IItemSelectionCore<T, Maybe<T>>
         // ReSharper disable once NullableWarningSuppressionIsUsed - The kind never reads the value of a None.
         read: static maybe => maybe.Match(onSome: static value => (true, value), onNone: static () => (false, default(T)!)));
 
-    private readonly ItemSelectionCore<T, Maybe<T>> core;
+    private readonly SingleSelectionCore<T, Maybe<T>> core;
 
-    internal ItemSelection(
+    internal SingleSelection(
         Cell<IReadOnlyList<T>> itemsCell,
         Maybe<T> initialSelection,
         Stream<Maybe<T>>? selectionsStream,
         Func<SelectionFallback<T>, T>? chooseSelection,
         IEqualityComparer<T>? comparer) =>
-        this.core = new ItemSelectionCore<T, Maybe<T>>(
+        this.core = new SingleSelectionCore<T, Maybe<T>>(
             itemsCell: itemsCell,
             initialSelection: initialSelection,
             selectionsStream: selectionsStream,
@@ -336,11 +336,11 @@ public sealed class ItemSelection<T> : IItemSelectionCore<T, Maybe<T>>
     /// <inheritdoc />
     public Cell<Maybe<T>> SelectedCell => this.core.SelectedCell;
 
-    SelectionOptionKind<T, Maybe<T>> IItemSelectionCore<T, Maybe<T>>.Kind => this.core.Kind;
+    SelectionOptionKind<T, Maybe<T>> ISingleSelectionCore<T, Maybe<T>>.Kind => this.core.Kind;
 
-    IEqualityComparer<T> IItemSelectionCore<T, Maybe<T>>.Comparer => this.core.Comparer;
+    IEqualityComparer<T> ISingleSelectionCore<T, Maybe<T>>.Comparer => this.core.Comparer;
 
-    bool IItemSelectionCore<T, Maybe<T>>.HasFallback => this.core.HasFallback;
+    bool ISingleSelectionCore<T, Maybe<T>>.HasFallback => this.core.HasFallback;
 
-    void IItemSelectionCore<T, Maybe<T>>.Select(Maybe<T> selection) => this.core.Select(selection);
+    void ISingleSelectionCore<T, Maybe<T>>.Select(Maybe<T> selection) => this.core.Select(selection);
 }

@@ -179,7 +179,7 @@ public sealed class BindableFactory : IBindableFactory
     ///     is on this class only, and not on <see cref="IBindableFactory" />. A new member
     ///     of an interface breaks each implementation of it.
     /// </remarks>
-    public IBindableSelection<T> CreateSelection<T>(ItemSelection<T> selection)
+    public IBindableSelection<T> CreateSelection<T>(SingleSelection<T> selection)
     {
         ThrowHelper.ThrowIfNull(argument: selection, paramName: nameof(selection));
 

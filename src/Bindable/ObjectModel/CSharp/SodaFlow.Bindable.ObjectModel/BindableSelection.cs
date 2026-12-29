@@ -5,7 +5,7 @@ namespace SodaFlow.Bindable.ObjectModel;
 
 /// <summary>
 ///     The C# form of the bindable pair of a list and its selection. The core package
-///     builds the pair over an <see cref="ItemSelection{T}" />, and this type shows it
+///     builds the pair over an <see cref="SingleSelection{T}" />, and this type shows it
 ///     with <see cref="Maybe{T}" />.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage
@@ -14,7 +14,7 @@ internal sealed class BindableSelection<T> : IBindableSelection<T>
     private readonly ISelectionCore<T, Maybe<T>> core;
 
     internal BindableSelection(
-        ItemSelection<T> selection,
+        SingleSelection<T> selection,
         IBindingScheduler scheduler,
         System.Action<BindableWriteFailure>? handleWriteFailure) =>
         this.core = selection.ToSelectionImpl(

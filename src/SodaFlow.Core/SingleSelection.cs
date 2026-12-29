@@ -43,7 +43,7 @@ internal sealed class SelectionOptionKind<T, TOption>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage
-internal interface IItemSelectionCore<T, TOption>
+internal interface ISingleSelectionCore<T, TOption>
 {
     /// <summary>The list.</summary>
     Cell<IReadOnlyList<T>> ItemsCell { get; }
@@ -86,14 +86,14 @@ internal interface IItemSelectionCore<T, TOption>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage
-internal sealed class ItemSelectionCore<T, TOption> : IItemSelectionCore<T, TOption>
+internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, TOption>
 {
     /// <summary>The requests of the user. A later request of one transaction wins.</summary>
     private readonly StreamSink<TOption> userRequests = StreamInternal.CreateSinkImpl<TOption>(static (_, later) => later);
 
     private readonly Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection;
 
-    internal ItemSelectionCore(
+    internal SingleSelectionCore(
         Cell<IReadOnlyList<T>> itemsCell,
         TOption initialSelection,
         Stream<TOption>? selectionsStream,

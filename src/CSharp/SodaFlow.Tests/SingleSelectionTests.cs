@@ -13,7 +13,7 @@ namespace SodaFlow.Tests;
 /// <summary>
 ///     Tests a list and its selection in the graph, with no bindable and no scheduler.
 /// </summary>
-public sealed class ItemSelectionTests
+public sealed class SingleSelectionTests
 {
 #pragma warning disable CA1859 // The tests give the list as the type of the cell, and not as an array.
     private static IReadOnlyList<string> List(params string[] items) => items;
@@ -23,7 +23,7 @@ public sealed class ItemSelectionTests
     public async Task AListWithoutTheSelectionGivesNoSelection()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        ItemSelection<string> selection = ItemSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some("b"));
+        SingleSelection<string> selection = SingleSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some("b"));
 
         itemsCellSink.Send(List("a", "c"));
 
@@ -33,8 +33,8 @@ public sealed class ItemSelectionTests
     [Test]
     public async Task AnInitialSelectionThatTheListDoesNotHoldGivesNoSelection()
     {
-        ItemSelection<string> selection =
-            ItemSelection.Create(itemsCell: Cell.Constant(List("a", "b")), initialSelection: Maybe.Some("z"));
+        SingleSelection<string> selection =
+            SingleSelection.Create(itemsCell: Cell.Constant(List("a", "b")), initialSelection: Maybe.Some("z"));
 
         await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe<string>.None);
     }
@@ -47,7 +47,7 @@ public sealed class ItemSelectionTests
         string inList = new(['a', 'b']);
         StreamSink<Maybe<string>> requestsStreamSink = Stream.CreateSink<Maybe<string>>();
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: Cell.Constant(List(inList, "c")),
             initialSelection: Maybe<string>.None,
             selectionsStream: requestsStreamSink);
@@ -66,7 +66,7 @@ public sealed class ItemSelectionTests
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         StreamSink<Maybe<string>> requestsStreamSink = Stream.CreateSink<Maybe<string>>();
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some("b"),
             selectionsStream: requestsStreamSink);
@@ -90,7 +90,7 @@ public sealed class ItemSelectionTests
     public async Task TheSelectedCellFiresOnlyWhereTheSelectionChanges()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        ItemSelection<string> selection = ItemSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some("b"));
+        SingleSelection<string> selection = SingleSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some("b"));
         List<Maybe<string>> firings = [];
         using IListener listener = selection.SelectedCell.Updates().Listen(firings.Add);
 
@@ -110,7 +110,7 @@ public sealed class ItemSelectionTests
         int calls = 0;
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List());
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe<string>.None,
             chooseSelection: fallback =>
@@ -140,7 +140,7 @@ public sealed class ItemSelectionTests
         StreamSink<Maybe<string>> requestsStreamSink = Stream.CreateSink<Maybe<string>>();
         List<SelectionFallback<string>> calls = [];
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some("b"),
             selectionsStream: requestsStreamSink,
@@ -172,7 +172,7 @@ public sealed class ItemSelectionTests
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some("a"),
             chooseSelection: static _ => "z");
@@ -192,7 +192,7 @@ public sealed class ItemSelectionTests
         string[] items = ["a", "b", "c"];
         StreamSink<Unit> nextStreamSink = Stream.CreateSink<Unit>();
 
-        (Cell<Maybe<string>> selectedCell, ItemSelection<string> made) = Cell.Loop<Maybe<string>>()
+        (Cell<Maybe<string>> selectedCell, SingleSelection<string> made) = Cell.Loop<Maybe<string>>()
             .WithCaptures(loopCell =>
             {
                 Stream<Maybe<string>> nextStream = nextStreamSink.Snapshot(
@@ -202,7 +202,7 @@ public sealed class ItemSelectionTests
                             onSome: item => items[(Array.IndexOf(array: items, value: item) + 1) % items.Length],
                             onNone: () => items[0])));
 
-                ItemSelection<string> selection = ItemSelection.Create(
+                SingleSelection<string> selection = SingleSelection.Create(
                     itemsCell: Cell.Constant<IReadOnlyList<string>>(items),
                     initialSelection: Maybe.Some("a"),
                     selectionsStream: nextStream);
@@ -232,7 +232,7 @@ public sealed class ItemSelectionTests
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("0"));
         StreamSink<Maybe<string>> requestsStreamSink = Stream.CreateSink<Maybe<string>>();
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: itemsCellSink,
             initialSelection: Maybe.Some("0"),
             selectionsStream: requestsStreamSink);

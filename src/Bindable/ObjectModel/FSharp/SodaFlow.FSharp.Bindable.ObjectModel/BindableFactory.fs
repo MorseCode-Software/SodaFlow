@@ -125,7 +125,7 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
     ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
     ///     interface breaks each implementation of it.
     /// </remarks>
-    member this.CreateSelection<'T>(selection: ItemSelection<'T>) : IBindableSelection<'T> =
+    member this.CreateSelection<'T>(selection: SingleSelection<'T>) : IBindableSelection<'T> =
         if isNull (box selection) then
             raise (ArgumentNullException(nameof selection))
 

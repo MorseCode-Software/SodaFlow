@@ -10,10 +10,10 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The pair shows an <see cref="ItemSelection{T}" />. Its selection is always an
+///         The pair shows an <see cref="SingleSelection{T}" />. Its selection is always an
 ///         item of the list, or no selection. Each choice of the user goes to it as a
 ///         request. Read the selection in the graph from
-///         <see cref="ItemSelection{T}.SelectedCell" />.
+///         <see cref="SingleSelection{T}.SelectedCell" />.
 ///     </para>
 ///     <para>
 ///         The control's list must be <see cref="Items" /> itself. Put a filter, a

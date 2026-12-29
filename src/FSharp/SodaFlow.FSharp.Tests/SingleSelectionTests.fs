@@ -1,4 +1,4 @@
-module SodaFlow.FSharp.Tests.ItemSelection
+module SodaFlow.FSharp.Tests.SingleSelection
 
 open System.Collections.Generic
 open SodaFlow
@@ -8,13 +8,13 @@ open TUnit.Core
 
 let private list (items: string list) : IReadOnlyList<string> = List<string>(items) :> IReadOnlyList<_>
 
-type ``Item Selection Tests``() =
+type ``Single Selection Tests``() =
 
     [<Test>]
     member _.``a list without the selection gives no selection``() =
         task {
             let itemsCellSink = sinkC (list [ "a"; "b" ])
-            let selection = ItemSelection.Create(itemsCellSink, Some "b")
+            let selection = SingleSelection.Create(itemsCellSink, Some "b")
             itemsCellSink |> sendC (list [ "a"; "c" ])
             do! Expect.Equal(None, selection.SelectedCell |> sampleC)
         }
@@ -26,7 +26,7 @@ type ``Item Selection Tests``() =
             let requestsStreamSink = sinkS<string option>()
 
             let selection =
-                ItemSelection.Create(itemsCellSink, Some "b", selectionsStream = requestsStreamSink)
+                SingleSelection.Create(itemsCellSink, Some "b", selectionsStream = requestsStreamSink)
 
             Transaction.run (fun () ->
                 requestsStreamSink |> sendS (Some "d")
@@ -42,7 +42,7 @@ type ``Item Selection Tests``() =
             let calls = List<SelectionFallback<string>>()
 
             let selection =
-                ItemSelection.Create(
+                SingleSelection.Create(
                     itemsCellSink,
                     Some "b",
                     chooseSelection =
@@ -64,7 +64,7 @@ type ``Item Selection Tests``() =
     member _.``an int works as the item``() =
         task {
             let itemsCellSink = sinkC (List<int>([ 1; 2 ]) :> IReadOnlyList<_>)
-            let selection = ItemSelection.Create(itemsCellSink, Some 2)
+            let selection = SingleSelection.Create(itemsCellSink, Some 2)
             itemsCellSink |> sendC (List<int>([ 1; 3 ]) :> IReadOnlyList<_>)
             do! Expect.Equal(None, selection.SelectedCell |> sampleC)
         }

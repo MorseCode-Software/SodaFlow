@@ -11,7 +11,7 @@ namespace SodaFlow.Tests.Internal;
 ///     Tests the requests of the user, which only the bindable packages send, through
 ///     the internal interface of a selection.
 /// </summary>
-public sealed class ItemSelectionInternalTests
+public sealed class SingleSelectionInternalTests
 {
     // A request of the user and a request of the graph in one transaction: the user wins.
     [Test]
@@ -19,12 +19,12 @@ public sealed class ItemSelectionInternalTests
     {
         StreamSink<Maybe<string>> requestsStreamSink = Stream.CreateSink<Maybe<string>>();
 
-        ItemSelection<string> selection = ItemSelection.Create(
+        SingleSelection<string> selection = SingleSelection.Create(
             itemsCell: Cell.Constant<IReadOnlyList<string>>(["a", "b", "c"]),
             initialSelection: Maybe.Some("a"),
             selectionsStream: requestsStreamSink);
 
-        IItemSelectionCore<string, Maybe<string>> core = selection;
+        ISingleSelectionCore<string, Maybe<string>> core = selection;
 
         Transaction.RunVoid(() =>
         {
@@ -45,10 +45,10 @@ public sealed class ItemSelectionInternalTests
     {
         Cell<IReadOnlyList<string>> itemsCell = Cell.Constant<IReadOnlyList<string>>(["a"]);
 
-        IItemSelectionCore<string, Maybe<string>> plain =
-            ItemSelection.Create(itemsCell: itemsCell, initialSelection: Maybe<string>.None);
+        ISingleSelectionCore<string, Maybe<string>> plain =
+            SingleSelection.Create(itemsCell: itemsCell, initialSelection: Maybe<string>.None);
 
-        IItemSelectionCore<string, Maybe<string>> withFallback = ItemSelection.Create(
+        ISingleSelectionCore<string, Maybe<string>> withFallback = SingleSelection.Create(
             itemsCell: itemsCell,
             initialSelection: Maybe<string>.None,
             chooseSelection: static fallback => fallback.Items[0]);
