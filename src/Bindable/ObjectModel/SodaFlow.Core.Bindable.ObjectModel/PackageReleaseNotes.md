@@ -1,3 +1,10 @@
+5.2.0
+
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
+
+Added: the bindable selection that CreateSelection of SodaFlow.Bindable.ObjectModel 5.2.0 and
+SodaFlow.FSharp.Bindable.ObjectModel 5.1.0 gives. (#639)
+
 5.1.2
 
 Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.

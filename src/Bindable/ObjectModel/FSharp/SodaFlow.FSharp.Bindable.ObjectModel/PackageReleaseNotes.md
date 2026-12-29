@@ -1,3 +1,15 @@
+5.1.0
+
+Requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later, which ships in the same release, and SodaFlow.FSharp 6.2.0
+or later. CreateSelection takes the SingleSelection of SodaFlow.FSharp 6.2.0.
+
+Added: factory.CreateSelection selection shows a SingleSelection<'T> to a selector control as an IBindableSelection<'T>,
+with Items, Selected (null for no selection), and SelectedOption ('T option). CreateSelection is a member of the
+BindableFactory class: make the factory with its constructor, and not with BindableFactory.create. (#639)
+
+Fixed: a new list and a new selection that the graph sent in one transaction could end with no selection, where the
+list and the selection were two bindables. A SingleSelection shown with CreateSelection keeps the new selection. (#639)
+
 5.0.2
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later, which ships in the same release, and SodaFlow.FSharp 6.x.

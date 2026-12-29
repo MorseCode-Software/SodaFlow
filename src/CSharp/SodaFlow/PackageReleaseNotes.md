@@ -1,7 +1,8 @@
 6.2.0
 
 Requires SodaFlow.Core 6.2.0 or later, which ships in the same release, and SodaFlow.Functional 4.x. Stream.Now,
-MergeToList, and the Split that infers its type argument call members that SodaFlow.Core 6.2.0 adds.
+MergeToList, the Split that infers its type argument, and SingleSelection call members that SodaFlow.Core
+6.2.0 adds.
 
 Added: SwitchS, SwitchC, and SwitchB take a selector. cell.SwitchC(static vm => vm.BusyCell) gives what cell.Map(static
 vm => vm.BusyCell).SwitchC() gives. The three are on Behavior, thus they take a cell and a behavior. The loop analyzer
@@ -60,6 +61,13 @@ change of the queue, so a listener of IsRunningCell can run less often than a li
 
 Added: Transaction.Run also takes a block that returns nothing. Before, that call did not compile, and the code had to
 call RunVoid. RunVoid does not change. (#618)
+
+Added: SingleSelection<T>, a list and its selection in the graph. SingleSelection.Create(itemsCell,
+initialSelection) gives SelectedCell, a Cell<Maybe<T>> that is always an item of the list, or None. When the list
+changes and no longer holds the selection, the selection becomes None. A stream of the selections that the graph asks
+for, a callback that keeps the selection from going empty, and a comparer are optional. The callback gets a
+SelectionFallback<T> with the new list, the list before, the lost selection, and its index. A selection can be built in
+a loop block, as for a "next" button that reads the selection. See the page "Lists and their selection". (#639)
 
 Changed: the analyzers know UnorderedFold and UnorderedFoldByIdentity as they know Fold and FoldByIdentity. (#519)
 

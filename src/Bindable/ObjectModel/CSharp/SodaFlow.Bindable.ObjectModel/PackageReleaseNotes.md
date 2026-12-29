@@ -1,3 +1,22 @@
+5.2.0
+
+Requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later, which ships in the same release, SodaFlow 6.2.0 or later,
+and SodaFlow.Functional 4.x. CreateSelection takes the SingleSelection of SodaFlow 6.2.0.
+
+Added: BindableFactory.CreateSelection(selection) shows a SingleSelection<T> to a selector control as an
+IBindableSelection<T>. Bind Items to the list of the control and Selected to its selected item. Selected is null for no
+selection, and SelectedMaybe gives the same selection as a Maybe<T>. The pick of the user goes to the selection, and a
+view model reads it from SelectedCell. More than one bindable can show one selection. The member is on the class, and
+not on IBindableFactory. (#639)
+
+Fixed: a new list and a new selection that the graph sent in one transaction could end with no selection. With the list
+and the selection as two bindables, a control that got the new list first wrote null for its old item, and that null
+reached the graph after the new selection. A SingleSelection shown with CreateSelection keeps the new selection. To
+move a view model to it, replace CreateOneWay(itemsCell) and CreateTwoWay(selectedCellSink) with
+SingleSelection.Create(itemsCell, initialSelection, selectionsStream) and factory.CreateSelection(selection). The
+selection is then a Maybe<T>: send the choices of the graph to the selections stream, and read the selection from
+SelectedCell. (#639)
+
 5.1.2
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later, which ships in the same release, SodaFlow 6.x, and

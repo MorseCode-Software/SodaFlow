@@ -1,7 +1,7 @@
 6.2.0
 
-Requires SodaFlow.Core 6.2.0 or later, which ships in the same release. Stream.now and Stream.mergeToList call members
-that it adds.
+Requires SodaFlow.Core 6.2.0 or later, which ships in the same release. Stream.now, Stream.mergeToList, and
+SingleSelection call members that it adds.
 
 Added: switchWithC, switchWithS, and switchWithB take a selector and a cell, and switchWithCB, switchWithSB, and
 switchWithBB take a selector and a behavior. cell |> switchWithC f gives what cell |> mapC f |> switchC gives. In the
@@ -27,6 +27,10 @@ Added: the cell expression combines cells, as the lift functions do: cell { let!
 heightCell in return width * height }. It has no let! that depends on the value of an earlier let!. That is a switch,
 and the compiler refuses it with FS0708. The name cell is new in the module that an open of SodaFlow.FSharp opens.
 (#617)
+
+Added: SingleSelection.Create(itemsCell, initialSelection, ?selectionsStream, ?chooseSelection, ?comparer) gives a
+list and its selection in the graph. Its SelectedCell is a Cell<'T option> that is always an item of the list, or None.
+SelectionFallback<'T> is the record that the callback gets. See the page "Lists and their selection". (#639)
 
 Fixed: snapshot and its forms, snapshotLatest and its forms, gate, gateB, calmWithEqualityComparer, holdLazy,
 constantLazy, lift2 to lift8, and the lifts of LazySample throw ArgumentNullException at the call for a null cell,
