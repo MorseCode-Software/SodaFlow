@@ -20,8 +20,29 @@ It compares with `EqualityComparer<T>.Default`; overloads take an `IEqualityComp
 plain `Func<T, T, bool>` when default equality is not what you want.
 
 `Calm` is about *values*, not about *timing* — it is not a debounce. Typing `ab`, deleting the
-`b`, and typing it again produces `ab`, `a`, `ab`, all of which get through. To rate-limit a
-fast source, gate or schedule it with a [timer](time.md) instead.
+`b`, and typing it again produces `ab`, `a`, `ab`, all of which get through. To wait until a
+fast source is quiet, use [`Debounce`](time.md#debounce) instead.
+
+## Take the current value when something happens
+
+When the user presses Delete, take the selected account, if there is one. `Snapshot` with a cell and
+no function gives the value of the cell, and `FilterSome` drops the firing when there is none:
+
+```csharp
+Cell<Maybe<AccountId>> selectedCell = ...;
+Stream<AccountId> deletesStream = deleteClicksStream.Snapshot(selectedCell).FilterSome();
+```
+
+In F#, that is `deleteClicksStream |> snapshotAndTakeC selectedCell |> filterSomeS`.
+
+## Act on each real change of a cell
+
+`Updates` gives the changes of a cell with no first firing for the current value, and `Calm` before
+it drops an update to an equal value:
+
+```csharp
+Stream<string> titleChangesStream = titleCell.Calm().Updates();
+```
 
 ## Parse input, ignoring failures
 
