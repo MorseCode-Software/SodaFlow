@@ -2432,15 +2432,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        char r = await streamSink.ListenOnceAsync();
+        char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
 
@@ -2449,16 +2450,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+        Collect();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        Task<char> t = streamSink.ListenOnceAsync();
-        Collect();
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }

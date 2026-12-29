@@ -1377,8 +1377,8 @@ public sealed class MapAsyncImplTests
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         status.Dispose();
+        TestUtil.WaitUntil(() => op.IsCanceled("a"));
 
-        Thread.Sleep(200);
         await Assert.That(received.Count).IsEqualTo(0).Because("A canceled outcome must never be published.");
 
         listener.Dispose();

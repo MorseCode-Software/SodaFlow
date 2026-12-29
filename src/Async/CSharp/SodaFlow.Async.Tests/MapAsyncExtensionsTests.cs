@@ -251,8 +251,8 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
         cancelAllStreamSink.Send(Unit.Value);
-
-        Thread.Sleep(200);
+        TestUtil.WaitUntil(() => op.IsCanceled("a") && op.IsCanceled("b"));
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
 
         await Assert.That(received.Count).IsEqualTo(0).Because("A canceled outcome must never be published.");
 
@@ -354,11 +354,11 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
 
         cancelMatchingStreamSink.Send(["a"]);
+        TestUtil.WaitUntil(() => op.IsCanceled("a"));
 
         op.Release(input: "b", result: "B");
-        TestUtil.WaitUntil(() => received.Count == 1);
+        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
 
-        Thread.Sleep(100);
         await Assert.That(received).IsEquivalentTo(expected: ["B"], ordering: CollectionOrdering.Matching);
 
         status.Dispose();
@@ -1140,8 +1140,8 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.HasStarted("a"));
 
         status.Dispose();
+        TestUtil.WaitUntil(() => op.IsCanceled("a"));
 
-        Thread.Sleep(200);
         await Assert.That(received.Count).IsEqualTo(0);
 
         listener.Dispose();
