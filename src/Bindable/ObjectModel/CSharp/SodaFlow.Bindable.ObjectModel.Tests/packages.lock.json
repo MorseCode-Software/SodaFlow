@@ -656,6 +656,20 @@
           "SodaFlow.Core": "[1.0.0, )"
         }
       },
+      "sodaflow.collections": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
       "sodaflow.core": {
         "type": "Project"
       },

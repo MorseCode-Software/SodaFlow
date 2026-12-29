@@ -653,6 +653,12 @@
           "SodaFlow.Core": "[1.0.0, )"
         }
       },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
       "sodaflow.core": {
         "type": "Project"
       },
@@ -668,6 +674,14 @@
         "dependencies": {
           "FSharp.Core": "[8.0.100, )",
           "SodaFlow.Bindable.ObjectModel.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.collections": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
           "SodaFlow.FSharp": "[1.0.0, )"
         }
       },
