@@ -1174,6 +1174,57 @@ public sealed class MapAsyncImplTests
         await Assert.That(token.IsCancellationRequested).IsEqualTo(cancelOnDispose);
     }
 
+    // A disposal in the function of a lift runs in the drain, where a send throws. Thus, it posts the
+    // switch and the cancel, as in a listener. Before, it sent in the drain, and the transaction
+    // failed after its last actions.
+    [Test]
+    public async Task Dispose_InTheFunctionOfALiftPostsTheDisposal()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        CellSink<int> triggerCellSink = Cell.CreateSink(0);
+        TaskCompletionSource<CancellationToken> tokenSource = new();
+
+        AsyncMapStatus<string> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: Stream.CreateSink<string>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (_, _, token) =>
+                {
+                    tokenSource.TrySetResult(token);
+
+                    return new TaskCompletionSource<MapAsyncResult<string>>().Task;
+                },
+                strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
+                inputConverter: static v => v,
+                cancelOnDispose: true);
+
+        sourceStreamSink.Send("running");
+        TestUtil.WaitUntil(() => tokenSource.Task.IsCompleted);
+        CancellationToken token = await tokenSource.Task;
+
+        Cell<int> disposerCell = triggerCellSink.Lift(
+            cell2: Cell.Constant(0),
+            f: (trigger, _) =>
+            {
+                if (trigger == 1)
+                {
+                    status.Dispose();
+                }
+
+                return trigger;
+            });
+
+        using IListener disposerListener = disposerCell.Listen(static _ => { });
+        triggerCellSink.Send(1);
+
+        await Assert.That(triggerCellSink.Sample()).IsEqualTo(1);
+        await Assert.That(sourceStreamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
+        await Assert.That(token.IsCancellationRequested).IsTrue();
+    }
+
     // The switch removes the link at the commit of the disposal. A send in that transaction, after
     // the disposal, comes before the commit. The pipeline must give that send no queue, thus Items
     // and IsRunning get no new value.

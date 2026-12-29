@@ -120,7 +120,7 @@ jobs:
     needs: change
     if: needs.change.outputs.changed == 'true'
     # The calibration found the same noise on ubuntu-latest and windows-latest. Ubuntu sets up .NET
-    # in about 12 seconds, and Windows in 60 to 110. The timing builds net10.0 only, thus it does
+    # in about 12 seconds, and Windows in 60 to 110. The timing builds .NET targets only, thus it does
     # not need the net472 targets that keep build.yml on Windows.
     runs-on: ubuntu-latest
     timeout-minutes: 45
