@@ -949,6 +949,7 @@ public sealed class TimerTests
             await Task.WhenAny(
                 tasks: [alarm.Task, Task.Delay(millisecondsDelay: 5_000, cancellationToken: delayCancellation.Token)]);
 
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
         delayCancellation.Cancel();
 
         await Assert.That(clockWentBack).IsTrue();
@@ -994,6 +995,7 @@ public sealed class TimerTests
             await Task.WhenAny(
                 tasks: [alarm.Task, Task.Delay(millisecondsDelay: 15_000, cancellationToken: delayCancellation.Token)]);
 
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
         delayCancellation.Cancel();
 
         await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the jump made the deadline due");
