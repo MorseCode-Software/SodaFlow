@@ -165,6 +165,7 @@ internal abstract class CollectionSelectionSource<TKey, TChange, TContent>(in IE
             return edit.Values;
         }
 
+        // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each key, and a spread makes it grow.
         HashSet<TKey> named = new(collection: leftKeys, comparer: before.KeyComparer);
 
         for (int index = 0; index < edit.StepCount; index++)
