@@ -88,6 +88,7 @@ internal static class Program
             (Name: "a map of the states, a join, and a union", Check: JoinAndUnion),
             (Name: "a selection of several items", Check: Selection),
             (Name: "a selection of one item", Check: SelectionOfOneItem),
+            (Name: "a selection of several items of a list", Check: SelectionInAList),
             (Name: "MapAsync with the Parallel strategy", Check: MapAsyncParallel),
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
@@ -416,6 +417,30 @@ internal static class Program
 
         // The keys go down, thus the item after 5 is 4.
         return selection.SelectedCell.Sample().ValueOr(defaultValue: -1) == 4;
+    }
+
+    // The item is a struct, thus the compiler must make the code of the selection for it.
+    private static bool SelectionInAList()
+    {
+        CellSink<IReadOnlyList<Guid>> itemsCellSink =
+            Cell.CreateSink<IReadOnlyList<Guid>>(initialValue: [TagOf(number: 1), TagOf(number: 2), TagOf(number: 3)]);
+
+        StreamSink<SelectionEdit<Guid>> selectionsStreamSink = Stream.CreateSink<SelectionEdit<Guid>>();
+
+        MultipleSelection<Guid> selection =
+            MultipleSelection.Create(
+                itemsCell: itemsCellSink,
+                initialSelection: [TagOf(number: 1)],
+                selectionsStreamSink);
+
+        using IListener listener = selection.IsSelectedCell(value: TagOf(number: 3)).Listen(handler: static _ => { });
+        selectionsStreamSink.Send(value: SelectionEdit<Guid>.Toggle(TagOf(number: 1), TagOf(number: 3)));
+        itemsCellSink.Send(value: [TagOf(number: 3), TagOf(number: 4)]);
+
+        return selection.IsSelectedCell(value: TagOf(number: 3)).Sample()
+               && selection.SelectedCell.Sample().SequenceEqual(second: [TagOf(number: 3)]);
+
+        static Guid TagOf(int number) => new(a: number, b: 0, c: 0, d: new byte[8]);
     }
 
     // A strategy of the library that reads no input gets the unit value for each input.
