@@ -662,6 +662,128 @@ public sealed class BindableFactoryTests
             .ThrowsExactly<ArgumentException>();
     }
 
+    [Test]
+    public async Task ASelectionUsesTheInjectedScheduler()
+    {
+        RecordingScheduler scheduler = new();
+        CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
+        CellSink<int> selectedCellSink = Cell.CreateSink(1);
+
+        using IBindableSelection<int> selection =
+            new BindableFactory(scheduler).CreateSelection(itemsCell: itemsCellSink, selectedCellSink: selectedCellSink);
+
+        itemsCellSink.Send([1, 2, 3]);
+        selectedCellSink.Send(3);
+
+        await Assert.That(selection.Items.Value).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(selection.Selected.Value).IsEqualTo(3);
+        await Assert.That(scheduler.Posts).IsGreaterThanOrEqualTo(2);
+    }
+
+    // Each of the four members gives the handler of the factory to the selection of its pair.
+    [Test]
+    public async Task EachSelectionGetsTheHandlerOfTheFactory()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        List<BindableWriteFailure> failures = [];
+        BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
+        Cell<IReadOnlyList<int>> itemsCell = Cell.Constant<IReadOnlyList<int>>([1, 2]);
+
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
+
+        CellSink<int> cellSink = Cell.CreateSink(0);
+        Cell<int> checkedValueCell = cellSink.Map(v => v < 0 ? throw defect : v);
+
+        // The listener keeps the map linked, thus a send into the sink runs it.
+        using IListener listener = checkedValueCell.Listen(static _ => { });
+
+        using IBindableSelection<int> fromEdits = factory.CreateSelection(
+            itemsCell: itemsCell,
+            selectedCell: acceptedCell,
+            editsStreamSink: editsStreamSink);
+
+        using IBindableSelection<int> fromSink =
+            factory.CreateSelection(itemsCell: itemsCell, selectedCellSink: cellSink);
+
+        using IBindableSelection<int> fromEditsWithComparer = factory.CreateSelection(
+            itemsCell: itemsCell,
+            selectedCell: acceptedCell,
+            editsStreamSink: editsStreamSink,
+            comparer: EqualityComparer<int>.Default);
+
+        using IBindableSelection<int> fromSinkWithComparer = factory.CreateSelection(
+            itemsCell: itemsCell,
+            selectedCellSink: cellSink,
+            comparer: EqualityComparer<int>.Default);
+
+        fromEdits.Selected.Value = -1;
+        fromSink.Selected.Value = -2;
+        fromEditsWithComparer.Selected.Value = -3;
+        fromSinkWithComparer.Selected.Value = -4;
+
+        object?[] expected = [-1, -2, -3, -4];
+
+        await Assert.That(failures.ConvertAll(static failure => failure.Value))
+            .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ASelectionOnACellSinkUsesTheSuppliedComparer()
+    {
+        CountingComparer comparer = new();
+        CellSink<int> selectedCellSink = Cell.CreateSink(0);
+
+        using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
+            itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1]),
+            selectedCellSink: selectedCellSink,
+            comparer: comparer);
+
+        selectedCellSink.Send(1);
+
+        await Assert.That(selection.Selected.Value).IsEqualTo(1);
+        await Assert.That(comparer.Calls).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task ASelectionOnACellAndAStreamSinkUsesTheSuppliedComparer()
+    {
+        CountingComparer comparer = new();
+        CellSink<int> selectedCellSink = Cell.CreateSink(0);
+
+        using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
+            itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1]),
+            selectedCell: selectedCellSink,
+            editsStreamSink: Stream.CreateSink<int>(),
+            comparer: comparer);
+
+        selectedCellSink.Send(1);
+
+        await Assert.That(selection.Selected.Value).IsEqualTo(1);
+        await Assert.That(comparer.Calls).IsGreaterThan(0);
+    }
+
+    [Test]
+    public async Task ASelectionOnACellAndAStreamSinkSendsTheWritesOfTheView()
+    {
+        CellSink<int> selectedCellSink = Cell.CreateSink(0);
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        List<int> written = [];
+
+        using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
+            itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1, 2]),
+            selectedCell: selectedCellSink,
+            editsStreamSink: editsStreamSink);
+
+        using IListener listener = editsStreamSink.Listen(written.Add);
+
+        selection.Selected.Value = 2;
+
+        // No code sends the edit to the cell. Thus, the selection shows the value of the cell.
+        await Assert.That(selection.Selected.Value).IsEqualTo(0);
+        await Assert.That(written).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+    }
+
     /// <summary>
     ///     Gives the factory as its interface. Thus, the tests that use it select
     ///     among the members of the interface.

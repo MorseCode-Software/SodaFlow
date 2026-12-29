@@ -163,6 +163,133 @@ public sealed class BindableFactory : IBindableFactory
             handleWriteFailure: this.handleWriteFailure);
     }
 
+    /// <summary>
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
+    ///     The view writes the selection into the sink.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
+    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" /> or <paramref name="selectedCellSink" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(Cell<IReadOnlyList<T>> itemsCell, CellSink<T> selectedCellSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
+
+        return itemsCell.ToSelectionImpl(
+            selectedCellSink: selectedCellSink,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair,
+    ///     and compares the items with <paramref name="comparer" />.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
+    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCellSink" />, or
+    ///     <paramref name="comparer" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        CellSink<T> selectedCellSink,
+        IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return itemsCell.ToSelectionImpl(
+            selectedCellSink: selectedCellSink,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one
+    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes.</param>
+    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, or
+    ///     <paramref name="editsStreamSink" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        Cell<T> selectedCell,
+        StreamSink<T> editsStreamSink)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+
+        return itemsCell.ToSelectionImpl(
+            selectedCell: selectedCell,
+            editsStreamSink: editsStreamSink,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one
+    ///     pair, and compares the items with <paramref name="comparer" />.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes.</param>
+    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />,
+    ///     <paramref name="editsStreamSink" />, or <paramref name="comparer" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        Cell<T> selectedCell,
+        StreamSink<T> editsStreamSink,
+        IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return itemsCell.ToSelectionImpl(
+            selectedCell: selectedCell,
+            editsStreamSink: editsStreamSink,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="firingsStreamSink" /> is null.
