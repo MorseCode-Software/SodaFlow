@@ -272,6 +272,7 @@ internal static class DerivedCollection
                 nextArrival: 0),
             source: source,
             newStates: states,
+            // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each key, and a spread makes it grow.
             added: source.Visible is null ? [] : new HashSet<TKey>(collection: states.Keys, comparer: keyEqualityComparer),
             removed: []);
 
