@@ -844,6 +844,47 @@ public sealed class LoopTests
         await Assert.That(() => switchCell?.Sample()).ThrowsExactly<InvalidOperationException>();
     }
 
+    // The sample phase keeps up to 2,048 samples in a list, and puts each later sample in an
+    // overflow (TransactionInternal.LargestQueue). A cell from a dead loop that a transaction
+    // builds after that many new cells makes its first value in the overflow. The overflow also
+    // takes the read as no value. Thus, the transaction commits, and each cell after it gets its
+    // value (B189).
+    [Test]
+    public async Task ACellFromADeadLoopInTheOverflowOfTheSamplesDoesNotFailItsTransaction()
+    {
+        const int cellCount = 2_100;
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int>? deadLoopCell = null;
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    deadLoopCell = loopCell;
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        List<Cell<int>> cellsBefore = [];
+        Cell<int>? fromTheLoopCell = null;
+        Cell<int>? afterCell = null;
+
+        Transaction.RunVoid(() =>
+        {
+            for (int i = 0; i < cellCount; i++)
+            {
+                cellsBefore.Add(sourceCellSink.Map(static v => v + 1));
+            }
+
+            fromTheLoopCell = deadLoopCell?.Map(static v => v + 1);
+            afterCell = sourceCellSink.Map(static v => v + 2);
+        });
+
+        await Assert.That(cellsBefore.All(static c => c.Sample() == 2)).IsTrue();
+        await Assert.That(afterCell?.Sample()).IsEqualTo(3);
+        await Assert.That(() => fromTheLoopCell?.Sample()).ThrowsExactly<InvalidOperationException>();
+    }
+
     // An operator with more than one input reads the dead loop at its first firing, and gives no
     // value. It then stops, as an operator with one input does. Thus, the loop throws at the first
     // firing only, and not at each later firing (O82). The count is of the throws on the thread of
