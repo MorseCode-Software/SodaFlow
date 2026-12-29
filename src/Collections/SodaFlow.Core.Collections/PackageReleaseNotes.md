@@ -12,6 +12,9 @@ there, so a feed of whole items needs no test of whether the key exists. A SetAl
 name, for a full refresh. An overload of each takes an IEqualityComparer<TIdentity>, so a feed that makes a new identity
 instance at each message keeps the items in place. (#570)
 
+Added: Between of OrderedKeys gives the keys from one key to a different one in the order of the set. A list that a user
+extends with a Shift click selects these keys. (#641)
+
 Changed: for the types and in the two cases that the fix of the per-key cells of a view below names, such a cell now
 fires for each edit that writes the key, also when the edit writes a value equal to the old one. An ordinary update
 already did that. A key that no edit writes makes no cell fire, as before. Use Calm on the cell to skip equal values.

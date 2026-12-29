@@ -1,5 +1,9 @@
 6.2.0
 
+Added: MultipleSelection has the values that a user selected in a list or in a collection, and SelectionEdit is a
+request to change it. A request selects, deselects, or toggles values, replaces the selection, clears it, or selects
+all. (#641)
+
 Changed: a loop block that returns null throws InvalidOperationException that says so, and not NullReferenceException.
 (#531)
 
