@@ -97,6 +97,12 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  # Each test program writes its own part of the job summary. With no value here, TUnit merges the
+  # parts into one: each program that ends replaces the summary file. On Windows, the file is absent
+  # for an instant during that. TUnit reads twice at a start if the file is there, and two different
+  # answers stop the program before its first test, with "Unexpected disabled IDataConsumer
+  # 'TUnit.Engine.Reporters.GitHubReporter'".
+  TUNIT_AGGREGATE_REPORTS: 'off'
 
 defaults:
   run:
