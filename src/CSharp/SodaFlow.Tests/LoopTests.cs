@@ -880,7 +880,7 @@ public sealed class LoopTests
             afterCell = sourceCellSink.Map(static v => v + 2);
         });
 
-        await Assert.That(cellsBefore.All(static c => c.Sample() == 2)).IsTrue();
+        await Assert.That(cellsBefore.All(static cell => cell.Sample() == 2)).IsTrue();
         await Assert.That(afterCell?.Sample()).IsEqualTo(3);
         await Assert.That(() => fromTheLoopCell?.Sample()).ThrowsExactly<InvalidOperationException>();
     }
