@@ -50,7 +50,7 @@ public interface IBounceViewModel : IDisposable
     /// </summary>
     /// <remarks>
     ///     The scene with one ball is elastic, thus the controls show only for the
-    ///     other two scenes. This is a function of the selection, as the summary is.
+    ///     other scenes. This is a function of the selection, as the summary is.
     /// </remarks>
     IOneWayBindableValue<bool> IsDampingAvailable { get; }
 
