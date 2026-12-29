@@ -195,7 +195,12 @@ as a single job, in the order it was posted. The UI therefore gets all of a tran
 in one turn of its message loop, with nothing else running in between. That matters to a control
 whose properties depend on each other. When a transaction changes a combo box's list and its
 selected item together, both arrive in the same job, so the control can apply them as a pair
-instead of reacting to a new list whose selection hasn't arrived yet.
+instead of reacting to a new list whose selection hasn't arrived yet. The handlers of
+[`ListenOn`](#running-a-listener-on-the-ui-thread) that use the same scheduler run in that job too.
+
+A handler can open a modal dialog, which runs the message loop until it closes. The `ListenOn`
+handlers still get their values in the order of the transactions while it is open. A bindable whose
+update was waiting behind the handler, in the same job, shows it when the dialog has closed.
 
 There is no process-wide default and no fallback. `BindableFactory` throws
 `ArgumentNullException` for a null scheduler, so a missing scheduler fails at the one line that

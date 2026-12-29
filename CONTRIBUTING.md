@@ -652,6 +652,20 @@ every object. The exception comes out after the last one, and two or more come o
 order. `SynchronizationContextBindingScheduler` throws at the end of the job, `Immediate` throws out of the call that
 started the chain or opened the transaction, and `DisposableGroup` throws out of `Dispose`.
 
+`SynchronizationContextBindingScheduler` posts the actions of one transaction as one batch. `ListenOn` posts in an
+after-last action, which can run after the one that sends the batch. The context gets the batch at the same point as
+without a `ListenOn`, so work that another post function gives to the same context keeps its place behind the
+bindables. The batch stays open until the after-last actions that wait at that point ran. The context can start it
+before that, from another thread. It then runs nothing, and the transaction posts it again when it closes it.
+
+A handler that opens a modal dialog runs a message loop inside the job of the batch, and later jobs run in that loop. A
+batch that starts there first takes the waiting actions of the job below it, so a `ListenOn` handler never gets the
+value of a later transaction first. It leaves the refreshes of the bindables there. A refresh reads the newest value, so
+it can wait, and a control behind the dialog can still wait for a new list that has to come before the selected item. A
+batch that got an action of `ListenOn` while it was open also gets a second, empty item in the queue. That item runs the
+waiting actions in the dialog when no later transaction does, since one of them can be what closes the dialog.
+`TransactionJobTests` holds these cases.
+
 A bindable that nothing is bound to still costs a little time on the UI thread at each change of its cell. That is what
 keeps every bindable at the same point as the ones on screen. For most views the cost does not matter. It matters for
 thousands of bindables behind a view that is often closed while its data changes quickly.
