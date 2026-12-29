@@ -34,6 +34,9 @@ type Values =
     static member IEqualityComparer<'a>() : IEqualityComparer<'a> = EqualityComparer<'a>.Default
     static member FSharpList<'a>() : 'a list = []
 
+    // An optional argument that the caller leaves out.
+    static member FSharpOption<'a>() : 'a option = None
+
     // A clock that does not move.
     static member ITimerSystem<'a when 'a: comparison>() : Time.ITimerSystem<'a> =
         { new Time.ITimerSystem<'a> with
