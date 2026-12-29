@@ -516,7 +516,8 @@ those with a pipeline.
 `MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
 everything tracked, and `cancelMatching`, where a firing cancels tracked operations by input
 value. By default (`cancelOnDispose: true`) disposing the returned status also cancels
-whatever is in flight.
+whatever is in flight. With `cancelOnDispose: false`, the work goes on after the disposal, queued
+items included, and neither stream can cancel it any more.
 
 A cancellation from either stream takes effect once the transaction that fired the stream has
 committed. If a callback you registered on an operation's token throws while the pipeline cancels
