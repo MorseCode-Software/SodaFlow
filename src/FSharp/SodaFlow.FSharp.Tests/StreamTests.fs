@@ -624,6 +624,23 @@ type ``Stream Tests``() =
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
+    // Test Gate gates on a behavior. This test gates on a cell, which is a different function.
+    [<Test>]
+    member _.``Test Gate Of A Cell``() =
+        task {
+            let streamSink = sinkS ()
+            let gateCellSink = sinkC true
+            let out = List<_>()
+            let listener = streamSink |> Stream.gate gateCellSink |> listenS out.Add
+            streamSink |> sendS 'H'
+            gateCellSink |> sendC false
+            streamSink |> sendS 'O'
+            gateCellSink |> sendC true
+            streamSink |> sendS 'I'
+            listener |> unlistenL
+            do! Expect.Sequence([ 'H'; 'I' ], out)
+        }
+
     [<Test>]
     member _.``Test Calm``() =
         task {
@@ -1501,6 +1518,23 @@ type ``Stream Tests``() =
             streamSink |> sendS 3
             streamSink |> sendS 4
             do! Expect.Equal(1, out.Count)
+        }
+
+    // The listener from append stops the two listeners that it puts together.
+    [<Test>]
+    member _.``Test Listener Append Stops The Two Listeners``() =
+        task {
+            let streamSink = sinkS ()
+            let firstOut = List<_>()
+            let secondOut = List<_>()
+            let firstListener = streamSink |> listenS firstOut.Add
+            let secondListener = streamSink |> listenS secondOut.Add
+            let appendedListener = Listener.append firstListener secondListener
+            streamSink |> sendS 1
+            appendedListener |> unlistenL
+            streamSink |> sendS 2
+            do! Expect.Sequence([ 1 ], firstOut)
+            do! Expect.Sequence([ 1 ], secondOut)
         }
 
     [<Test>]
