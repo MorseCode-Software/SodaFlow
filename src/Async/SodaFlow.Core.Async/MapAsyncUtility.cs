@@ -4064,13 +4064,13 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                     self.EndTheListenersOfADisposalThatDoesNotCancel();
                 }
 
-                // A send throws in a callback. Thus, the sends go in a posted action. The post runs
-                // after the commit, while the transaction holds the lock. Thus, no transaction on a
-                // different thread can end a Running item before the cancel and promote a Queued item.
-                // A transaction that fails drops the post and calls its failure action. That action
-                // sends after the release of the lock, because after a failure the transaction
-                // cannot receive a send.
-                if (transaction.InCallback > 0)
+                // A send throws in a callback, and from the drain on. Thus, the sends go in a
+                // posted action. The post runs after the commit, while the transaction holds the
+                // lock. Thus, no transaction on a different thread can end a Running item before
+                // the cancel and promote a Queued item. A transaction that fails drops the post and
+                // calls its failure action. That action sends after the release of the lock,
+                // because after a failure the transaction cannot receive a send.
+                if (transaction.RefusesSend)
                 {
                     TransactionInternal.PostImpl(
                         action: self.SendTheDisposal,
