@@ -87,6 +87,7 @@ internal static class Program
             (Name: "a fold of groups and a view of a group", Check: Groups),
             (Name: "a map of the states, a join, and a union", Check: JoinAndUnion),
             (Name: "a selection of several items", Check: Selection),
+            (Name: "a selection of one item", Check: SelectionOfOneItem),
             (Name: "MapAsync with the Parallel strategy", Check: MapAsyncParallel),
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
@@ -392,6 +393,29 @@ internal static class Program
                && selection.SelectedCell.Sample().Count == ItemCount - 1
                && selectionInTheView.SelectedCell.Sample().Contains(value: ItemCount - 2)
                && selectionInTheView.SelectedCell.Sample().Count == 2;
+    }
+
+    // The selection asks the keys of the view for an index, through an interface with the type of the key.
+    private static bool SelectionOfOneItem()
+    {
+        StreamSink<CollectionEdit<int, Id, State>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, Id, State>>();
+
+        SingleSelection<int> selection =
+            ReactiveCollection<int, Id, State>.Create(
+                    keySelector: static identity => identity.Number,
+                    initialItems: Items(),
+                    editsStreamSink)
+                .SortByKeyDescending()
+                .CreateSingleSelection(
+                    initialSelection: Maybe.Some(5),
+                    chooseSelection: static fallback => fallback.Items[fallback.LostIndex]);
+
+        using IListener listener = selection.SelectedCell.Listen(handler: static _ => { });
+        editsStreamSink.Send(value: CollectionEdit<int, Id, State>.Remove(keys: [5]));
+
+        // The keys go down, thus the item after 5 is 4.
+        return selection.SelectedCell.Sample().ValueOr(defaultValue: -1) == 4;
     }
 
     // A strategy of the library that reads no input gets the unit value for each input.
