@@ -8,8 +8,11 @@ open SodaFlow.Bindable.ObjectModel
 /// <summary>
 ///     A list and its selection, as one pair. Bind <c>Items</c> to the list of a selector control,
 ///     and <c>Selected</c> to its selected item. The graph never holds a selection that the list
-///     does not hold. Read the valid selection from the cell of <c>SelectedOption</c>. The list of
-///     the control must be <c>Items</c> itself: put a filter in the graph. Dispose the pair.
+///     does not hold: the cell of <c>SelectedOption</c> has no selection in the transaction of such
+///     a list. The pair then sends the correction to the sink of the selection, in a transaction
+///     right after it, before another thread can come between. A listener of the sink sees the two
+///     updates. The list of the control must be <c>Items</c> itself: put a filter in the graph.
+///     Dispose the pair.
 /// </summary>
 type IBindableSelection<'T> =
     inherit IBindable

@@ -116,6 +116,97 @@ public sealed class BindableSelectionGraphTests
         await Assert.That(selectedCellSink.Sample()).IsNull();
     }
 
+    // "Select the new row after the list has it": a listener of the list posts a send of the new row.
+    // That post and the correction of the pair run in the same root, in either order. The
+    // correction tests the state again in its own transaction, thus it does not write over the row.
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task ACorrectionDoesNotWriteOverASelectionThatAnotherPostSends(bool withCallback, bool listenerFirst)
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        IListener? selectNewRow = null;
+
+        if (listenerFirst)
+        {
+            selectNewRow = itemsCellSink.Updates().Listen(_ => Transaction.Post(() => selectedCellSink.Send("e")));
+        }
+
+        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
+            sink: selectedCellSink,
+            scheduler: BindingScheduler.Immediate,
+            chooseSelection: withCallback ? static (items, _, _, _) => items[0] : null);
+
+        selectNewRow ??= itemsCellSink.Updates().Listen(_ => Transaction.Post(() => selectedCellSink.Send("e")));
+
+        itemsCellSink.Send(List("a", "e"));
+        selectNewRow.Dispose();
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("e");
+        await Assert.That(pair.SelectedOption.Cell.Sample()).IsEqualTo("e");
+    }
+
+    // A listener that acts on "the selection changed" runs one time for a correction, and not at
+    // all for a new list that keeps the selection. The two cells of the selection fire alike.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TheCellOfTheSelectionFiresOnlyWhereTheSelectionChanges(bool withCallback)
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
+            sink: selectedCellSink,
+            scheduler: BindingScheduler.Immediate,
+            chooseSelection: withCallback ? static (items, _, _, _) => items[0] : null);
+
+        List<string?> optionFirings = [];
+        List<object?> objectFirings = [];
+        using IListener optionListener = pair.SelectedOption.Cell.Updates().Listen(optionFirings.Add);
+        using IListener objectListener = pair.Selected.Cell.Updates().Listen(objectFirings.Add);
+
+        itemsCellSink.Send(List("a", "b", "c"));
+
+        await Assert.That(optionFirings.Count).IsEqualTo(0);
+        await Assert.That(objectFirings.Count).IsEqualTo(0);
+
+        itemsCellSink.Send(List("a", "c"));
+
+        string? expected = withCallback ? "a" : null;
+
+        await Assert.That(optionFirings.Count).IsEqualTo(1);
+        await Assert.That(optionFirings[0]).IsEqualTo(expected);
+        await Assert.That(objectFirings.Count).IsEqualTo(1);
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(expected);
+    }
+
+    // An equal item that is a new object of the list is a change, thus the cell gives the object of
+    // the list.
+    [Test]
+    public async Task TheCellOfTheSelectionFiresForANewObjectOfTheList()
+    {
+        string first = new(['a', 'b']);
+        string second = new(['a', 'b']);
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List(first, "c"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>(first);
+
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+
+        List<string?> firings = [];
+        using IListener listener = pair.SelectedOption.Cell.Updates().Listen(firings.Add);
+
+        itemsCellSink.Send(List(second, "c"));
+
+        await Assert.That(firings.Count).IsEqualTo(1);
+        await Assert.That(firings[0]).IsSameReferenceAs(second);
+        await Assert.That(selectedCellSink.Sample()).IsSameReferenceAs(second);
+    }
+
     [Test]
     public async Task AWriteOfEitherPropertyReachesTheOther()
     {

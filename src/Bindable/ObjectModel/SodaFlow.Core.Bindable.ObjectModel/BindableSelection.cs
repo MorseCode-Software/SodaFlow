@@ -148,7 +148,11 @@ internal static partial class BindableCoreExtensionMethods
 
         private readonly TwoWayBindableValue<TOption> selected;
 
-        private readonly Cell<SelectionState> stateCell;
+        /// <summary>
+        ///     The state of the list and the valid selection. The construction transaction
+        ///     sets it, before a posted correction of the first state can read it.
+        /// </summary>
+        private Cell<SelectionState> stateCell;
 
         /// <summary>
         ///     The listener that corrects the given sink. The subscription is weak, thus
@@ -227,7 +231,10 @@ internal static partial class BindableCoreExtensionMethods
             // The first state is a lazy sample, which the transaction forces at its close, as the first
             // value of a bindable. Thus, a pair can be built in a loop block before the loop closes, and
             // the callback never runs in the call. The listener comes from the same transaction.
-            (this.stateCell, this.correction) = TransactionInternal.RunImpl(() =>
+            // ReSharper disable once NullableWarningSuppressionIsUsed - The transaction below sets it.
+            this.stateCell = null!;
+
+            this.correction = TransactionInternal.RunImpl(() =>
             {
                 Cell<(IReadOnlyList<T> List, TOption Given)> inputsCell =
                     itemsCell.LiftImpl(secondCell: givenCell, f: static (list, given) => (list, given));
@@ -236,9 +243,9 @@ internal static partial class BindableCoreExtensionMethods
                     initialState: new LazySample<SelectionState>(_ => this.DecideFirst(inputsCell.SampleImpl())),
                     f: (inputs, previous) => this.Decide(list: inputs.List, given: inputs.Given, previous: previous));
 
-                IListener listener = state.UpdatesImpl.ListenImpl(this.PostCorrection);
+                this.stateCell = state;
 
-                return (state, listener);
+                return state.UpdatesImpl.ListenImpl(this.PostCorrection);
             });
 
             this.items = new OneWayBindableValue<IReadOnlyList<T>>(
@@ -249,7 +256,7 @@ internal static partial class BindableCoreExtensionMethods
             try
             {
                 this.selected = new TwoWayBindableValue<TOption>(
-                    cell: this.stateCell.MapImpl(static state => state.Selection),
+                    cell: this.stateCell.MapImpl(static state => state.Selection).CalmImpl(this.IsTheSameSelection),
                     write: this.WriteFromView,
                     scheduler: scheduler,
                     comparer: new OptionComparer(this),
@@ -361,9 +368,15 @@ internal static partial class BindableCoreExtensionMethods
         }
 
         /// <summary>
-        ///     Sends a state that differs from the given selection to the given sink. The
-        ///     post runs in a child transaction, before the lock is free.
+        ///     Sends the valid selection to the given sink where it differs from the given
+        ///     selection. The post runs in a child transaction, before the lock is free.
         /// </summary>
+        /// <remarks>
+        ///     The post reads the state again, in its own transaction, and sends only where
+        ///     that state still needs the correction. Another action that the application
+        ///     posts in the same root can run first and send a valid selection. A send of
+        ///     the old correction then wrote over it.
+        /// </remarks>
         private void PostCorrection(SelectionState state)
         {
             if (!state.Correction)
@@ -371,9 +384,17 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
-            TOption selection = state.Selection;
-            Action<TOption> send = this.write;
-            TransactionInternal.PostImpl(() => send(selection));
+            TransactionInternal.PostImpl(this.CorrectNow);
+        }
+
+        private void CorrectNow()
+        {
+            SelectionState state = this.stateCell.SampleImpl();
+
+            if (state.Correction)
+            {
+                this.write(state.Selection);
+            }
         }
 
         private object? ToObject(TOption option) => this.kind.TryGetValue(option: option, value: out T value) ? value : null;
@@ -566,6 +587,21 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             this.write(value);
+        }
+
+        /// <summary>
+        ///     True where two selections are the same. The cell of the selection fires only
+        ///     where the selection changes: not for a new list that keeps it, and one time for
+        ///     a correction. A new object of the list is a change, thus an item of a reference
+        ///     type must be the same object.
+        /// </summary>
+        private bool IsTheSameSelection(TOption x, TOption y)
+        {
+            bool xHasItem = this.kind.TryGetValue(option: x, value: out T xItem);
+            bool yHasItem = this.kind.TryGetValue(option: y, value: out T yItem);
+
+            return xHasItem == yHasItem
+                && (!xHasItem || (this.comparer.Equals(x: xItem, y: yItem) && IsSame(found: xItem, given: yItem)));
         }
 
         private bool OptionsEqual(TOption x, TOption y)
