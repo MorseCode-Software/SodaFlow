@@ -1,3 +1,12 @@
+6.1.2
+
+Requires SodaFlow.Async.Core 6.1.2 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
+
+Changed: the package requires SodaFlow.Async.Core 6.1.2 or later. That version fixes a cancellation that could be lost
+while mapAsync or listenAsync attached to its source. It also fixes a dispose of a pipeline in the function of lift,
+apply, merge, or snapshotLatest: the send committed its values and then threw. The notes of SodaFlow.Async.Core 6.1.2
+have the rest. No code has to change.
+
 6.1.1
 
 Requires SodaFlow.Async.Core 6.1.1 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
