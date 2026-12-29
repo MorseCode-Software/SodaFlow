@@ -175,8 +175,12 @@ sealed class CountryCodeComparer : IEqualityComparer<Country>
 `SingleSelection.Create` has overloads for each combination of `selectionsStream`,
 `chooseSelection`, and `comparer`.
 
-<!-- A selection of several items, and a selection of the rows of a reactive collection, are
-added here by their own pages and sections. -->
+## Selecting in a reactive collection
+
+For the items of a [reactive collection](collections.md), select by the key. `CreateSingleSelection` makes a
+`SingleSelection` of [one item](collections.md#the-selected-item) of a collection or of a view, and
+`CreateMultipleSelection` makes a selection of [several items](collections.md#several-selected-items). An item that
+changes keeps its key, so it stays selected.
 
 ## Showing a selection in a view
 

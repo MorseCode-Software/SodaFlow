@@ -787,6 +787,14 @@ two sides can have two key functions, and either one can confirm the key.
 The result of `MapStates` and of `LeftJoin` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
 
+### A selection of one item
+
+`CreateSingleSelection` has no code of its own. The keys of a view are a list, so it gives `KeysCell` to
+`SingleSelection.Create`, and the rules of a selection are in one place. `OrderedKeys` implements `IIndexedItems`, so the
+selection finds a key with no search. That question goes to a version of the keys, and not to the selection: a control
+can show an older version than the graph has, and the bindable then asks that one. The selection uses the interface only
+because it gets no comparer. The comparer of the keys belongs to the collection, and a second one could disagree with it.
+
 ### A selection of several items
 
 A selection keeps only an immutable set of keys, in one looped cell. The items stay in the collection. So a selection
