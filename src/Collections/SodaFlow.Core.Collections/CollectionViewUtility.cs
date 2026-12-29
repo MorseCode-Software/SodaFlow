@@ -1370,7 +1370,10 @@ internal static class CollectionViewUtility
             }
 
             HashSet<TKey> named =
-                new(collection: found.Select(static operation => operation.Key), comparer: snapshot.IdentitiesImpl.KeyComparer);
+            [
+                with(comparer: snapshot.IdentitiesImpl.KeyComparer),
+                .. found.Select(static operation => operation.Key),
+            ];
 
             // ReSharper disable once LoopCanBeConvertedToQuery - The same cause.
             foreach (TKey key in selectionChange.ChangedValues)
