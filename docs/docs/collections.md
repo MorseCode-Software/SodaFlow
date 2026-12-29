@@ -708,6 +708,139 @@ A `Filter` with the selection as its criteria gives the same view. For performan
 that changes now and then, and `Group` for a selection that changes often or for the members of many groups at the same
 time. In F#, the functions are `group` and `groupC`.
 
+## Selected items
+
+A grid lets the user select several rows. `CreateMultipleSelection` keeps that selection in the graph, by the keys of the
+items:
+
+```csharp
+Stream<SelectionEdit<Guid>> editsStream = ...;
+
+MultipleSelection<Guid> selection = accounts.CreateMultipleSelection(
+    initialSelection: [],
+    editsStream);
+
+// Is this row selected? Another row's click does not wake it.
+Cell<bool> isSelectedCell = selection.IsSelectedCell(accountKey);
+
+// The selected keys: a count, Contains, and an enumeration.
+Cell<int> selectedCountCell = selection.SelectedCell.Map(static selected => selected.Count);
+```
+
+As with the collection itself, nothing sends to a selection. It gets the streams of its requests at construction. A
+request is a `SelectionEdit`:
+
+| Request | What it does |
+| --- | --- |
+| `Select(keys)` | adds the keys |
+| `Deselect(keys)` | removes the keys |
+| `Toggle(keys)` | adds each key that is not selected, and removes each one that is |
+| `Replace(keys)` | selects these keys and no others |
+| `Clear()` | selects nothing |
+| `SelectAll()` | selects every item of the collection that has the selection |
+
+- The selection never has a key that its collection does not have. When an item leaves, its key leaves the selection in
+  the same transaction, and it is not selected if it comes back later.
+- An item that is removed and added again under the same key in one transaction stays selected.
+- A key that the collection does not have is ignored, and the rest of the request applies.
+- Several requests in one transaction apply one after the other, in the order in which `CreateMultipleSelection` got the
+  streams. `first.Then(second)` makes one request of two.
+
+### The selected rows as a collection
+
+`Selected` gives the selected items as a view, in the order of the collection. It can do what every view can, such as
+give a total of the selected rows:
+
+```csharp
+Cell<long> selectedTotalCell = accounts.Selected(selection).UnorderedFold(
+    select: static (_, state) => state.Balance,
+    zero: 0L,
+    add: static (a, b) => a + b,
+    subtract: static (a, b) => a - b);
+```
+
+A command on the selected rows reads the selection when it fires:
+
+```csharp
+Stream<CollectionEdit<Guid, AccountId, AccountState>> removalsStream = deleteClickedStream.Snapshot(
+    selection.SelectedCell,
+    static (_, selected) => CollectionEdit<Guid, AccountId, AccountState>.Remove([.. selected]));
+```
+
+These edits go into the collection that the selection is in, so build the two in a [loop block](loops.md).
+
+### A filter that hides a selected row
+
+You decide what happens to a selected row that a filter hides. It depends on the collection that you select in:
+
+```csharp
+ReactiveCollection<Guid, AccountId, AccountState> visible =
+    accounts.Filter(searchTextCell, static (text, identity, _) => identity.Name.Contains(text));
+
+// A hidden row stays selected, and shows as selected when the filter lets it in again.
+MultipleSelection<Guid> keepsHidden = accounts.CreateMultipleSelection([], editsStream);
+
+// A hidden row is no longer selected.
+MultipleSelection<Guid> dropsHidden = visible.CreateMultipleSelection([], editsStream);
+```
+
+`Selected` works with any view of the same items, so the first form can also tell how many selected rows the user does
+not see:
+
+```csharp
+Cell<int> hiddenCountCell = keepsHidden.SelectedCell.Lift(
+    visible.Selected(keepsHidden).KeysCell,
+    static (all, shown) => all.Count - shown.Count);
+```
+
+Do not select in a page or another window (`Take`, `Slice`). A row that scrolls out of the window leaves the collection,
+so it would also leave the selection. Select in the collection that the window is over.
+
+### Select all, and a range with Shift
+
+`SelectAll()` selects the whole collection that has the selection. To select only the rows that the user sees, give the
+keys of the view:
+
+```csharp
+Stream<SelectionEdit<Guid>> selectAllVisibleStream = selectAllClickedStream.Snapshot(
+    visible.KeysCell,
+    static (_, keys) => SelectionEdit<Guid>.Select(keys));
+```
+
+A Shift click selects the rows between the last plain click and this one, in the order on the screen. `Between` gives
+those keys:
+
+```csharp
+// Stream<(Guid Key, bool Shift, bool Control)> clicksStream
+Cell<Maybe<Guid>> anchorCell = clicksStream
+    .Filter(static click => !click.Shift)
+    .Map(static click => Maybe.Some(click.Key))
+    .Hold(Maybe<Guid>.None);
+
+Stream<SelectionEdit<Guid>> editsStream = clicksStream.Snapshot(
+    anchorCell,
+    visible.KeysCell,
+    static (click, anchor, keys) =>
+        click.Shift ? SelectionEdit<Guid>.Replace(keys.Between(anchor.ValueOr(click.Key), click.Key))
+        : click.Control ? SelectionEdit<Guid>.Toggle(click.Key)
+        : SelectionEdit<Guid>.Replace(click.Key));
+```
+
+If the filter hides the row of the last plain click, `Between` gives only the clicked row.
+
+In F#, the functions are `createMultipleSelection` and `selected`, and the requests are the same type:
+
+```fsharp
+let selection = accounts |> createMultipleSelection [] [ editsStream ]
+
+let selectedTotalCell =
+    accounts
+    |> selected selection
+    |> unorderedFold (fun _ state -> state.Balance) 0L (+) (-)
+
+let togglesStream = clicksStream |> mapS (fun key -> SelectionEdit<_>.Toggle(key))
+```
+
 ## Simultaneous edits
 
 Edits arriving from different input streams in the same transaction merge into one change
