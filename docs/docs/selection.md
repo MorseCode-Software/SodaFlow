@@ -172,6 +172,9 @@ sealed class CountryCodeComparer : IEqualityComparer<Country>
 }
 ```
 
+With a comparer, an item of a new list that the comparer finds equal to the selection becomes the
+selection, and a view shows it: for example, the row of the same country with a new name.
+
 `SingleSelection.Create` has overloads for each combination of `selectionsStream`,
 `chooseSelection`, and `comparer`.
 

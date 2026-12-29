@@ -64,7 +64,9 @@ type SingleSelection =
     ///     transaction wins. <c>chooseSelection</c> keeps the selection from going empty: it gives
     ///     the item to select where the selection is not valid, only for a list that is not empty,
     ///     in the transaction of the change. It must give an item of the list, or the transaction
-    ///     throws. The comparer compares two items.
+    ///     throws. The comparer compares two items. Where it finds a new value of the selected
+    ///     item equal to the old one, the selection takes the new value. A struct is a new value
+    ///     only where its own Equals finds a difference.
     /// </summary>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Create<'T>

@@ -202,8 +202,12 @@ internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, 
     /// <inheritdoc />
     public void Select(TOption selection) => this.userRequestsStreamSink.SendImpl(selection);
 
+    // A struct is the same where its own Equals finds it equal, and an object of a class is the same where it is the same
+    // object. A comparer by id thus lets the new value of a struct with the same id through.
     private static bool IsSame(T found, T given) =>
-        typeof(T).IsValueType || ReferenceEquals(objA: found, objB: given);
+        typeof(T).IsValueType
+            ? EqualityComparer<T>.Default.Equals(x: found, y: given)
+            : ReferenceEquals(objA: found, objB: given);
 
     /// <summary>
     ///     Gives the valid state for a list and a given selection, in the transaction of
@@ -250,7 +254,7 @@ internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, 
     ///     True where two selections are the same. The cell of the selection fires only
     ///     where the selection changes: not for a new list that keeps it. A new object
     ///     of the list is a change, thus an item of a reference type must be the same
-    ///     object.
+    ///     object, and a struct must be equal by its own Equals.
     /// </summary>
     private bool IsTheSameSelection(TOption x, TOption y)
     {

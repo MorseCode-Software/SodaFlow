@@ -233,8 +233,11 @@ internal static partial class BindableCoreExtensionMethods
             this.objectView.ClearHandlers();
         }
 
+        // As in the selection of the graph: a struct by its own Equals, and an object of a class by its reference.
         private static bool IsSame(T found, T given) =>
-            typeof(T).IsValueType || ReferenceEquals(objA: found, objB: given);
+            typeof(T).IsValueType
+                ? EqualityComparer<T>.Default.Equals(x: found, y: given)
+                : ReferenceEquals(objA: found, objB: given);
 
         private object? ToObject(TOption option) => this.kind.TryGetValue(option: option, value: out T value) ? value : null;
 
@@ -476,7 +479,7 @@ internal static partial class BindableCoreExtensionMethods
         ///     True where two selections are the same. The cell of the selection fires only
         ///     where the selection changes: not for a new list that keeps it, and one time for
         ///     a correction. A new object of the list is a change, thus an item of a reference
-        ///     type must be the same object.
+        ///     type must be the same object, and a struct must be equal by its own Equals.
         /// </summary>
         private bool IsTheSameSelection(TOption x, TOption y)
         {
@@ -499,7 +502,10 @@ internal static partial class BindableCoreExtensionMethods
         private int IndexOf(IReadOnlyList<T> list, T item) =>
             SelectionIndex.IndexOf(list: list, item: item, givenComparer: this.source.GivenComparer);
 
-        /// <summary>Compares two selections with the comparer of the items.</summary>
+        /// <summary>
+        ///     Compares two selections as the cell of the selection does, so that the control gets a
+        ///     new value of the item that the comparer finds equal.
+        /// </summary>
         // ReSharper disable once InheritdocConsiderUsage
         private sealed class OptionComparer : IEqualityComparer<TOption>
         {
@@ -508,7 +514,7 @@ internal static partial class BindableCoreExtensionMethods
             internal OptionComparer(BindableSelection<T, TOption> pair) => this.pair = pair;
 
             // ReSharper disable NullableWarningSuppressionIsUsed - The option of each language is a value that the kind reads.
-            public bool Equals(TOption? x, TOption? y) => this.pair.OptionsEqual(x: x!, y: y!);
+            public bool Equals(TOption? x, TOption? y) => this.pair.IsTheSameSelection(x: x!, y: y!);
             // ReSharper restore NullableWarningSuppressionIsUsed
 
             public int GetHashCode(TOption obj) =>

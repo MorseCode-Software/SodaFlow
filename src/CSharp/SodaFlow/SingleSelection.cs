@@ -42,7 +42,11 @@ public static class SingleSelection
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <param name="itemsCell">The list.</param>
     /// <param name="initialSelection">The selection that the selection asks for at the start.</param>
-    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <param name="comparer">
+    ///     Compares two items. Two lists compare by reference. Where the comparer finds a new
+    ///     value of the selected item equal to the old one, the selection takes the new value. A
+    ///     struct is a new value only where its own Equals finds a difference.
+    /// </param>
     /// <returns>The selection.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> or <paramref name="comparer" /> is null.
@@ -107,7 +111,11 @@ public static class SingleSelection
     ///     it only for a list that is not empty, in the transaction of the change. It must
     ///     give an item of the list, or the transaction throws.
     /// </param>
-    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <param name="comparer">
+    ///     Compares two items. Two lists compare by reference. Where the comparer finds a new
+    ///     value of the selected item equal to the old one, the selection takes the new value. A
+    ///     struct is a new value only where its own Equals finds a difference.
+    /// </param>
     /// <returns>The selection.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.
@@ -172,7 +180,11 @@ public static class SingleSelection
     ///     The selections that the graph asks for. A selection that a view asks for in
     ///     the same transaction wins.
     /// </param>
-    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <param name="comparer">
+    ///     Compares two items. Two lists compare by reference. Where the comparer finds a new
+    ///     value of the selected item equal to the old one, the selection takes the new value. A
+    ///     struct is a new value only where its own Equals finds a difference.
+    /// </param>
     /// <returns>The selection.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="selectionsStream" />, or <paramref name="comparer" /> is null.
@@ -251,7 +263,11 @@ public static class SingleSelection
     ///     it only for a list that is not empty, in the transaction of the change. It must
     ///     give an item of the list, or the transaction throws.
     /// </param>
-    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <param name="comparer">
+    ///     Compares two items. Two lists compare by reference. Where the comparer finds a new
+    ///     value of the selected item equal to the old one, the selection takes the new value. A
+    ///     struct is a new value only where its own Equals finds a difference.
+    /// </param>
     /// <returns>The selection.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" />, <paramref name="selectionsStream" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.

@@ -52,6 +52,7 @@
         <Compile Include="BindableSelectionGraphTests.cs"/>
         <Compile Include="BindableSelectionRuleTests.cs"/>
         <Compile Include="BindableSelectionTests.cs"/>
+        <Compile Include="BindableSelectionValueTests.cs"/>
         <Compile Include="ListenOnExtensionMethodsTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="SelectionTestPairs.cs"/>

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -280,5 +281,46 @@ public sealed class SingleSelectionTests
 
         await Assert.That(invalid).IsEqualTo(0);
         await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe<string>.None);
+    }
+
+    // A comparer by id finds the new value of a struct with the same id. The selection takes the new value, as it takes
+    // the object of the list for a class.
+    [Test]
+    public async Task ANewValueOfASelectedStructComesToTheSelection()
+    {
+        CellSink<IReadOnlyList<Score>> itemsCellSink = Cell.CreateSink<IReadOnlyList<Score>>([new Score(Id: 1, Value: 0)]);
+
+        SingleSelection<Score> selection = SingleSelection.Create(
+            itemsCell: itemsCellSink,
+            initialSelection: Maybe.Some(new Score(Id: 1, Value: 0)),
+            comparer: new ScoreIdComparer());
+
+        List<Maybe<Score>> updates = [];
+        using IDisposable listener = selection.SelectedCell.Updates().Listen(updates.Add);
+
+        itemsCellSink.Send([new Score(Id: 1, Value: 5)]);
+        itemsCellSink.Send([new Score(Id: 1, Value: 5)]);
+
+        Maybe<Score>[] expected = [Maybe.Some(new Score(Id: 1, Value: 5))];
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some(new Score(Id: 1, Value: 5)));
+
+        await Assert.That(selection.SelectedCell.Sample().Match(onSome: static score => score.Value, onNone: static () => -1))
+            .IsEqualTo(5);
+
+        await Assert.That(updates).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>A value of the tests of a struct.</summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private readonly record struct Score(int Id, int Value);
+
+    /// <summary>Compares two values by their id.</summary>
+    // ReSharper disable once InheritdocConsiderUsage
+    private sealed class ScoreIdComparer : IEqualityComparer<Score>
+    {
+        public bool Equals(Score x, Score y) => x.Id == y.Id;
+
+        public int GetHashCode(Score obj) => obj.Id;
     }
 }
