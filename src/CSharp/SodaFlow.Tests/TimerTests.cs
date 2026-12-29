@@ -942,7 +942,14 @@ public sealed class TimerTests
 
         Interlocked.Exchange(location1: ref ticks[0], value: deadline.Ticks);
 
-        Task first = await Task.WhenAny(tasks: [alarm.Task, Task.Delay(millisecondsDelay: 5_000)]);
+        // The delay ends when the alarm comes, thus no timer of the delay stays after the test.
+        using CancellationTokenSource delayCancellation = new();
+
+        Task first =
+            await Task.WhenAny(
+                tasks: [alarm.Task, Task.Delay(millisecondsDelay: 5_000, cancellationToken: delayCancellation.Token)]);
+
+        delayCancellation.Cancel();
 
         await Assert.That(clockWentBack).IsTrue();
         await Assert.That(alarmBeforeItsTime).IsFalse().Because("the moved clock was before the deadline");
@@ -980,7 +987,14 @@ public sealed class TimerTests
 
         Interlocked.Exchange(location1: ref ticks[0], value: start.AddHours(1).Ticks);
 
-        Task first = await Task.WhenAny(tasks: [alarm.Task, Task.Delay(millisecondsDelay: 15_000)]);
+        // The delay ends when the alarm comes, thus no timer of the delay stays after the test.
+        using CancellationTokenSource delayCancellation = new();
+
+        Task first =
+            await Task.WhenAny(
+                tasks: [alarm.Task, Task.Delay(millisecondsDelay: 15_000, cancellationToken: delayCancellation.Token)]);
+
+        delayCancellation.Cancel();
 
         await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the jump made the deadline due");
         await Assert.That(await alarm.Task).IsEqualTo(deadline);
