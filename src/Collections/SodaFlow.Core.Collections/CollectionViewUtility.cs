@@ -809,14 +809,15 @@ internal static class CollectionViewUtility
         // Outside a callback, the send makes the items empty in the transaction of the call. The
         // release wins over a change of the keys in it.
         //
-        // In a callback, the sink refuses the send, and a caller can dispose a projection in a listener
-        // or in an eviction callback. Thus, the send occurs in a posted action. Until then, the items
-        // keep the released objects. The post runs after the commit, while the transaction holds the
-        // lock. Thus, no transaction on a different thread can read the items before the send. A send
-        // after the release of the lock let a different thread read them first. Before that, a
-        // stream that was not a sink got the send directly. In a callback, that put a second firing of
-        // the merge into the transaction. A cell that read the items and a different cell then got an
-        // earlier value of the different cell.
+        // In a callback, and from the drain on, the sink refuses the send. A caller can dispose a
+        // projection in a listener, in the function of a lift, or in an eviction callback. Thus, the
+        // send occurs in a posted action. Until then, the items keep the released objects. The post
+        // runs after the commit, while the transaction holds the lock. Thus, no transaction on a
+        // different thread can read the items before the send. A send after the release of the lock
+        // let a different thread read them first. Before that, a stream that was not a sink got the
+        // send directly. In a callback, that put a second firing of the merge into the transaction. A
+        // cell that read the items and a different cell then got an earlier value of the different
+        // cell.
         //
         // A transaction that fails discards the send, but the cache stays released. Thus, the discard
         // sends again after that transaction. A failure also drops a post and calls its failure
@@ -838,7 +839,7 @@ internal static class CollectionViewUtility
 
                         TransactionInternal.AfterReleaseImpl(() => cache.Evict(held));
 
-                        if (transaction.InCallback > 0)
+                        if (transaction.RefusesSend)
                         {
                             TransactionInternal.PostImpl(
                                 action: () => releasesStreamSink.SendImpl(UnitInternal.Value),

@@ -670,6 +670,23 @@ public sealed class StreamTests
             .IsEquivalentTo(expected: new char?[] { 'H', 'I' }, ordering: CollectionOrdering.Matching);
     }
 
+    // TestGate gates on a behavior. This test gates on a cell, which is a different overload.
+    [Test]
+    public async Task TestGateOfACell()
+    {
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        CellSink<bool> gateCellSink = Cell.CreateSink(true);
+        List<char> @out = [];
+        IListener listener = streamSink.Gate(gateCellSink).Listen(@out.Add);
+        streamSink.Send('H');
+        gateCellSink.Send(false);
+        streamSink.Send('O');
+        gateCellSink.Send(true);
+        streamSink.Send('I');
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I'], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestCalm()
     {
@@ -2415,15 +2432,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        char r = await streamSink.ListenOnceAsync();
+        char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
 
@@ -2432,16 +2450,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+        Collect();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        Task<char> t = streamSink.ListenOnceAsync();
-        Collect();
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }

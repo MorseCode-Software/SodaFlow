@@ -50,21 +50,25 @@ internal sealed class GrabScene : IInteractiveScene
         {
             double now = timers.Time.Sample();
 
-            Stream<double> restarted = restarts.Snapshot(behavior: timers.Time, f: static (_, time) => time);
+            Stream<double> restarted = restarts.Snapshot(timers.Time);
 
             CellSink<Maybe<int>> held = Cell.CreateSink(Maybe<int>.None);
             CellSink<Point> pointer = Cell.CreateSink(new Point(X: 0.0, Y: 0.0));
             StreamSink<Unit> released = Stream.CreateSink<Unit>();
 
             // The positions of the pointer, with a time at each move. Accum keeps the last two
-            // positions, and a velocity uses only those two.
+            // positions, and a velocity uses only those two. A grab starts a new trail, thus a
+            // movement before the grab has no effect on the throw.
             Cell<PointerTrail> trail =
                 pointer
                     .Updates()
                     .Snapshot(behavior: timers.Time, f: static (p, time) => p with { Time = time })
                     .Accum(
                         initialState: PointerTrail.Empty,
-                        f: static (p, previous) => previous.Add(time: p.Time, x: p.X, y: p.Y));
+                        f: static (p, previous) =>
+                            p.IsGrab
+                                ? PointerTrail.StartingAt(time: p.Time, x: p.X, y: p.Y)
+                                : previous.Add(time: p.Time, x: p.X, y: p.Y));
 
             // The ball at the release, and the time of the release. The snapshot of held reads the
             // value from the start of the transaction. Thus, Release can clear that value in the
@@ -110,7 +114,7 @@ internal sealed class GrabScene : IInteractiveScene
                                 new Flight(
                                     StartTime: t.Time,
                                     Position: Clamp(value: t.Trail.X, min: minX, max: maxX),
-                                    Velocity: t.Trail.VelocityX,
+                                    Velocity: t.Trail.VelocityXAt(t.Time),
                                     Acceleration: 0.0))
                             .OrElse(restarted.Map(time => start.InitialX(now: time))),
                         restitution: restitution);
@@ -126,7 +130,7 @@ internal sealed class GrabScene : IInteractiveScene
                                 new Flight(
                                     StartTime: t.Time,
                                     Position: Clamp(value: t.Trail.Y, min: minY, max: maxY),
-                                    Velocity: t.Trail.VelocityY,
+                                    Velocity: t.Trail.VelocityYAt(t.Time),
                                     Acceleration: Arrangement.Gravity))
                             .OrElse(restarted.Map(time => start.InitialY(now: time))),
                         restitution: restitution);
@@ -191,7 +195,7 @@ internal sealed class GrabScene : IInteractiveScene
 
         Transaction.RunVoid(() =>
         {
-            this.pointer.Send(new Point(X: x, Y: y));
+            this.pointer.Send(new Point(X: x, Y: y, IsGrab: true));
             this.held.Send(index);
         });
     }
@@ -246,7 +250,7 @@ internal sealed class GrabScene : IInteractiveScene
         return found;
     }
 
-    private readonly record struct Point(double X, double Y, double Time = 0.0);
+    private readonly record struct Point(double X, double Y, double Time = 0.0, bool IsGrab = false);
 
     private readonly record struct Grabbed(Maybe<int> Index, PointerTrail Trail);
 

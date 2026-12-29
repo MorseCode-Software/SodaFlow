@@ -85,10 +85,58 @@ does beside `create`. Neither is required: the selector overloads are the way to
 identity cannot or should not implement an interface.
 
 Both forms also take the initial contents as a `Cell<IEnumerable<Item<TIdentity, TState>>>`
-instead of a sequence, with or without a comparer. The transaction that builds the collection
-samples the cell at its close, so a collection can be seeded from another part of the graph
-without a `Sample` at the call site. F# names those variants with its usual `C` suffix: `createC`,
+instead of a sequence, with or without a comparer. The collection starts from
+the committed value of the cell, so a collection can be seeded from another part of the graph
+without a `Sample` at the call site. Items sent to the cell in the same transaction reach the
+collection only through an edit stream. F# names those variants with its usual `C` suffix: `createC`,
 `createWithC`, `createByIdentityC`, and `createByIdentityWithC`.
+
+### Many keys in one edit
+
+`FromAdds`, `FromRemoves`, and `FromUpdates` each make an edit of one item or one key from each
+firing, and `FromStates` replaces the state of one fixed key. An edit can hold any number of keys. To
+load a page of items, or to change many keys at once, map a stream of your own to a `CollectionEdit`:
+
+# [C#](#tab/csharp)
+
+```csharp
+// A page of items arrives from a server.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> loadEditsStream =
+    loadedStream.Map(static items => CollectionEdit<Guid, AccountId, AccountState>.Add([.. items]));
+
+// One edit with updates, adds, and removes.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> syncEditsStream =
+    syncStream.Map(static sync => new CollectionEdit<Guid, AccountId, AccountState>(
+        updates: sync.Deposits.ToDictionary(
+            static deposit => deposit.Key,
+            static deposit => (Func<AccountState, AccountState>)(state =>
+                state with { Balance = state.Balance + deposit.Amount })),
+        adds: sync.Opened,
+        removes: sync.Closed));
+
+ReactiveCollection<Guid, AccountId, AccountState> accounts =
+    ReactiveCollection.Create(initialAccounts, loadEditsStream, syncEditsStream);
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+// A page of items arrives from a server.
+let loadEditsStream = loadedStream |> mapS addEdit
+
+// The keys to close, all in one edit.
+let closeEditsStream = closedStream |> mapS removeEdit
+
+let accounts = createByIdentity initialAccounts [ loadEditsStream; closeEditsStream ]
+```
+
+---
+
+`Remove` takes any number of keys, as `Add` takes any number of items. `Update` takes one key; for
+more than one, use the constructor above, which F# has too. The whole edit arrives in one transaction,
+so an observer never sees half of it.
+
+### Where the edits come from
 
 Sinks belong to the caller: create them at the edge of the program, where UI events and I/O enter
 the graph, and pass them in here as streams. If an edit stream depends on something derived from
@@ -111,7 +159,7 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 | What this collection holds | `SnapshotCell` | On every change |
 | Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
-| How those keys changed | `KeyChangesStream` | Same, as positional operations |
+| How those keys changed | `KeyChangesStream` | When that view's membership or order changes, or an item in it does, as positional operations |
 | How the items changed | `ItemChangesStream` | On every change, as keyed deltas |
 
 `SnapshotCell` answers for whatever you ask. On the root it is the store; on a filtered view it
@@ -146,8 +194,8 @@ and `Cell<'TState option>` in F#, and takes its new value from the change itself
 value for one key yourself, do the same: a `Sample` of `SnapshotCell` inside the transaction of a
 change returns the value from before that transaction.
 
-The key need not exist yet. A removal fires no value and a later add under the same key fires
-one again, so a view bound to a key can outlive its item and can be built before it. Feed it
+The key need not exist yet. A removal fires a `Maybe` that holds no value, and a later add under
+the same key fires one that does, so a view bound to a key can outlive its item and can be built before it. Feed it
 straight into `IOneWayBindableValue<T>` for the bound row; see [Data binding](bindable.md).
 
 Observers of one key share one `StateCell`, which lasts as long as one of them holds it.
@@ -170,8 +218,8 @@ ReactiveCollection<Guid, AccountId, AccountState> topTen = accounts
 | --- | --- |
 | `Filter` | A predicate, a `Cell<Func<TIdentity, TState, bool>>`, or a criteria cell plus a predicate |
 | `SortBy` / `SortByDescending` | A selector, a selector with a comparer for the sort value, a selector with both comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
-| `SortByIdentity` / `SortByIdentityDescending` | The same, over the identity alone — see below |
-| `FilterByIdentity` | A predicate over the identity alone — see below |
+| `SortByIdentity` / `SortByIdentityDescending` | A selector, a selector with a comparer for the sort value, or a selector with both comparers, over the identity alone — see below |
+| `FilterByIdentity` | The same as `Filter`, over the identity alone — see below |
 | `SortByKey` / `SortByKeyDescending` | Key order, over any stage, or a key comparer with a direction |
 | `SortByArrival` | The order items arrived in — the root's own order — over any stage |
 | `Take` | A count, or a `Cell<int>` |
@@ -208,7 +256,8 @@ cells, so that the identity binding does not recompute at a state edit.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria
-deciding differently about an item the store never touched. A state edit never wakes one.
+deciding differently about an item the store never touched. On the root, a state edit never wakes
+one. On a view, it does when it moves the key into the view or out of it.
 Observers of one key through one view share one, as they share a state cell.
 
 Membership questions belong to `KeysCell`.
@@ -251,7 +300,7 @@ ReactiveCollection<Guid, AccountId, AccountState> byHolder = accounts.SortBy(
 Keep the comparer in a field, because two orders are the same order only when they hold the same
 comparer instances, and a view that is handed a different order sorts again. A sort value that
 contains a string, such as a tuple or a record, is compared by its own `IComparable`, which does
-read the culture: give that order a comparer too.
+read the culture: give that order a comparer too. For F#, see [Sorting by a tuple](#sorting-by-a-tuple).
 
 To change what a view sorts by — as clickable column headers need — hold the order in a cell
 and pass it to `SortBy`. A `KeyOrder<TKey, TIdentity, TState>` carries its own sort value type
@@ -329,16 +378,20 @@ be able to move a key.
 kept so that the same key gives back the same object.
 
 ```csharp
-MappedItems<IAccountRowViewModel> rows = page.Map(
+MappedItems<AccountRowViewModel> rows = page.Map(
     key => new AccountRowViewModel(
         bindableFactory.CreateOneWay(page.IdentityCell(key).Map(...)),
         bindableFactory.CreateOneWay(page.StateCell(key).Map(...))),
     onEvicted: static row => row.Dispose());
+
+// The view binds to the interface of a row.
+Cell<IReadOnlyList<IAccountRowViewModel>> rowsCell =
+    rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>();
 ```
 
 Build each row's bindings from `StateCell` and `IdentityCell` *inside* the projection and every row
 follows its own item — so an edit to one account moves that row and leaves the list, and the other
-rows, alone. Bind to `rows.Items`; put `rows` itself in whatever the caller disposes, the way
+rows, alone. Bind to `rowsCell`, or to `rows.Items` when the view takes the class; put `rows` itself in whatever the caller disposes, the way
 `MapAsync`'s status is handled.
 
 It is the end of a chain rather than a stage of one. What comes back is objects, and an object has
@@ -346,7 +399,8 @@ no identity and no state for a later `Filter` or `SortBy` to work on.
 
 What it keeps is bounded. **The bound counts keys that have left**: everything currently in the
 view is kept whatever the bound says. Departed keys go oldest first — oldest meaning longest since
-departure — so paging back and forth over the same rows gives back the same objects.
+departure — so paging back and forth over the same rows gives back the same objects. For
+performance, put a `Take` or a `Slice` before a `Map` of a large view.
 
 `onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
 and no transaction is open. It can therefore send, and each send is a transaction of its own. A
@@ -357,10 +411,10 @@ everything still held, including the rows that never left and so were never evic
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
 dispose, the projection never runs again and `Items` goes empty in the same transaction, so a list
 that is still bound to it, such as a view that outlives its view model, shows nothing that was
-released. A dispose from inside a callback, such as a listener or the `onEvicted` of another
-projection, empties `Items` in the transaction just after, and no other thread sees the released
-rows in between. Work that the first transaction posted before the dispose, such as the refresh of a
-binding, runs first and does see them.
+released. A dispose from inside a callback, such as a listener, the function of a `Lift`, or the
+`onEvicted` of another projection, empties `Items` in the transaction just after, and no other
+thread sees the released rows in between. Work that the first transaction posted before the dispose,
+such as the refresh of a binding, runs first and does see them.
 
 F# has `map`, `mapRetaining`, which takes the bound, and `mapWith`, which takes the bound and the
 eviction callback.
@@ -416,10 +470,9 @@ Cell<long> total = accounts.UnorderedFold(
 
 It takes a group rather than one combining function: `zero`, `add`, and its inverse `subtract`. An
 edit replaces the value of a key, so the fold subtracts what the key contributed before and adds
-what it contributes now. The first value comes from reading the store once, when the transaction
-that builds the fold closes, so nothing has to supply a seed. A collection made from a cell in that
-same transaction already has the cell's items by then, and so does one that a loop seeds. `select`
-receives the identity and the state of each item, as the predicate of `Filter` and the selector of
+what it contributes now. The first value comes from the items that the collection already
+holds, so nothing has to supply a seed, even when the same transaction builds the collection.
+`select` receives the identity and the state of each item, as the predicate of `Filter` and the selector of
 `SortBy` do.
 
 `Fold` and `FoldByIdentity`, and `fold` and `foldByIdentity` in F#, are the previous names of
@@ -591,10 +644,11 @@ Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for per
 ## Simultaneous edits
 
 Edits arriving from different input streams in the same transaction merge into one change
-event and one cell update. The two cases that would depend on the order of the edits throw: two
-transforms for the same key in one transaction, and two adds of the same key in one transaction.
-Combine the transforms into a single transform before firing, and add
-each key once. Both checks use the collection's key comparer, so under
+event and one cell update. The cases that would depend on the order of the edits throw
+`InvalidOperationException`: two transforms for the same key in one transaction, two adds of the same
+key, and an update and a removal of the same key. Combine the transforms into a single transform
+before firing, add each key once, and leave a key that you remove out of the updates. These checks
+use the collection's key comparer, so under
 `StringComparer.OrdinalIgnoreCase` an update of `"a"` and an update of `"A"` are two transforms
 for one key. Whichever spelling an edit uses, a key keeps the spelling its item arrived with: an
 update or a removal of `"A"` for an item added as `"a"` reports `"a"` in the item change, in the
@@ -602,9 +656,10 @@ snapshot, and in every view. A remove of `"a"` and an add of `"A"` in one transa
 item, and the replacement is a new arrival: the new item is `"A"`, and the removal of the old one
 reports `"a"`.
 
-An update against a key that is not there throws `KeyNotFoundException`; an add of a key that
-is already there throws `InvalidOperationException`; and an edit that resolves to no change at
-all fires nothing.
+An update against a key that is not there throws `KeyNotFoundException`, and an add of a key that
+is already there throws `InvalidOperationException`. A removal of a key that is not there does
+nothing. An edit that names no key, or that only removes keys that are not there, fires nothing. An
+update always fires, even when its transform gives back an equal state.
 
 ## Optionality
 
@@ -660,6 +715,24 @@ with the collection last:
 ```fsharp
 let best = accounts |> orderedFold (fun _ state -> Some state.Balance) None max
 ```
+
+### Sorting by a tuple
+
+`sortBy`, `sortByKey`, and the rest of the sorts with no comparer compare a tuple with the comparison
+of .NET, not with the `compare` of F#. A string in the tuple is then compared by the culture of the
+thread, where `List.sortBy` compares it by ordinal, and an edit from a thread with a different
+culture can throw. Give such an order the F# comparer:
+
+```fsharp
+let byNameThenAge =
+    people
+    |> sortByComparer (fun _ state -> struct (state.Name, state.Age)) LanguagePrimitives.FastGenericComparer false
+```
+
+A sort value that is a plain string, a record, a union, a list, or an option is compared as `compare`
+does.
+
+### Matching the operations of a change
 
 An operation of `keyChangesStream` matches on four cases, and the match is complete:
 
