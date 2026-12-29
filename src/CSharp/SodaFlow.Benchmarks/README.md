@@ -242,6 +242,12 @@ is processor time alone.
 Reading `Keys` with a lookup for each item, rather than `Pairs`, made summing one field cost more than sorting the whole
 collection. [Storage](../../../CONTRIBUTING.md#storage) in CONTRIBUTING.md has the comparison of the two.
 
+### Collections that an operator makes
+
+`DerivedCollectionBenchmarks` takes one edit below `MapStates`, a fold of the groups of `GroupBy`, a view of each group,
+`LeftJoin`, and `Union`, with 1, 100, and 1,000 groups over 10,000 items. The arm with a filter for each group is the
+shape without `GroupBy`. The setup refuses to run unless the fold, a view, and a filter agree after an edit.
+
 ### Figures that no class here takes
 
 No class in this project measures the figures below, so they cannot be taken again from here.

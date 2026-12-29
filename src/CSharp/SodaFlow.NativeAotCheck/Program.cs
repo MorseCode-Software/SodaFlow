@@ -84,6 +84,8 @@ internal static class Program
             (Name: "cell operations", Check: CellOperations),
             .. Enumerable.Range(start: 1, count: NextLevels.Length + 1).Select(selector: SortCheck),
             (Name: "a state edit and then the reverse of a sort with three levels", Check: EditAndReverse),
+            (Name: "a fold of groups and a view of a group", Check: Groups),
+            (Name: "a map of the states, a join, and a union", Check: JoinAndUnion),
             (Name: "MapAsync with the Parallel strategy", Check: MapAsyncParallel),
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
@@ -252,6 +254,101 @@ internal static class Program
                && sorted.KeysCell.Sample().SequenceEqual(second: SortedThreeLevels(items: edited, isReversed: true));
 
         static State Edit(State state) => state with { Group = state.Group + 1, Weight = -state.Weight };
+    }
+
+    // Each operator makes a collection whose state has a different type, and each one keeps a state of its
+    // own in a looped cell. The even numbers have the weights 0 and 2 in turn, and are in the group 0.
+    private static bool Groups()
+    {
+        StreamSink<CollectionEdit<int, Id, State>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, Id, State>>();
+
+        CollectionGroups<int, int, Id, State> groups =
+            ReactiveCollection<int, Id, State>.Create(
+                    keySelector: static identity => identity.Number,
+                    initialItems: Items(),
+                    editsStreamSink)
+                .GroupBy(groupSelector: ByGroup);
+
+        ReactiveCollection<int, int, (long Weight, int Count)> totals =
+            groups.UnorderedFold(
+                select: static (_, state) => (state.Weight, Count: 1),
+                zero: (Weight: 0L, Count: 0),
+                add: static (first, second) =>
+                    (Weight: first.Weight + second.Weight, Count: first.Count + second.Count),
+                subtract: static (first, second) =>
+                    (Weight: first.Weight - second.Weight, Count: first.Count - second.Count));
+
+        CellSink<Maybe<int>> selectedCellSink = Cell.CreateSink(initialValue: Maybe.Some(0));
+        ReactiveCollection<int, Id, State> selected = groups.Group(groupCell: selectedCellSink);
+        ReactiveCollection<int, Id, State> others = groups.Group(group: 9);
+
+        using IListener totalsListener = totals.KeysCell.Listen(handler: static _ => { });
+        using IListener selectedListener = selected.KeysCell.Listen(handler: static _ => { });
+        using IListener othersListener = others.KeysCell.Listen(handler: static _ => { });
+
+        int members = selected.KeysCell.Sample().Count;
+
+        editsStreamSink.Send(
+            value: CollectionEdit<int, Id, State>.Update(
+                key: 0,
+                transform: static state => state with { Group = 9, Weight = 7 }));
+
+        bool isMoveCorrect =
+            totals.StateCell(key: 9).Sample().ValueOr(defaultValue: default) == (7, 1)
+            && totals.StateCell(key: 0).Sample().ValueOr(defaultValue: default).Count == members - 1
+            && selected.KeysCell.Sample().Count == members - 1
+            && others.KeysCell.Sample().SequenceEqual(second: [0]);
+
+        selectedCellSink.Send(value: Maybe.Some(9));
+
+        return isMoveCorrect && selected.KeysCell.Sample().SequenceEqual(second: [0]);
+    }
+
+    private static bool JoinAndUnion()
+    {
+        StreamSink<CollectionEdit<int, Id, State>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, Id, State>>();
+
+        ReactiveCollection<int, Id, State> items =
+            ReactiveCollection<int, Id, State>.Create(
+                keySelector: static identity => identity.Number,
+                initialItems: Items(),
+                editsStreamSink);
+
+        ReactiveCollection<int, Id, long> weights = items.MapStates(f: ByWeight);
+
+        ReactiveCollection<int, Id, (string Name, double Ratio)> joined =
+            weights.LeftJoin(
+                other: items,
+                otherKeySelector: static (identity, _) => identity.Number + 1,
+                f: static (_, _, item) =>
+                    item.Match(
+                        onSome: static found => (found.State.Name, found.State.Ratio),
+                        onNone: static () => (Name: "none", Ratio: -1.0)));
+
+        ReactiveCollection<int, Id, long> united =
+            weights.Filter(predicate: static (identity, _) => identity.Number < 2)
+                .Union(
+                    other: weights,
+                    coalesce: static (first, second) =>
+                        new Item<Id, long>(identity: first.Identity, state: first.State + second.State));
+
+        using IListener joinedListener = joined.KeysCell.Listen(handler: static _ => { });
+        using IListener unitedListener = united.KeysCell.Listen(handler: static _ => { });
+
+        editsStreamSink.Send(
+            value: CollectionEdit<int, Id, State>.Update(
+                key: 1,
+                transform: static state => state with { Name = "new", Weight = 21 }));
+
+        return NameOf(key: 0) == "new"
+               && NameOf(key: ItemCount - 1) == "none"
+               && united.StateCell(key: 1).Sample().ValueOr(defaultValue: -1) == 42
+               && united.KeysCell.Sample().Count == ItemCount;
+
+        string NameOf(int key) =>
+            joined.StateCell(key: key).Sample().Map(static state => state.Name).ValueOr(defaultValue: string.Empty);
     }
 
     // A strategy of the library that reads no input gets the unit value for each input.
