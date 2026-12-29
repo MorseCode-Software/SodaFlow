@@ -338,7 +338,7 @@ public sealed class SingleSelection<T> : ISingleSelectionCore<T, Maybe<T>>
 
     SelectionOptionKind<T, Maybe<T>> ISingleSelectionCore<T, Maybe<T>>.Kind => this.core.Kind;
 
-    IEqualityComparer<T> ISingleSelectionCore<T, Maybe<T>>.Comparer => this.core.Comparer;
+    IEqualityComparer<T>? ISingleSelectionCore<T, Maybe<T>>.GivenComparer => this.core.GivenComparer;
 
     bool ISingleSelectionCore<T, Maybe<T>>.HasFallback => this.core.HasFallback;
 

@@ -41,7 +41,7 @@ type SingleSelection<'T> internal (core: SingleSelectionCore<'T, 'T option>) =
         member _.ItemsCell = core.ItemsCell
         member _.SelectedCell = core.SelectedCell
         member _.Kind = core.Kind
-        member _.Comparer = core.Comparer
+        member _.GivenComparer = core.GivenComparer
         member _.HasFallback = core.HasFallback
         member _.Select selection = core.Select selection
 

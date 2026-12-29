@@ -37,6 +37,49 @@ internal sealed class SelectionOptionKind<T, TOption>
 }
 
 /// <summary>
+///     A list that finds an item with no search, as the key order of a collection view
+///     does. A selection asks the list where the caller gave no comparer of its own.
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage
+internal interface IIndexedItems<in T>
+{
+    /// <summary>The index of <paramref name="value" /> in this version of the list, or -1.</summary>
+    int IndexOf(T value);
+}
+
+/// <summary>Finds an item in a list, for a selection and for its bindable.</summary>
+internal static class SelectionIndex
+{
+    /// <summary>
+    ///     The index of <paramref name="item" /> in <paramref name="list" />, or -1. A list
+    ///     that implements <see cref="IIndexedItems{T}" /> answers itself, where the caller
+    ///     gave no comparer. Each other case searches with the comparer.
+    /// </summary>
+    internal static int IndexOf<T>(IReadOnlyList<T> list, T item, IEqualityComparer<T>? givenComparer)
+    {
+        // ReSharper disable once SuspiciousTypeConversion.Global - The key order of a collection view implements both later.
+        if (givenComparer == null && list is IIndexedItems<T> indexed)
+        {
+            return indexed.IndexOf(item);
+        }
+
+        IEqualityComparer<T> comparer = givenComparer ?? EqualityComparer<T>.Default;
+
+        // ReSharper disable once ForCanBeConvertedToForeach - A foreach on the interface allocates an enumerator.
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (comparer.Equals(x: list[i], y: item))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+}
+
+/// <summary>
 ///     A list and its valid selection in the graph, as the bindable packages see it.
 ///     The public type of each language package implements it.
 /// </summary>
@@ -54,8 +97,8 @@ internal interface ISingleSelectionCore<T, TOption>
     /// <summary>How the language package shows a selection.</summary>
     SelectionOptionKind<T, TOption> Kind { get; }
 
-    /// <summary>Compares two items.</summary>
-    IEqualityComparer<T> Comparer { get; }
+    /// <summary>The comparer of two items that the caller gave, or null for the default comparer.</summary>
+    IEqualityComparer<T>? GivenComparer { get; }
 
     /// <summary>True where a callback keeps the selection from going empty.</summary>
     bool HasFallback { get; }
@@ -89,7 +132,8 @@ internal interface ISingleSelectionCore<T, TOption>
 internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, TOption>
 {
     /// <summary>The requests of the user. A later request of one transaction wins.</summary>
-    private readonly StreamSink<TOption> userRequests = StreamInternal.CreateSinkImpl<TOption>(static (_, later) => later);
+    private readonly StreamSink<TOption> userRequestsStreamSink =
+        StreamInternal.CreateSinkImpl<TOption>(static (_, later) => later);
 
     private readonly Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection;
 
@@ -103,21 +147,22 @@ internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, 
     {
         this.ItemsCell = itemsCell;
         this.Kind = kind;
+        this.GivenComparer = comparer;
         this.Comparer = comparer ?? EqualityComparer<T>.Default;
         this.chooseSelection = chooseSelection;
 
-        Stream<TOption> requests = selectionsStream == null
-            ? this.userRequests
-            : this.userRequests.OrElseImpl(selectionsStream);
+        Stream<TOption> requestsStream = selectionsStream == null
+            ? this.userRequestsStreamSink
+            : this.userRequestsStreamSink.OrElseImpl(selectionsStream);
 
-        Stream<Change> changes = itemsCell.UpdatesImpl
+        Stream<Change> changesStream = itemsCell.UpdatesImpl
             .MapImpl(static list => new Change(list: list, hasRequest: false, request: default))
             .MergeImpl(
-                stream: requests.MapImpl(static request => new Change(list: null, hasRequest: true, request: request)),
+                stream: requestsStream.MapImpl(static request => new Change(list: null, hasRequest: true, request: request)),
                 f: static (listChange, requestChange) =>
                     new Change(list: listChange.List, hasRequest: true, request: requestChange.Request));
 
-        Cell<SelectionState> stateCell = changes.AccumLazyImpl(
+        Cell<SelectionState> stateCell = changesStream.AccumLazyImpl(
             initialState: new LazySample<SelectionState>(_ =>
             {
                 IReadOnlyList<T> list = itemsCell.SampleImpl();
@@ -146,13 +191,16 @@ internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, 
     public SelectionOptionKind<T, TOption> Kind { get; }
 
     /// <inheritdoc />
-    public IEqualityComparer<T> Comparer { get; }
+    public IEqualityComparer<T>? GivenComparer { get; }
+
+    /// <summary>The comparer of two items: the given comparer, or the default comparer.</summary>
+    private IEqualityComparer<T> Comparer { get; }
 
     /// <inheritdoc />
     public bool HasFallback => this.chooseSelection != null;
 
     /// <inheritdoc />
-    public void Select(TOption selection) => this.userRequests.SendImpl(selection);
+    public void Select(TOption selection) => this.userRequestsStreamSink.SendImpl(selection);
 
     private static bool IsSame(T found, T given) =>
         typeof(T).IsValueType || ReferenceEquals(objA: found, objB: given);
@@ -213,19 +261,8 @@ internal sealed class SingleSelectionCore<T, TOption> : ISingleSelectionCore<T, 
             && (!xHasItem || (this.Comparer.Equals(x: xItem, y: yItem) && IsSame(found: xItem, given: yItem)));
     }
 
-    private int IndexOf(IReadOnlyList<T> list, T item)
-    {
-        // ReSharper disable once ForCanBeConvertedToForeach - A foreach on the interface allocates an enumerator.
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (this.Comparer.Equals(x: list[i], y: item))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
+    private int IndexOf(IReadOnlyList<T> list, T item) =>
+        SelectionIndex.IndexOf(list: list, item: item, givenComparer: this.GivenComparer);
 
     /// <summary>A change of the list, a request, or both, in one transaction.</summary>
     private readonly struct Change(IReadOnlyList<T>? list, bool hasRequest, TOption? request)

@@ -169,7 +169,7 @@ internal static partial class BindableCoreExtensionMethods
         {
             this.source = source;
             this.kind = source.Kind;
-            this.comparer = source.Comparer;
+            this.comparer = source.GivenComparer ?? EqualityComparer<T>.Default;
             this.hasFallback = source.HasFallback;
             this.before = this.kind.None;
             this.shown = this.kind.None;
@@ -200,7 +200,7 @@ internal static partial class BindableCoreExtensionMethods
 
             this.itemsView = new ItemsView(this);
             this.optionView = new OptionView(this);
-            this.objectView = new ObjectView(pair: this, cell: this.selected.Cell.MapImpl(this.ToObject));
+            this.objectView = new ObjectView(pair: this, objectCell: this.selected.Cell.MapImpl(this.ToObject));
             this.items.PropertyChanged += this.OnItemsChanged;
             this.selected.PropertyChanged += this.OnSelectedChanged;
         }
@@ -495,19 +495,9 @@ internal static partial class BindableCoreExtensionMethods
             return xHasItem == yHasItem && (!xHasItem || this.comparer.Equals(x: xItem, y: yItem));
         }
 
-        private int IndexOf(IReadOnlyList<T> list, T item)
-        {
-            // ReSharper disable once ForCanBeConvertedToForeach - A foreach on the interface allocates an enumerator.
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (this.comparer.Equals(x: list[i], y: item))
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
+        // A question to the list on the screen, which can be older than the list of the graph.
+        private int IndexOf(IReadOnlyList<T> list, T item) =>
+            SelectionIndex.IndexOf(list: list, item: item, givenComparer: this.source.GivenComparer);
 
         /// <summary>Compares two selections with the comparer of the items.</summary>
         // ReSharper disable once InheritdocConsiderUsage
@@ -592,10 +582,10 @@ internal static partial class BindableCoreExtensionMethods
         {
             private readonly BindableSelection<T, TOption> pair;
 
-            internal ObjectView(BindableSelection<T, TOption> pair, Cell<object?> cell)
+            internal ObjectView(BindableSelection<T, TOption> pair, Cell<object?> objectCell)
             {
                 this.pair = pair;
-                this.Cell = cell;
+                this.Cell = objectCell;
             }
 
             /// <inheritdoc />
