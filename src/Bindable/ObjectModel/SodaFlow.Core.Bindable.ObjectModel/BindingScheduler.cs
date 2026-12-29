@@ -99,6 +99,13 @@ public interface IBindingScheduler
 ///         context as an item of its own.
 ///     </para>
 ///     <para>
+///         An action can open a modal dialog, which runs a message loop until it
+///         closes. The handlers of <c>ListenOn</c> that wait behind that action get
+///         their values in the loop, before the values of later transactions. A
+///         bindable value or a command that waits behind it shows its update after
+///         the dialog closes.
+///     </para>
+///     <para>
 ///         The Post of a context can throw, as a WinForms control does after its
 ///         handle is gone. The exception then comes out of the code that sent, and
 ///         the actions of that item do not run. Each bindable value and command of
@@ -117,21 +124,42 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             a?.Invoke();
         };
 
+    // Runs the actions that wait in the job below. See CloseBatch.
+    private static readonly SendOrPostCallback RunWaitingActionsCallback =
+        static _ =>
+        {
+            if (runningJob is { Actions: not null } job)
+            {
+                ThrowFailures(RunJob(job: job, actions: new Batch()));
+            }
+        };
+
+    private static readonly Action NoAction = static () => { };
+
+    // The job on the stack of this thread. A job is the run of one item of the context. A message loop
+    // in an action, such as the loop of a modal dialog, runs a job inside that job. This is per thread
+    // and not a field, because a job finds here only a job below it on its own stack.
+    [ThreadStatic]
+    private static RunningJob? runningJob;
+
     // The actions that the open transaction posted, and that transaction. Only a thread in a
-    // transaction reads or writes these two fields, and a transaction holds the lock of the full
+    // transaction reads or writes these fields, and a transaction holds the lock of the full
     // process. Thus, they are usual fields.
-    private List<Action>? batch;
+    private Batch? batch;
+
+    // The number of actions that the batch had when the context got it. See SendBatch.
+    private int batchCountAtSend;
 
     private TransactionInternal? batchTransaction;
 
-    // A list of a batch that ran, for the next transaction to use. Thus, a transaction makes no list
-    // and no array. A thread in a transaction takes it, and the lock of the transactions puts those
-    // threads in sequence. The binding thread gives a list back after its batch ran, and a sender
-    // gives back a batch that the context refused. A race between them only leaves a list to the
-    // collector. It never gives one list to two batches.
-    private List<Action>? spareBatch;
+    // A batch that ran, for the next transaction to use. Thus, a transaction makes no batch and no
+    // array. A thread in a transaction takes it, and the lock of the transactions puts those
+    // threads in sequence. The binding thread gives a batch back after it ran, and a sender
+    // gives back a batch that the context refused. A race between them only leaves a batch to the
+    // collector. It never gives one batch to two transactions.
+    private Batch? spareBatch;
 
-    // A list that grew past this capacity is not kept, thus a burst does not keep a large array.
+    // A batch that grew past this capacity is not kept, thus a burst does not keep a large array.
     private const int SpareBatchCapacity = 64;
 
     // SodaFlow captures this with the context, because the two identify the binding thread in
@@ -144,9 +172,13 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     private readonly SynchronizationContext context;
 
     // One delegate each for the life of this scheduler. Before, each batch made one.
+    private readonly Action closeBatch;
+
     private readonly Action sendBatch;
 
     private readonly SendOrPostCallback runBatch;
+
+    private readonly SendOrPostCallback runOpenBatch;
 
     /// <summary>
     ///     Creates an instance that posts through the given synchronization context.
@@ -162,8 +194,10 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     {
         this.context = context ?? throw new ArgumentNullException(nameof(context));
         this.bindingThreadId = Environment.CurrentManagedThreadId;
+        this.closeBatch = this.CloseBatch;
         this.sendBatch = this.SendBatch;
         this.runBatch = this.RunBatch;
+        this.runOpenBatch = this.RunOpenBatch;
     }
 
     // ReSharper disable once InheritdocConsiderUsage
@@ -236,21 +270,65 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.batch!.Add(action);
     }
 
-    // Runs each action of one item, also after an action throws. The binding thread then gets each
-    // change of the transaction. The throw leaves the item after that, as the contract on Post
-    // requires. The list goes back to this scheduler before the throw.
     private void RunBatch(object? state)
     {
-        if (state is not List<Action> actions)
+        if (state is not Batch actions)
         {
             return;
         }
 
+        List<ExceptionDispatchInfo>? failures = RunJob(job: runningJob ??= new RunningJob(), actions: actions);
+
+        // The batch goes back to this scheduler before the throw.
+        this.GiveBackBatch(actions);
+        ThrowFailures(failures);
+    }
+
+    // The context can start a batch while its transaction still adds actions to it. The transaction is
+    // then on a different thread, or an after-last action runs a message loop. The batch runs nothing
+    // here, and the close posts it again. See CloseBatch.
+    private void RunOpenBatch(object? state)
+    {
+        if (state is Batch actions && actions.TryStart())
+        {
+            this.RunBatch(actions);
+        }
+    }
+
+    // Runs each action of one job, also after an action throws. The binding thread then gets each
+    // change of the transaction. The caller throws the failures after that, as the contract on Post
+    // requires.
+    //
+    // Where a job is below this one on the stack, an action of that job opened a message loop. The
+    // actions of ListenOn that wait in it are from an earlier transaction. Thus, they run first, and
+    // each handler gets its values in sequence. The refreshes of bindables stay in the job below. A
+    // refresh gives the newest value of its bindable, thus it can run later. It must also run later. A
+    // control can wait behind the loop for the change before it, such as the new list of a selected
+    // item.
+    //
+    // This takes the waiting actions out of the job below. Thus, only the top job of the stack can
+    // have waiting actions, and no list of the jobs below is necessary.
+    private static List<ExceptionDispatchInfo>? RunJob(RunningJob job, Batch actions)
+    {
+        if (job.Actions is { } actionsBelow)
+        {
+            actions.InsertActionsThatWait(source: actionsBelow, start: job.Next);
+            job.Actions = null;
+        }
+
+        // Where a job has one action, no action can wait behind it. Most jobs are of this kind, and a
+        // write of the batch to the job costs a write barrier.
+        if (actions.Count > 1)
+        {
+            job.Actions = actions;
+        }
+
         List<ExceptionDispatchInfo>? failures = null;
 
-        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
         for (int i = 0; i < actions.Count; i++)
         {
+            job.Next = i + 1;
+
             try
             {
                 actions[i]();
@@ -261,8 +339,14 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             }
         }
 
-        this.GiveBackBatch(actions);
+        // The loop catches each throw, thus this needs no finally.
+        job.Actions = null;
 
+        return failures;
+    }
+
+    private static void ThrowFailures(List<ExceptionDispatchInfo>? failures)
+    {
         if (failures == null)
         {
             return;
@@ -276,22 +360,92 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         throw new AggregateException(failures.Select(static failure => failure.SourceException));
     }
 
-    // Sends the batch of the open transaction to the context. The transaction can call this two
-    // times, from its last actions and from the release of its post. Only the first call sends.
+    // Sends the batch of the open transaction to the context. ListenOn posts in an after-last action,
+    // which can be behind this one. The batch must hold that post, thus it stays open until the
+    // after-last actions that wait now ran.
+    //
+    // The context gets the batch now, and not at the close. A ListenOn with a post function that is
+    // not this scheduler then keeps its place behind the bindables.
     private void SendBatch()
     {
-        List<Action>? actions = this.batch;
-        this.batch = null;
-        this.batchTransaction = null;
-
-        if (actions == null)
+        if (this.batch is not { } actions || this.batchTransaction is not { } transaction)
         {
             return;
         }
 
+        if (!transaction.HasAfterLastActions)
+        {
+            this.ForgetBatch();
+            this.PostBatch(callback: this.runBatch, actions: actions);
+
+            return;
+        }
+
+        this.batchCountAtSend = actions.Count;
+        actions.Open();
+
         try
         {
-            this.context.Post(d: this.runBatch, state: actions);
+            this.PostBatch(callback: this.runOpenBatch, actions: actions);
+        }
+        catch
+        {
+            this.ForgetBatch();
+
+            throw;
+        }
+
+        transaction.AfterLast(commit: this.closeBatch, discard: this.closeBatch);
+    }
+
+    // Closes a batch that the context has. An action that comes after this starts a new batch.
+    private void CloseBatch()
+    {
+        if (this.batch is not { } actions)
+        {
+            return;
+        }
+
+        // The batch can run immediately after the close, thus this reads it before.
+        bool hasNewActions = actions.Count > this.batchCountAtSend;
+        this.ForgetBatch();
+
+        if (actions.CloseAndTellIfSkipped())
+        {
+            this.PostBatch(callback: this.runBatch, actions: actions);
+
+            return;
+        }
+
+        if (!hasNewActions)
+        {
+            return;
+        }
+
+        // A bindable of the batch can open a modal dialog. This item then runs the actions of
+        // ListenOn in the loop of the dialog. Without it, they wait until the dialog closes, and one
+        // of them can be the action that closes it. With no dialog, the item does nothing.
+        try
+        {
+            this.context.Post(d: RunWaitingActionsCallback, state: null);
+        }
+        catch (Exception)
+        {
+            // The context accepted the batch, thus each action of it runs.
+        }
+    }
+
+    private void ForgetBatch()
+    {
+        this.batch = null;
+        this.batchTransaction = null;
+    }
+
+    private void PostBatch(SendOrPostCallback callback, Batch actions)
+    {
+        try
+        {
+            this.context.Post(d: callback, state: actions);
         }
         catch
         {
@@ -307,13 +461,13 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     }
 
     // Only a thread in a transaction calls this. See spareBatch.
-    private List<Action> TakeSpareBatch()
+    private Batch TakeSpareBatch()
     {
-        List<Action>? spare = Volatile.Read(ref this.spareBatch);
+        Batch? spare = Volatile.Read(ref this.spareBatch);
 
         if (spare == null)
         {
-            return [];
+            return new Batch();
         }
 
         Volatile.Write(location: ref this.spareBatch, value: null);
@@ -321,13 +475,12 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         return spare;
     }
 
-    // A caller gives a list back here when no action of it can run any more. See spareBatch.
-    private void GiveBackBatch(List<Action> actions)
+    // A caller gives a batch back here when no action of it can run any more. See spareBatch.
+    private void GiveBackBatch(Batch actions)
     {
-        actions.Clear();
-
         if (actions.Capacity <= SpareBatchCapacity && Volatile.Read(ref this.spareBatch) == null)
         {
+            actions.Clear();
             Volatile.Write(location: ref this.spareBatch, value: actions);
         }
     }
@@ -335,11 +488,11 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
     // Tells each bindable of an item that the context refused that its refresh does not run. A
     // bindable posts one delegate, and it is the target of that delegate. Each other action does
     // not run, and this tells nothing to its owner.
-    private static void TellEachDropped(List<Action> actions)
+    private static void TellEachDropped(Batch actions)
     {
-        foreach (Action action in actions)
+        for (int i = 0; i < actions.Count; i++)
         {
-            if (action.Target is IPostedRefresh postedRefresh)
+            if (actions[i].Target is IPostedRefresh postedRefresh)
             {
                 postedRefresh.Dropped();
             }
@@ -360,6 +513,122 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         }
 
         return new SynchronizationContextBindingScheduler(context);
+    }
+
+    // The state of the job that is on the stack of a thread. Each thread keeps one, thus a job
+    // allocates nothing.
+    private sealed class RunningJob
+    {
+        // The batch that runs, where an action of ListenOn can wait in it. Null after a job in a message
+        // loop took those actions. Thus, each later job in that loop reads only this field.
+        internal Batch? Actions;
+
+        // The index of the next action of that batch.
+        internal int Next;
+    }
+
+    // The actions of one transaction. This is not a List<Action>, because the state of the batch then
+    // needs a second object. This has the size of a List<Action>.
+    private sealed class Batch
+    {
+        private const int Closed = 0;
+        private const int IsOpen = 1;
+        private const int Skipped = 2;
+
+        private const int FirstCapacity = 4;
+
+        private Action[] actions = new Action[FirstCapacity];
+
+        // Closed, but where the context got the batch before its transaction added each action. Only the
+        // run of such a batch reads this.
+        private int state;
+
+        internal int Capacity => this.actions.Length;
+
+        internal int Count { get; private set; }
+
+        internal Action this[int index] => this.actions[index];
+
+        internal void Add(Action action)
+        {
+            if (this.Count == this.actions.Length)
+            {
+                this.Grow(this.Count + 1);
+            }
+
+            this.actions[this.Count] = action;
+            this.Count++;
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(array: this.actions, index: 0, length: this.Count);
+            this.Count = 0;
+        }
+
+        // The post to the context gives this write to the binding thread.
+        internal void Open() => this.state = IsOpen;
+
+        // Closes the batch. Gives true where the context started the batch before that. This is a full
+        // fence. Thus, a thread that finds the batch closed also finds each of its actions.
+        internal bool CloseAndTellIfSkipped() =>
+            Interlocked.Exchange(location1: ref this.state, value: Closed) == Skipped;
+
+        // Gives true where the batch is complete. In the other condition, this tells the transaction to
+        // post the batch again. See CloseAndTellIfSkipped.
+        internal bool TryStart() =>
+            Volatile.Read(ref this.state) == Closed
+            || Interlocked.CompareExchange(location1: ref this.state, value: Skipped, comparand: IsOpen) == Closed;
+
+        // Takes the actions of the source from the start index, but not the refreshes of bindables, and
+        // puts them before the actions of this batch. In the source, NoAction replaces each one.
+        internal void InsertActionsThatWait(Batch source, int start)
+        {
+            int waiting = 0;
+
+            for (int i = start; i < source.Count; i++)
+            {
+                if (source.actions[i].Target is not IPostedRefresh)
+                {
+                    waiting++;
+                }
+            }
+
+            if (waiting == 0)
+            {
+                return;
+            }
+
+            if (this.Count + waiting > this.actions.Length)
+            {
+                this.Grow(this.Count + waiting);
+            }
+
+            Array.Copy(
+                sourceArray: this.actions,
+                sourceIndex: 0,
+                destinationArray: this.actions,
+                destinationIndex: waiting,
+                length: this.Count);
+
+            this.Count += waiting;
+            int next = 0;
+
+            for (int i = start; i < source.Count; i++)
+            {
+                if (source.actions[i].Target is not IPostedRefresh)
+                {
+                    this.actions[next] = source.actions[i];
+                    source.actions[i] = NoAction;
+                    next++;
+                }
+            }
+        }
+
+        private void Grow(int needed) =>
+            Array.Resize(
+                array: ref this.actions,
+                newSize: Math.Max(val1: this.actions.Length * 2, val2: needed));
     }
 }
 

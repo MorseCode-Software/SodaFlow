@@ -761,6 +761,13 @@ internal sealed class TransactionInternal
     internal bool TargetsAreActivated => this.phase != Phase.Body;
 
     /// <summary>
+    ///     True while an after-last action waits. The entry of an after-last action
+    ///     leaves the queue before it runs. Thus, that action does not find itself.
+    /// </summary>
+    internal bool HasAfterLastActions =>
+        this.afterLastQueue is { } queue && (queue.Count > 0 || queue.More is { Count: > 0 });
+
+    /// <summary>
     ///     True in the drain. Close sets the phase again after the last phase, but no code of the
     ///     transaction links after that point.
     /// </summary>
