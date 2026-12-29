@@ -332,8 +332,10 @@ internal static class OperatorTable
             "Take",
             // A selection in a collection, its cells, and the view of the selected items. A selection is
             // pending when its collection is, because it samples the keys lazily for its first value. A
-            // linked stream of requests links it. It enumerates its first keys in the call.
+            // linked stream of requests links it. It enumerates its first keys in the call. Selected and
+            // SelectedCell are also members of a selection of one item and of its bindable.
             "CreateMultipleSelection",
+            "CreateSingleSelection",
             "IsSelectedCell",
             "Selected",
             "SelectedCell",
@@ -355,8 +357,6 @@ internal static class OperatorTable
             // its callback are data that holds the lists and the selection of the transaction.
             "CreateSelection",
             "ItemsCell",
-            "SelectedCell",
-            "Selected",
             "SelectedMaybe",
             "SelectedOption",
             "PreviousItems",
@@ -614,6 +614,7 @@ internal static class OperatorTable
             "CollectLazy",
             "Construct",
             "Create",
+            "CreateSingleSelection",
             "CreateSink",
             "CreateStreamSink",
             "Debounce",
@@ -702,7 +703,8 @@ internal static class OperatorTable
             .Add(key: "ByIdentityDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "ByKey", value: ImmutableHashSet.Create("keyComparer"))
             .Add(key: "SortByKey", value: ImmutableHashSet.Create("keyComparer"))
-            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer", "chooseSelection", "comparer"));
+            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer", "chooseSelection", "comparer"))
+            .Add(key: "CreateSingleSelection", value: ImmutableHashSet.Create("chooseSelection"));
 
     /// <summary>
     ///     The function parameters of an operator in
