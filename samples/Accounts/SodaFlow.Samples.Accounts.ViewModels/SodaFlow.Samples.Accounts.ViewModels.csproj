@@ -19,18 +19,9 @@
             someone deliberately bumps a version here, which is also what a reader is going to write in
             their own application.
 
-            This sample referenced the projects until now, and the reason is worth keeping a note of
-            because it is spent rather than forgotten: the collections packages were unpublished, and
-            this sample existed to find out whether their API needed changing before they shipped.
-            Referencing the projects is what let a change to the library and a change to the sample
-            happen in one commit. SodaFlow.Collections 1.0.0 is released, so that is over, and this
-            sample now keeps the invariant the other three always had.
-
             SodaFlow.Collections.Core arrives through SodaFlow.Collections and is not named here, as
-            the other samples do not name the core packages under their wrappers either. It is what
-            pins SodaFlow.Core to 4.0.1 or later, which the collections assemblies need: they reach
-            its internals through InternalsVisibleTo, and 4.0.0 would throw MethodAccessException.
-            The floor is in that package's dependency range rather than anything written here.
+            the other samples do not name the core packages under their wrappers either. Its dependency
+            range holds the oldest SodaFlow.Core that it works with, so nothing here has to.
         -->
         <PackageReference Include="SodaFlow" Version="6.1.1"/>
         <PackageReference Include="SodaFlow.Collections" Version="3.1.1"/>

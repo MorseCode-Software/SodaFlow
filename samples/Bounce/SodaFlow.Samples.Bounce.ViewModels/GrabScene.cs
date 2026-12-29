@@ -50,7 +50,7 @@ internal sealed class GrabScene : IInteractiveScene
         {
             double now = timers.Time.Sample();
 
-            Stream<double> restarted = restarts.Snapshot(behavior: timers.Time, f: static (_, time) => time);
+            Stream<double> restarted = restarts.Snapshot(timers.Time);
 
             CellSink<Maybe<int>> held = Cell.CreateSink(Maybe<int>.None);
             CellSink<Point> pointer = Cell.CreateSink(new Point(X: 0.0, Y: 0.0));

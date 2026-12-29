@@ -20,8 +20,29 @@ It compares with `EqualityComparer<T>.Default`; overloads take an `IEqualityComp
 plain `Func<T, T, bool>` when default equality is not what you want.
 
 `Calm` is about *values*, not about *timing* — it is not a debounce. Typing `ab`, deleting the
-`b`, and typing it again produces `ab`, `a`, `ab`, all of which get through. To rate-limit a
-fast source, gate or schedule it with a [timer](time.md) instead.
+`b`, and typing it again produces `ab`, `a`, `ab`, all of which get through. To wait until a
+fast source is quiet, use [`Debounce`](time.md#debounce) instead.
+
+## Take the current value when something happens
+
+When the user presses Delete, take the selected account, if there is one. `Snapshot` with a cell and
+no function gives the value of the cell, and `FilterSome` drops the firing when there is none:
+
+```csharp
+Cell<Maybe<AccountId>> selectedCell = ...;
+Stream<AccountId> deletesStream = deleteClicksStream.Snapshot(selectedCell).FilterSome();
+```
+
+In F#, that is `deleteClicksStream |> snapshotAndTakeC selectedCell |> filterSomeS`.
+
+## Act on each real change of a cell
+
+`Updates` gives the changes of a cell with no first firing for the current value, and `Calm` before
+it drops an update to an equal value:
+
+```csharp
+Stream<string> titleChangesStream = titleCell.Calm().Updates();
+```
 
 ## Parse input, ignoring failures
 
@@ -149,7 +170,53 @@ Cell<bool> isBusyCell = searches.IsRunningCell;
 ```
 
 `Calm` first so identical queries do not re-fire; `SwitchLatest` so only the newest request
-survives. See [Asynchronous work](async.md).
+survives. To start no request until the user stops typing, put a
+[`Debounce`](time.md#debounce) before the `Calm`. See [Asynchronous work](async.md).
+
+## Do work that has no result
+
+Saving a document gives nothing back to the graph. `ListenAsync` runs the work for each firing, and
+`Queue` runs one at a time, in order:
+
+```csharp
+AsyncListenStatus<Document> savingStatus = savesStream.ListenAsync(
+    handleException: ReportSaveFailure,
+    handler: static (document, token) => SaveAsync(document, token),
+    strategy: AsyncConcurrencyStrategy.Queue());
+```
+
+Hold the status for as long as the work should run. See [Work with no
+result](async.md#work-with-no-result).
+
+## Update a control from a listener
+
+A `Listen` handler runs inside the transaction, on whichever thread sent the value. `ListenOn` gives
+the value to a queue instead, such as the UI thread's:
+
+```csharp
+// Captured on the UI thread.
+SynchronizationContext ui = SynchronizationContext.Current!;
+
+IListener priceListener = priceCell.ListenOn(
+    post: action => ui.Post(_ => action(), null),
+    handler: price => this.priceText.Text = price.ToString("C"));
+```
+
+See [Running work outside the lock](transactions.md#running-work-outside-the-lock). In a view model
+with data binding, bind to the cell instead.
+
+## Take one stream from a list of rows
+
+Each row owns a stream, and the screen wants all of them as one. `OrElseStreams` follows the list as
+rows come and go:
+
+```csharp
+Cell<IReadOnlyList<Row>> rowsCell = ...;
+Stream<Deposit> depositsStream = rowsCell.OrElseStreams(static row => row.DepositsStream);
+```
+
+When two rows can fire in one transaction and you need both values, use `MergeStreams`. See [A stream
+from each item of a collection](switch.md#a-stream-from-each-item-of-a-collection).
 
 ## Keep a large list on screen
 
