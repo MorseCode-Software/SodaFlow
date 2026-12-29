@@ -7,6 +7,10 @@ Added: factory.CreateSelection selection shows a SingleSelection<'T> to a select
 with Items, Selected (null for no selection), and SelectedOption ('T option). CreateSelection is a member of the
 BindableFactory class: make the factory with its constructor, and not with BindableFactory.create. (#639)
 
+Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version runs a handler of
+ListenOn and a bindable value of one transaction in one job, in the order of the posts, and gives a handler of ListenOn
+its values in the order of the transactions while a modal dialog is open. (#640)
+
 Fixed: a new list and a new selection that the graph sent in one transaction could end with no selection, where the
 list and the selection were two bindables. A SingleSelection shown with CreateSelection keeps the new selection. (#639)
 

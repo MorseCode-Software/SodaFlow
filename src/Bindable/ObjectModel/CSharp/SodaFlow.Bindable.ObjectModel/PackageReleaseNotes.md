@@ -9,6 +9,10 @@ selection, and SelectedMaybe gives the same selection as a Maybe<T>. The pick of
 view model reads it from SelectedCell. More than one bindable can show one selection. The member is on the class, and
 not on IBindableFactory. (#639)
 
+Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version runs a handler of
+ListenOn and a bindable value of one transaction in one job, in the order of the posts, and gives a handler of ListenOn
+its values in the order of the transactions while a modal dialog is open. (#640)
+
 Fixed: a new list and a new selection that the graph sent in one transaction could end with no selection. With the list
 and the selection as two bindables, a control that got the new list first wrote null for its old item, and that null
 reached the graph after the new selection. A SingleSelection shown with CreateSelection keeps the new selection. To
