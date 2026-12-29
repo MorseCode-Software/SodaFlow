@@ -821,6 +821,11 @@ listener, and no `Dispose`.
 - **Spelling.** Under a comparer that ignores case, the selection keeps the spelling of the collection, also when a
   replacement gives the key a new one. The cells hear nothing then, because the key did not enter or leave.
 
+`CreateIsSelected` of the bindable factory is a two-way value over the cell of one key. A write sends `Select` or
+`Deselect` of that key, and never `Toggle`, because a control can write the value that it already has. A write for a key
+that the collection does not have changes nothing in the graph, and the reconciliation of the two-way value then takes
+the check back. It is a member of the two factory classes and not of `IBindableFactory`, as `CreateSelection` is.
+
 `MultipleSelection`, `SelectedValues`, and `SelectionEdit` are in `SodaFlow.Core`, because the collections and the
 bindable packages have only that package in common. `MultipleSelection` is an abstract class that
 `SodaFlow.Collections.Core` implements, and NuGet can put a later minor of `SodaFlow.Core` under a published collections

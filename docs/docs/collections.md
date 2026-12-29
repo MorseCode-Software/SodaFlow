@@ -791,6 +791,22 @@ Stream<CollectionEdit<Guid, AccountId, AccountState>> removalsStream = deleteCli
 
 These edits go into the collection that the selection is in, so build the two in a [loop block](loops.md).
 
+### A check box in each row
+
+`CreateIsSelected` of the `BindableFactory` makes a two-way property for one row. Bind it to a check box, or to the
+selected state of the row. See [Data binding](bindable.md) for the factory.
+
+```csharp
+MappedItems<AccountRow> rows = visible.Map(
+    key => new AccountRow(factory.CreateIsSelected(selection, key)),
+    static row => row.Dispose());
+```
+
+A check selects the row, and an uncheck deselects it. The property of each other row does not change.
+
+A grid that recycles its rows also has a list of selected items of its own, such as `SelectedItems` of a WPF `DataGrid`.
+That list is not a property that a binding can set, and this property does not fill it.
+
 ### A filter that hides a selected row
 
 You decide what happens to a selected row that a filter hides. It depends on the collection that you select in:
