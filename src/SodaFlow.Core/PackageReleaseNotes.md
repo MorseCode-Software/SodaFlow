@@ -81,7 +81,32 @@ Send did not throw, and the operator or the handler got no value after that.
 
 Fixed: after a loop block throws, a Lift, Merge, SnapshotLatest, Apply, or switch that the block built no longer makes
 each later send into its input throw. 6.1.1 fixed this for the operators with one input. The same holds after a block
-that returns null.
+that returns null. One case is left. When the function of a switch builds a cell from the loop, for example with Map,
+each later send into the outer cell of that switch still throws, as long as the switch is in memory.
+
+With SodaFlow or SodaFlow.FSharp 6.1.1 on this version, a send can throw that did not throw before: where code catches
+the exception of a loop block in an open transaction, and then sends in that transaction into an operator that reads the
+loop. Update SodaFlow or SodaFlow.FSharp to 6.1.2 together with this package.
+
+Fixed: code that runs on a thread while that thread waits for a transaction of a different thread no longer runs in a
+transaction that did not start. On a UI thread, Windows can call a window procedure in that wait. A Send there then did
+nothing until later, a Sample read with no lock, and a graph that it built could make the Send of the other thread
+throw. That code now opens a transaction of its own, as it does at each other time. Thus, if a listener on a different
+thread waits for that code, for example because it sets a property of a Windows Forms control, the two threads now wait
+for each other forever. Use ListenOn for such a listener, which runs it with no transaction open.
+
+Fixed: Thread.Interrupt of a thread that waits for a transaction of a different thread no longer removes values of that
+transaction. The thread that waited still gets its ThreadInterruptedException.
+
+Fixed: two switches that changed places in one transaction, where one of them had no listener, failed when the outer
+cell of one switch came after a chain of operations. The transaction did not end and used memory until
+OutOfMemoryException, while it held the lock of the transactions, or it threw a false DependencyCycleException. Now each
+switch follows its new selection. A selection that makes a real cycle still throws DependencyCycleException.
+
+Fixed: a send from the function of Lift, Apply, Merge, or SnapshotLatest did not throw at the call. The transaction
+committed its values, and then threw InvalidOperationException with a message about a last action. Now the send throws
+InvalidOperationException at the call, as a send in a listener or in the function of Map does, and the transaction rolls
+back. A send from the function that combines two sends to one sink still fires in the same transaction.
 
 6.1.1
 

@@ -53,7 +53,7 @@ major version removes the old names. (#599)
 
 6.1.2
 
-Requires SodaFlow.Core 6.1.1 or later.
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
 
 Fixed: a cancellation could be lost while MapAsync or ListenAsync attached to its source. The attach linked the source
 in one transaction and listened to cancelAll and cancelMatching in later ones. A second thread that sent a value and
@@ -65,6 +65,10 @@ fewer transactions now.
 Fixed: a Transaction.OnStart hook that threw while MapAsync or ListenAsync attached could leave the pipeline linked to
 the source. MapAsync threw, but each later value of the source still started an item, and nothing could stop it. A
 throw at the start of the attach now leaves nothing linked.
+
+Fixed: after a dispose of a MapAsync or ListenAsync pipeline in the function of Lift, Apply, Merge, or SnapshotLatest,
+the transaction committed its values, and then threw InvalidOperationException with a message about a last action. Now
+the pipeline sends its disposal after that transaction, as after a dispose in a listener.
 
 6.1.1
 

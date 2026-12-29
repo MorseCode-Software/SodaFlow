@@ -34,6 +34,15 @@ Obsolete: QueuePerGroup<TInput>() with no argument, and QueuePerGroupHelper<TInp
 compiler gives warning CS0618. A build with warnings as errors must change to the new form. The next major version
 removes them. (#527)
 
+6.1.2
+
+Requires SodaFlow.Async.Core 6.1.2 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.
+
+Changed: the package requires SodaFlow.Async.Core 6.1.2 or later. That version fixes a cancellation that could be lost
+while MapAsync or ListenAsync attached to its source. It also fixes a dispose of a pipeline in the function of Lift,
+Apply, Merge, or SnapshotLatest: the Send committed its values and then threw. The notes of SodaFlow.Async.Core 6.1.2
+have the rest. No code has to change.
+
 6.1.1
 
 Requires SodaFlow.Async.Core 6.1.1 or later, which ships in the same release, SodaFlow 6.x, and SodaFlow.Functional 4.x.

@@ -10,9 +10,12 @@ BindableFactory class: make the factory with its constructor, and not with Binda
 
 Added: CreateIsSelected of the factory class does the same as CreateIsSelected of SodaFlow.Bindable.ObjectModel. (#644)
 
-Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version runs a handler of
-ListenOn and a bindable value of one transaction in one job, in the order of the posts, and gives a handler of ListenOn
-its values in the order of the transactions while a modal dialog is open. (#640)
+Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version keeps the exception of the
+graph where the setter of a two-way value threw and the context then refused the post of its refresh, as a WinForms
+control does after its handle is gone. With no handler of failed writes, the setter then throws an AggregateException,
+and not only the refusal. That version also runs a handler of ListenOn and a bindable value of one transaction in one
+job, in the order of the posts, and gives a handler of ListenOn its values in the order of the transactions while a
+modal dialog is open. (#628, #640)
 
 Fixed: a new list and a new selection that the graph sent in one transaction could end with no selection, where the
 list and the selection were two bindables. A SingleSelection shown with CreateSelection keeps the new selection. (#639)
@@ -21,10 +24,10 @@ list and the selection were two bindables. A SingleSelection shown with CreateSe
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
 
-Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later. That version keeps the exception of the
-graph where the setter of a two-way value threw and the context then refused the post of its refresh, as a WinForms
-control does after its handle is gone. With no handler of failed writes, the setter then throws an AggregateException,
-and not only the refusal. (#512)
+Changed: only the lowest versions that the package accepts, which are now SodaFlow.Bindable.ObjectModel.Core 5.1.2 and
+SodaFlow.FSharp 6.1.2, where 5.0.1 took 5.1.0 and 6.1.0. The code is as in 5.0.1. SodaFlow.Core 6.1.2 fixes a regression
+of 6.1.1, where the exception of a loop block that samples its loop too early did not reach the code that sent, and a
+transaction with two switches that did not end. No code has to change.
 
 5.0.1
 
