@@ -65694,6 +65694,14 @@ public static class Shapes
     public static Cell<int> G127SingleSelectionInAPendingViewSnapshot() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<Maybe<int>> selected = Items().Take(limitCell: l).CreateSingleSelection(Maybe.Some(1)).SelectedCell; return S.Snapshot(selected, (a, b) => b.Match(onSome: key => key + a, onNone: () => a)).Hold(0); });
 
+    // S15948. G127. A selection of several items reads its list for its first value. A read of it in the block then reads the placeholder, which gives the list.
+    public static Cell<int> G127SelectionInAPendingListRead() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = MultipleSelection.Create(itemsCell: l.Map(v => (IReadOnlyList<int>)[v]), initialSelection: [1]).SelectedCell.Sample().Count; return S.Hold(count); });
+
+    // S15949. G127. A control. The selection samples the list lazily, thus the loop closes first.
+    public static Cell<int> G127SelectionInAPendingListSnapshot() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<bool> isSelected = MultipleSelection.Create(itemsCell: l.Map(v => (IReadOnlyList<int>)[v]), initialSelection: [1]).IsSelectedCell(1); return S.Snapshot(isSelected, (a, b) => b ? a : 0).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;
