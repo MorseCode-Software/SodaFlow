@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <!-- TUnit runs under Microsoft.Testing.Platform, which makes the test project an executable. -->
         <OutputType>Exe</OutputType>
         <IsPackable>false</IsPackable>

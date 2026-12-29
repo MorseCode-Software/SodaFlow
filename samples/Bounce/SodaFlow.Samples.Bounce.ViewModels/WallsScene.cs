@@ -49,7 +49,7 @@ internal sealed class WallsScene : IScene
             // Below one each ball stops, and this scene has no pointer for a user to hold a ball
             // that stopped. Thus, the selection of the tab starts the scene again. The restart is an
             // input that the axes accept, and it is the input for a throw in the adjacent scene.
-            Stream<double> restarted = restarts.Snapshot(behavior: timers.Time, f: static (_, time) => time);
+            Stream<double> restarted = restarts.Snapshot(timers.Time);
 
             Ball[] balls = new Ball[Arrangement.Starts.Count];
 

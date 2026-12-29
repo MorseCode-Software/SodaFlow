@@ -1,3 +1,13 @@
+5.1.2
+
+Requires SodaFlow.Bindable.ObjectModel.Core 5.1.2 or later, which ships in the same release, SodaFlow 6.x, and
+SodaFlow.Functional 4.x.
+
+Changed: only the lowest versions that the package accepts, which are now SodaFlow.Bindable.ObjectModel.Core 5.1.2 and
+SodaFlow 6.1.2. The code is as in 5.1.1. SodaFlow.Core 6.1.2 fixes a regression of 6.1.1, where the exception of a loop
+block that samples its loop too early did not reach the code that sent, and a transaction with two switches that did not
+end. No code has to change.
+
 5.1.1
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same

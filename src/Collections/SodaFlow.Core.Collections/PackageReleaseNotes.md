@@ -28,6 +28,10 @@ ignores case, over keys that the collection compares with their case. Before, th
 when the keys had equal sort values. Now, the keys of such a tie stay in the sequence of their arrival, as a stable sort
 leaves them. Only a tie reads the arrival numbers, thus a sort with no tie costs the same as before.
 
+Fixed: after a dispose of the MappedItems of a Map in the function of Lift, Apply, Merge, or SnapshotLatest, the
+transaction committed its values, and then threw InvalidOperationException with a message about a last action. Items
+kept the released rows. Now the items go empty in the transaction just after, as after a dispose in a listener.
+
 3.1.1
 
 Requires SodaFlow.Core 6.1.1 or later, which ships in the same release.
