@@ -69,7 +69,7 @@ internal sealed record EntryResult(Maybe<OrderRequest> Request, string Error)
         static EntryResult Invalid(string error) => new(Request: Maybe<OrderRequest>.None, Error: error);
     }
 
-    private static readonly HashSet<string> KnownSymbols = new(collection: Orders.Symbols, comparer: StringComparer.Ordinal);
+    private static readonly HashSet<string> KnownSymbols = [with(comparer: StringComparer.Ordinal), .. Orders.Symbols];
 }
 
 /// <summary>
