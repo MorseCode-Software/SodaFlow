@@ -33,6 +33,7 @@
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="BindableExtensionMethods.cs"/>
         <Compile Include="BindableAction.cs"/>
+        <Compile Include="BindableSelection.cs"/>
         <Compile Include="BindableValueBase.cs"/>
         <Compile Include="BindableWriteFailure.cs"/>
         <Compile Include="BindingScheduler.cs"/>

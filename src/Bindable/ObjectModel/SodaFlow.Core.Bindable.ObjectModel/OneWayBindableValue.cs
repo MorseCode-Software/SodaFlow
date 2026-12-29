@@ -89,6 +89,9 @@ internal static partial class BindableCoreExtensionMethods
         /// <inheritdoc />
         public Cell<T> Cell { get; }
 
+        /// <summary>True while a posted refresh did not start. A pair reads it.</summary>
+        internal bool RefreshWaits => Volatile.Read(ref this.refreshPosted) != 0;
+
         /// <inheritdoc />
         public T Value
         {

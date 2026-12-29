@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Input;
 using JetBrains.Annotations;
@@ -181,4 +182,31 @@ public interface IBindableAction<T> : IBindable, ICommand
     ///     code into the same sink also fires this stream.
     /// </remarks>
     Stream<T> FiringsStream { get; }
+}
+
+/// <summary>
+///     A list and its selection, as one pair. Bind <see cref="Items" /> to the
+///     list of a selector control, and <see cref="Selected" /> to its selected
+///     item.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The control's list must be <see cref="Items" /> itself. Put a filter, a
+///         sort, or a projection in the graph, in the cell of the list, and not in a
+///         converter or a collection view.
+///     </para>
+///     <para>
+///         Dispose the pair. A dispose of <see cref="Items" /> or
+///         <see cref="Selected" /> also disposes the pair.
+///     </para>
+/// </remarks>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public interface IBindableSelection<T> : IBindable
+{
+    /// <summary>The list, for the items of the control.</summary>
+    IOneWayBindableValue<IReadOnlyList<T>> Items { get; }
+
+    /// <summary>The selection, for the selected item of the control.</summary>
+    ITwoWayBindableValue<T> Selected { get; }
 }
