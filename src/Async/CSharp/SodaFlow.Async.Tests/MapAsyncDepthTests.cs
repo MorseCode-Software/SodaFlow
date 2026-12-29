@@ -1297,6 +1297,16 @@ public sealed class MapAsyncDepthTests
 
     // True when the task ends before the wait of a test runs out. Where the end of an item does not
     // come, its task does not end.
-    private static async Task<bool> EndsInTime(Task task) =>
-        await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait)]) == task;
+    private static async Task<bool> EndsInTime(Task task)
+    {
+        using CancellationTokenSource stopSource = new();
+
+        bool ended =
+            await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait, cancellationToken: stopSource.Token)]) == task;
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        stopSource.Cancel();
+
+        return ended;
+    }
 }

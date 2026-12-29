@@ -2,10 +2,10 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <!-- net10.0, as the tests and the benchmarks, thus CI needs no other SDK. The libraries give
+        <!-- net10.0, as the benchmarks. The SDK that global.json names builds it. The libraries give
              this app their net8.0 builds, which are the builds that have the mark for native AOT. -->
         <TargetFramework>net10.0</TargetFramework>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
