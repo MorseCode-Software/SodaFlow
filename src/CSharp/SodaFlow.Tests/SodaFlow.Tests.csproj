@@ -52,6 +52,7 @@
         <Compile Include="DebounceTests.cs"/>
         <Compile Include="DependencyCycleTests.cs"/>
         <Compile Include="DenotationalSemanticsTests.cs"/>
+        <Compile Include="EitherTableTests.cs"/>
         <Compile Include="EitherTests.cs"/>
         <Compile Include="LazyExtensionMethodsTests.cs"/>
         <Compile Include="LazySampleTests.cs"/>
@@ -66,6 +67,7 @@
         <Compile Include="MaybeAsyncExtensionMethodsTests.cs"/>
         <Compile Include="MaybeExtensionMethodsTests.cs"/>
         <Compile Include="MaybeMonadTests.cs"/>
+        <Compile Include="MaybeTableTests.cs"/>
         <Compile Include="MaybeTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="NullElementTests.cs"/>

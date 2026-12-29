@@ -35,6 +35,26 @@ public sealed class StringExtensionMethodsTests
             .IsEqualTo(Maybe<int>.None);
     }
 
+    // Each row reads only with the style or the format that it gives. A hexadecimal number needs its
+    // style, and a negative sign of "~" needs its format.
+    [Test]
+    public async Task TestTryParseInt64WithStyles()
+    {
+        await Assert.That(
+                "ff".TryParseInt64(styles: NumberStyles.AllowHexSpecifier, provider: CultureInfo.InvariantCulture))
+            .IsEqualTo(Maybe.Some(255L));
+
+        await Assert.That("ff".TryParseInt64(styles: NumberStyles.Integer, provider: CultureInfo.InvariantCulture))
+            .IsEqualTo(Maybe<long>.None);
+
+        await Assert.That(
+                "~7".TryParseInt64(styles: NumberStyles.Integer, provider: new NumberFormatInfo { NegativeSign = "~" }))
+            .IsEqualTo(Maybe.Some(-7L));
+
+        await Assert.That("~7".TryParseInt64(styles: NumberStyles.Integer, provider: CultureInfo.InvariantCulture))
+            .IsEqualTo(Maybe<long>.None);
+    }
+
     [Test]
     public async Task TestTryParseIntegralTypes()
     {
