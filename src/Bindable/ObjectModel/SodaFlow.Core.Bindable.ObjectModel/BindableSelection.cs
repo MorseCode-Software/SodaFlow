@@ -204,6 +204,22 @@ internal static partial class BindableCoreExtensionMethods
         /// <summary>True after the control got or wrote a selection.</summary>
         private bool hasShown;
 
+        /// <summary>The depth of the raises of the selection. Zero outside them.</summary>
+        private int selectedRaises;
+
+        /// <summary>The selection that the current raise of the selection gives.</summary>
+        private TOption raisedSelection;
+
+        /// <summary>
+        ///     True after a write in a raise of the selection, until the next notification
+        ///     of the two-way value. Where the graph then gives <see cref="echoSelection" />
+        ///     again, the pair does not raise. See <see cref="OnSelectedChanged" />.
+        /// </summary>
+        private bool echoWaits;
+
+        /// <summary>The selection that the raise of a write in a raise gave. See <see cref="echoWaits" />.</summary>
+        private TOption echoSelection;
+
         /// <summary>
         ///     True only while the setter of the selection runs a write that can stay
         ///     out. A write that waits for an open transaction runs after the setter.
@@ -227,6 +243,8 @@ internal static partial class BindableCoreExtensionMethods
             this.chooseSelection = chooseSelection;
             this.before = kind.None;
             this.shown = kind.None;
+            this.raisedSelection = kind.None;
+            this.echoSelection = kind.None;
 
             // The first state is a lazy sample, which the transaction forces at its close, as the first
             // value of a bindable. Thus, a pair can be built in a loop block before the loop closes, and
@@ -464,10 +482,7 @@ internal static partial class BindableCoreExtensionMethods
                     return;
                 }
 
-                this.shown = graphSelection;
-                this.hasShown = true;
-                this.optionView.Raise();
-                this.objectView.Raise();
+                this.RaiseViews(graphSelection);
 
                 return;
             }
@@ -488,6 +503,19 @@ internal static partial class BindableCoreExtensionMethods
                 return;
             }
 
+            // A handler of the selection, or a control that cannot show it, refused the selection of a
+            // raise with a write. Where the graph gives that selection again, as a callback does, a new
+            // raise brings the same refusal, with no end. The control got that selection in the raise.
+            if (this.echoWaits)
+            {
+                this.echoWaits = false;
+
+                if (this.IsTheSameSelection(x: this.selected.Value, y: this.echoSelection))
+                {
+                    return;
+                }
+            }
+
             if (this.hasShown && (this.itemsRaises > 0 || this.AListIsComing(this.selected.Value)))
             {
                 this.selectedWaits = true;
@@ -499,12 +527,25 @@ internal static partial class BindableCoreExtensionMethods
             this.RaiseSelected();
         }
 
-        private void RaiseSelected()
+        private void RaiseSelected() => this.RaiseViews(this.selected.Value);
+
+        /// <summary>Raises the two views of the selection, with the selection that they then give.</summary>
+        private void RaiseViews(TOption selection)
         {
-            this.shown = this.selected.Value;
+            this.shown = selection;
             this.hasShown = true;
-            this.optionView.Raise();
-            this.objectView.Raise();
+            this.raisedSelection = selection;
+            this.selectedRaises++;
+
+            try
+            {
+                this.optionView.Raise();
+                this.objectView.Raise();
+            }
+            finally
+            {
+                this.selectedRaises--;
+            }
         }
 
         /// <summary>
@@ -546,6 +587,12 @@ internal static partial class BindableCoreExtensionMethods
 
             this.shown = value;
             this.hasShown = true;
+
+            if (this.selectedRaises > 0)
+            {
+                this.echoWaits = true;
+                this.echoSelection = this.raisedSelection;
+            }
 
             try
             {

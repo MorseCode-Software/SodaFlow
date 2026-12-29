@@ -460,6 +460,49 @@ public sealed class BindableSelectionRuleTests
         await Assert.That(box.Shown).IsEqualTo("d");
     }
 
+    // A handler of the selection refuses c, the item that it gets, with a null. With the callback, the
+    // graph gives c again. The pair does not raise c again for that write, thus the refusal does not
+    // come back with no end. Without the callback, the graph takes the null.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AHandlerOfTheSelectionThatRefusesAnItemDoesNotLoop(bool withCallback)
+    {
+        SteppingScheduler scheduler = new();
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "c"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+
+        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
+            sink: selectedCellSink,
+            scheduler: scheduler,
+            chooseSelection: withCallback ? static (_, _, _, _) => "c" : null);
+
+        string? shown = pair.Selected.Value as string;
+        int raises = 0;
+
+        // ReSharper disable AccessToDisposedClosure - The handler runs in the steps below, before the dispose.
+        pair.Selected.PropertyChanged += (_, _) =>
+        {
+            raises++;
+            shown = pair.Selected.Value as string;
+
+            if (shown == "c")
+            {
+                pair.Selected.Value = null;
+                shown = null;
+            }
+        };
+        // ReSharper restore AccessToDisposedClosure
+
+        selectedCellSink.Send("c");
+        int ran = scheduler.RunAll(limit: 1000);
+
+        await Assert.That(ran).IsLessThan(1000);
+        await Assert.That(raises).IsLessThanOrEqualTo(2);
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(withCallback ? "c" : null);
+        await Assert.That(shown).IsNull();
+    }
+
     // Another thread sends the list, and then the selection, in two transactions. After each run,
     // the last raise of the selection gives the selection of the graph, and the box shows it.
     [Test]
@@ -628,6 +671,20 @@ public sealed class BindableSelectionRuleTests
             {
                 this.queue.Dequeue()();
             }
+        }
+
+        /// <summary>Runs actions until the queue is empty, or until the limit. Gives the number that ran.</summary>
+        internal int RunAll(int limit)
+        {
+            int ran = 0;
+
+            while (this.queue.Count > 0 && ran < limit)
+            {
+                this.queue.Dequeue()();
+                ran++;
+            }
+
+            return ran;
         }
 
         /// <summary>Runs each action, in the order of the posts or in the reverse order.</summary>
