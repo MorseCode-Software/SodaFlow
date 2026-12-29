@@ -340,13 +340,29 @@ its position. The figures are in the [benchmarks
 README](src/CSharp/SodaFlow.Benchmarks/README.md#orelsestreams-and-mergestreams).
 
 Switches can change places in one transaction: one switch can start to follow a second switch while the second stops
-following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. When switches
-that change places in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every
-switch keeps what it held before the transaction. Inside, each new link of a switch, `OrElseStreams`, or `MergeStreams`
-is a link action that runs in the last phase. A link that meets a previous link of another switch, which did not link
-again yet, stops that previous link (`ICycleBreak`). When a link action throws, `TransactionInternal.RunLinkActions`
-removes each new link in the reverse sequence, then each action links again each previous link that it stopped
-(`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw `DependencyCycleException`.
+following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. Between a
+cell switch and a stream switch, the direction matters: a stream switch that leaves a cell switch, in the transaction
+where the cell switch starts to follow it, still throws `DependencyCycleException`, as the cycle example of the
+[Switch](docs/docs/switch.md) page shows, while the reverse direction commits. When switches that change places
+in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every switch keeps what it
+held before the transaction.
+
+Inside, the two kinds of switch link at different times. A new link of `SwitchS`, `OrElseStreams`, or `MergeStreams` is
+a link action that runs in the last phase. A link that meets a previous link of another of these switches, which did not
+link its new stream yet, stops that previous link (`ICycleBreak`). When a link action throws,
+`TransactionInternal.RunLinkActions` removes each new link in the reverse sequence, then each action links again each
+previous link that it stopped (`ILinkAction.Reattach`). The previous graph had no cycle, so that link does not throw
+`DependencyCycleException`.
+
+`SwitchC` and `SwitchB` link a new selection in the drain, when the switch consumes its outer value on its own node. A
+new link in the drain that meets the previous selection of such a switch stops it in two cases. If the switch consumed
+in this transaction, its new selection replaces the previous one at the commit. If it did not consume yet, its outer
+value can still change, so the switch waits: it selects in an entry on its own node, after each arrival of its outer
+value (`SelectionAfterTheBreak`). A switch with no listener links again in the drain when another switch starts to
+follow it. Its committed outer value can select a behavior that depends on it, so it waits in the same way. A selection
+that still makes a cycle then throws, and the failure gives each switch its previous selection. A demand node that links
+again links its inputs only after the new link into it has its rank, so each walk in the drain meets targets that rank
+above their nodes (`Node.AddLink`).
 
 The selector of `OrElseStreams` and `MergeStreams` runs in the transaction of the new list. A throw there fails that
 transaction, and the merge keeps the list from before. The selector also runs when the merge links again after it had no
@@ -376,12 +392,14 @@ A read of a loop with no definition always throws the same exception, and there 
   `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry. A switch whose outer cell
   reads such a loop does the same (see `SwitchFailure.SampleOuter`).
 
-The block forms call `EndBlock` in a `finally`, so a block that returns null, whose close then throws, also ends. A
+The block forms of a cell and a behavior call `EndBlock` in a `finally`, so a block that returns null, whose close then
+throws, also ends. The block forms of a stream do not need it, because only a cell and a behavior read `BlockCanRun`. A
 wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` therefore also compares the transaction:
 once the transaction that made the loop is over, its block is too.
 
 A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
-transaction that built it, and that read fails the transaction.
+transaction that built it, and that read fails the transaction. A function that the block left, such as the selector of
+a switch, can build such a cell again in each later transaction, and each of those transactions fails too.
 
 ## Listener lifetimes inside the library
 
@@ -941,9 +959,9 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback empties `ItemsCell` in the transaction just after, because SodaFlow
-does not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no
-other thread sees the released rows.
+A dispose of a `MappedItems` from inside a callback, such as a listener or the function of a `Lift`, empties `ItemsCell`
+in the transaction just after. SodaFlow does not let a callback send into the transaction it runs in. That transaction
+runs before the lock is let go, so no other thread sees the released rows.
 
 A transaction that fails evicts no row that `ItemsCell` still shows. An `onEvicted` that throws runs after the commit,
 so the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call
@@ -1005,8 +1023,11 @@ async, bindable, and collections assembly, reaches them through `InternalsVisibl
 even when no public API moved. When that happens, the whole group takes a major version together, and the version
 range on each dependency is what keeps an old wrapper off a newer core. The packing gives each dependency on a package
 of this repository the range from the version it was built against up to, but not including, the next major of that
-package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. The `AddUpperBoundToProjectReferenceVersions` target in
-`src/Directory.Build.props` writes that range, and its comment gives the reason.
+package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. A dependency on a prerelease gets only that one version,
+such as `[7.0.0-beta.1]`, because the internals can change between two prereleases and no check compares them. So the
+packages of a prerelease go out together, and a user moves all of them together. The
+`AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes the range, and its comment gives
+the reason.
 
 The range works in one direction only. It keeps an old wrapper off the next major core, but it lets an old wrapper load
 on any later minor or patch core of the same major. So inside a major, an internal member that a published wrapper
@@ -1032,8 +1053,10 @@ package fails before it merges. Locally, `dotnet cake --target=Verify-Binary-Com
   package that changes and of each package that the check names. The check then reads no published version of the
   earlier major for them.
 - A published package whose own dependency range leaves out the next release of a package of this build is not
-  checked against it, because NuGet does not pair them. A dependency that a published package only gets through
-  another package is checked.
+  checked against it, because NuGet does not pair them. When that next release is past the end of the range, the check
+  fails and names the published package, because it stays in a major that the dependency leaves. So a section for the
+  next major of `SodaFlow.Core` makes the check name each package that must start its next major with it. A dependency
+  that a published package only gets through another package is checked.
 - A published assembly is compared with the packed assembly for the same target framework. If the build no longer
   packs an assembly that it refers to for that framework, the check fails: a consumer on that framework then gets the
   assembly of another framework, and NuGet's rules decide which. A framework that the build adds is not compared with
@@ -1149,14 +1172,20 @@ below come before it.
    that the tag build publishes.
 3. Run `dotnet cake --target=List-Unreleased-Packages`. It lists each package that changed after its last tag, in the
    order to release them in, and gives the tag that the newest section of its release notes asks for. It says so when
-   the notes have no section for the next version. A change to a Markdown file does not count. A change to
+   the notes have no section for the next version. It also lists a package that did not change, when a package that it
+   depends on is in the list or has a later release than the one its last release brings in. NuGet takes the lowest
+   version that a range allows, so a project that references only `SodaFlow.Collections` gets a fix in
+   `SodaFlow.Core` only when `SodaFlow.Collections` has a release too. When a dependency starts its next major, the
+   list says that the package needs its next major. A change to a Markdown file does not count. A change to
    `src/Directory.Build.props` or `src/Directory.Build.targets` can be in every package, so the target only warns about
    it: decide by hand which packages such a change releases.
 4. For each tag, run `dotnet cake --target=Verify-Release-Order --exclusive --tag=<tag>`. It fails for a tag that names
-   no package, and for a package that compiles against a package here whose folder changed after that package's last
-   tag, and it lists the packages to release first, in order. The build of each tag runs this check too. It never names
-   a package that no other package compiles against, which is each package of wave 3 below, so only the list of step 3
-   shows that such a package needs a tag.
+   no package, for a tag whose version is not the first line of the package's `PackageReleaseNotes.md`, and for a
+   package that compiles against a package here whose folder changed after that package's last tag. For the last of
+   these it lists the packages to release first, in order. Every prerelease of a version uses the section of that
+   version, so `sodaflow-7.0.0-beta.1` needs a section `7.0.0`. The build of each tag runs this check too. It never
+   names a package that no other package compiles against, which is each package of wave 3 below, so only the list of
+   step 3 shows that such a package needs a tag.
 5. Rehearse in a separate clone, and never push from it. Put every tag of the release on the commit there, run
    `dotnet cake --target=Pack`, and then, for each tag in the order below,
    `dotnet cake --target=Publish --tag=<tag> --nuget-source=<folder>`. Publish refuses a URL for a rehearsal, so
@@ -1195,7 +1224,8 @@ Thus, a run that went red before its Publish step published nothing, and the ver
 
 - A red "Verify release order" step lists the packages to release first. Tag them on the same commit, push those tags
   and wait for them as above, and then run the failed jobs again. For a tag that names no package, delete the tag and
-  push the right one.
+  push the right one. For a tag whose version has no section at the top of the release notes, delete the tag, add the
+  section on `main`, and tag a commit that has it.
 - A red "Verify the tagged commit is on main or on a maintenance branch" step means that the tag is on a commit that
   neither `main` nor a maintenance branch contains. Nothing was published. Delete the tag from GitHub and from your
   clone, and tag a commit of `main`. The step runs from the workflow file of the tagged commit, so it only stops a tag
@@ -1228,8 +1258,12 @@ has.
 #### After the release
 
 - Run `git fetch --tags` and `dotnet cake --target=List-Unreleased-Packages` on the commit of the release. It must list
-  no package. A package that it lists changed and did not get a tag.
+  no package. A package that it lists changed and did not get a tag, or it depends on a package of the release and was
+  left out. The one case that needs no tag is a dependency whose new version has nothing for a user of the listed
+  package, such as a change of its documentation only.
 - Check that nuget.org lists each version of the release.
+- Check that the documentation site shows the release: the Documentation run of the `sodaflow-` tag publishes it. See
+  [Publishing the documentation site](#publishing-the-documentation-site).
 - When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
   in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to
   the source of the samples that the breaking changes of the release need. `samples/Directory.Build.props` says why the
@@ -1287,11 +1321,24 @@ text, and the tags that would get no release. The text of each release is the se
 section gets no release. The second run makes the releases, in the order of the dates of their tags, and skips a tag
 that already has its release, so a run again does no harm.
 
+#### Publishing the documentation site
+
+The [documentation site](https://morsecode-software.github.io/SodaFlow/) describes the newest release of `SodaFlow`.
+The push of a stable `sodaflow-<version>` tag builds the site from the tagged commit and publishes it, with
+`.github/workflows/docs.yml`. A prerelease tag, a tag of another package, and a patch of an earlier major publish
+nothing. A push to `main` builds the site to check it and does not publish it, because `main` can have public members
+that no package has yet.
+
+To publish the site between two releases of `SodaFlow`, for a correction of a page or for a release of another package
+alone, run the workflow by hand: `gh workflow run docs.yml --ref main`. It publishes the pages of `main` as they are, so
+do it only while nothing on `main` describes an unreleased member. When something does, wait for the release.
+
 #### The publish job between releases
 
 The publish job runs only for a tag, so a change to it, or to an action that it uses, is not tried until a release.
 Before a release that follows such a change, a prerelease tag of `SodaFlow.Functional`, such as
 `sodaflow-functional-<version>-rc.1`, runs the whole job, the exchange of the publishing key with nuget.org included.
+The release notes of the package must start with the section of `<version>` on the commit of the tag.
 `SodaFlow.Functional` depends on no package of this repository, so its checks have nothing to wait for. The packages
 that depend on it pack at their stable versions in the same build. A tag build checks only the tagged package for a
 dependency on a prerelease, so they do not stop it. Before the push, put the tag on the commit and run
@@ -1318,7 +1365,12 @@ shows whether they exist, which is why they are listed here.
    what stops a tag on an old commit: its workflow file has no `environment` line, so it gets no key, whatever else
    that file lacks. Set it when the change that names the environment is on `main`, and not before: until then a tag
    build of `main` has no environment either.
-3. **A ruleset for the release tags.** A tag ruleset that targets `sodaflow-*` and restricts who may create, update,
+3. **The tag rule of the `github-pages` environment.** The job that publishes the documentation site runs in it, and
+   the environment allows only the branches and tags that its settings name. Under Environments, `github-pages`,
+   "Deployment branches and tags", add a tag rule for `sodaflow-*` beside the rule for `main`. Without it, GitHub
+   refuses the deploy of a release tag. The site then stays at the earlier release until someone runs the workflow by
+   hand from `main`.
+4. **A ruleset for the release tags.** A tag ruleset that targets `sodaflow-*` and restricts who may create, update,
    and delete a matching tag, with the person who releases on its bypass list. Then no other account can start a
    release or move a tag that published.
 
