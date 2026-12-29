@@ -77,7 +77,10 @@ file sealed class ListSelectionSource<T>(in Cell<IReadOnlyList<T>> itemsCell, in
     /// <inheritdoc />
     internal override SelectedValues<T> First(IReadOnlyList<T> content, IEnumerable<T> initialSelection) =>
         new SelectedItems<T>(
-            this.ItemsOf(list: content, wanted: new HashSet<T>(collection: initialSelection, comparer: this.comparer)));
+            this.ItemsOf(
+                list: content,
+                // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each item of a collection, and a spread makes it grow.
+                wanted: new HashSet<T>(collection: initialSelection, comparer: this.comparer)));
 
     /// <inheritdoc />
     internal override MaybeInternal<SelectionChange<T>> Next(
@@ -103,9 +106,7 @@ file sealed class ListSelectionSource<T>(in Cell<IReadOnlyList<T>> itemsCell, in
                 ? this.ItemsOf(list: list, wanted: wanted)
                 : this.ItemsOf(
                     list: list,
-                    wanted: new HashSet<T>(
-                        collection: wanted.Where(item => !itemsBefore.ContainsKey(item)),
-                        comparer: this.comparer));
+                    wanted: [with(comparer: this.comparer), .. wanted.Where(item => !itemsBefore.ContainsKey(item))]);
 
         if (!hasNewList)
         {
@@ -144,6 +145,7 @@ file sealed class ListSelectionSource<T>(in Cell<IReadOnlyList<T>> itemsCell, in
     /// </summary>
     private HashSet<T> Apply(IReadOnlyList<T> list, Dictionary<T, T> itemsBefore, SelectionEdit<T>? edit)
     {
+        // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each item, and a spread makes it grow.
         HashSet<T> wanted = new(collection: itemsBefore.Keys, comparer: this.comparer);
 
         for (int index = 0; index < (edit?.StepCount ?? 0); index++)

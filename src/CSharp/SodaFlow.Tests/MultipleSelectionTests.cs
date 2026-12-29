@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -101,7 +102,7 @@ public sealed class MultipleSelectionTests
 
             List<Item> Valid(IEnumerable<Item> list, IEnumerable<Item> wanted)
             {
-                HashSet<Item> set = new(collection: wanted, comparer: comparer);
+                HashSet<Item> set = [with(comparer: comparer), .. wanted];
 
                 return [.. list.Where(set.Contains).Distinct(comparer)];
             }
@@ -197,8 +198,9 @@ public sealed class MultipleSelectionTests
         await Assert.That(selection.SelectedCell.Sample().Count).IsEqualTo(3);
         selectionsStreamSink.Send(SelectionEdit<string>.Toggle("a"));
 
-        await Assert.That(string.Join(separator: ",", values: selection.SelectedCell.Sample().OrderBy(static item => item)))
-            .IsEqualTo("b,c");
+        await Assert.That(
+                selection.SelectedCell.Sample().OrderBy(keySelector: static item => item, comparer: StringComparer.Ordinal))
+            .IsEquivalentTo(expected: ["b", "c"], ordering: CollectionOrdering.Matching);
     }
 
     // A button that removes the selected tags: the list depends on the selection, and the selection on the list.
