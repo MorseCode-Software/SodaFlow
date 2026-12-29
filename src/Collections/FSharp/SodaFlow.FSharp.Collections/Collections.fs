@@ -1227,6 +1227,69 @@ let union
     =
     UnionOperator<'TKey, 'TIdentity, 'TState>.UnionImpl(collection, other, Func<_, _, _> coalesce)
 
+// The keys of a collection find a key with no search. The selection asks them because it gets no comparer.
+let private keysAsList (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    collection.KeysCell |> mapC (fun keys -> keys :> IReadOnlyList<'TKey>)
+
+/// <summary>Makes a selection of one item of a collection, by its key.</summary>
+/// <remarks>
+///     An item that leaves <c>collection</c> is no longer selected. Thus, in a filtered view, an item
+///     that the filter hides loses the selection.
+/// </remarks>
+/// <param name="initialSelection">
+///     The key that is selected first, or <c>None</c>. A key that the collection does not have counts
+///     as <c>None</c>.
+/// </param>
+/// <param name="selectionsStream">
+///     The selections that the graph asks for. A selection that a view asks for in the same transaction
+///     wins. Give <c>neverS ()</c> for a selection that only a view changes.
+/// </param>
+/// <param name="collection">The collection or view to select in.</param>
+/// <returns>The selection.</returns>
+let createSingleSelection
+    (initialSelection: 'TKey option)
+    (selectionsStream: Stream<'TKey option>)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    SingleSelection.Create(keysAsList collection, initialSelection, selectionsStream = selectionsStream)
+
+/// <summary>
+///     Makes a selection of one item of a collection, by its key, that is not empty while the collection
+///     has an item.
+/// </summary>
+/// <remarks>
+///     An item that leaves <c>collection</c> is no longer selected. Thus, in a filtered view, an item
+///     that the filter hides loses the selection.
+/// </remarks>
+/// <param name="chooseSelection">
+///     Gives the key to select where the selection would be empty. It runs only for a collection that has
+///     an item, in the transaction of the change. Its argument has the keys in the order of
+///     <c>collection</c>, before and after the change. It must give one of the new keys, or the
+///     transaction throws.
+/// </param>
+/// <param name="initialSelection">
+///     The key that is selected first, or <c>None</c>. A key that the collection does not have counts
+///     as <c>None</c>.
+/// </param>
+/// <param name="selectionsStream">
+///     The selections that the graph asks for. A selection that a view asks for in the same transaction
+///     wins. Give <c>neverS ()</c> for a selection that only a view changes.
+/// </param>
+/// <param name="collection">The collection or view to select in.</param>
+/// <returns>The selection.</returns>
+let createSingleSelectionWith
+    (chooseSelection: SelectionFallback<'TKey> -> 'TKey)
+    (initialSelection: 'TKey option)
+    (selectionsStream: Stream<'TKey option>)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    SingleSelection.Create(
+        keysAsList collection,
+        initialSelection,
+        selectionsStream = selectionsStream,
+        chooseSelection = chooseSelection
+    )
+
 /// <summary>
 ///     Makes a selection of several items of a collection, by their keys, such as the selected rows of
 ///     a grid.

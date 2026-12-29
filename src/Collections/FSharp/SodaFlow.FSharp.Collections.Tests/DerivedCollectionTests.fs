@@ -215,3 +215,34 @@ type ``Derived Collection Tests``() =
             do! Expect.Equal(false, isSelected |> sampleC)
             do! Expect.Sequence([ 2 ], List.ofSeq (selection.SelectedCell |> sampleC))
         }
+
+    [<Test>]
+    member _.``a selection of one key follows its collection and its callback``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+            let selectionsStreamSink = sinkS<int option>()
+
+            let sales =
+                create
+                    (fun (identity: SaleIdentity) -> identity.Id)
+                    [ sale 1 "cap" "EU" 10; sale 2 "pen" "EU" 20; sale 3 "mug" "US" 30 ]
+                    [ editsStreamSink ]
+                |> sortByDescending (fun _ state -> state.Amount)
+
+            let plain = sales |> createSingleSelection (Some 2) selectionsStreamSink
+
+            let neighbor =
+                sales
+                |> createSingleSelectionWith
+                    (fun fallback -> fallback.Items[max 0 (min fallback.LostIndex (fallback.Items.Count - 1))])
+                    None
+                    selectionsStreamSink
+
+            do! Expect.Equal(Some 2, plain.SelectedCell |> sampleC)
+            do! Expect.Equal(Some 3, neighbor.SelectedCell |> sampleC)
+
+            selectionsStreamSink |> sendS (Some 2)
+            editsStreamSink |> sendS (removeEdit [ 2 ])
+            do! Expect.Equal(None, plain.SelectedCell |> sampleC)
+            do! Expect.Equal(Some 1, neighbor.SelectedCell |> sampleC)
+        }
