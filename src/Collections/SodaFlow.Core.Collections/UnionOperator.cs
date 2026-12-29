@@ -245,6 +245,7 @@ internal sealed class UnionOperator<TKey, TIdentity, TState>(
                         entered: entered,
                         removed: removed),
                     newStates: newStates,
+                    // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each key, and a spread makes it grow.
                     added: new HashSet<TKey>(collection: added.Keys, comparer: this.keyEqualityComparer),
                     removed: removed,
                     isReset: false));
