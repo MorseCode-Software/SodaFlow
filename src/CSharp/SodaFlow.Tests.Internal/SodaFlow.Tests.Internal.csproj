@@ -66,6 +66,7 @@
         <Compile Include="PrioritizedTests.cs"/>
         <Compile Include="PublishedWrapperOverloadTests.cs"/>
         <Compile Include="SecondsClockTests.cs"/>
+        <Compile Include="SingleSelectionInternalTests.cs"/>
         <Compile Include="SnapshotLatestTests.cs"/>
         <Compile Include="SpillQueueTests.cs"/>
         <Compile Include="StreamFuzzTests.cs"/>

@@ -84,6 +84,7 @@
         <Compile Include="SecondsClock.cs"/>
         <Compile Include="SelectedValues.cs"/>
         <Compile Include="SelectionEdit.cs"/>
+        <Compile Include="SingleSelection.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamAction.cs"/>

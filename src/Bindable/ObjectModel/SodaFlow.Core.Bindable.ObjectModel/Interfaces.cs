@@ -182,3 +182,4 @@ public interface IBindableAction<T> : IBindable, ICommand
     /// </remarks>
     Stream<T> FiringsStream { get; }
 }
+

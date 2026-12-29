@@ -46,6 +46,8 @@
         <Compile Include="LoopedCellExtensionMethods.cs"/>
         <Compile Include="LoopedStreamExtensionMethods.cs"/>
         <Compile Include="Operational.cs"/>
+        <Compile Include="SelectionFallback.cs"/>
+        <Compile Include="SingleSelection.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
         <Compile Include="StreamSinkExtensionMethods.cs"/>
