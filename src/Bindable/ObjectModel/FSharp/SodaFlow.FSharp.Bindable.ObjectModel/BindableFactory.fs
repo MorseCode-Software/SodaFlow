@@ -131,6 +131,22 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
 
         BindableSelection<'T>.Create(selection, scheduler, handler)
 
+    /// <summary>
+    ///     Shows if one value of a selection is selected, such as one row of a grid. Bind it to a
+    ///     check box of the row. A write selects or deselects that value and no other one.
+    /// </summary>
+    /// <remarks>
+    ///     A write of <c>true</c> for a value that the list or the collection does not have does
+    ///     nothing. The property then goes back to <c>false</c>. This member is on this class only, as
+    ///     <c>CreateSelection</c> is.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member this.CreateIsSelected<'T>(selection: MultipleSelection<'T>, value: 'T) : ITwoWayBindableValue<bool> =
+        if isNull (box selection) then
+            raise (ArgumentNullException(nameof selection))
+
+        BindableCoreExtensionMethods.ToIsSelectedImpl(selection, value, scheduler, handler)
+
     interface IBindableFactory with
         member this.CreateOneWay(cell, comparer) =
             BindableCoreExtensionMethods.ToOneWayImpl(cell, scheduler, comparer |> Option.defaultValue null)

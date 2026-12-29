@@ -410,6 +410,27 @@ type ``Object Model Tests``() =
             do! Expect.Equal(box "a", pair.Selected.Value)
         }
 
+    [<Test>]
+    member _.``a check box of a row selects its row and no other one``() =
+        task {
+            let rows =
+                SodaFlow.FSharp.Collections.create
+                    id
+                    [ for number in 1..3 -> SodaFlow.Collections.Item<int, string>(number, "a") ]
+                    []
+
+            let selection = rows |> SodaFlow.FSharp.Collections.createMultipleSelection [ 1 ] []
+
+            let factory = BindableFactory(BindingScheduler.Immediate)
+            use first = factory.CreateIsSelected(selection, 1)
+            use second = factory.CreateIsSelected(selection, 2)
+            second.Value <- true
+            first.Value <- false
+            do! Expect.Sequence([ 2 ], List.ofSeq (selection.SelectedCell |> sampleC))
+            do! Expect.Equal(false, first.Value)
+            do! Expect.Equal(true, second.Value)
+        }
+
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.
     [<Test>]
     member _.``the factory is sealed``() =
