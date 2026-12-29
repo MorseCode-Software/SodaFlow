@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using SodaFlow.Collections;
 using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -686,6 +687,26 @@ public sealed class BindableFactoryTests
         await Assert.That(bindable.Selected.Value).IsEqualTo(3);
         await Assert.That(bindable.SelectedMaybe.Value).IsEqualTo(Maybe.Some(3));
         await Assert.That(scheduler.Posts).IsGreaterThanOrEqualTo(2);
+    }
+
+    [Test]
+    public async Task TheSelectedStateOfARowUsesTheInjectedScheduler()
+    {
+        RecordingScheduler scheduler = new();
+        StreamSink<SelectionEdit<int>> selectionsStreamSink = Stream.CreateSink<SelectionEdit<int>>();
+
+        MultipleSelection<int> selection =
+            ReactiveCollection<int, int, int>.Create(
+                    keySelector: static key => key,
+                    initialItems: [new Item<int, int>(identity: 1, state: 0)])
+                .CreateMultipleSelection(initialSelection: [], selectionsStreamSink);
+
+        using ITwoWayBindableValue<bool> row = new BindableFactory(scheduler).CreateIsSelected(selection: selection, value: 1);
+
+        selectionsStreamSink.Send(SelectionEdit<int>.Select(1));
+
+        await Assert.That(row.Value).IsTrue();
+        await Assert.That(scheduler.Posts).IsEqualTo(1);
     }
 
     // A struct works in the graph as a Maybe, and the control gets null for no selection. A write of

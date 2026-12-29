@@ -57,6 +57,28 @@ internal static partial class BindableCoreExtensionMethods
     }
 
     /// <summary>
+    ///     Shows if one value of a selection is selected, as a two-way bindable
+    ///     property. A write selects or deselects that value and no other one.
+    /// </summary>
+    /// <remarks>
+    ///     The write is not a toggle. A control can write the value that it has, and a
+    ///     toggle then changes the selection.
+    /// </remarks>
+    internal static ITwoWayBindableValue<bool> ToIsSelectedImpl<T>(
+        this MultipleSelection<T> selection,
+        T value,
+        IBindingScheduler scheduler,
+        Action<BindableWriteFailure>? handleWriteFailure = null)
+        where T : notnull =>
+        new TwoWayBindableValue<bool>(
+            cell: selection.IsSelectedCell(value),
+            write: isSelected =>
+                selection.Select(isSelected ? SelectionEdit<T>.Select(value) : SelectionEdit<T>.Deselect(value)),
+            scheduler: scheduler,
+            comparer: null,
+            handleWriteFailure: handleWriteFailure);
+
+    /// <summary>
     ///     Shows a sink that exists as a command that carries its
     ///     <c>CommandParameter</c>.
     /// </summary>

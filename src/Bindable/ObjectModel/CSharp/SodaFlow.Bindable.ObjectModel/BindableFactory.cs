@@ -189,6 +189,38 @@ public sealed class BindableFactory : IBindableFactory
             handleWriteFailure: this.handleWriteFailure);
     }
 
+    /// <summary>
+    ///     Shows if one value of a selection is selected, such as one row of a grid. Bind
+    ///     it to a check box of the row. A write selects or deselects that value and no
+    ///     other one.
+    /// </summary>
+    /// <typeparam name="T">
+    ///     The type of the selected values. For a selection in a reactive collection, it is
+    ///     the type of the keys.
+    /// </typeparam>
+    /// <param name="selection">The selection.</param>
+    /// <param name="value">The value, such as the key of the row.</param>
+    /// <returns>The bindable. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selection" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     A write of <see langword="true" /> for a value that the list or the collection
+    ///     does not have does nothing. The property then goes back to
+    ///     <see langword="false" />. This member is on this class only, as
+    ///     <see cref="CreateSelection{T}" /> is.
+    /// </remarks>
+    public ITwoWayBindableValue<bool> CreateIsSelected<T>(MultipleSelection<T> selection, T value)
+        where T : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: selection, paramName: nameof(selection));
+
+        return selection.ToIsSelectedImpl(
+            value: value,
+            scheduler: this.bindingScheduler,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="firingsStreamSink" /> is null.

@@ -349,6 +349,7 @@ internal static class OperatorTable
             "Then",
             "Toggle",
             // A bindable is pending when its cell is. A read of its value is a read of the cell.
+            "CreateIsSelected",
             "CreateOneWay",
             "CreateTwoWay",
             // A pair of a list and its selection is two bindables, with the state of their cells. The
