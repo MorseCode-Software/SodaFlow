@@ -21,6 +21,9 @@ namespace SodaFlow;
 public abstract class SelectedValues<T> : IReadOnlyCollection<T>
     where T : notnull
 {
+    // Each implementation is in this library, and one is in the collections package. NuGet can put a later minor of this
+    // package under it. Thus, a member that this class gets after its first release must have a body. The type of the
+    // other package does not load with an abstract member that it does not implement.
     internal SelectedValues()
     {
     }
