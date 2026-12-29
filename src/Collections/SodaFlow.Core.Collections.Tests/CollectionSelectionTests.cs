@@ -60,6 +60,43 @@ public sealed class CollectionSelectionTests
         await Assert.That(string.Join(separator: " | ", values: changes)).IsEqualTo("1 | 2 | 1,3 | 1,4");
     }
 
+    // The keys of each kind of view answer a selection of one key with no search. The keys of a window have their own indexes.
+    [Test]
+    public async Task TheKeysOfAViewGiveTheIndexOfAKey()
+    {
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: ((int[])[3, 1, 4, 5, 9]).Select(static number =>
+                    TestUtil.Item(number: number, name: "a", score: number % 2)));
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted =
+            CollectionViewUtility.SortByImpl(upstream: collection, orderCell: orderCellSink);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> window =
+            CollectionViewUtility.SliceImpl(upstream: sorted, offset: 1, limit: 3);
+
+        using IListener listener = window.KeysCell.Listen(static _ => { });
+        await Assert.That(Agree(collection) && Agree(sorted) && Agree(window)).IsTrue();
+
+        orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, state) => state.Score));
+        await Assert.That(Agree(sorted) && Agree(window)).IsTrue();
+
+        return;
+
+        static bool Agree(ReactiveCollection<int, ItemIdentity, ItemState> view)
+        {
+            OrderedKeys<int, ItemIdentity, ItemState> keys = view.KeysCell.Sample();
+            IIndexedItems<int> indexedKeys = keys;
+            List<int> list = [.. keys];
+
+            return Enumerable.Range(start: 0, count: 10).All(key => indexedKeys.IndexOf(key) == list.IndexOf(key));
+        }
+    }
+
     // A comparer that ignores case makes two spellings one key. A new spelling is a new value of the selection, and no key
     // entered or left.
     [Test]
