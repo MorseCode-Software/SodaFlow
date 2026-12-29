@@ -9308,6 +9308,8 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
             ["G105MapStatesFunctionReads"] = ["SF1001"],
             ["G105MapStatesFunctionReturnsALinkedCell"] = ["SF1002"],
-            ["G105MapStatesNamedFunctionReturnsALinkedCell"] = ["SF1002"]
+            ["G105MapStatesNamedFunctionReturnsALinkedCell"] = ["SF1002"],
+            ["G103GroupSelectorReads"] = ["SF1001"],
+            ["G103FoldOfTheGroupsSelectReturnsALinkedCell"] = ["SF1002"]
         };
 }

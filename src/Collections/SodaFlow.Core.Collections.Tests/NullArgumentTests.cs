@@ -73,6 +73,30 @@ public sealed class NullArgumentTests
                 ]);
         }
 
+        if (definition == typeof(CollectionGroups<,,,>))
+        {
+            // The groups of an empty collection. The function of the groups never runs.
+            Type[] parts = [arguments[1], arguments[2], arguments[3]];
+            Type selector = typeof(Func<,,>).MakeGenericType(arguments[2], arguments[3], arguments[0]);
+
+            return Activator.CreateInstance(
+                type: type,
+                bindingAttr: BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                args:
+                [
+                    Value(typeof(ReactiveCollection<,,>).MakeGenericType(parts)),
+                    Expression.Lambda(
+                            delegateType: selector,
+                            body: Expression.Default(arguments[0]),
+                            Expression.Parameter(arguments[2]),
+                            Expression.Parameter(arguments[3]))
+                        .Compile(),
+                    typeof(EqualityComparer<>).MakeGenericType(arguments[0]).GetProperty("Default")?.GetValue(null)
+                ],
+                culture: null);
+        }
+
         if (definition == typeof(KeyOrder<,,>))
         {
             return type.GetMethod("ByArrival")?.Invoke(obj: null, parameters: []);

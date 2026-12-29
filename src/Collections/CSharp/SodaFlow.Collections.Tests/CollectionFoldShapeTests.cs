@@ -26,7 +26,7 @@ public sealed class CollectionFoldShapeTests
 
         Cell<(long Sum, int Count)> partsCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, state) => (Sum: state.Score, Count: 1),
                     zero: (Sum: 0L, Count: 0),
                     add: static (a, b) => (Sum: a.Sum + b.Sum, Count: a.Count + b.Count),
@@ -64,7 +64,7 @@ public sealed class CollectionFoldShapeTests
         // the same items give the same map, at each sequence of the edits that made them.
         Cell<ImmutableSortedDictionary<string, int>> byBucketCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, state) =>
                         ImmutableSortedDictionary<string, int>.Empty.Add(key: Bucket(state), value: 1),
                     zero: ImmutableSortedDictionary<string, int>.Empty,
@@ -101,7 +101,7 @@ public sealed class CollectionFoldShapeTests
 
         Cell<int> highCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, state) => state.Score >= 20 ? 1 : 0,
                     zero: 0,
                     add: static (a, b) => a + b,
@@ -111,7 +111,7 @@ public sealed class CollectionFoldShapeTests
         // a fingerprint of the states, for a test of equality and not for an order.
         Cell<int> fingerprintCell =
             Transaction.Run(() =>
-                collection.Fold(
+                collection.UnorderedFold(
                     select: static (_, state) => state.Score * 31,
                     zero: 0,
                     add: static (a, b) => a ^ b,

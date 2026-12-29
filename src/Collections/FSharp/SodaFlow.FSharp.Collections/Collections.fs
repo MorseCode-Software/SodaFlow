@@ -1185,6 +1185,86 @@ let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollec
     MapStatesUtility.MapStatesImpl(collection, Func<_, _, _> f)
 
 /// <summary>
+///     Puts each item into the group that a function gives. The groups compare with their default
+///     equality comparer.
+/// </summary>
+/// <param name="groupSelector">
+///     Gives the group of an item. It must give the same group for the same item each time.
+/// </param>
+/// <param name="collection">The collection or view to group.</param>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let groupBy
+    (groupSelector: 'TIdentity -> 'TState -> 'TGroup)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>(
+        collection,
+        Func<_, _, _> groupSelector,
+        EqualityComparer<'TGroup>.Default
+    )
+
+/// <summary>
+///     Puts each item into the group that a function gives, with an equality comparer for the
+///     groups.
+/// </summary>
+/// <remarks>
+///     With a comparer that ignores case, two spellings are one group. The group keeps the spelling
+///     of its first member until it has no member.
+/// </remarks>
+/// <param name="groupEqualityComparer">The equality comparer for the groups.</param>
+/// <param name="groupSelector">
+///     Gives the group of an item. It must give the same group for the same item each time.
+/// </param>
+/// <param name="collection">The collection or view to group.</param>
+/// <returns>The groups, for <c>unorderedFoldGroups</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let groupByWith
+    (groupEqualityComparer: IEqualityComparer<'TGroup>)
+    (groupSelector: 'TIdentity -> 'TState -> 'TGroup)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>(
+        collection,
+        Func<_, _, _> groupSelector,
+        groupEqualityComparer
+    )
+
+/// <summary>
+///     A collection with one item for each group that has a member. The key of the item and its
+///     identity are the group, and its state is the folded value of the members of the group.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A group enters the result with its first member and leaves it with its last one, also
+///         where its value is <c>zero</c> before that. An edit that moves an item to a different
+///         group changes the two groups in one change.
+///     </para>
+///     <para>
+///         The groups are in the sequence in which each one got its first member. A group that left
+///         and comes back goes to the end. Put a sort after this operator for a different order.
+///     </para>
+///     <para>
+///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of
+///         <c>unorderedFold</c>.
+///     </para>
+/// </remarks>
+/// <param name="select">The part of an item that this fold adds, from its identity and its state.</param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="groups">The groups to fold.</param>
+/// <returns>The collection of the groups.</returns>
+let unorderedFoldGroups
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (groups: CollectionGroups<'TGroup, 'TKey, 'TIdentity, 'TState>)
+    =
+    groups.UnorderedFold(Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>
 ///     One object per key, in this collection's order, so a list can bind to something stable.
 /// </summary>
 /// <remarks>
@@ -1300,7 +1380,7 @@ let mapRetaining
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let fold
+let unorderedFold
     (select: 'TIdentity -> 'TState -> 'TAccumulate)
     (zero: 'TAccumulate)
     (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
@@ -1319,17 +1399,63 @@ let fold
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This gives the same value as <c>fold</c> with a select that reads only the identity. For
+///         This gives the same value as <c>unorderedFold</c> with a select that reads only the identity. For
 ///         performance, use this fold where the select reads only the identity. The cell sends no
 ///         value at a state edit.
 ///     </para>
 ///     <para>
 ///         A count of the items, and a count for each group of an identity, are the usual examples.
-///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of <c>fold</c>.
-///         This fold also does not follow the order of a view. The remarks of <c>fold</c> say what
-///         to use for a value that depends on the order.
+///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of
+///         <c>unorderedFold</c>. This fold also does not follow the order of a view. The remarks of
+///         <c>unorderedFold</c> say what to use for a value that depends on the order.
 ///     </para>
 /// </remarks>
+/// <param name="select">The part of an identity that this fold adds.</param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let unorderedFoldByIdentity
+    (select: 'TIdentity -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    // This fold costs less to keep than unorderedFold. A state edit cannot change an identity, thus this
+    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
+    // test. The select receives the identity and not the state, thus it cannot read the state that
+    // it says it does not read.
+    CollectionFoldUtility.FoldByIdentityImpl(
+        collection,
+        Func<_, _> select,
+        zero,
+        Func<_, _, _> add,
+        Func<_, _, _> subtract
+    )
+
+/// <summary>The previous name of <c>unorderedFold</c>, which gives the same cell.</summary>
+/// <param name="select">
+///     The part of an item that this fold adds, from its identity and its state, such as a balance.
+/// </param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let fold
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionFoldUtility.FoldImpl(collection, Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>The previous name of <c>unorderedFoldByIdentity</c>, which gives the same cell.</summary>
 /// <param name="select">The part of an identity that this fold adds.</param>
 /// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
 /// <param name="add">Adds the value of one item to the accumulated value.</param>
@@ -1344,10 +1470,6 @@ let foldByIdentity
     (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
-    // This fold costs less to keep than fold. A state edit cannot change an identity, thus this
-    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
-    // test. The select receives the identity and not the state, thus it cannot read the state that
-    // it says it does not read.
     CollectionFoldUtility.FoldByIdentityImpl(
         collection,
         Func<_, _> select,

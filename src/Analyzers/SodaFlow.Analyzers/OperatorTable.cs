@@ -278,6 +278,8 @@ internal static class OperatorTable
             "Fold",
             "FoldByIdentity",
             "MapStates",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -312,6 +314,9 @@ internal static class OperatorTable
             // of a sort, or the limits of a slice. Filter and Map have a row for a stream or a cell.
             // The methods of those names on a collection get this rule also.
             "FilterByIdentity",
+            // The groups of a collection. They keep the collection and the function, and each of their
+            // operators samples the collection lazily.
+            "GroupBy",
             "Slice",
             "SortBy",
             "SortByArrival",
@@ -584,6 +589,7 @@ internal static class OperatorTable
             "FilterByIdentity",
             "Fold",
             "FoldByIdentity",
+            "GroupBy",
             "Lift",
             "Listen",
             "ListenAsync",
@@ -609,6 +615,8 @@ internal static class OperatorTable
             "ThenByDescending",
             "ThenByIdentity",
             "ThenByIdentityDescending",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "Update");
 
     /// <summary>
@@ -633,6 +641,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "MapStates", value: ImmutableHashSet.Create("f"))
+            .Add(key: "GroupBy", value: ImmutableHashSet.Create("groupSelector", "groupEqualityComparer"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
@@ -640,6 +649,8 @@ internal static class OperatorTable
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -674,6 +685,8 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
 
     /// <summary>
@@ -835,7 +848,8 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" or "MapStates" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "MapStates" or "UnorderedFold" or "UnorderedFoldByIdentity" =>
+                OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>

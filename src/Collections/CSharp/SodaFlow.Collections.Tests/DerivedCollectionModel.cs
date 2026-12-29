@@ -110,7 +110,7 @@ internal sealed class DerivedCollectionModel : IDisposable
     }
 
     /// <summary>The items of a collection, in its order.</summary>
-    private static IReadOnlyList<(TKey Key, TIdentity Identity, TState State)> ItemsOf<TKey, TIdentity, TState>(
+    internal static IReadOnlyList<(TKey Key, TIdentity Identity, TState State)> ItemsOf<TKey, TIdentity, TState>(
         ReactiveCollection<TKey, TIdentity, TState> collection)
         where TKey : notnull
         where TIdentity : notnull =>
