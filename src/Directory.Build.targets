@@ -92,8 +92,8 @@
         Remove it when none of the three brings in an older version by itself; the lock files then
         show no change.
 
-        Not on net10.0. The package is pruned there, because the shared framework holds the assembly,
-        and the lock files for net10.0 name no System.Text.Json. On that framework, the patch comes
+        Not on net10.0 or later. The package is pruned there, because the shared framework holds the
+        assembly, and the lock files for those targets name no System.Text.Json. There, the patch comes
         with the runtime. Not in a project without one of the three either. No other project has the
         package in its graph, and a shipping library must not depend on it.
 

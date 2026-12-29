@@ -90,7 +90,9 @@ internal abstract class ValueListener<T> : StreamAction<T>
         }
         else
         {
-            this.onlyTheInitialValue &= initial;
+            // The initial value arrives one time. Thus, a second arrival is an update, or the initial
+            // value after an update.
+            this.onlyTheInitialValue = false;
         }
     }
 
