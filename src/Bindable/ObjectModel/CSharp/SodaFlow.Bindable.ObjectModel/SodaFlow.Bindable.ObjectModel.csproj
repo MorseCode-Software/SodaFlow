@@ -37,7 +37,6 @@
         <Compile Include="IBindableFactory.cs"/>
         <Compile Include="IBindableSelection.cs"/>
         <Compile Include="ListenOnExtensionMethods.cs"/>
-        <Compile Include="SelectionFallback.cs"/>
     </ItemGroup>
 
     <ItemGroup>

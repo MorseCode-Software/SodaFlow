@@ -360,102 +360,54 @@ type ``Object Model Tests``() =
 
     // CreateSelection is a member of the class, and not of IBindableFactory.
     [<Test>]
-    member _.``a selection shows its list and sends its selection``() =
+    member _.``a selection shows its list and sends the choice of the user``() =
         task {
             let itemsCellSink: CellSink<IReadOnlyList<string>> =
                 sinkC ([| "a"; "b" |] :> IReadOnlyList<_>)
 
-            let selectedCellSink = sinkC (Some "a")
+            let selection = ItemSelection.Create(itemsCellSink, Some "a")
 
-            use pair =
-                BindableFactory(BindingScheduler.Immediate).CreateSelection(itemsCellSink, selectedCellSink)
+            use pair = BindableFactory(BindingScheduler.Immediate).CreateSelection(selection)
 
             itemsCellSink |> sendC ([| "a"; "b"; "c" |] :> IReadOnlyList<_>)
             pair.Selected.Value <- "c"
             do! Expect.Sequence([ "a"; "b"; "c" ], pair.Items.Value)
-            do! Expect.Equal(Some "c", selectedCellSink |> sampleC)
+            do! Expect.Equal(Some "c", selection.SelectedCell |> sampleC)
             do! Expect.Equal(Some "c", pair.SelectedOption.Value)
-        }
-
-    [<Test>]
-    member _.``a selection that the new list does not hold is cleared in the graph``() =
-        task {
-            let itemsCellSink: CellSink<IReadOnlyList<int>> =
-                sinkC ([| 1; 2 |] :> IReadOnlyList<_>)
-
-            let selectedCellSink = sinkC (Some 2)
-
-            use pair =
-                BindableFactory(BindingScheduler.Immediate).CreateSelection(itemsCellSink, selectedCellSink)
-
-            itemsCellSink |> sendC ([| 1; 3 |] :> IReadOnlyList<_>)
-            do! Expect.Equal(None, selectedCellSink |> sampleC)
+            itemsCellSink |> sendC ([| "a" |] :> IReadOnlyList<_>)
+            do! Expect.Equal(None, selection.SelectedCell |> sampleC)
             do! Expect.Equal(null, pair.Selected.Value)
         }
 
     [<Test>]
-    member _.``a selection with an edits stream sink sends the writes of the view``() =
+    member _.``two pairs of one selection show one selection``() =
         task {
-            let selectedCellSink = sinkC (Some "a")
-            let editsStreamSink = sinkS<string option>()
-            let written = List<string option>()
+            let selection =
+                ItemSelection.Create(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), Some "a")
 
-            use pair =
-                BindableFactory(BindingScheduler.Immediate)
-                    .CreateSelection(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), selectedCellSink, editsStreamSink)
-
-            use _ = editsStreamSink |> listenS written.Add
-            pair.SelectedOption.Value <- Some "b"
-            do! Expect.Sequence([ Some "b" ], written)
-            do! Expect.Equal(Some "a", pair.SelectedOption.Value)
+            let factory = BindableFactory(BindingScheduler.Immediate)
+            use first = factory.CreateSelection(selection)
+            use second = factory.CreateSelection(selection)
+            first.SelectedOption.Value <- Some "b"
+            do! Expect.Equal(Some "b", second.SelectedOption.Value)
+            do! Expect.Equal(box "b", second.Selected.Value)
         }
 
     [<Test>]
-    member _.``a selection with a callback gets the neighbor of the row that left``() =
+    member _.``a selection with a callback is not empty while the list holds an item``() =
         task {
-            let itemsCellSink: CellSink<IReadOnlyList<string>> =
-                sinkC ([| "a"; "b"; "c" |] :> IReadOnlyList<_>)
+            let selection =
+                ItemSelection.Create(
+                    constantC ([| "a"; "b" |] :> IReadOnlyList<_>),
+                    Some "b",
+                    chooseSelection = (fun fallback -> fallback.Items[0])
+                )
 
-            let selectedCellSink = sinkC (Some "b")
-            let calls = List<SelectionFallback<string>>()
+            use pair = BindableFactory(BindingScheduler.Immediate).CreateSelection(selection)
 
-            use pair =
-                BindableFactory(BindingScheduler.Immediate)
-                    .CreateSelection(
-                        itemsCellSink,
-                        selectedCellSink,
-                        (fun fallback ->
-                            calls.Add fallback
-                            fallback.Items[min fallback.LostIndex (fallback.Items.Count - 1)])
-                    )
-
-            itemsCellSink |> sendC ([| "a"; "c" |] :> IReadOnlyList<_>)
-            do! Expect.Equal(Some "c", selectedCellSink |> sampleC)
-            do! Expect.Equal(1, calls.Count)
-            do! Expect.Equal(Some "b", calls[0].LostSelection)
-            itemsCellSink |> sendC ([||] :> IReadOnlyList<_>)
-            do! Expect.Equal(None, pair.SelectedOption.Value)
-            do! Expect.Equal(1, calls.Count)
-        }
-
-    [<Test>]
-    member _.``a selection compares its items with the comparer``() =
-        task {
-            let selectedCellSink = sinkC (Some "a")
-            let raises = List<string>()
-
-            use pair =
-                BindableFactory(BindingScheduler.Immediate)
-                    .CreateSelection(
-                        constantC ([| "a" |] :> IReadOnlyList<_>),
-                        selectedCellSink,
-                        comparer = StringComparer.OrdinalIgnoreCase
-                    )
-
-            pair.SelectedOption.PropertyChanged.Add(fun e -> raises.Add e.PropertyName)
-            selectedCellSink |> sendC (Some "A")
-            do! Expect.Equal(0, raises.Count)
-            do! Expect.Equal(Some "a", pair.SelectedOption.Value)
+            pair.Selected.Value <- null
+            do! Expect.Equal(Some "a", selection.SelectedCell |> sampleC)
+            do! Expect.Equal(box "a", pair.Selected.Value)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.

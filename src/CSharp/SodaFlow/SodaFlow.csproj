@@ -39,6 +39,7 @@
         <Compile Include="CellSinkExtensionMethods.cs"/>
         <Compile Include="CellStreamSinkExtensionMethods.cs"/>
         <Compile Include="ForwardReference.cs"/>
+        <Compile Include="ItemSelection.cs"/>
         <Compile Include="LazySample.cs"/>
         <Compile Include="LazySampleExtensionMethods.cs"/>
         <Compile Include="Listener.cs"/>
@@ -46,6 +47,7 @@
         <Compile Include="LoopedCellExtensionMethods.cs"/>
         <Compile Include="LoopedStreamExtensionMethods.cs"/>
         <Compile Include="Operational.cs"/>
+        <Compile Include="SelectionFallback.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
         <Compile Include="StreamSinkExtensionMethods.cs"/>

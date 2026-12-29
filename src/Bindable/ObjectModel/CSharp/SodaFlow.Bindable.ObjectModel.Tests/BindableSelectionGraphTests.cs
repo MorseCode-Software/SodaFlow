@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -23,27 +24,27 @@ public sealed class BindableSelectionGraphTests
     public async Task AListWithoutTheSelectionClearsTheSelectionInTheGraph()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        GraphSelection graph = new("b");
 
-        using ISelectionCore<string, string?> pair =
-            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            itemsCellSink.Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
         itemsCellSink.Send(List("a", "c"));
 
-        await Assert.That(selectedCellSink.Sample()).IsNull();
-        await Assert.That(pair.SelectedOption.Cell.Sample()).IsNull();
+        await Assert.That(graph.Sample()).IsNull();
+        await Assert.That(pair.Selected.Cell.Sample()).IsNull();
     }
 
     [Test]
     public async Task AGivenSelectionThatTheFirstListDoesNotHoldIsCleared()
     {
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("z");
+        GraphSelection graph = new("z");
 
-        using ISelectionCore<string, string?> pair =
-            Cell.Constant(List("a", "b")).Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            Cell.Constant(List("a", "b")).Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
-        await Assert.That(selectedCellSink.Sample()).IsNull();
-        await Assert.That(pair.SelectedOption.Value).IsNull();
+        await Assert.That(graph.Sample()).IsNull();
+        await Assert.That(pair.Selected.Value).IsNull();
     }
 
     // An equal item that is a new object: the graph takes the object of the list, which the control
@@ -53,15 +54,15 @@ public sealed class BindableSelectionGraphTests
     {
         string inList = new(['a', 'b']);
         string given = new(['a', 'b']);
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>(null);
+        GraphSelection graph = new(null);
 
-        using ISelectionCore<string, string?> pair =
-            Cell.Constant(List(inList, "c")).Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            Cell.Constant(List(inList, "c")).Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
-        selectedCellSink.Send(given);
+        graph.Send(given);
 
-        await Assert.That(selectedCellSink.Sample()).IsSameReferenceAs(inList);
-        await Assert.That(pair.SelectedOption.Cell.Sample()).IsSameReferenceAs(inList);
+        await Assert.That(graph.Sample()).IsSameReferenceAs(inList);
+        await Assert.That(pair.Selected.Cell.Sample()).IsSameReferenceAs(inList);
     }
 
     // The correction of the given sink runs in a child transaction, before the lock is free. A read of
@@ -71,12 +72,12 @@ public sealed class BindableSelectionGraphTests
     {
         const int changes = 3000;
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("0"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("0");
+        GraphSelection graph = new("0");
         int invalid = 0;
         int done = 0;
 
-        using ISelectionCore<string, string?> pair =
-            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            itemsCellSink.Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
         Thread reader = new(() =>
         {
@@ -84,7 +85,7 @@ public sealed class BindableSelectionGraphTests
             while (Volatile.Read(ref done) == 0)
             {
                 (IReadOnlyList<string> items, string? selected) =
-                    Transaction.Run(() => (itemsCellSink.Sample(), selectedCellSink.Sample()));
+                    Transaction.Run(() => (itemsCellSink.Sample(), graph.Sample()));
 
                 if (selected != null && !items.Contains(selected))
                 {
@@ -102,7 +103,7 @@ public sealed class BindableSelectionGraphTests
             Transaction.RunVoid(() =>
             {
                 itemsCellSink.Send(List(item));
-                selectedCellSink.Send(item);
+                graph.Send(item);
             });
 
             // The selected row leaves. The pair clears the selection.
@@ -113,7 +114,7 @@ public sealed class BindableSelectionGraphTests
         reader.Join();
 
         await Assert.That(invalid).IsEqualTo(0);
-        await Assert.That(selectedCellSink.Sample()).IsNull();
+        await Assert.That(graph.Sample()).IsNull();
     }
 
     // "Select the new row after the list has it": a listener of the list posts a send of the new row.
@@ -127,26 +128,26 @@ public sealed class BindableSelectionGraphTests
     public async Task ACorrectionDoesNotWriteOverASelectionThatAnotherPostSends(bool withCallback, bool listenerFirst)
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        GraphSelection graph = new("b");
         IListener? selectNewRow = null;
 
         if (listenerFirst)
         {
-            selectNewRow = itemsCellSink.Updates().Listen(_ => Transaction.Post(() => selectedCellSink.Send("e")));
+            selectNewRow = itemsCellSink.Updates().Listen(_ => Transaction.Post(() => graph.Send("e")));
         }
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: withCallback ? static (items, _, _, _) => items[0] : null);
 
-        selectNewRow ??= itemsCellSink.Updates().Listen(_ => Transaction.Post(() => selectedCellSink.Send("e")));
+        selectNewRow ??= itemsCellSink.Updates().Listen(_ => Transaction.Post(() => graph.Send("e")));
 
         itemsCellSink.Send(List("a", "e"));
         selectNewRow.Dispose();
 
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("e");
-        await Assert.That(pair.SelectedOption.Cell.Sample()).IsEqualTo("e");
+        await Assert.That(graph.Sample()).IsEqualTo("e");
+        await Assert.That(pair.Selected.Cell.Sample()).IsEqualTo("e");
     }
 
     // A listener that acts on "the selection changed" runs one time for a correction, and not at
@@ -157,16 +158,16 @@ public sealed class BindableSelectionGraphTests
     public async Task TheCellOfTheSelectionFiresOnlyWhereTheSelectionChanges(bool withCallback)
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        GraphSelection graph = new("b");
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: withCallback ? static (items, _, _, _) => items[0] : null);
 
-        List<string?> optionFirings = [];
+        List<object?> optionFirings = [];
         List<object?> objectFirings = [];
-        using IListener optionListener = pair.SelectedOption.Cell.Updates().Listen(optionFirings.Add);
+        using IListener optionListener = pair.Selected.Cell.Updates().Listen(optionFirings.Add);
         using IListener objectListener = pair.Selected.Cell.Updates().Listen(objectFirings.Add);
 
         itemsCellSink.Send(List("a", "b", "c"));
@@ -181,7 +182,7 @@ public sealed class BindableSelectionGraphTests
         await Assert.That(optionFirings.Count).IsEqualTo(1);
         await Assert.That(optionFirings[0]).IsEqualTo(expected);
         await Assert.That(objectFirings.Count).IsEqualTo(1);
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo(expected);
+        await Assert.That(graph.Sample()).IsEqualTo(expected);
     }
 
     // An equal item that is a new object of the list is a change, thus the cell gives the object of
@@ -192,40 +193,40 @@ public sealed class BindableSelectionGraphTests
         string first = new(['a', 'b']);
         string second = new(['a', 'b']);
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List(first, "c"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>(first);
+        GraphSelection graph = new(first);
 
-        using ISelectionCore<string, string?> pair =
-            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            itemsCellSink.Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
-        List<string?> firings = [];
-        using IListener listener = pair.SelectedOption.Cell.Updates().Listen(firings.Add);
+        List<object?> firings = [];
+        using IListener listener = pair.Selected.Cell.Updates().Listen(firings.Add);
 
         itemsCellSink.Send(List(second, "c"));
 
         await Assert.That(firings.Count).IsEqualTo(1);
         await Assert.That(firings[0]).IsSameReferenceAs(second);
-        await Assert.That(selectedCellSink.Sample()).IsSameReferenceAs(second);
+        await Assert.That(graph.Sample()).IsSameReferenceAs(second);
     }
 
     [Test]
     public async Task AWriteOfEitherPropertyReachesTheOther()
     {
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+        GraphSelection graph = new("a");
 
-        using ISelectionCore<string, string?> pair =
-            Cell.Constant(List("a", "b")).Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            Cell.Constant(List("a", "b")).Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
         int objectRaises = 0;
         int optionRaises = 0;
         pair.Selected.PropertyChanged += (_, _) => objectRaises++;
-        pair.SelectedOption.PropertyChanged += (_, _) => optionRaises++;
+        pair.SelectedMaybe.PropertyChanged += (_, _) => optionRaises++;
 
         pair.Selected.Value = "b";
 
-        await Assert.That(pair.SelectedOption.Value).IsEqualTo("b");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+        await Assert.That(pair.SelectedMaybe.Value).IsEqualTo(Maybe.Some("b"));
+        await Assert.That(graph.Sample()).IsEqualTo("b");
 
-        pair.SelectedOption.Value = null;
+        pair.SelectedMaybe.Value = Maybe<string>.None;
 
         await Assert.That(pair.Selected.Value).IsNull();
         await Assert.That(objectRaises).IsEqualTo(2);
@@ -236,14 +237,14 @@ public sealed class BindableSelectionGraphTests
     [Test]
     public async Task AWriteOfAnObjectThatIsNotAnItemIsNoSelection()
     {
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+        GraphSelection graph = new("a");
 
-        using ISelectionCore<string, string?> pair =
-            Cell.Constant(List("a", "b")).Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using IBindableSelection<string> pair =
+            Cell.Constant(List("a", "b")).Pair(graph: graph, scheduler: BindingScheduler.Immediate);
 
         pair.Selected.Value = new object();
 
-        await Assert.That(selectedCellSink.Sample()).IsNull();
+        await Assert.That(graph.Sample()).IsNull();
         await Assert.That(pair.Selected.Value).IsNull();
     }
 
@@ -252,10 +253,10 @@ public sealed class BindableSelectionGraphTests
     {
         int calls = 0;
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List());
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>(null);
+        GraphSelection graph = new(null);
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: (items, _, _, _) =>
             {
@@ -264,16 +265,16 @@ public sealed class BindableSelectionGraphTests
                 return items[0];
             });
 
-        selectedCellSink.Send("z");
+        graph.Send("z");
         itemsCellSink.Send(List());
 
         await Assert.That(calls).IsEqualTo(0);
-        await Assert.That(selectedCellSink.Sample()).IsNull();
+        await Assert.That(graph.Sample()).IsNull();
 
         itemsCellSink.Send(List("a"));
 
         await Assert.That(calls).IsEqualTo(1);
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("a");
+        await Assert.That(graph.Sample()).IsEqualTo("a");
     }
 
     // The usual wish: the neighbor of the row that left.
@@ -281,11 +282,11 @@ public sealed class BindableSelectionGraphTests
     public async Task TheCallbackGetsTheListBeforeAndTheLostSelection()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b", "c"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        GraphSelection graph = new("b");
         List<(string[] Items, string[] Previous, string? Lost, int Index)> calls = [];
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: (items, previous, lost, index) =>
             {
@@ -301,17 +302,17 @@ public sealed class BindableSelectionGraphTests
         await Assert.That(string.Join(separator: ",", values: (IEnumerable<string>)calls[0].Previous)).IsEqualTo("a,b,c");
         await Assert.That(calls[0].Lost).IsEqualTo("b");
         await Assert.That(calls[0].Index).IsEqualTo(1);
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("c");
+        await Assert.That(graph.Sample()).IsEqualTo("c");
     }
 
     [Test]
     public async Task ACallbackThatGivesAnItemThatTheListDoesNotHoldThrows()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+        GraphSelection graph = new("a");
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: static (_, _, _, _) => "z");
 
@@ -319,7 +320,7 @@ public sealed class BindableSelectionGraphTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(e?.Message).Contains("z");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("a");
+        await Assert.That(graph.Sample()).IsEqualTo("a");
     }
 
     // A control that selects its first item for each new list. With the callback, each write in the
@@ -328,33 +329,33 @@ public sealed class BindableSelectionGraphTests
     public async Task AFirstItemBoxStaysWithTheGraph()
     {
         CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+        GraphSelection graph = new("b");
 
-        using ISelectionCore<string, string?> pair = itemsCellSink.Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = itemsCellSink.Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
             chooseSelection: static (items, _, _, _) => items[items.Count - 1]);
 
-        string? shown = pair.SelectedOption.Value;
+        string? shown = pair.Selected.Value as string;
 
         // ReSharper disable AccessToDisposedClosure - The handlers run in the transaction below, before the dispose.
-        pair.SelectedOption.PropertyChanged += (_, _) => shown = pair.SelectedOption.Value;
+        pair.Selected.PropertyChanged += (_, _) => shown = pair.Selected.Value as string;
 
         pair.Items.PropertyChanged += (_, _) =>
         {
             shown = pair.Items.Value[0];
-            pair.SelectedOption.Value = shown;
+            pair.Selected.Value = shown;
         };
         // ReSharper restore AccessToDisposedClosure
 
         Transaction.RunVoid(() =>
         {
             itemsCellSink.Send(List("c", "d", "e"));
-            selectedCellSink.Send("d");
+            graph.Send("d");
         });
 
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
+        await Assert.That(graph.Sample()).IsEqualTo("d");
         await Assert.That(shown).IsEqualTo("d");
     }
 
@@ -363,32 +364,32 @@ public sealed class BindableSelectionGraphTests
     [Test]
     public async Task AClearThatTheCallbackUndoesRaisesTheSelectionAgain()
     {
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("c");
+        GraphSelection graph = new("c");
 
-        using ISelectionCore<string, string?> pair = Cell.Constant(List("a", "c")).Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = Cell.Constant(List("a", "c")).Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
             chooseSelection: static (items, _, _, _) => items[items.Count - 1]);
 
         int raises = 0;
-        pair.SelectedOption.PropertyChanged += (_, _) => raises++;
+        pair.Selected.PropertyChanged += (_, _) => raises++;
 
-        pair.SelectedOption.Value = null;
+        pair.Selected.Value = null;
 
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("c");
-        await Assert.That(pair.SelectedOption.Value).IsEqualTo("c");
+        await Assert.That(graph.Sample()).IsEqualTo("c");
+        await Assert.That(pair.Selected.Value).IsEqualTo("c");
         await Assert.That(raises).IsGreaterThanOrEqualTo(1);
     }
 
     [Test]
     public async Task AWriteOfAnObjectThatIsNotAnItemCallsTheCallback()
     {
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
+        GraphSelection graph = new("a");
         int calls = 0;
 
-        using ISelectionCore<string, string?> pair = Cell.Constant(List("a", "b")).Pair(
-            sink: selectedCellSink,
+        using IBindableSelection<string> pair = Cell.Constant(List("a", "b")).Pair(
+            graph: graph,
             scheduler: BindingScheduler.Immediate,
             chooseSelection: (items, _, _, _) =>
             {
@@ -401,6 +402,6 @@ public sealed class BindableSelectionGraphTests
         pair.Selected.Value = new object();
 
         await Assert.That(calls).IsEqualTo(1);
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+        await Assert.That(graph.Sample()).IsEqualTo("b");
     }
 }

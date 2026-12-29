@@ -5,6 +5,7 @@ open System.Collections.Generic
 open System.Runtime.CompilerServices
 open SodaFlow
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.FSharp
 
 // The command of the general CreateBindableAction for each type of sink. A unit and an option are
 // null at run time. A binding gives a null or a value of the inner type as its CommandParameter. A
@@ -116,111 +117,19 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
         BindableFactory(scheduler, Some(requireHandler handleWriteFailure))
 
     /// <summary>
-    ///     Shows a list cell and a cell sink as a list and its selection, as one pair. The view writes
-    ///     the selection into the sink, and so does the correction of the pair.
-    /// </summary>
-    /// <remarks>
-    ///     The comparer compares two items. Two lists compare by reference.
-    ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
-    ///     interface breaks each implementation of it.
-    /// </remarks>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member this.CreateSelection<'T>
-        (itemsCell: Cell<IReadOnlyList<'T>>, selectedCellSink: CellSink<'T option>, ?comparer: IEqualityComparer<'T>)
-        : IBindableSelection<'T> =
-        BindableSelection<'T>
-            .Create(
-                itemsCell,
-                selectedCellSink,
-                Action<_>(selectedCellSink.SendImpl),
-                scheduler,
-                comparer,
-                handler,
-                None
-            )
-
-    /// <summary>
-    ///     Shows a list cell and a selection cell as a list and its selection, as one pair. The view
-    ///     writes the selection into <c>editsStreamSink</c>, and so does the correction of the pair.
-    /// </summary>
-    /// <remarks>
-    ///     The comparer compares two items. Two lists compare by reference.
-    ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
-    ///     interface breaks each implementation of it.
-    /// </remarks>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member this.CreateSelection<'T>
-        (
-            itemsCell: Cell<IReadOnlyList<'T>>,
-            selectedCell: Cell<'T option>,
-            editsStreamSink: StreamSink<'T option>,
-            ?comparer: IEqualityComparer<'T>
-        ) : IBindableSelection<'T> =
-        BindableSelection<'T>
-            .Create(itemsCell, selectedCell, Action<_>(editsStreamSink.SendImpl), scheduler, comparer, handler, None)
-
-    /// <summary>
-    ///     As the member with a cell sink, and the selection is not empty while the list holds an
-    ///     item. <c>chooseSelection</c> gives the item to select where the selection is not valid. The
-    ///     pair calls it only for a list that is not empty, in the transaction of the change. It must
-    ///     give an item of the list, or the transaction throws.
+    ///     Shows a list and its selection in the graph as a bindable pair. Bind <c>Items</c> to the
+    ///     list of a selector control, and <c>Selected</c> to its selected item. Each choice of the
+    ///     user goes to the selection as a request. More than one pair can show one selection.
     /// </summary>
     /// <remarks>
     ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
     ///     interface breaks each implementation of it.
     /// </remarks>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member this.CreateSelection<'T>
-        (
-            itemsCell: Cell<IReadOnlyList<'T>>,
-            selectedCellSink: CellSink<'T option>,
-            chooseSelection: SelectionFallback<'T> -> 'T,
-            ?comparer: IEqualityComparer<'T>
-        ) : IBindableSelection<'T> =
-        if isNull (box chooseSelection) then
-            raise (ArgumentNullException(nameof chooseSelection))
+    member this.CreateSelection<'T>(selection: ItemSelection<'T>) : IBindableSelection<'T> =
+        if isNull (box selection) then
+            raise (ArgumentNullException(nameof selection))
 
-        BindableSelection<'T>
-            .Create(
-                itemsCell,
-                selectedCellSink,
-                Action<_>(selectedCellSink.SendImpl),
-                scheduler,
-                comparer,
-                handler,
-                Some chooseSelection
-            )
-
-    /// <summary>
-    ///     As the member with an edits stream sink, and the selection is not empty while the list
-    ///     holds an item. See the member with a cell sink and <c>chooseSelection</c>.
-    /// </summary>
-    /// <remarks>
-    ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
-    ///     interface breaks each implementation of it.
-    /// </remarks>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
-    member this.CreateSelection<'T>
-        (
-            itemsCell: Cell<IReadOnlyList<'T>>,
-            selectedCell: Cell<'T option>,
-            editsStreamSink: StreamSink<'T option>,
-            chooseSelection: SelectionFallback<'T> -> 'T,
-            ?comparer: IEqualityComparer<'T>
-        ) : IBindableSelection<'T> =
-        if isNull (box chooseSelection) then
-            raise (ArgumentNullException(nameof chooseSelection))
-
-        BindableSelection<'T>
-            .Create(
-                itemsCell,
-                selectedCell,
-                Action<_>(editsStreamSink.SendImpl),
-                scheduler,
-                comparer,
-                handler,
-                Some chooseSelection
-            )
+        BindableSelection<'T>.Create(selection, scheduler, handler)
 
     interface IBindableFactory with
         member this.CreateOneWay(cell, comparer) =

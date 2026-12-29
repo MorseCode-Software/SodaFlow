@@ -6,39 +6,6 @@ using System.Threading;
 
 namespace SodaFlow.Bindable.ObjectModel;
 
-/// <summary>
-///     How a language package shows a selection in the graph: a <c>Maybe</c> in C#,
-///     an option in F#. The core package knows neither type.
-/// </summary>
-/// <typeparam name="T">The type of an item.</typeparam>
-/// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
-// ReSharper disable once InheritdocConsiderUsage
-internal sealed class SelectionOptionKind<T, TOption>
-{
-    private readonly Func<T, TOption> some;
-    private readonly Func<TOption, (bool HasValue, T Value)> read;
-
-    internal SelectionOptionKind(TOption none, Func<T, TOption> some, Func<TOption, (bool HasValue, T Value)> read)
-    {
-        this.None = none;
-        this.some = some;
-        this.read = read;
-    }
-
-    /// <summary>No selection.</summary>
-    internal TOption None { get; }
-
-    internal TOption Some(T value) => this.some(value);
-
-    internal bool TryGetValue(TOption option, out T value)
-    {
-        (bool hasValue, T item) = this.read(option);
-        value = item;
-
-        return hasValue;
-    }
-}
-
 /// <summary>The pair of a list and its selection, as the core package builds it for a language package.</summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
@@ -58,60 +25,31 @@ internal interface ISelectionCore<T, TOption> : IBindable
 internal static partial class BindableCoreExtensionMethods
 {
     /// <summary>
-    ///     Shows a list cell and a selection cell as a list and its selection, as one
-    ///     pair. The view writes the selection with <paramref name="write" />.
+    ///     Shows a list and its valid selection in the graph as a bindable pair. The
+    ///     choices of the user go to the selection as requests.
     /// </summary>
-    /// <param name="itemsCell">The list.</param>
-    /// <param name="selectedCell">The selection that the application gives.</param>
-    /// <param name="write">Sends a selection: each write of the view, and each correction of the pair.</param>
-    /// <param name="kind">The option type of the language package.</param>
+    /// <param name="selection">The list and its selection in the graph.</param>
     /// <param name="scheduler">Moves notifications to the binding thread.</param>
-    /// <param name="comparer">Compares two items. Null selects the default comparer.</param>
     /// <param name="handleWriteFailure">Gets each write that the graph threw on.</param>
-    /// <param name="chooseSelection">
-    ///     Null for a selection that can be empty. Otherwise, it gives the item to select
-    ///     where the selection is not valid and the list is not empty. It gets the new
-    ///     list, the list before, the lost selection, and its index in the list before.
-    /// </param>
     internal static ISelectionCore<T, TOption> ToSelectionImpl<T, TOption>(
-        this Cell<IReadOnlyList<T>> itemsCell,
-        Cell<TOption> selectedCell,
-        Action<TOption> write,
-        SelectionOptionKind<T, TOption> kind,
+        this IItemSelectionCore<T, TOption> selection,
         IBindingScheduler scheduler,
-        IEqualityComparer<T>? comparer = null,
-        Action<BindableWriteFailure>? handleWriteFailure = null,
-        Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection = null)
+        Action<BindableWriteFailure>? handleWriteFailure = null)
     {
-        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
-        ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
-        ThrowHelper.ThrowIfNull(argument: write, paramName: nameof(write));
-        ThrowHelper.ThrowIfNull(argument: kind, paramName: nameof(kind));
+        ThrowHelper.ThrowIfNull(argument: selection, paramName: nameof(selection));
         ThrowHelper.ThrowIfNull(argument: scheduler, paramName: nameof(scheduler));
 
         return new BindableSelection<T, TOption>(
-            itemsCell: itemsCell,
-            givenCell: selectedCell,
-            write: write,
-            kind: kind,
+            source: selection,
             scheduler: scheduler,
-            comparer: comparer ?? EqualityComparer<T>.Default,
-            handleWriteFailure: handleWriteFailure,
-            chooseSelection: chooseSelection);
+            handleWriteFailure: handleWriteFailure);
     }
 
     /// <summary>A list and its selection, as one pair.</summary>
     /// <remarks>
     ///     <para>
-    ///         The graph never holds a selection that is not in the list. The pair keeps
-    ///         a state cell of the list and the valid selection. A change of the list or
-    ///         of the given selection makes a new state: the given selection where the
-    ///         list holds it, as the object of the list. Otherwise, the item of the
-    ///         callback where the list is not empty, or no selection. Where the state
-    ///         differs from the given selection, the pair sends the state to the given
-    ///         sink in a posted action. A posted action runs in a child transaction
-    ///         before the lock is free. Thus, no other thread sees the given sink with a
-    ///         selection that is not valid.
+    ///         The selection of the graph is always valid. See ItemSelectionCore in the
+    ///         core package. A write of the view is a request to that selection.
     ///     </para>
     ///     <para>
     ///         The pair shows the list and the selection through views of its own. Thus,
@@ -148,25 +86,15 @@ internal static partial class BindableCoreExtensionMethods
 
         private readonly TwoWayBindableValue<TOption> selected;
 
-        /// <summary>
-        ///     The state of the list and the valid selection. The construction transaction
-        ///     sets it, before a posted correction of the first state can read it.
-        /// </summary>
-        private Cell<SelectionState> stateCell;
-
-        /// <summary>
-        ///     The listener that corrects the given sink. The subscription is weak, thus
-        ///     this field keeps it alive.
-        /// </summary>
-        private readonly IListener correction;
-
-        private readonly Action<TOption> write;
+        /// <summary>The list and its valid selection in the graph.</summary>
+        private readonly IItemSelectionCore<T, TOption> source;
 
         private readonly SelectionOptionKind<T, TOption> kind;
 
         private readonly IEqualityComparer<T> comparer;
 
-        private readonly Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection;
+        /// <summary>True where a callback keeps the selection from going empty.</summary>
+        private readonly bool hasFallback;
 
         private readonly ItemsView itemsView;
 
@@ -221,6 +149,13 @@ internal static partial class BindableCoreExtensionMethods
         private TOption echoSelection;
 
         /// <summary>
+        ///     True after the pair raised a refused selection one more time. A second refusal
+        ///     of the same selection then ends the raises. A new selection, or a write outside
+        ///     a raise, clears it.
+        /// </summary>
+        private bool echoRepeated;
+
+        /// <summary>
         ///     True only while the setter of the selection runs a write that can stay
         ///     out. A write that waits for an open transaction runs after the setter.
         ///     Then this is false, and the write goes to the graph.
@@ -228,53 +163,28 @@ internal static partial class BindableCoreExtensionMethods
         private bool writeCanStayOut;
 
         internal BindableSelection(
-            Cell<IReadOnlyList<T>> itemsCell,
-            Cell<TOption> givenCell,
-            Action<TOption> write,
-            SelectionOptionKind<T, TOption> kind,
+            IItemSelectionCore<T, TOption> source,
             IBindingScheduler scheduler,
-            IEqualityComparer<T> comparer,
-            Action<BindableWriteFailure>? handleWriteFailure,
-            Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection)
+            Action<BindableWriteFailure>? handleWriteFailure)
         {
-            this.write = write;
-            this.kind = kind;
-            this.comparer = comparer;
-            this.chooseSelection = chooseSelection;
-            this.before = kind.None;
-            this.shown = kind.None;
-            this.raisedSelection = kind.None;
-            this.echoSelection = kind.None;
-
-            // The first state is a lazy sample, which the transaction forces at its close, as the first
-            // value of a bindable. Thus, a pair can be built in a loop block before the loop closes, and
-            // the callback never runs in the call. The listener comes from the same transaction.
-            // ReSharper disable once NullableWarningSuppressionIsUsed - The transaction below sets it.
-            this.stateCell = null!;
-
-            this.correction = TransactionInternal.RunImpl(() =>
-            {
-                Cell<(IReadOnlyList<T> List, TOption Given)> inputsCell =
-                    itemsCell.LiftImpl(secondCell: givenCell, f: static (list, given) => (list, given));
-
-                Cell<SelectionState> state = inputsCell.UpdatesImpl.AccumLazyImpl(
-                    initialState: new LazySample<SelectionState>(_ => this.DecideFirst(inputsCell.SampleImpl())),
-                    f: (inputs, previous) => this.Decide(list: inputs.List, given: inputs.Given, previous: previous));
-
-                this.stateCell = state;
-
-                return state.UpdatesImpl.ListenImpl(this.PostCorrection);
-            });
+            this.source = source;
+            this.kind = source.Kind;
+            this.comparer = source.Comparer;
+            this.hasFallback = source.HasFallback;
+            this.before = this.kind.None;
+            this.shown = this.kind.None;
+            this.raisedSelection = this.kind.None;
+            this.echoSelection = this.kind.None;
 
             this.items = new OneWayBindableValue<IReadOnlyList<T>>(
-                cell: itemsCell,
+                cell: source.ItemsCell,
                 scheduler: scheduler,
                 comparer: SameList.Instance);
 
             try
             {
                 this.selected = new TwoWayBindableValue<TOption>(
-                    cell: this.stateCell.MapImpl(static state => state.Selection).CalmImpl(this.IsTheSameSelection),
+                    cell: source.SelectedCell,
                     write: this.WriteFromView,
                     scheduler: scheduler,
                     comparer: new OptionComparer(this),
@@ -282,9 +192,8 @@ internal static partial class BindableCoreExtensionMethods
             }
             catch
             {
-                // The pair does not exist for the caller. Thus, it disposes what it made here.
+                // The pair does not exist for the caller. Thus, it disposes the list here.
                 this.items.Dispose();
-                this.correction.Dispose();
 
                 throw;
             }
@@ -317,7 +226,6 @@ internal static partial class BindableCoreExtensionMethods
 
             // A delay ends with no raise.
             this.selectedWaits = false;
-            this.correction.Dispose();
             this.selected.Dispose();
             this.items.Dispose();
             this.itemsView.ClearHandlers();
@@ -327,93 +235,6 @@ internal static partial class BindableCoreExtensionMethods
 
         private static bool IsSame(T found, T given) =>
             typeof(T).IsValueType || ReferenceEquals(objA: found, objB: given);
-
-        /// <summary>The first state, with no list before it. It posts its own correction.</summary>
-        private SelectionState DecideFirst((IReadOnlyList<T> List, TOption Given) inputs)
-        {
-            SelectionState first = this.Decide(
-                list: inputs.List,
-                given: inputs.Given,
-                previous: new SelectionState(list: inputs.List, selection: this.kind.None, correction: false));
-
-            this.PostCorrection(first);
-
-            return first;
-        }
-
-        /// <summary>
-        ///     Gives the valid state for a list and a given selection. It runs in the
-        ///     transaction of the change, and <paramref name="previous" /> is the state
-        ///     before that transaction.
-        /// </summary>
-        private SelectionState Decide(IReadOnlyList<T> list, TOption given, SelectionState previous)
-        {
-            TOption lost = this.kind.None;
-            int lostIndex = -1;
-            bool givenHasItem = this.kind.TryGetValue(option: given, value: out T givenItem);
-
-            if (givenHasItem)
-            {
-                if (this.TryFind(list: list, item: givenItem, found: out T found))
-                {
-                    // The object of the list, also where an equal object was given.
-                    return new SelectionState(
-                        list: list,
-                        selection: this.kind.Some(found),
-                        correction: !IsSame(found: found, given: givenItem));
-                }
-
-                lost = given;
-                lostIndex = this.IndexOf(list: previous.List, item: givenItem);
-            }
-
-            if (this.chooseSelection == null || list.Count == 0)
-            {
-                // Only a given item that is not valid needs a correction to no selection.
-                return new SelectionState(list: list, selection: this.kind.None, correction: givenHasItem);
-            }
-
-            T chosen = this.chooseSelection(arg1: list, arg2: previous.List, arg3: lost, arg4: lostIndex);
-
-            if (!this.TryFind(list: list, item: chosen, found: out T chosenFound))
-            {
-                throw new InvalidOperationException(
-                    $"The callback of the selection gave {chosen}, and the list does not hold it. The callback must give "
-                    + "an item of the list that it gets.");
-            }
-
-            return new SelectionState(list: list, selection: this.kind.Some(chosenFound), correction: true);
-        }
-
-        /// <summary>
-        ///     Sends the valid selection to the given sink where it differs from the given
-        ///     selection. The post runs in a child transaction, before the lock is free.
-        /// </summary>
-        /// <remarks>
-        ///     The post reads the state again, in its own transaction, and sends only where
-        ///     that state still needs the correction. Another action that the application
-        ///     posts in the same root can run first and send a valid selection. A send of
-        ///     the old correction then wrote over it.
-        /// </remarks>
-        private void PostCorrection(SelectionState state)
-        {
-            if (!state.Correction)
-            {
-                return;
-            }
-
-            TransactionInternal.PostImpl(this.CorrectNow);
-        }
-
-        private void CorrectNow()
-        {
-            SelectionState state = this.stateCell.SampleImpl();
-
-            if (state.Correction)
-            {
-                this.write(state.Selection);
-            }
-        }
 
         private object? ToObject(TOption option) => this.kind.TryGetValue(option: option, value: out T value) ? value : null;
 
@@ -475,7 +296,7 @@ internal static partial class BindableCoreExtensionMethods
             // end of its raise gives the selection.
             if (this.selected.RefreshWaits)
             {
-                TOption graphSelection = this.stateCell.SampleImpl().Selection;
+                TOption graphSelection = this.source.SelectedCell.SampleImpl();
 
                 if (this.AListIsComing(graphSelection))
                 {
@@ -504,15 +325,26 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             // A handler of the selection, or a control that cannot show it, refused the selection of a
-            // raise with a write. Where the graph gives that selection again, as a callback does, a new
-            // raise brings the same refusal, with no end. The control got that selection in the raise.
+            // raise with a write. Where the graph gives that selection again, as a callback does, the
+            // pair raises it one time more: a handler that refused one time then takes it. A second
+            // refusal of the same selection brings the same refusal again, with no end, thus the pair
+            // stops there.
             if (this.echoWaits)
             {
                 this.echoWaits = false;
 
                 if (this.IsTheSameSelection(x: this.selected.Value, y: this.echoSelection))
                 {
-                    return;
+                    if (this.echoRepeated)
+                    {
+                        return;
+                    }
+
+                    this.echoRepeated = true;
+                }
+                else
+                {
+                    this.echoRepeated = false;
                 }
             }
 
@@ -581,7 +413,7 @@ internal static partial class BindableCoreExtensionMethods
         private void WriteSelected(TOption value)
         {
             this.writeCanStayOut = this.itemsRaises > 0
-                && (this.chooseSelection != null
+                && (this.hasFallback
                     || !this.kind.TryGetValue(option: value, value: out _)
                     || (this.beforeApplies && this.OptionsEqual(x: value, y: this.before)));
 
@@ -592,6 +424,10 @@ internal static partial class BindableCoreExtensionMethods
             {
                 this.echoWaits = true;
                 this.echoSelection = this.raisedSelection;
+            }
+            else
+            {
+                this.echoRepeated = false;
             }
 
             try
@@ -612,12 +448,12 @@ internal static partial class BindableCoreExtensionMethods
         {
             if (this.writeCanStayOut)
             {
-                if (this.chooseSelection != null)
+                if (this.hasFallback)
                 {
                     return;
                 }
 
-                TOption graphSelection = this.stateCell.SampleImpl().Selection;
+                TOption graphSelection = this.source.SelectedCell.SampleImpl();
 
                 if (this.kind.TryGetValue(option: graphSelection, value: out _)
                     && !(this.beforeApplies && this.OptionsEqual(x: graphSelection, y: this.before)))
@@ -633,7 +469,7 @@ internal static partial class BindableCoreExtensionMethods
                 this.beforeApplies = false;
             }
 
-            this.write(value);
+            this.source.Select(value);
         }
 
         /// <summary>
@@ -659,16 +495,6 @@ internal static partial class BindableCoreExtensionMethods
             return xHasItem == yHasItem && (!xHasItem || this.comparer.Equals(x: xItem, y: yItem));
         }
 
-        private bool TryFind(IReadOnlyList<T> list, T item, out T found)
-        {
-            int index = this.IndexOf(list: list, item: item);
-
-            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read where the index is -1.
-            found = index < 0 ? default! : list[index];
-
-            return index >= 0;
-        }
-
         private int IndexOf(IReadOnlyList<T> list, T item)
         {
             // ReSharper disable once ForCanBeConvertedToForeach - A foreach on the interface allocates an enumerator.
@@ -681,16 +507,6 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             return -1;
-        }
-
-        /// <summary>A list and its valid selection, and if the given sink needs that selection.</summary>
-        private readonly struct SelectionState(IReadOnlyList<T> list, TOption selection, bool correction)
-        {
-            internal IReadOnlyList<T> List { get; } = list;
-
-            internal TOption Selection { get; } = selection;
-
-            internal bool Correction { get; } = correction;
         }
 
         /// <summary>Compares two selections with the comparer of the items.</summary>

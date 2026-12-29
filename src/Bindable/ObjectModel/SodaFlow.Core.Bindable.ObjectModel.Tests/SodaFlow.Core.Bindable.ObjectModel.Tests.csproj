@@ -52,9 +52,6 @@
         <Compile Include="..\..\..\TestParallelism.cs" Link="TestParallelism.cs"/>
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="BindableActionTests.cs"/>
-        <Compile Include="BindableSelectionGraphTests.cs"/>
-        <Compile Include="BindableSelectionRuleTests.cs"/>
-        <Compile Include="BindableSelectionTests.cs"/>
         <Compile Include="TestUtility.cs"/>
         <Compile Include="BindableValueConcurrencyTests.cs"/>
         <Compile Include="BindableValueTests.cs"/>
@@ -62,7 +59,6 @@
         <Compile Include="DisposableGroupTests.cs"/>
         <Compile Include="ImmediateSchedulerChainTests.cs"/>
         <Compile Include="QueueingScheduler.cs"/>
-        <Compile Include="SelectionTestPairs.cs"/>
         <Compile Include="SingleWriterSlotTests.cs"/>
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
         <Compile Include="ThreadPerActionScheduler.cs"/>

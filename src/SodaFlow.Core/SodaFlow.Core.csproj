@@ -66,6 +66,7 @@
         <Compile Include="LoopedBehavior.cs"/>
         <Compile Include="LoopedCell.cs"/>
         <Compile Include="LoopedStream.cs"/>
+        <Compile Include="ItemSelection.cs"/>
         <Compile Include="Maybe.cs"/>
         <Compile Include="MergeGate.cs"/>
         <Compile Include="MergeMaybesOutput.cs"/>

@@ -324,9 +324,12 @@ internal static class OperatorTable
             "CreateOneWay",
             "CreateTwoWay",
             // A pair of a list and its selection is two bindables, with the state of their cells. The
-            // two selection properties are bindables of one selection. The members of the argument of
+            // two selection properties are bindables of one selection. The cells of an ItemSelection have
+            // the state of the selection, which ItemSelection.Create gives. The members of the argument of
             // its callback are data that holds the lists and the selection of the transaction.
             "CreateSelection",
+            "ItemsCell",
+            "SelectedCell",
             "Selected",
             "SelectedMaybe",
             "SelectedOption",
@@ -585,7 +588,6 @@ internal static class OperatorTable
             "CollectLazy",
             "Construct",
             "Create",
-            "CreateSelection",
             "CreateSink",
             "CreateStreamSink",
             "Debounce",
@@ -642,7 +644,6 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
-            .Add(key: "CreateSelection", value: ImmutableHashSet.Create("chooseSelection", "comparer"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
@@ -663,7 +664,7 @@ internal static class OperatorTable
             .Add(key: "ByIdentityDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "ByKey", value: ImmutableHashSet.Create("keyComparer"))
             .Add(key: "SortByKey", value: ImmutableHashSet.Create("keyComparer"))
-            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer"));
+            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer", "chooseSelection", "comparer"));
 
     /// <summary>
     ///     The function parameters of an operator in

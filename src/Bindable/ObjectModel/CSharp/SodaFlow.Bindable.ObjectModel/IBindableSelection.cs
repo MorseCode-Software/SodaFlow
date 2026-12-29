@@ -10,13 +10,10 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The graph never holds a selection that the list does not hold. Where a
-///         new list does not hold the selection, the cell of
-///         <see cref="SelectedMaybe" /> has no selection in that transaction. The pair
-///         then sends the correction to the sink of the selection, in a transaction
-///         right after it, before another thread can come between. A listener of the
-///         sink sees the two updates. Read the valid selection from the cell of
-///         <see cref="SelectedMaybe" />.
+///         The pair shows an <see cref="ItemSelection{T}" />. Its selection is always an
+///         item of the list, or no selection. Each choice of the user goes to it as a
+///         request. Read the selection in the graph from
+///         <see cref="ItemSelection{T}.SelectedCell" />.
 ///     </para>
 ///     <para>
 ///         The control's list must be <see cref="Items" /> itself. Put a filter, a
