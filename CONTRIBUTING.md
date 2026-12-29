@@ -638,8 +638,13 @@ The [Data binding](docs/docs/bindable.md) page gives what a user binds and how. 
 they do.
 
 A two-way setter updates its cached value at once, because a setter that waited for a round trip through the graph
-would fight the caret of the user. After the graph settles, a reconciliation pass samples the cell and corrects the
+would fight the caret of the user. After the graph settles, a reconciliation pass reads the cell and corrects the
 cached value if the graph changed or rejected the write.
+
+That pass reads the value of the newest update when the transaction of that update committed. Each change of a cell is
+an update, thus that value is the value of the cell. Before the first update, after a failed transaction, and while an
+update of another thread is still open, the pass samples the cell. A sample opens a transaction, because posted work
+runs after the transaction of the send closes. `TwoWayNewestUpdateTests` holds each of these cases.
 
 A two-way setter posts an exception from the graph to the binding scheduler rather than throw it. The caller of the
 setter is the binding engine, and binding engines catch what a setter throws. Avalonia turns it into a validation
@@ -655,6 +660,10 @@ The exception of a write can still reach a caller:
   holds its write until that transaction ends and releases its lock. The write then runs in a transaction of its own,
   also when the open one failed. Its exception comes out of the code that opened the transaction, together with the
   exception of that transaction, if it had one. `Execute` of a command waits in the same way.
+- The context can refuse the post of the refresh, as a WinForms control does after its handle is gone. The setter then
+  throws. With no handler of failed writes, it throws an `AggregateException` that holds the exception of the graph
+  first and the refusal second. With a handler, the setter is on the binding thread, thus the handler gets the
+  exception of the graph at once, and the setter throws only the refusal.
 
 One throw does not stop the rest. The schedulers run every action of a job or a chain, and `DisposableGroup` disposes
 every object. The exception comes out after the last one, and two or more come out in one `AggregateException`, in
@@ -795,6 +804,14 @@ two sides can have two key functions, and either one can confirm the key.
 
 The result of `MapStates` and of `LeftJoin` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
+
+### A selection of one item
+
+`CreateSingleSelection` has no code of its own. The keys of a view are a list, so it gives `KeysCell` to
+`SingleSelection.Create`, and the rules of a selection are in one place. `OrderedKeys` implements `IIndexedItems`, so the
+selection finds a key with no search. That question goes to a version of the keys, and not to the selection: a control
+can show an older version than the graph has, and the bindable then asks that one. The selection uses the interface only
+because it gets no comparer. The comparer of the keys belongs to the collection, and a second one could disagree with it.
 
 ### A selection of several items
 

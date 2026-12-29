@@ -89,6 +89,9 @@ internal static partial class BindableCoreExtensionMethods
         /// <inheritdoc />
         public Cell<T> Cell { get; }
 
+        /// <summary>True while a posted refresh did not start. A pair reads it.</summary>
+        internal bool RefreshWaits => Volatile.Read(ref this.refreshPosted) != 0;
+
         /// <inheritdoc />
         public T Value
         {
@@ -168,7 +171,15 @@ internal static partial class BindableCoreExtensionMethods
             // IBindingScheduler.Post. The discard clears the flag, thus the next update posts again
             // also with such a scheduler. A scheduler that delivers the post after the failure runs
             // one refresh more, which finds no change.
-            transaction.Last(this);
+            //
+            // SynchronizationContextBindingScheduler needs no discard. It sends its batch also when
+            // the transaction fails, and it tells each bindable of a batch that the context refused.
+            // Thus, the refresh or Dropped clears the flag, and the transaction keeps no last action.
+            if (this.Scheduler is not SynchronizationContextBindingScheduler)
+            {
+                transaction.Last(this);
+            }
+
             this.Scheduler.Post(this.refresh);
         }
 

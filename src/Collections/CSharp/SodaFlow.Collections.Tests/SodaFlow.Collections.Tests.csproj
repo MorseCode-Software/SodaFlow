@@ -59,6 +59,7 @@
         <Compile Include="CollectionFoldShapeTests.cs"/>
         <Compile Include="CollectionFoldTests.cs"/>
         <Compile Include="CollectionGroupTests.cs"/>
+        <Compile Include="CollectionSingleSelectionTests.cs"/>
         <Compile Include="CollectionViewTests.cs"/>
         <Compile Include="ArrivalTieBreakTests.cs"/>
         <Compile Include="DefaultComparerTests.cs"/>

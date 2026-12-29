@@ -65682,6 +65682,18 @@ public static class Shapes
     public static Cell<int> G127RequestsFromASnapshotOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => Items().CreateMultipleSelection([], S.Snapshot(l, (a, b) => SelectionEdit<int>.Toggle(a + b))).SelectedCell.Map(selected => selected.Count));
 
+    // S15945. G127. A selection of one key runs its callback for its first value, where the first key is not in the collection. A read of it in the block then reads the placeholder.
+    public static Cell<int> G127CallbackOfASelectionReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { bool isNone = TwoItems().CreateSingleSelection(Maybe<int>.None, fallback => fallback.Items[l.Sample()]).SelectedCell.Sample().Match(onSome: _ => false, onNone: () => true); return S.Hold(isNone ? 1 : 0); });
+
+    // S15946. G127. A selection of one key in a view with a pending limit. A read of it in the block then reads the placeholder.
+    public static Cell<int> G127SingleSelectionInAPendingViewRead() =>
+        Cell.Loop<int>().WithoutCaptures(l => { bool isNone = Items().Take(limitCell: l).CreateSingleSelection(Maybe.Some(1)).SelectedCell.Sample().Match(onSome: _ => false, onNone: () => true); return S.Hold(isNone ? 1 : 0); });
+
+    // S15947. G127. A control. The selection samples the keys lazily, thus the loop closes first.
+    public static Cell<int> G127SingleSelectionInAPendingViewSnapshot() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<Maybe<int>> selected = Items().Take(limitCell: l).CreateSingleSelection(Maybe.Some(1)).SelectedCell; return S.Snapshot(selected, (a, b) => b.Match(onSome: key => key + a, onNone: () => a)).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

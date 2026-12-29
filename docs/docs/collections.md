@@ -708,7 +708,29 @@ A `Filter` with the selection as its criteria gives the same view. For performan
 that changes now and then, and `Group` for a selection that changes often or for the members of many groups at the same
 time. In F#, the functions are `group` and `groupC`.
 
-## Selected items
+## The selected item
+
+`CreateSingleSelection` keeps one selected item of a collection in the graph, by its key. It gives a `SingleSelection`,
+which [Lists and their selection](selection.md) describes:
+
+```csharp
+SingleSelection<Guid> openAccount = visible.CreateSingleSelection(
+    initialSelection: Maybe<Guid>.None,
+    selectionsStream: openRequestsStream,
+    chooseSelection: static fallback =>
+        fallback.Items[Math.Max(0, Math.Min(fallback.LostIndex, fallback.Items.Count - 1))]);
+
+Cell<Maybe<Guid>> openAccountKeyCell = openAccount.SelectedCell;
+```
+
+- The selection is always the key of an item that the collection has, or nothing. When the item leaves, the selection
+  becomes nothing.
+- With `chooseSelection`, the selection is not empty while the collection has an item. Its argument has the keys in the
+  order of the collection, before and after the change, so this one selects the row that took the place of the one that
+  left. `selectionsStream` and `chooseSelection` are both optional.
+- In a filtered view, an item that the filter hides loses the selection. Select in the source of the filter to keep it.
+
+## Several selected items
 
 A grid lets the user select several rows. `CreateMultipleSelection` keeps that selection in the graph, by the keys of the
 items:
@@ -828,9 +850,12 @@ Stream<SelectionEdit<Guid>> editsStream = clicksStream.Snapshot(
 
 If the filter hides the row of the last plain click, `Between` gives only the clicked row.
 
-In F#, the functions are `createMultipleSelection` and `selected`, and the requests are the same type:
+In F#, the functions are `createSingleSelection`, `createSingleSelectionWith` for the callback, `createMultipleSelection`,
+and `selected`. The requests are the same type:
 
 ```fsharp
+let openAccount = visible |> createSingleSelection None openRequestsStream
+
 let selection = accounts |> createMultipleSelection [] [ editsStream ]
 
 let selectedTotalCell =

@@ -662,6 +662,139 @@ public sealed class BindableFactoryTests
             .ThrowsExactly<ArgumentException>();
     }
 
+    [Test]
+    public async Task ASelectionUsesTheInjectedScheduler()
+    {
+        RecordingScheduler scheduler = new();
+        CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
+        StreamSink<Maybe<int>> requestsStreamSink = Stream.CreateSink<Maybe<int>>();
+
+        SingleSelection<int> selection = SingleSelection.Create(
+            itemsCell: itemsCellSink,
+            initialSelection: Maybe.Some(1),
+            selectionsStream: requestsStreamSink);
+
+        using IBindableSelection<int> bindable = new BindableFactory(scheduler).CreateSelection(selection);
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send([1, 2, 3]);
+            requestsStreamSink.Send(Maybe.Some(3));
+        });
+
+        await Assert.That(bindable.Items.Value).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(bindable.Selected.Value).IsEqualTo(3);
+        await Assert.That(bindable.SelectedMaybe.Value).IsEqualTo(Maybe.Some(3));
+        await Assert.That(scheduler.Posts).IsGreaterThanOrEqualTo(2);
+    }
+
+    // A struct works in the graph as a Maybe, and the control gets null for no selection. A write of
+    // the control is a request to the selection.
+    [Test]
+    public async Task ASelectionOfAStructShowsNullForNoSelection()
+    {
+        CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
+        SingleSelection<int> selection = SingleSelection.Create(itemsCell: itemsCellSink, initialSelection: Maybe.Some(2));
+
+        using IBindableSelection<int> bindable = new BindableFactory(BindingScheduler.Immediate).CreateSelection(selection);
+
+        itemsCellSink.Send([1, 3]);
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe<int>.None);
+        await Assert.That(bindable.Selected.Value).IsNull();
+
+        bindable.Selected.Value = 3;
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some(3));
+        await Assert.That(bindable.SelectedMaybe.Value).IsEqualTo(Maybe.Some(3));
+    }
+
+    // One control on each property of one pair. A write of one reaches the other.
+    [Test]
+    public async Task TwoControlsOnTheTwoPropertiesOfOnePairShowOneSelection()
+    {
+        SingleSelection<string> selection = SingleSelection.Create(
+            itemsCell: Cell.Constant<IReadOnlyList<string>>(["a", "b"]),
+            initialSelection: Maybe<string>.None);
+
+        using IBindableSelection<string> bindable =
+            new BindableFactory(BindingScheduler.Immediate).CreateSelection(selection);
+
+        object? onObject = bindable.Selected.Value;
+        Maybe<string> onMaybe = bindable.SelectedMaybe.Value;
+
+        // ReSharper disable AccessToDisposedClosure - The handlers run in the writes below, before the dispose.
+        bindable.Selected.PropertyChanged += (_, _) => onObject = bindable.Selected.Value;
+        bindable.SelectedMaybe.PropertyChanged += (_, _) => onMaybe = bindable.SelectedMaybe.Value;
+        // ReSharper restore AccessToDisposedClosure
+
+        bindable.Selected.Value = "a";
+
+        await Assert.That(onMaybe).IsEqualTo(Maybe.Some("a"));
+
+        bindable.SelectedMaybe.Value = Maybe.Some("b");
+
+        await Assert.That(onObject).IsEqualTo("b");
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some("b"));
+    }
+
+    // A write that the graph throws on goes to the handler of the factory.
+    [Test]
+    public async Task ASelectionGetsTheHandlerOfTheFactory()
+    {
+        InvalidOperationException defect = new("The graph refused the value.");
+        List<BindableWriteFailure> failures = [];
+        BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
+
+        SingleSelection<int> selection = SingleSelection.Create(
+            itemsCell: Cell.Constant<IReadOnlyList<int>>([-1, 0]),
+            initialSelection: Maybe.Some(0));
+
+        Cell<Maybe<int>> checkedCell = selection.SelectedCell.Map(v => v.Equals(Maybe.Some(-1)) ? throw defect : v);
+
+        // The listener keeps the map linked, thus a change of the selection runs it.
+        using IListener listener = checkedCell.Listen(static _ => { });
+
+        using IBindableSelection<int> bindable = factory.CreateSelection(selection);
+
+        bindable.Selected.Value = -1;
+
+        object?[] expected = [Maybe.Some(-1)];
+
+        await Assert.That(failures.ConvertAll(static failure => failure.Value))
+            .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some(0));
+    }
+
+    [Test]
+    public async Task ASelectionWithACallbackIsNotEmptyWhileTheListHoldsAnItem()
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b", "c"]);
+
+        SingleSelection<string> selection = SingleSelection.Create(
+            itemsCell: itemsCellSink,
+            initialSelection: Maybe.Some("b"),
+            chooseSelection: static fallback =>
+                fallback.Items[Math.Max(val1: 0, val2: Math.Min(val1: fallback.LostIndex, val2: fallback.Items.Count - 1))]);
+
+        using IBindableSelection<string> bindable =
+            new BindableFactory(BindingScheduler.Immediate).CreateSelection(selection);
+
+        itemsCellSink.Send(["a", "c"]);
+
+        await Assert.That(bindable.Selected.Value).IsEqualTo("c");
+
+        bindable.Selected.Value = null;
+
+        await Assert.That(bindable.Selected.Value).IsEqualTo("a");
+
+        itemsCellSink.Send([]);
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe<string>.None);
+        await Assert.That(bindable.Selected.Value).IsNull();
+    }
+
     /// <summary>
     ///     Gives the factory as its interface. Thus, the tests that use it select
     ///     among the members of the interface.

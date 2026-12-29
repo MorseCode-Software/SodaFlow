@@ -117,21 +117,22 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             a?.Invoke();
         };
 
-    private static readonly SendOrPostCallback BatchCallback =
-        static state =>
-        {
-            if (state is List<Action> actions)
-            {
-                RunAll(actions: actions);
-            }
-        };
-
     // The actions that the open transaction posted, and that transaction. Only a thread in a
     // transaction reads or writes these two fields, and a transaction holds the lock of the full
     // process. Thus, they are usual fields.
     private List<Action>? batch;
 
     private TransactionInternal? batchTransaction;
+
+    // A list of a batch that ran, for the next transaction to use. Thus, a transaction makes no list
+    // and no array. A thread in a transaction takes it, and the lock of the transactions puts those
+    // threads in sequence. The binding thread gives a list back after its batch ran, and a sender
+    // gives back a batch that the context refused. A race between them only leaves a list to the
+    // collector. It never gives one list to two batches.
+    private List<Action>? spareBatch;
+
+    // A list that grew past this capacity is not kept, thus a burst does not keep a large array.
+    private const int SpareBatchCapacity = 64;
 
     // SodaFlow captures this with the context, because the two identify the binding thread in
     // different ways and one alone is not sufficient. It comes from the building thread.
@@ -142,8 +143,10 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
     private readonly SynchronizationContext context;
 
-    // One delegate for the life of this scheduler. Before, each batch made one.
+    // One delegate each for the life of this scheduler. Before, each batch made one.
     private readonly Action sendBatch;
+
+    private readonly SendOrPostCallback runBatch;
 
     /// <summary>
     ///     Creates an instance that posts through the given synchronization context.
@@ -160,6 +163,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
         this.context = context ?? throw new ArgumentNullException(nameof(context));
         this.bindingThreadId = Environment.CurrentManagedThreadId;
         this.sendBatch = this.SendBatch;
+        this.runBatch = this.RunBatch;
     }
 
     // ReSharper disable once InheritdocConsiderUsage
@@ -210,7 +214,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         if (!ReferenceEquals(objA: this.batchTransaction, objB: transaction))
         {
-            this.batch = [];
+            this.batch = this.TakeSpareBatch();
             this.batchTransaction = transaction;
 
             // The batch goes to the context after the transaction sends all its updates, and
@@ -234,22 +238,30 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
     // Runs each action of one item, also after an action throws. The binding thread then gets each
     // change of the transaction. The throw leaves the item after that, as the contract on Post
-    // requires.
-    private static void RunAll(List<Action> actions)
+    // requires. The list goes back to this scheduler before the throw.
+    private void RunBatch(object? state)
     {
+        if (state is not List<Action> actions)
+        {
+            return;
+        }
+
         List<ExceptionDispatchInfo>? failures = null;
 
-        foreach (Action action in actions)
+        // ReSharper disable once ForCanBeConvertedToForeach - A for loop makes no enumerator.
+        for (int i = 0; i < actions.Count; i++)
         {
             try
             {
-                action();
+                actions[i]();
             }
             catch (Exception e)
             {
                 (failures ??= []).Add(ExceptionDispatchInfo.Capture(e));
             }
         }
+
+        this.GiveBackBatch(actions);
 
         if (failures == null)
         {
@@ -279,7 +291,7 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
 
         try
         {
-            this.context.Post(d: BatchCallback, state: actions);
+            this.context.Post(d: this.runBatch, state: actions);
         }
         catch
         {
@@ -288,8 +300,35 @@ public sealed class SynchronizationContextBindingScheduler : IBindingScheduler
             // the batch keeps the flag of its posted refresh, and posts nothing at its next update.
             // The caller gets the exception of the Post, as before.
             TellEachDropped(actions: actions);
+            this.GiveBackBatch(actions);
 
             throw;
+        }
+    }
+
+    // Only a thread in a transaction calls this. See spareBatch.
+    private List<Action> TakeSpareBatch()
+    {
+        List<Action>? spare = Volatile.Read(ref this.spareBatch);
+
+        if (spare == null)
+        {
+            return [];
+        }
+
+        Volatile.Write(location: ref this.spareBatch, value: null);
+
+        return spare;
+    }
+
+    // A caller gives a list back here when no action of it can run any more. See spareBatch.
+    private void GiveBackBatch(List<Action> actions)
+    {
+        actions.Clear();
+
+        if (actions.Capacity <= SpareBatchCapacity && Volatile.Read(ref this.spareBatch) == null)
+        {
+            Volatile.Write(location: ref this.spareBatch, value: actions);
         }
     }
 

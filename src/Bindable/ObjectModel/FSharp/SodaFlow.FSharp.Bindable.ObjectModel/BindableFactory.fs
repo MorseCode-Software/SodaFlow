@@ -2,8 +2,10 @@
 
 open System
 open System.Collections.Generic
+open System.Runtime.CompilerServices
 open SodaFlow
 open SodaFlow.Bindable.ObjectModel
+open SodaFlow.FSharp
 
 // The command of the general CreateBindableAction for each type of sink. A unit and an option are
 // null at run time. A binding gives a null or a value of the inner type as its CommandParameter. A
@@ -113,6 +115,21 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
     /// CanExecuteChanged does not come here. See BindableWriteFailure.
     new(scheduler: IBindingScheduler, handleWriteFailure: BindableWriteFailure -> unit) =
         BindableFactory(scheduler, Some(requireHandler handleWriteFailure))
+
+    /// <summary>
+    ///     Shows a list and its selection in the graph as a bindable pair. Bind <c>Items</c> to the
+    ///     list of a selector control, and <c>Selected</c> to its selected item. Each choice of the
+    ///     user goes to the selection as a request. More than one pair can show one selection.
+    /// </summary>
+    /// <remarks>
+    ///     This member is on this class only, and not on <c>IBindableFactory</c>. A new member of an
+    ///     interface breaks each implementation of it.
+    /// </remarks>
+    member this.CreateSelection<'T>(selection: SingleSelection<'T>) : IBindableSelection<'T> =
+        if isNull (box selection) then
+            raise (ArgumentNullException(nameof selection))
+
+        BindableSelection<'T>.Create(selection, scheduler, handler)
 
     interface IBindableFactory with
         member this.CreateOneWay(cell, comparer) =

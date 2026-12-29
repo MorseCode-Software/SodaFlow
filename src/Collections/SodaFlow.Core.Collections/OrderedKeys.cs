@@ -22,7 +22,7 @@ namespace SodaFlow.Collections;
 /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
-public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
+public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>, IIndexedItems<TKey>
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -187,6 +187,13 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
 
         return index >= 0;
     }
+
+    /// <summary>
+    ///     The answer for a selection of one key, and for the control that shows it.
+    ///     Each one asks this version of the keys, with no search.
+    /// </summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says who asks, which the interface does not.
+    int IIndexedItems<TKey>.IndexOf(TKey value) => this.IndexOfInternal(value);
 }
 
 /// <summary>A key with the sort value of its position.</summary>

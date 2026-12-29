@@ -40,6 +40,7 @@
         <Compile Include="ForwardReferenceTests.fs"/>
         <Compile Include="CommonTests.fs"/>
         <Compile Include="IssueTests.fs"/>
+        <Compile Include="SingleSelectionTests.fs"/>
         <Compile Include="LazySampleTests.fs"/>
         <Compile Include="ListenOnTests.fs"/>
         <Compile Include="LoopTests.fs"/>

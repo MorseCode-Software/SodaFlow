@@ -332,8 +332,10 @@ internal static class OperatorTable
             "Take",
             // A selection in a collection, its cells, and the view of the selected items. A selection is
             // pending when its collection is, because it samples the keys lazily for its first value. A
-            // linked stream of requests links it. It enumerates its first keys in the call.
+            // linked stream of requests links it. It enumerates its first keys in the call. Selected and
+            // SelectedCell are also members of a selection of one item and of its bindable.
             "CreateMultipleSelection",
+            "CreateSingleSelection",
             "IsSelectedCell",
             "Selected",
             "SelectedCell",
@@ -349,6 +351,17 @@ internal static class OperatorTable
             // A bindable is pending when its cell is. A read of its value is a read of the cell.
             "CreateOneWay",
             "CreateTwoWay",
+            // A pair of a list and its selection is two bindables, with the state of their cells. The
+            // two selection properties are bindables of one selection. The cells of an SingleSelection have
+            // the state of the selection, which SingleSelection.Create gives. The members of the argument of
+            // its callback are data that holds the lists and the selection of the transaction.
+            "CreateSelection",
+            "ItemsCell",
+            "SelectedMaybe",
+            "SelectedOption",
+            "PreviousItems",
+            "LostSelection",
+            "LostIndex",
             // The values that a collection gives: a snapshot, a change, an edit, an item, the keys
             // of a view, and the parts of each. Each is data that holds what the code or the graph
             // gave it. A read of a part runs no code of the graph and reads no cell.
@@ -601,6 +614,7 @@ internal static class OperatorTable
             "CollectLazy",
             "Construct",
             "Create",
+            "CreateSingleSelection",
             "CreateSink",
             "CreateStreamSink",
             "Debounce",
@@ -689,7 +703,8 @@ internal static class OperatorTable
             .Add(key: "ByIdentityDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "ByKey", value: ImmutableHashSet.Create("keyComparer"))
             .Add(key: "SortByKey", value: ImmutableHashSet.Create("keyComparer"))
-            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer"));
+            .Add(key: "Create", value: ImmutableHashSet.Create("keySelector", "keyEqualityComparer", "chooseSelection", "comparer"))
+            .Add(key: "CreateSingleSelection", value: ImmutableHashSet.Create("chooseSelection"));
 
     /// <summary>
     ///     The function parameters of an operator in
