@@ -105,6 +105,13 @@ internal abstract class KeyedRouter<TKey, TChange> : StreamAction<TChange>
             return;
         }
 
+        // A change that failed in the walk leaves the keys that it found empty. A later cell of such a key
+        // can be in its bucket now, thus the removal below must not remove that bucket.
+        if (this.emptied.Count > 0)
+        {
+            this.emptied.Clear();
+        }
+
         // A route or a bucket compares generations only for equality, thus a wrap does no harm
         // before 2^64 changes. The increment checks for an overflow, as for each other count of
         // the library, because no router gets to long.MaxValue.
