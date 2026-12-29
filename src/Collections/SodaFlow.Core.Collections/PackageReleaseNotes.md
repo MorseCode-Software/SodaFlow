@@ -1,19 +1,3 @@
-3.2.0
-
-Requires SodaFlow.Core 6.1.2 or later.
-
-Fixed: a per-key cell of a view, such as StateCell, IdentityCell, or ItemCell, now shows each state and each identity
-that an edit writes, for every type. Before, a cell of a value type that holds a reference could keep the old value, and
-so could a cell of any value type on .NET Framework. That occurred when Equals told that the old value and the new value
-were equal, in two cases. In one case, the edit also moved the key in a window. In the other case, the edit came in the
-transaction of a new order, predicate, or page.
-
-Changed: for those types, the cell now fires in those two cases for each edit that writes the key, also when the edit
-writes a value equal to the old one. An ordinary update already did that. A key that no edit writes makes no cell fire,
-as before. Use Calm on the cell to skip equal values.
-
-Changed: a CollectionViewChange that your code keeps now also keeps the edit of its transaction in memory.
-
 3.1.2
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
@@ -43,6 +27,10 @@ Fixed: a sort whose key comparer ranks two different keys equal now keeps each k
 ignores case, over keys that the collection compares with their case. Before, the sort kept only one key of such a tie
 when the keys had equal sort values. Now, the keys of such a tie stay in the sequence of their arrival, as a stable sort
 leaves them. Only a tie reads the arrival numbers, thus a sort with no tie costs the same as before.
+
+Fixed: after a dispose of the MappedItems of a Map in the function of Lift, Apply, Merge, or SnapshotLatest, the
+transaction committed its values, and then threw InvalidOperationException with a message about a last action. Items
+kept the released rows. Now the items go empty in the transaction just after, as after a dispose in a listener.
 
 3.1.1
 
