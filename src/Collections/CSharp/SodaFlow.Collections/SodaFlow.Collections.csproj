@@ -33,6 +33,7 @@
         <Compile Include="CollectionExtensionMethods.cs"/>
         <Compile Include="CollectionFoldExtensionMethods.cs"/>
         <Compile Include="CollectionGroupExtensionMethods.cs"/>
+        <Compile Include="CollectionSelectionExtensionMethods.cs"/>
         <Compile Include="CollectionViewExtensionMethods.cs"/>
         <Compile Include="DerivedCollectionExtensionMethods.cs"/>
     </ItemGroup>

@@ -13,5 +13,6 @@
 [assembly: InternalsVisibleTo("SodaFlow.Bindable.ObjectModel")]
 [assembly: InternalsVisibleTo("SodaFlow.FSharp.Bindable.ObjectModel")]
 [assembly: InternalsVisibleTo("SodaFlow.Core.Collections")]
+[assembly: InternalsVisibleTo("SodaFlow.Core.Collections.Tests")]
 [assembly: InternalsVisibleTo("SodaFlow.Collections")]
 [assembly: InternalsVisibleTo("SodaFlow.FSharp.Collections")]

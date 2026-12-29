@@ -72,6 +72,7 @@
         <Compile Include="MergedItemStreams.cs"/>
         <Compile Include="MergeTwo.cs"/>
         <Compile Include="MergeTwoMaybes.cs"/>
+        <Compile Include="MultipleSelection.cs"/>
         <Compile Include="MutableListener.cs"/>
         <Compile Include="Node.cs"/>
         <Compile Include="OnceGate.cs"/>
@@ -81,6 +82,8 @@
         <Compile Include="PublishedWrappers.cs"/>
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>
+        <Compile Include="SelectedValues.cs"/>
+        <Compile Include="SelectionEdit.cs"/>
         <Compile Include="SnapshotLatestOutput.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamAction.cs"/>

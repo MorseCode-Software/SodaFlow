@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace SodaFlow.Collections;
 
@@ -1083,6 +1084,310 @@ internal static class CollectionViewUtility
                     upstreamKeys: change?.Keys ?? upstreamKeysBefore,
                     snapshot: snapshot,
                     members: hasChange ? grouped.Members : membersBefore),
+                reordersOnly: false);
+
+        MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> CreateReset(
+            OrderedKeys<TKey, TIdentity, TState> keys,
+            bool reordersOnly) =>
+            MaybeInternal.Some(
+                new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: snapshotBefore.ScopedTo(state),
+                    after: snapshot.ScopedTo(keys),
+                    keys: keys,
+                    operations: [],
+                    isReset: true,
+                    movesKeys: true,
+                    changesMembership: !reordersOnly,
+                    reordersOnly: reordersOnly,
+                    edit: change?.Edit));
+    }
+
+    #endregion
+
+    #region Selection
+
+    /// <summary>A selection of several keys of a collection.</summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="collection">The collection or view to select in.</param>
+    /// <param name="initialSelection">The first selection.</param>
+    /// <param name="selectionsStreams">The requests of the graph.</param>
+    internal static MultipleSelection<TKey> CreateMultipleSelectionImpl<TKey, TIdentity, TState>(
+        ReactiveCollection<TKey, TIdentity, TState> collection,
+        IEnumerable<TKey> initialSelection,
+        IEnumerable<Stream<SelectionEdit<TKey>>> selectionsStreams)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        TransactionInternal.Apply(
+            code: static (transaction, _, state) =>
+                state.Collection is RootCollection<TKey, TIdentity, TState> root
+                    ? CollectionSelection<TKey>.Create(
+                        transaction: transaction,
+                        source: new RootSelectionSource<TKey, TIdentity, TState>(root),
+                        keyEqualityComparer: root.KeyEqualityComparer,
+                        initialSelection: state.InitialSelection,
+                        selectionsStreams: state.SelectionsStreams)
+                    : CollectionSelection<TKey>.Create(
+                        transaction: transaction,
+                        source: new ViewSelectionSource<TKey, TIdentity, TState>(state.Collection),
+                        keyEqualityComparer: state.Collection.Root.KeyEqualityComparer,
+                        initialSelection: state.InitialSelection,
+                        selectionsStreams: state.SelectionsStreams),
+            state: (
+                Collection: collection,
+                // A copy, as each request keeps one. The first read of the selection comes after the call.
+                InitialSelection: initialSelection.ToArray(),
+                SelectionsStreams: selectionsStreams));
+
+    /// <summary>The selected items of a collection, as a view in the order of the collection.</summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="upstream">
+    ///     The collection of the items. It can be a different one from the collection of
+    ///     the selection.
+    /// </param>
+    /// <param name="selection">The selected keys.</param>
+    /// <exception cref="ArgumentException">
+    ///     The collection and the selection compare keys with different comparers.
+    /// </exception>
+    internal static ReactiveCollection<TKey, TIdentity, TState> SelectedImpl<TKey, TIdentity, TState>(
+        ReactiveCollection<TKey, TIdentity, TState> upstream,
+        MultipleSelection<TKey> selection)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        if (!upstream.Root.KeyEqualityComparer.Equals(selection.EqualityComparer))
+        {
+            throw new ArgumentException(
+                message: "The collection and the selection compare their keys with different equality comparers. Thus, they do "
+                + "not agree on which keys are one key. Give the two the same comparer.",
+                paramName: nameof(selection));
+        }
+
+        return TransactionInternal.Apply(
+            code: static (transaction, _, state) =>
+                CreateSelectedView(transaction: transaction, upstream: state.Upstream, selection: state.Selection),
+            state: (Upstream: upstream, Selection: selection));
+    }
+
+    private static ReactiveCollection<TKey, TIdentity, TState> CreateSelectedView<TKey, TIdentity, TState>(
+        TransactionInternal transaction,
+        ReactiveCollection<TKey, TIdentity, TState> upstream,
+        MultipleSelection<TKey> selection)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
+            LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
+                transaction: transaction,
+                state: (Upstream: upstream, Selection: selection),
+                f: static (stateLoopCell, state) =>
+                {
+                    (ReactiveCollection<TKey, TIdentity, TState> upstream, MultipleSelection<TKey> selection) = state;
+                    Func<TIdentity, TKey> keySelector = upstream.Root.KeySelector;
+
+                    // The store and not the snapshot of the stage above, as in BuildStage.
+                    Cell<CollectionSnapshot<TKey, TIdentity, TState>> storeSnapshotCell = upstream.Root.SnapshotCell;
+
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
+                        upstream.KeyChangesStream
+                            .MergeMaybesImpl(
+                                secondStream: selection.ChangesStream,
+                                f: static (change, selectionChange) => (Change: change, SelectionChange: selectionChange))
+                            .SnapshotImpl(
+                                firstBehavior: stateLoopCell,
+                                secondBehavior: upstream.CurrentKeysCell,
+                                thirdBehavior: storeSnapshotCell,
+                                fourthBehavior: selection.SelectedCell,
+                                f: (input, state, upstreamKeysBefore, snapshotBefore, selectedBefore) =>
+                                    ProcessSelected(
+                                        keySelector: keySelector,
+                                        change: input.Change.TryGetValue(
+                                            out CollectionViewChange<TKey, TIdentity, TState> change)
+                                            ? change
+                                            : null,
+                                        selectionChange: input.SelectionChange.TryGetValue(
+                                            out SelectionChange<TKey> selectionChange)
+                                            ? selectionChange
+                                            : null,
+                                        state: state,
+                                        upstreamKeysBefore: upstreamKeysBefore,
+                                        snapshotBefore: snapshotBefore,
+                                        selectedBefore: selectedBefore))
+                            .FilterSomeInternal();
+
+                    Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
+                        resultsStream
+                            .MapImpl(static result => result.Keys)
+                            .HoldLazyImpl(
+                                LazySampleInternal.LiftImpl(
+                                    sample1: selection.SelectedCell.SampleLazyImpl(),
+                                    sample2: upstream.CurrentKeysCell.SampleLazyImpl(),
+                                    sample3: storeSnapshotCell.SampleLazyImpl(),
+                                    f: static (selected, upstreamKeys, snapshot) =>
+                                        RebuildSelected(
+                                            selected: selected,
+                                            upstreamKeys: upstreamKeys,
+                                            snapshot: snapshot)));
+
+                    return (Cell: keysCell, Captures: resultsStream);
+                });
+
+        return new ViewStage<TKey, TIdentity, TState>(
+            source: upstream,
+            keysCell: PublishedKeys(resultsStream: resultsStream, stateKeysBehavior: keysCell),
+            currentKeysCell: keysCell,
+            snapshotCell: () =>
+                TransactionInternal.Apply(
+                    code: static (_, _, state) =>
+                        state.Upstream.SnapshotCell.LiftImpl(
+                            secondCell: state.KeysCell,
+                            f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
+                    state: (Upstream: upstream, KeysCell: keysCell)),
+            keyChangesStream: ToChangesStream(resultsStream));
+    }
+
+    /// <summary>
+    ///     The selected keys that the upstream has. The cost is in proportion to the
+    ///     selected keys, and not to the upstream.
+    /// </summary>
+    private static OrderedKeys<TKey, TIdentity, TState> RebuildSelected<TKey, TIdentity, TState>(
+        IEnumerable<TKey> selected,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        List<TKey> keys = [];
+
+        foreach (TKey selectedKey in selected)
+        {
+            if (upstreamKeys.TryGetKey(named: selectedKey, key: out TKey key))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return FileAll(order: upstreamKeys.Order, keys: keys, snapshot: snapshot);
+    }
+
+    /// <summary>
+    ///     The change of the view of the selected items. The view is a filter with the
+    ///     predicate "is selected".
+    /// </summary>
+    /// <remarks>
+    ///     A filter tests an item again at an update of it. Thus, a key that enters or
+    ///     leaves the selection goes to the filter as an update.
+    /// </remarks>
+    private static MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> ProcessSelected<TKey, TIdentity, TState>(
+        Func<TIdentity, TKey> keySelector,
+        CollectionViewChange<TKey, TIdentity, TState>? change,
+        SelectionChange<TKey>? selectionChange,
+        OrderedKeys<TKey, TIdentity, TState> state,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeysBefore,
+        CollectionSnapshot<TKey, TIdentity, TState> snapshotBefore,
+        SelectedValues<TKey> selectedBefore)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        SelectedValues<TKey> selected = selectionChange?.After ?? selectedBefore;
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys = change?.Keys ?? upstreamKeysBefore;
+        CollectionSnapshot<TKey, TIdentity, TState> snapshot = change?.After ?? snapshotBefore.ScopedTo(upstreamKeysBefore);
+
+        if (selectionChange is null && change is { IsReset: true, ReordersOnly: true })
+        {
+            return CreateReset(keys: ReorderFilter(state: state, change: change), reordersOnly: true);
+        }
+
+        // The filter can refuse a change with too many operations. Such a change of the selection does not go there.
+        if (change is { IsReset: true }
+            || selectionChange?.ChangedValues.Count > GetMaxNumberOfOperations(state.Count))
+        {
+            return Rebuild();
+        }
+
+        List<ViewOperation<TKey>> operations = SelectedOperations();
+
+        if (operations.Count == 0)
+        {
+            return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None;
+        }
+
+        MaybeInternal<StageOutcome<TKey, TIdentity, TState>> outcome =
+            ProcessFilter(
+                predicate: (identity, _) => selected.Contains(keySelector(identity)),
+                state: state,
+                change: new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: change?.Before ?? snapshot,
+                    after: snapshot,
+                    keys: upstreamKeys,
+                    operations: operations,
+                    isReset: false,
+                    movesKeys: change?.MovesKeys ?? false,
+                    changesMembership: change?.ChangesMembership ?? false,
+                    reordersOnly: false,
+                    edit: change?.Edit));
+
+        return outcome.TryGetValue(out StageOutcome<TKey, TIdentity, TState> stageOutcome)
+            ? MaybeInternal.Some(
+                new CollectionViewChange<TKey, TIdentity, TState>(
+                    before: snapshotBefore.ScopedTo(state),
+                    after: snapshot.ScopedTo(stageOutcome.Keys),
+                    keys: stageOutcome.Keys,
+                    operations: stageOutcome.Operations,
+                    isReset: false,
+                    movesKeys: stageOutcome.MovesKeys,
+                    changesMembership: stageOutcome.ChangesMembership,
+                    reordersOnly: false,
+                    edit: change?.Edit))
+            : Rebuild();
+
+        // The operations of the upstream that name a selected item, or an item that this view has. Then, an update for each
+        // key of the selection change that none of them names.
+        List<ViewOperation<TKey>> SelectedOperations()
+        {
+            List<ViewOperation<TKey>> found = [];
+
+            if (change is not null)
+            {
+                // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates an iterator and a closure at each change.
+                foreach (ViewOperation<TKey> operation in change.Operations)
+                {
+                    if (selected.Contains(operation.Key) || state.Contains(operation.Key))
+                    {
+                        found.Add(operation);
+                    }
+                }
+            }
+
+            if (selectionChange is null)
+            {
+                return found;
+            }
+
+            HashSet<TKey> named =
+                new(collection: found.Select(static operation => operation.Key), comparer: snapshot.IdentitiesImpl.KeyComparer);
+
+            // ReSharper disable once LoopCanBeConvertedToQuery - The same cause.
+            foreach (TKey key in selectionChange.ChangedValues)
+            {
+                int index = named.Contains(key) ? -1 : upstreamKeys.IndexOfInternal(key);
+
+                if (index >= 0)
+                {
+                    found.Add(new ViewUpdate<TKey>(key: upstreamKeys[index], index: index));
+                }
+            }
+
+            return found;
+        }
+
+        MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> Rebuild() =>
+            CreateReset(
+                keys: RebuildSelected(selected: selected, upstreamKeys: upstreamKeys, snapshot: snapshot),
                 reordersOnly: false);
 
         MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> CreateReset(

@@ -146,6 +146,15 @@ internal sealed class DerivedCollectionModel : IDisposable
         return ItemsOf(snapshot: snapshot, keys: this.root.KeysCell.Sample().Where(snapshot.ContainsKey));
     }
 
+    /// <summary>Runs a check of a test after each transaction, for a test with a state of its own.</summary>
+    /// <param name="verify">Runs after each transaction, also after one that failed.</param>
+    /// <param name="recover">Runs before <paramref name="verify" /> after a transaction that failed.</param>
+    internal void Check(Action verify, Action recover)
+    {
+        this.verifications.Add(verify);
+        this.recoveries.Add(recover);
+    }
+
     /// <summary>Compares a collection with the items that a function gives, after each transaction.</summary>
     internal void Watch<TKey, TIdentity, TState>(
         string name,
@@ -320,7 +329,7 @@ internal sealed class DerivedCollectionModel : IDisposable
                 : throw new InvalidOperationException($"The snapshot does not have the key {key}."))
     ];
 
-    private static void Require<T>(string name, string what, T expected, T actual)
+    internal static void Require<T>(string name, string what, T expected, T actual)
     {
         if (!EqualityComparer<T>.Default.Equals(x: expected, y: actual))
         {

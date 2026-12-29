@@ -74,6 +74,23 @@ public sealed class NullArgumentTests
                 ]);
         }
 
+        if (definition == typeof(MultipleSelection<>))
+        {
+            // A selection in an empty collection of the keys, with no requests.
+            return typeof(CollectionSelectionExtensionMethods).GetMethod("CreateMultipleSelection")
+                ?.MakeGenericMethod(arguments[0], typeof(object), typeof(object))
+                .Invoke(
+                    obj: null,
+                    parameters:
+                    [
+                        Value(typeof(ReactiveCollection<,,>).MakeGenericType(arguments[0], typeof(object), typeof(object))),
+                        Array.CreateInstance(elementType: arguments[0], length: 0),
+                        Array.CreateInstance(
+                            elementType: typeof(Stream<>).MakeGenericType(typeof(SelectionEdit<>).MakeGenericType(arguments)),
+                            length: 0)
+                    ]);
+        }
+
         if (definition == typeof(CollectionGroups<,,,>))
         {
             // The groups of an empty collection. The function of the groups never runs.
