@@ -89,6 +89,44 @@ public sealed class KeyedRouterTests
         await Assert.That(heldCell.Sample()).IsEqualTo(1);
     }
 
+    /// <summary>
+    ///     A change that fails in the walk of the router, after the walk found the
+    ///     key of a dead cell, does not remove a later cell of that key. Before, the
+    ///     router kept the key in its list of empty keys, and the next change removed
+    ///     the new cell from the router.
+    /// </summary>
+    [Test]
+    public async Task ACellAfterAFailedChangeOfItsDeadKeyGetsTheNextChanges()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(editsStream: editsStreamSink, count: 10);
+
+        // The projection of this cell fails for a score of 99, after the walk visits key 5.
+        CellProjection<ItemState, int> failing =
+            new(
+                onPresent: static state => state.Score == 99
+                    ? throw new InvalidOperationException("The test fails the change.")
+                    : state.Score,
+                onAbsent: static () => -1);
+
+        Cell<int> failingCell = collection.StateCellImpl(key: 1, projection: failing);
+        MakeCells(collection: collection, from: 5, count: 1);
+        Collect();
+
+        await Assert.That(() => editsStreamSink.Send(TestUtil.Score(key: 5, score: 55).CombineWith(TestUtil.Score(key: 1, score: 99))))
+            .Throws<Exception>();
+
+        Cell<int> laterCell = collection.StateCellImpl(key: 5, projection: Score);
+        editsStreamSink.Send(TestUtil.Score(key: 2, score: 22));
+        editsStreamSink.Send(TestUtil.Score(key: 5, score: 56));
+
+        await Assert.That(laterCell.Sample()).IsEqualTo(56);
+        await Assert.That(failingCell.Sample()).IsEqualTo(1);
+    }
+
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,
         int count) =>
