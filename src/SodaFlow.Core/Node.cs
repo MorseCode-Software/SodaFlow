@@ -525,6 +525,10 @@ internal class Node<T> : Node
             if (e is not DependencyCycleException
                 || !LinkAfterTheCycleBreaks(transaction: transaction, source: this, node: t.Node))
             {
+                // A first link did not link the inputs again, thus its removal must not ask for an
+                // unlink. A later link leaves other targets, thus RemoveListener does not call
+                // LastListenerRemoved either. That call queues an unlink only inside an unlink of
+                // this transaction. Thus, no test tells the two branches apart.
                 if (first)
                 {
                     this.RemoveListenerCore(t);

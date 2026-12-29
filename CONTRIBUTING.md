@@ -340,9 +340,12 @@ its position. The figures are in the [benchmarks
 README](src/CSharp/SodaFlow.Benchmarks/README.md#orelsestreams-and-mergestreams).
 
 Switches can change places in one transaction: one switch can start to follow a second switch while the second stops
-following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. When switches
-that change places in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every
-switch keeps what it held before the transaction.
+following the first. This works for `SwitchC`, `SwitchB`, `SwitchS`, `OrElseStreams`, and `MergeStreams`. Between a
+cell switch and a stream switch, the direction matters: a stream switch that leaves a cell switch, in the transaction
+where the cell switch starts to follow it, still throws `DependencyCycleException`, as the cycle example of the
+[Switch](docs/docs/switch.md) page shows, while the reverse direction commits. When switches that change places
+in one transaction make a real cycle, the transaction throws `DependencyCycleException`, and every switch keeps what it
+held before the transaction.
 
 Inside, the two kinds of switch link at different times. A new link of `SwitchS`, `OrElseStreams`, or `MergeStreams` is
 a link action that runs in the last phase. A link that meets a previous link of another of these switches, which did not
@@ -920,9 +923,9 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback empties `Items` in the transaction just after, because SodaFlow does
-not let a callback send into the transaction it runs in. That transaction runs before the lock is let go, so no other
-thread sees the released rows.
+A dispose of a `MappedItems` from inside a callback, such as a listener or the function of a `Lift`, empties `Items` in
+the transaction just after. SodaFlow does not let a callback send into the transaction it runs in. That transaction
+runs before the lock is let go, so no other thread sees the released rows.
 
 A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
 the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that

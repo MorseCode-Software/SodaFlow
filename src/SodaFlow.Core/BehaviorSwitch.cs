@@ -320,8 +320,10 @@ internal static partial class BehaviorExtensionMethodsInternal
         }
 
         // The switch has no selection until its entry runs. After a break, the release stops the
-        // selection that the cycle goes through. After a link again, the release stops the selection
-        // that the switch kept from before its unlink, because the entry selects again.
+        // selection that the cycle goes through. After a link again, the unlink already removed the
+        // link of the selection that the switch kept, and the entry replaces that selection. There,
+        // the release only empties the listener, which ILastAction.Discard reads after a failure. No
+        // test tells that path apart from the same path with no release.
         private void WaitForTheOuter(TransactionInternal transaction)
         {
             this.breakTransaction = transaction.Id;
