@@ -1185,6 +1185,49 @@ let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollec
     MapStatesUtility.MapStatesImpl(collection, Func<_, _, _> f)
 
 /// <summary>
+///     The items of two collections. For a key that the two have, a function gives the item from the
+///     two items.
+/// </summary>
+/// <remarks>
+///     <para>
+///         For a key that only one collection has, the result has the item of that one, and
+///         <c>coalesce</c> does not run. For a key that the two have, it runs again when an edit of
+///         either one names that key. A throw from it fails the transaction of the edit. An identity
+///         with a different key throws <c>InvalidOperationException</c> in the same way.
+///     </para>
+///     <para>
+///         Where <c>coalesce</c> gives the identity of one of the two items, an edit of a state changes
+///         only the state in the result. Where it makes a new identity, each run replaces the item in
+///         the result, and a cell of the identity sends a value.
+///     </para>
+///     <para>
+///         The result lists the first items of <c>collection</c> and then those of <c>other</c>, each in
+///         the sequence of their arrival. A key that comes later goes to the end, and a key keeps its
+///         position while one of the collections has it. Put a sort after this operator for a different
+///         order.
+///     </para>
+///     <para>
+///         The two collections must compare their keys with the same equality comparer. With two
+///         different ones, the call throws <c>ArgumentException</c>.
+///     </para>
+/// </remarks>
+/// <param name="coalesce">
+///     Gives the item for a key that the two collections have, from the item of <c>collection</c> and
+///     the item of <c>other</c>. It can give one of the two or a new item, or throw to refuse such a
+///     key. The identity that it gives must have the same key.
+/// </param>
+/// <param name="other">The second collection or view.</param>
+/// <param name="collection">The first collection or view.</param>
+/// <returns>A collection with one item for each key that one or the two collections have.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let union
+    (coalesce: Item<'TIdentity, 'TState> -> Item<'TIdentity, 'TState> -> Item<'TIdentity, 'TState>)
+    (other: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    UnionOperator<'TKey, 'TIdentity, 'TState>.UnionImpl(collection, other, Func<_, _, _> coalesce)
+
+/// <summary>
 ///     The items of a collection, each with a state that also reads the item of a second collection
 ///     that it names.
 /// </summary>

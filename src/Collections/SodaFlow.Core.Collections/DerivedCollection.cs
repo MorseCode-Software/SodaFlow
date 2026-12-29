@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace SodaFlow.Collections;
 
@@ -26,6 +25,7 @@ internal static class DerivedCollection
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
     /// <param name="initial">The first content.</param>
     /// <param name="itemChangesStream">
@@ -33,6 +33,7 @@ internal static class DerivedCollection
     /// </param>
     /// <param name="snapshotCell">The content, which is the <c>After</c> of the last change.</param>
     internal static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState>(
+        Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         LazySample<CollectionSnapshot<TKey, TIdentity, TState>> initial,
         Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream,
@@ -50,6 +51,7 @@ internal static class DerivedCollection
                 .HoldLazyImpl(initial.MapImpl(static snapshot => snapshot.Identities));
 
         return new RootCollection<TKey, TIdentity, TState>(
+            keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             itemChangesStream: itemChangesStream,
             snapshotCell: snapshotCell,
@@ -64,10 +66,12 @@ internal static class DerivedCollection
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
     /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
     /// <typeparam name="TKept">The type of the value that the operator keeps.</typeparam>
+    /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
     /// <param name="keyEqualityComparer">The equality comparer for keys.</param>
     /// <param name="initial">The first content.</param>
     /// <param name="stepsStream">The changes, each with the content after it.</param>
     internal static ReactiveCollection<TKey, TIdentity, TState> CreateRoot<TKey, TIdentity, TState, TKept>(
+        Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         LazySample<DerivedContent<TKey, TIdentity, TState, TKept>> initial,
         Stream<DerivedStep<TKey, TIdentity, TState, TKept>> stepsStream)
@@ -80,6 +84,7 @@ internal static class DerivedCollection
             initial.MapImpl(static content => content.Snapshot);
 
         return CreateRoot(
+            keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             initial: initialSnapshot,
             itemChangesStream: itemChangesStream,
@@ -351,17 +356,20 @@ internal static class DerivedCollection
             nextArrival: 0);
 
     /// <summary>
-    ///     The next content of a collection whose keys no source has. Each added key
-    ///     is a new arrival, in the sequence of <paramref name="added" />.
+    ///     The next content of a collection that gives its keys their arrival numbers.
     /// </summary>
     /// <param name="before">The content before the change.</param>
     /// <param name="newStates">The states to write.</param>
-    /// <param name="added">The items that enter.</param>
+    /// <param name="added">The items that enter, and the new items of keys that stay.</param>
+    /// <param name="entered">
+    ///     The keys that enter. Each one is a new arrival, in this sequence.
+    /// </param>
     /// <param name="removed">The keys that leave.</param>
     internal static CollectionSnapshot<TKey, TIdentity, TState> Next<TKey, TIdentity, TState>(
         CollectionSnapshot<TKey, TIdentity, TState> before,
         Dictionary<TKey, TState> newStates,
         IReadOnlyCollection<KeyValuePair<TKey, TIdentity>> added,
+        IEnumerable<TKey> entered,
         HashSet<TKey> removed)
         where TKey : notnull
         where TIdentity : notnull
@@ -372,7 +380,7 @@ internal static class DerivedCollection
         if (added.Count > 0 || removed.Count > 0)
         {
             identities = before.WithIdentities(added: added, removed: removed);
-            (arrivals, nextArrival) = before.WithArrivals(added: added.Select(static item => item.Key), removed: removed);
+            (arrivals, nextArrival) = before.WithArrivals(added: entered, removed: removed);
         }
 
         return new CollectionSnapshot<TKey, TIdentity, TState>(

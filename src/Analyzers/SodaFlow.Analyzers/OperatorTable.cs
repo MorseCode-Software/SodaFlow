@@ -279,6 +279,7 @@ internal static class OperatorTable
             "FoldByIdentity",
             "LeftJoin",
             "MapStates",
+            "Union",
             "UnorderedFold",
             "UnorderedFoldByIdentity",
             "CreateBindableAction",
@@ -621,6 +622,7 @@ internal static class OperatorTable
             "ThenByIdentityDescending",
             "UnorderedFold",
             "UnorderedFoldByIdentity",
+            "Union",
             "Update");
 
     /// <summary>
@@ -647,6 +649,7 @@ internal static class OperatorTable
             .Add(key: "MapStates", value: ImmutableHashSet.Create("f"))
             .Add(key: "GroupBy", value: ImmutableHashSet.Create("groupSelector", "groupEqualityComparer"))
             .Add(key: "LeftJoin", value: ImmutableHashSet.Create("otherKeySelector", "f"))
+            .Add(key: "Union", value: ImmutableHashSet.Create("coalesce"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
@@ -853,7 +856,7 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" or "LeftJoin" or "MapStates" or "UnorderedFold" or "UnorderedFoldByIdentity" =>
+            "Fold" or "FoldByIdentity" or "LeftJoin" or "MapStates" or "UnorderedFold" or "UnorderedFoldByIdentity" or "Union" =>
                 OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,

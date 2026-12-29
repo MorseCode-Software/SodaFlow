@@ -81,6 +81,8 @@ internal sealed class GroupFold<TGroup, TKey, TIdentity, TState, TAccumulate>(
                 });
 
         return DerivedCollection.CreateRoot(
+            // A group is its own identity.
+            keySelector: static group => group,
             keyEqualityComparer: this.groupSelector.EqualityComparer,
             initial: initial,
             stepsStream: stepsStream);
@@ -111,11 +113,14 @@ internal sealed class GroupFold<TGroup, TKey, TIdentity, TState, TAccumulate>(
         }
 
         // The store gives its items in no sequence. The groups come in the sequence of their first members.
+        List<TGroup> groups = [.. members.OrderBy(static pair => pair.Value.FirstArrival).Select(static pair => pair.Key)];
+
         return new DerivedContent<TGroup, TGroup, TAccumulate, ImmutableDictionary<TGroup, int>>(
             snapshot: DerivedCollection.Next(
                 before: DerivedCollection.EmptySnapshot<TGroup, TGroup, TAccumulate>(equalityComparer),
                 newStates: totals,
-                added: [.. members.OrderBy(static pair => pair.Value.FirstArrival).Select(static pair => ItemOf(pair.Key))],
+                added: [.. groups.Select(ItemOf)],
+                entered: groups,
                 removed: []),
             kept: ImmutableDictionary.CreateRange(
                 keyComparer: equalityComparer,
@@ -221,6 +226,7 @@ internal sealed class GroupFold<TGroup, TKey, TIdentity, TState, TAccumulate>(
                             before: snapshot,
                             newStates: this.newStates,
                             added: [.. added.Select(ItemOf)],
+                            entered: added,
                             removed: removed),
                         newStates: this.newStates,
                         added: added,

@@ -208,4 +208,68 @@ public static class DerivedCollectionExtensionMethods
 
         return MapStatesUtility.MapStatesImpl(collection: collection, f: f);
     }
+
+    /// <summary>
+    ///     The items of two collections. For a key that the two have, a function gives
+    ///     the item from the two items.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="collection">The first collection or view.</param>
+    /// <param name="other">
+    ///     The second collection or view. It must compare its keys with the same
+    ///     equality comparer as <paramref name="collection" />.
+    /// </param>
+    /// <param name="coalesce">
+    ///     Gives the item for a key that the two collections have, from the item of
+    ///     <paramref name="collection" /> and the item of <paramref name="other" />. It
+    ///     can give one of the two or a new item, or throw to refuse such a key. The
+    ///     identity that it gives must have the same key.
+    /// </param>
+    /// <returns>
+    ///     A collection with one item for each key that one or the two collections
+    ///     have.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" />, <paramref name="other" />, or
+    ///     <paramref name="coalesce" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The two collections compare their keys with different equality comparers.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         For a key that only one collection has, the result has the item of that
+    ///         one, and <paramref name="coalesce" /> does not run. For a key that the two
+    ///         have, it runs again when an edit of either one names that key. A throw from
+    ///         it fails the transaction of the edit. An identity with a different key
+    ///         throws <see cref="InvalidOperationException" /> in the same way.
+    ///     </para>
+    ///     <para>
+    ///         Where <paramref name="coalesce" /> gives the identity of one of the two items,
+    ///         an edit of a state changes only the state in the result. Where it makes a new
+    ///         identity, each run replaces the item in the result, and a cell of the identity
+    ///         sends a value.
+    ///     </para>
+    ///     <para>
+    ///         The result lists the first items of <paramref name="collection" /> and then
+    ///         those of <paramref name="other" />, each in the sequence of their arrival. A
+    ///         key that comes later goes to the end, and a key keeps its position while one of
+    ///         the collections has it. Put a sort after this operator for a different order.
+    ///     </para>
+    /// </remarks>
+    public static ReactiveCollection<TKey, TIdentity, TState> Union<TKey, TIdentity, TState>(
+        this ReactiveCollection<TKey, TIdentity, TState> collection,
+        ReactiveCollection<TKey, TIdentity, TState> other,
+        Func<Item<TIdentity, TState>, Item<TIdentity, TState>, Item<TIdentity, TState>> coalesce)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: other, paramName: nameof(other));
+        ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));
+
+        return UnionOperator<TKey, TIdentity, TState>.UnionImpl(collection: collection, other: other, coalesce: coalesce);
+    }
 }

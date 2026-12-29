@@ -466,6 +466,41 @@ To keep only the items that found something, filter the result on its state. To 
 the fold of [`GroupBy`](#a-total-for-each-group). In F#, the functions are `leftJoin` and `leftJoinOption`, with
 `option`.
 
+## Two collections in one
+
+`Union` gives the items of two collections with the same types. A key can be in both, so it takes a function that gets
+the two items and gives the one to show:
+
+```csharp
+// The open account wins.
+ReactiveCollection<Guid, AccountId, AccountState> all = open.Union(archived, static (first, _) => first);
+```
+
+The function can give the first item, the second one, or a new item that combines them. It can also throw where no key
+may be in both, and then the transaction that caused it fails:
+
+```csharp
+// The sum of both balances.
+open.Union(archived, static (first, second) => new Item<AccountId, AccountState>(
+    first.Identity, first.State with { Balance = first.State.Balance + second.State.Balance }));
+
+// No key may be in both.
+open.Union(archived, static (first, _) => throw new InvalidOperationException($"{first.Identity} is open and archived."));
+```
+
+- For a key that only one collection has, the result has its item, and the function does not run. For a key in both, it
+  runs again when an edit of either one names that key.
+- The identity that it gives must have the same key. With another key, an `InvalidOperationException` fails the
+  transaction, as a throw from the function does. Give the identity of one of the two items where you can. A new
+  identity at each run replaces the item each time, so an `IdentityCell` sends a value at each edit of its state.
+- The result lists the items of the first collection and then the others, in the order in which they arrived. A key that
+  comes later goes to the end. A key keeps its place while one of the collections has it.
+- Both collections must compare their keys with the same equality comparer. Otherwise, the call throws an
+  `ArgumentException`.
+
+To put together two collections with different states, give them one type of state with `MapStates` first. In F#, it is
+`union`, with the function first.
+
 ## Totals and other aggregates
 
 `UnorderedFold` keeps a total of a collection current:

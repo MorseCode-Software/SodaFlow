@@ -47,11 +47,13 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
     // DerivedCollection makes a root also, from changes that no edit gives.
     internal RootCollection(
+        Func<TIdentity, TKey> keySelector,
         IEqualityComparer<TKey> keyEqualityComparer,
         Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream,
         Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell,
         Cell<IReadOnlyDictionary<TKey, TIdentity>> shapeCell)
     {
+        this.KeySelector = keySelector;
         this.KeyEqualityComparer = keyEqualityComparer;
         this.ItemChangesStream = itemChangesStream;
         this.SnapshotCell = snapshotCell;
@@ -69,6 +71,12 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             state: this);
 
     internal IEqualityComparer<TKey> KeyEqualityComparer { get; }
+
+    /// <summary>
+    ///     Makes the key of an item. An operator that gets an identity from a function
+    ///     of the user checks its key with this.
+    /// </summary>
+    internal Func<TIdentity, TKey> KeySelector { get; }
 
     internal override int RoutedKeyCount => this.router?.KeyCount ?? 0;
 
@@ -245,6 +253,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                 .HoldLazyImpl(initial.MapImpl(static initial => initial.Identities));
 
         return new RootCollection<TKey, TIdentity, TState>(
+            keySelector: keySelector,
             keyEqualityComparer: keyEqualityComparer,
             itemChangesStream: itemChangesStream,
             snapshotCell: snapshotCell,
