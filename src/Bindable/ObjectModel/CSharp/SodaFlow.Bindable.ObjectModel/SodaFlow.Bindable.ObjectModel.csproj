@@ -32,9 +32,12 @@
     <ItemGroup>
         <Compile Include="BindableAction.cs"/>
         <Compile Include="BindableFactory.cs"/>
+        <Compile Include="BindableSelection.cs"/>
         <Compile Include="IBindableAction.cs"/>
         <Compile Include="IBindableFactory.cs"/>
+        <Compile Include="IBindableSelection.cs"/>
         <Compile Include="ListenOnExtensionMethods.cs"/>
+        <Compile Include="SelectionFallback.cs"/>
     </ItemGroup>
 
     <ItemGroup>

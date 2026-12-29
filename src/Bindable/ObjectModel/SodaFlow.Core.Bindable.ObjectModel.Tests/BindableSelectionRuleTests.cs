@@ -18,7 +18,7 @@ namespace SodaFlow.Bindable.ObjectModel.Tests;
 public sealed class BindableSelectionRuleTests
 {
 #pragma warning disable CA1859 // The tests give the list as the type of the cell, and not as an array.
-    private static IReadOnlyList<string?> List(params string?[] items) => items;
+    private static IReadOnlyList<string> List(params string[] items) => items;
 #pragma warning restore CA1859 // The tests give the list as the type of the cell, and not as an array.
 
     // A new list that does not hold the item of the box, with a new selection in the same
@@ -29,11 +29,11 @@ public sealed class BindableSelectionRuleTests
     [Arguments(false)]
     public async Task ANewListAndANewSelectionInOneTransactionEndAtTheNewSelection(bool listFirst)
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         SelectorBox box = new(pair);
 
@@ -60,10 +60,10 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task TwoSeparateValuesLoseTheNewSelection()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IOneWayBindableValue<IReadOnlyList<string?>> items =
+        using IOneWayBindableValue<IReadOnlyList<string>> items =
             itemsCellSink.ToOneWayImpl(scheduler: BindingScheduler.Immediate);
 
         using ITwoWayBindableValue<string?> selected = selectedCellSink.ToTwoWayImpl(scheduler: BindingScheduler.Immediate);
@@ -82,11 +82,11 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task ANullGoesToTheGraphWhereTheGraphsSelectionIsNotInItsList()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         SelectorBox box = new(pair);
 
@@ -101,12 +101,12 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task ANullGoesToTheGraphWhereTheGraphsSelectionIsWhatThePairShowedBefore()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
         List<string?> sent = [];
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         using IListener listener = selectedCellSink.Updates().Listen(sent.Add);
         ResettingBox box = new(pair);
@@ -125,12 +125,12 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task TheOldItemAgainStaysOutLikeANull()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
         List<string?> sent = [];
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         ResettingBox box = new(pair);
         using IListener listener = selectedCellSink.Updates().Listen(sent.Add);
@@ -150,15 +150,15 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task APickOfADifferentItemInTheRaiseOfItemsGoesToTheGraph()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         // The user picks c while the list raises, as in a dialog that a handler of the list opens.
         // ReSharper disable once AccessToDisposedClosure - The handler runs in the transaction below, before the dispose.
-        pair.Items.PropertyChanged += (_, _) => pair.Selected.Value = "c";
+        pair.Items.PropertyChanged += (_, _) => pair.SelectedOption.Value = "c";
 
         Transaction.RunVoid(() =>
         {
@@ -169,18 +169,47 @@ public sealed class BindableSelectionRuleTests
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("c");
     }
 
+    // Case C10 of the review: in a dialog of a handler of the list, the user picks c, and then b
+    // again. The pick of c went to the graph, thus b is a choice again, and not the old item of an
+    // answer to the new list.
+    [Test]
+    public async Task ASecondPickOfTheUserInTheRaiseOfItemsGoesToTheGraph()
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b", "c"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+
+        // ReSharper disable AccessToDisposedClosure - The handler runs in the transaction below, before the dispose.
+        pair.Items.PropertyChanged += (_, _) =>
+        {
+            pair.SelectedOption.Value = "c";
+            pair.SelectedOption.Value = "b";
+        };
+        // ReSharper restore AccessToDisposedClosure
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(List("a", "b", "c", "d"));
+            selectedCellSink.Send("d");
+        });
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
+    }
+
     [Test]
     public async Task AWriteOfTheGraphsSelectionInTheRaiseOfItemsGoesToTheGraph()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
         List<string?> sent = [];
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         // ReSharper disable once AccessToDisposedClosure - The handler runs in the transaction below, before the dispose.
-        pair.Items.PropertyChanged += (_, _) => pair.Selected.Value = "d";
+        pair.Items.PropertyChanged += (_, _) => pair.SelectedOption.Value = "d";
         using IListener listener = selectedCellSink.Updates().Listen(sent.Add);
 
         Transaction.RunVoid(() =>
@@ -197,21 +226,21 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task ACodeClearInAHandlerOfSelectedGoesToTheGraph()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("a");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         bool cleared = false;
 
         // ReSharper disable AccessToDisposedClosure - The handler runs in the send below, before the dispose.
-        pair.Selected.PropertyChanged += (_, _) =>
+        pair.SelectedOption.PropertyChanged += (_, _) =>
         {
-            if (!cleared && pair.Selected.Value == "b")
+            if (!cleared && pair.SelectedOption.Value == "b")
             {
                 cleared = true;
-                pair.Selected.Value = null;
+                pair.SelectedOption.Value = null;
             }
         };
         // ReSharper restore AccessToDisposedClosure
@@ -221,66 +250,67 @@ public sealed class BindableSelectionRuleTests
         await Assert.That(selectedCellSink.Sample()).IsNull();
     }
 
-    // The selection comes before its list. The box gets the selection only after the list, and
-    // so does not refuse it.
+    // The list and the selection come in one transaction, and the jobs run in each order. In one
+    // order, the refresh of the selection runs first. It waits for the list, thus the box never gets
+    // a selection that its list does not hold.
     [Test]
-    public async Task ASelectionWaitsForTheListThatHoldsIt()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASelectionWaitsForTheListThatHoldsIt(bool reversed)
     {
         SteppingScheduler scheduler = new();
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: scheduler);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
 
         SelectorBox box = new(pair);
+        int raises = 0;
+        pair.SelectedOption.PropertyChanged += (_, _) => raises++;
 
-        selectedCellSink.Send("e");
-        itemsCellSink.Send(List("d", "e"));
+        Transaction.RunVoid(() =>
+        {
+            selectedCellSink.Send("e");
+            itemsCellSink.Send(List("d", "e"));
+        });
 
-        // The refresh of the selection is first. It waits, and the pair shows what it showed.
-        scheduler.RunOne();
+        scheduler.RunAll(reversed);
 
-        await Assert.That(box.Shown).IsEqualTo("b");
-        await Assert.That(pair.Selected.Value).IsEqualTo("b");
-
-        scheduler.RunAll();
-
+        await Assert.That(box.Refusals).IsEqualTo(0);
+        await Assert.That(raises).IsGreaterThanOrEqualTo(1);
         await Assert.That(selectedCellSink.Sample()).IsEqualTo("e");
         await Assert.That(box.Shown).IsEqualTo("e");
     }
 
+    // The graph never holds a selection that its list does not hold. Thus, a selection that comes
+    // before its list, in a transaction of its own, is cleared. The documentation says to send the
+    // two in one transaction, or the list first.
     [Test]
-    public async Task ADelayedSelectionIsRaisedOneTime()
+    public async Task ASelectionThatComesBeforeItsListInATransactionOfItsOwnIsCleared()
     {
-        SteppingScheduler scheduler = new();
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: scheduler);
-
-        SelectorBox box = new(pair);
-        int raises = 0;
-        pair.Selected.PropertyChanged += (_, _) => raises++;
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         selectedCellSink.Send("e");
         itemsCellSink.Send(List("d", "e"));
-        scheduler.RunAll();
 
-        await Assert.That(raises).IsEqualTo(1);
-        await Assert.That(box.Shown).IsEqualTo("e");
+        await Assert.That(selectedCellSink.Sample()).IsNull();
+        await Assert.That(pair.SelectedOption.Value).IsNull();
     }
 
     [Test]
     public async Task ASelectionThatTheListOnTheScreenHoldsIsRaisedAtOnce()
     {
         SteppingScheduler scheduler = new();
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: scheduler);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
 
         SelectorBox box = new(pair);
 
@@ -296,11 +326,11 @@ public sealed class BindableSelectionRuleTests
     public async Task ASelectionWithNoListComingIsRaisedAtOnce()
     {
         SteppingScheduler scheduler = new();
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: scheduler);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
 
         SelectorBox box = new(pair);
 
@@ -314,15 +344,15 @@ public sealed class BindableSelectionRuleTests
     [Test]
     public async Task ADisposeInARaiseOfItemsEndsTheWindowAndRaisesNoDelayedSelection()
     {
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
 
-        IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: BindingScheduler.Immediate);
+        ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: BindingScheduler.Immediate);
 
         SelectorBox box = new(pair);
         int raises = 0;
-        pair.Selected.PropertyChanged += (_, _) => raises++;
+        pair.SelectedOption.PropertyChanged += (_, _) => raises++;
         pair.Items.PropertyChanged += (_, _) => pair.Dispose();
 
         Transaction.RunVoid(() =>
@@ -344,7 +374,7 @@ public sealed class BindableSelectionRuleTests
     {
         const int sends = 3000;
         ConcurrentScheduler scheduler = new();
-        CellSink<IReadOnlyList<string?>> itemsCellSink = Cell.CreateSink(List("0"));
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("0"));
         CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("0");
         int nulls = 0;
 
@@ -356,8 +386,8 @@ public sealed class BindableSelectionRuleTests
             }
         });
 
-        using IBindableSelection<string?> pair =
-            itemsCellSink.ToSelectionImpl(selectedCellSink: selectedCellSink, scheduler: scheduler);
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
 
         SelectorBox box = new(pair);
 
@@ -390,22 +420,105 @@ public sealed class BindableSelectionRuleTests
         await Assert.That(box.Shown).IsEqualTo("3000");
     }
 
+    // A job in a dialog of a handler of the list runs the refresh of the selection, which waits. The
+    // graph then sends the same selection again, thus a refresh waits at the end of the raise, and that
+    // refresh finds no change and raises nothing. The end of the raise still gives the selection.
+    [Test]
+    public async Task TheEndOfTheRaiseGivesTheSelectionWhereTheWaitingRefreshFindsNoChange()
+    {
+        SteppingScheduler scheduler = new();
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("a", "b"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
+
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
+
+        SelectorBox box = new(pair);
+        bool first = true;
+
+        pair.Items.PropertyChanged += (_, _) =>
+        {
+            if (!first)
+            {
+                return;
+            }
+
+            first = false;
+            scheduler.RunAll();
+            selectedCellSink.Send("d");
+        };
+
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send(List("c", "d"));
+            selectedCellSink.Send("d");
+        });
+
+        scheduler.RunAll();
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
+        await Assert.That(box.Shown).IsEqualTo("d");
+    }
+
+    // Another thread sends the list, and then the selection, in two transactions. After each run,
+    // the last raise of the selection gives the selection of the graph, and the box shows it.
+    [Test]
+    public async Task TheLastRaiseOfTheSelectionGivesTheGraphsSelectionWhileAnotherThreadSends()
+    {
+        const int sends = 3000;
+        ConcurrentScheduler scheduler = new();
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink(List("0"));
+        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("0");
+
+        using ISelectionCore<string, string?> pair =
+            itemsCellSink.Pair(sink: selectedCellSink, scheduler: scheduler);
+
+        SelectorBox box = new(pair);
+        string? lastRaised = null;
+        // ReSharper disable once AccessToDisposedClosure - The handler runs below, before the dispose.
+        pair.SelectedOption.PropertyChanged += (_, _) => lastRaised = pair.SelectedOption.Value;
+
+        Thread sender = new(() =>
+        {
+            for (int k = 1; k <= sends; k++)
+            {
+                string item = k.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                itemsCellSink.Send(List(item));
+                selectedCellSink.Send(item);
+            }
+        });
+
+        sender.Start();
+
+        while (sender.IsAlive)
+        {
+            scheduler.RunAll();
+        }
+
+        sender.Join();
+        scheduler.RunAll();
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo("3000");
+        await Assert.That(box.Shown).IsEqualTo("3000");
+        await Assert.That(lastRaised).IsEqualTo("3000");
+    }
+
     /// <summary>
     ///     A normal selector. It writes null when a new list does not hold its item, and when
     ///     it gets a selection that its list does not hold.
     /// </summary>
     private sealed class SelectorBox
     {
-        private readonly IReadableBindableValue<IReadOnlyList<string?>> items;
+        private readonly IReadableBindableValue<IReadOnlyList<string>> items;
         private readonly ITwoWayBindableValue<string?> selected;
-        private IReadOnlyList<string?> list;
+        private IReadOnlyList<string> list;
 
-        internal SelectorBox(IBindableSelection<string?> pair)
-            : this(items: pair.Items, selected: pair.Selected)
+        internal SelectorBox(ISelectionCore<string, string?> pair)
+            : this(items: pair.Items, selected: pair.SelectedOption)
         {
         }
 
-        internal SelectorBox(IReadableBindableValue<IReadOnlyList<string?>> items, ITwoWayBindableValue<string?> selected)
+        internal SelectorBox(IReadableBindableValue<IReadOnlyList<string>> items, ITwoWayBindableValue<string?> selected)
         {
             this.items = items;
             this.selected = selected;
@@ -416,6 +529,9 @@ public sealed class BindableSelectionRuleTests
         }
 
         internal string? Shown { get; private set; }
+
+        /// <summary>The number of selections that the box got and its list did not hold.</summary>
+        internal int Refusals { get; private set; }
 
         private void OnItems()
         {
@@ -441,11 +557,12 @@ public sealed class BindableSelectionRuleTests
                 return;
             }
 
+            this.Refusals++;
             this.Shown = null;
             this.selected.Value = null;
         }
 
-        private static bool Holds(IEnumerable<string?> list, string item) => list.Contains(item);
+        private static bool Holds(IEnumerable<string> list, string item) => list.Contains(item);
     }
 
     /// <summary>
@@ -454,16 +571,16 @@ public sealed class BindableSelectionRuleTests
     /// </summary>
     private sealed class ResettingBox
     {
-        private readonly IBindableSelection<string?> pair;
-        private IReadOnlyList<string?> list;
+        private readonly ISelectionCore<string, string?> pair;
+        private IReadOnlyList<string> list;
 
-        internal ResettingBox(IBindableSelection<string?> pair)
+        internal ResettingBox(ISelectionCore<string, string?> pair)
         {
             this.pair = pair;
             this.list = pair.Items.Value;
-            this.Shown = pair.Selected.Value;
+            this.Shown = pair.SelectedOption.Value;
             pair.Items.PropertyChanged += (_, _) => this.OnItems();
-            pair.Selected.PropertyChanged += (_, _) => this.OnSelected();
+            pair.SelectedOption.PropertyChanged += (_, _) => this.OnSelected();
         }
 
         internal string? Shown { get; private set; }
@@ -473,7 +590,7 @@ public sealed class BindableSelectionRuleTests
             string? old = this.Shown;
             this.list = this.pair.Items.Value;
             this.Shown = null;
-            this.pair.Selected.Value = null;
+            this.pair.SelectedOption.Value = null;
 
             if (old == null || !Contains(list: this.list, item: old))
             {
@@ -481,16 +598,16 @@ public sealed class BindableSelectionRuleTests
             }
 
             this.Shown = old;
-            this.pair.Selected.Value = old;
+            this.pair.SelectedOption.Value = old;
         }
 
         private void OnSelected()
         {
-            string? value = this.pair.Selected.Value;
+            string? value = this.pair.SelectedOption.Value;
             this.Shown = value == null || Contains(list: this.list, item: value) ? value : null;
         }
 
-        private static bool Contains(IEnumerable<string?> list, string item) => list.Contains(item);
+        private static bool Contains(IEnumerable<string> list, string item) => list.Contains(item);
     }
 
     /// <summary>Queues work, and runs one action or all of them on demand.</summary>
@@ -511,6 +628,28 @@ public sealed class BindableSelectionRuleTests
             {
                 this.queue.Dequeue()();
             }
+        }
+
+        /// <summary>Runs each action, in the order of the posts or in the reverse order.</summary>
+        internal void RunAll(bool reversed)
+        {
+            if (!reversed)
+            {
+                this.RunAll();
+
+                return;
+            }
+
+            Action[] actions = [.. this.queue];
+            this.queue.Clear();
+            Array.Reverse(actions);
+
+            foreach (Action action in actions)
+            {
+                action();
+            }
+
+            this.RunAll();
         }
     }
 

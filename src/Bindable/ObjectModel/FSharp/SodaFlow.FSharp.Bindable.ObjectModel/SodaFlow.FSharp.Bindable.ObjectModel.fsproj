@@ -38,6 +38,7 @@
 
     <ItemGroup>
         <Compile Include="Bindable.fs"/>
+        <Compile Include="Selection.fs"/>
         <Compile Include="BindableFactory.fs"/>
     </ItemGroup>
 

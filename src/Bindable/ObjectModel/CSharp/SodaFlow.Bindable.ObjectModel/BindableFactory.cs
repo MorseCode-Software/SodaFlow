@@ -165,11 +165,12 @@ public sealed class BindableFactory : IBindableFactory
 
     /// <summary>
     ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
-    ///     The view writes the selection into the sink.
+    ///     The view writes the selection into the sink, and so does the correction of
+    ///     the pair.
     /// </summary>
     /// <param name="itemsCell">The list, for the items of the control.</param>
     /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
-    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <returns>The pair. Dispose it.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="itemsCell" /> or <paramref name="selectedCellSink" /> is null.
     /// </exception>
@@ -177,29 +178,34 @@ public sealed class BindableFactory : IBindableFactory
     ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
     ///     A new member of an interface breaks each implementation of it.
     /// </remarks>
-    public IBindableSelection<T> CreateSelection<T>(Cell<IReadOnlyList<T>> itemsCell, CellSink<T> selectedCellSink)
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        CellSink<Maybe<T>> selectedCellSink)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
 
-        return itemsCell.ToSelectionImpl(
-            selectedCellSink: selectedCellSink,
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCellSink,
+            write: selectedCellSink.Send,
             scheduler: this.bindingScheduler,
             comparer: null,
-            handleWriteFailure: this.handleWriteFailure);
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: null);
     }
 
     /// <summary>
-    ///     Shows a list cell and a cell sink as a list and its selection, as one pair,
-    ///     and compares the items with <paramref name="comparer" />.
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
+    ///     The view writes the selection into the sink, and so does the correction of
+    ///     the pair.
     /// </summary>
     /// <param name="itemsCell">The list, for the items of the control.</param>
     /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
     /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
-    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <returns>The pair. Dispose it.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="itemsCell" />, <paramref name="selectedCellSink" />, or
-    ///     <paramref name="comparer" /> is null.
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCellSink" />, or <paramref name="comparer" /> is null.
     /// </exception>
     /// <remarks>
     ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
@@ -207,31 +213,39 @@ public sealed class BindableFactory : IBindableFactory
     /// </remarks>
     public IBindableSelection<T> CreateSelection<T>(
         Cell<IReadOnlyList<T>> itemsCell,
-        CellSink<T> selectedCellSink,
+        CellSink<Maybe<T>> selectedCellSink,
         IEqualityComparer<T> comparer)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return itemsCell.ToSelectionImpl(
-            selectedCellSink: selectedCellSink,
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCellSink,
+            write: selectedCellSink.Send,
             scheduler: this.bindingScheduler,
             comparer: comparer,
-            handleWriteFailure: this.handleWriteFailure);
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: null);
     }
 
     /// <summary>
-    ///     Shows a list cell and a selection cell as a list and its selection, as one
-    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />.
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
+    ///     The view writes the selection into the sink, and so does the correction of
+    ///     the pair.
+    ///     The selection is not empty while the list holds an item.
     /// </summary>
     /// <param name="itemsCell">The list, for the items of the control.</param>
-    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
-    /// <param name="editsStreamSink">Gets each selection that the view writes.</param>
-    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
+    /// <param name="chooseSelection">
+    ///     Gives the item to select where the selection is not valid. The pair calls it
+    ///     only for a list that is not empty, in the transaction of the change. It must
+    ///     give an item of the list, or the transaction throws.
+    /// </param>
+    /// <returns>The pair. Dispose it.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, or
-    ///     <paramref name="editsStreamSink" /> is null.
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCellSink" />, or <paramref name="chooseSelection" /> is null.
     /// </exception>
     /// <remarks>
     ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
@@ -239,33 +253,113 @@ public sealed class BindableFactory : IBindableFactory
     /// </remarks>
     public IBindableSelection<T> CreateSelection<T>(
         Cell<IReadOnlyList<T>> itemsCell,
-        Cell<T> selectedCell,
-        StreamSink<T> editsStreamSink)
+        CellSink<Maybe<T>> selectedCellSink,
+        Func<SelectionFallback<T>, T> chooseSelection)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
+        ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
+
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCellSink,
+            write: selectedCellSink.Send,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: chooseSelection);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
+    ///     The view writes the selection into the sink, and so does the correction of
+    ///     the pair.
+    ///     The selection is not empty while the list holds an item.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCellSink">The selection, for the selected item of the control.</param>
+    /// <param name="chooseSelection">
+    ///     Gives the item to select where the selection is not valid. The pair calls it
+    ///     only for a list that is not empty, in the transaction of the change. It must
+    ///     give an item of the list, or the transaction throws.
+    /// </param>
+    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <returns>The pair. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCellSink" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        CellSink<Maybe<T>> selectedCellSink,
+        Func<SelectionFallback<T>, T> chooseSelection,
+        IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
+        ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCellSink,
+            write: selectedCellSink.Send,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: chooseSelection);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one
+    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />,
+    ///     and so does the correction of the pair.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes, and each correction.</param>
+    /// <returns>The pair. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, or <paramref name="editsStreamSink" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        Cell<Maybe<T>> selectedCell,
+        StreamSink<Maybe<T>> editsStreamSink)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
         ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
 
-        return itemsCell.ToSelectionImpl(
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
             selectedCell: selectedCell,
-            editsStreamSink: editsStreamSink,
+            write: editsStreamSink.Send,
             scheduler: this.bindingScheduler,
             comparer: null,
-            handleWriteFailure: this.handleWriteFailure);
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: null);
     }
 
     /// <summary>
     ///     Shows a list cell and a selection cell as a list and its selection, as one
-    ///     pair, and compares the items with <paramref name="comparer" />.
+    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />,
+    ///     and so does the correction of the pair.
     /// </summary>
     /// <param name="itemsCell">The list, for the items of the control.</param>
     /// <param name="selectedCell">The selection, for the selected item of the control.</param>
-    /// <param name="editsStreamSink">Gets each selection that the view writes.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes, and each correction.</param>
     /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
-    /// <returns>The pair. Dispose it, and not its two values.</returns>
+    /// <returns>The pair. Dispose it.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />,
-    ///     <paramref name="editsStreamSink" />, or <paramref name="comparer" /> is null.
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, <paramref name="editsStreamSink" />, or <paramref name="comparer" /> is null.
     /// </exception>
     /// <remarks>
     ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
@@ -273,8 +367,8 @@ public sealed class BindableFactory : IBindableFactory
     /// </remarks>
     public IBindableSelection<T> CreateSelection<T>(
         Cell<IReadOnlyList<T>> itemsCell,
-        Cell<T> selectedCell,
-        StreamSink<T> editsStreamSink,
+        Cell<Maybe<T>> selectedCell,
+        StreamSink<Maybe<T>> editsStreamSink,
         IEqualityComparer<T> comparer)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
@@ -282,12 +376,103 @@ public sealed class BindableFactory : IBindableFactory
         ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
         ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
 
-        return itemsCell.ToSelectionImpl(
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
             selectedCell: selectedCell,
-            editsStreamSink: editsStreamSink,
+            write: editsStreamSink.Send,
             scheduler: this.bindingScheduler,
             comparer: comparer,
-            handleWriteFailure: this.handleWriteFailure);
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: null);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one
+    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />,
+    ///     and so does the correction of the pair.
+    ///     The selection is not empty while the list holds an item.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes, and each correction.</param>
+    /// <param name="chooseSelection">
+    ///     Gives the item to select where the selection is not valid. The pair calls it
+    ///     only for a list that is not empty, in the transaction of the change. It must
+    ///     give an item of the list, or the transaction throws.
+    /// </param>
+    /// <returns>The pair. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, <paramref name="editsStreamSink" />, or <paramref name="chooseSelection" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        Cell<Maybe<T>> selectedCell,
+        StreamSink<Maybe<T>> editsStreamSink,
+        Func<SelectionFallback<T>, T> chooseSelection)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
+
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCell,
+            write: editsStreamSink.Send,
+            scheduler: this.bindingScheduler,
+            comparer: null,
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: chooseSelection);
+    }
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one
+    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />,
+    ///     and so does the correction of the pair.
+    ///     The selection is not empty while the list holds an item.
+    /// </summary>
+    /// <param name="itemsCell">The list, for the items of the control.</param>
+    /// <param name="selectedCell">The selection, for the selected item of the control.</param>
+    /// <param name="editsStreamSink">Gets each selection that the view writes, and each correction.</param>
+    /// <param name="chooseSelection">
+    ///     Gives the item to select where the selection is not valid. The pair calls it
+    ///     only for a list that is not empty, in the transaction of the change. It must
+    ///     give an item of the list, or the transaction throws.
+    /// </param>
+    /// <param name="comparer">Compares two items. Two lists compare by reference.</param>
+    /// <returns>The pair. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsCell" />, <paramref name="selectedCell" />, <paramref name="editsStreamSink" />, <paramref name="chooseSelection" />, or <paramref name="comparer" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This member is on this class only, and not on <see cref="IBindableFactory" />.
+    ///     A new member of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(
+        Cell<IReadOnlyList<T>> itemsCell,
+        Cell<Maybe<T>> selectedCell,
+        StreamSink<Maybe<T>> editsStreamSink,
+        Func<SelectionFallback<T>, T> chooseSelection,
+        IEqualityComparer<T> comparer)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
+        ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
+        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: chooseSelection, paramName: nameof(chooseSelection));
+        ThrowHelper.ThrowIfNull(argument: comparer, paramName: nameof(comparer));
+
+        return BindableSelection<T>.Create(
+            itemsCell: itemsCell,
+            selectedCell: selectedCell,
+            write: editsStreamSink.Send,
+            scheduler: this.bindingScheduler,
+            comparer: comparer,
+            handleWriteFailure: this.handleWriteFailure,
+            chooseSelection: chooseSelection);
     }
 
     /// <inheritdoc />

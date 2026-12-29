@@ -667,97 +667,183 @@ public sealed class BindableFactoryTests
     {
         RecordingScheduler scheduler = new();
         CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
-        CellSink<int> selectedCellSink = Cell.CreateSink(1);
+        CellSink<Maybe<int>> selectedCellSink = Cell.CreateSink(Maybe.Some(1));
 
         using IBindableSelection<int> selection =
             new BindableFactory(scheduler).CreateSelection(itemsCell: itemsCellSink, selectedCellSink: selectedCellSink);
 
-        itemsCellSink.Send([1, 2, 3]);
-        selectedCellSink.Send(3);
+        Transaction.RunVoid(() =>
+        {
+            itemsCellSink.Send([1, 2, 3]);
+            selectedCellSink.Send(Maybe.Some(3));
+        });
 
         await Assert.That(selection.Items.Value).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
         await Assert.That(selection.Selected.Value).IsEqualTo(3);
+        await Assert.That(selection.SelectedMaybe.Value).IsEqualTo(Maybe.Some(3));
         await Assert.That(scheduler.Posts).IsGreaterThanOrEqualTo(2);
     }
 
-    // Each of the four members gives the handler of the factory to the selection of its pair.
+    // A struct works in the graph as a Maybe, and the control gets null for no selection.
+    [Test]
+    public async Task ASelectionOfAStructShowsNullForNoSelection()
+    {
+        CellSink<IReadOnlyList<int>> itemsCellSink = Cell.CreateSink<IReadOnlyList<int>>([1, 2]);
+        CellSink<Maybe<int>> selectedCellSink = Cell.CreateSink(Maybe.Some(2));
+
+        using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate)
+            .CreateSelection(itemsCell: itemsCellSink, selectedCellSink: selectedCellSink);
+
+        itemsCellSink.Send([1, 3]);
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(Maybe<int>.None);
+        await Assert.That(selection.Selected.Value).IsNull();
+
+        selection.Selected.Value = 3;
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(Maybe.Some(3));
+        await Assert.That(selection.SelectedMaybe.Value).IsEqualTo(Maybe.Some(3));
+    }
+
+    // One control on each property of one pair. A write of one reaches the other.
+    [Test]
+    public async Task TwoControlsOnTheTwoPropertiesOfOnePairShowOneSelection()
+    {
+        CellSink<Maybe<string>> selectedCellSink = Cell.CreateSink(Maybe<string>.None);
+
+        using IBindableSelection<string> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
+            itemsCell: Cell.Constant<IReadOnlyList<string>>(["a", "b"]),
+            selectedCellSink: selectedCellSink);
+
+        object? onObject = selection.Selected.Value;
+        Maybe<string> onMaybe = selection.SelectedMaybe.Value;
+        // ReSharper disable AccessToDisposedClosure - The handlers run in the writes below, before the dispose.
+        selection.Selected.PropertyChanged += (_, _) => onObject = selection.Selected.Value;
+        selection.SelectedMaybe.PropertyChanged += (_, _) => onMaybe = selection.SelectedMaybe.Value;
+        // ReSharper restore AccessToDisposedClosure
+
+        selection.Selected.Value = "a";
+
+        await Assert.That(onMaybe).IsEqualTo(Maybe.Some("a"));
+
+        selection.SelectedMaybe.Value = Maybe.Some("b");
+
+        await Assert.That(onObject).IsEqualTo("b");
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(Maybe.Some("b"));
+    }
+
+    // Each of the eight members gives the handler of the factory to the selection of its pair.
     [Test]
     public async Task EachSelectionGetsTheHandlerOfTheFactory()
     {
         InvalidOperationException defect = new("The graph refused the value.");
         List<BindableWriteFailure> failures = [];
         BindableFactory factory = new(bindingScheduler: BindingScheduler.Immediate, handleWriteFailure: failures.Add);
-        Cell<IReadOnlyList<int>> itemsCell = Cell.Constant<IReadOnlyList<int>>([1, 2]);
+        Cell<IReadOnlyList<int>> itemsCell = Cell.Constant<IReadOnlyList<int>>([-8, -7, -6, -5, -4, -3, -2, -1, 0]);
 
-        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
-        Cell<int> acceptedCell = editsStreamSink.Map(v => v < 0 ? throw defect : v).Hold(0);
+        StreamSink<Maybe<int>> editsStreamSink = Stream.CreateSink<Maybe<int>>();
 
-        CellSink<int> cellSink = Cell.CreateSink(0);
-        Cell<int> checkedValueCell = cellSink.Map(v => v < 0 ? throw defect : v);
+        Cell<Maybe<int>> acceptedCell =
+            editsStreamSink.Map(v => v.Match(onSome: x => x < 0 ? throw defect : v, onNone: () => v)).Hold(Maybe.Some(0));
+
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(0));
+        Cell<Maybe<int>> checkedValueCell = cellSink.Map(v => v.Match(onSome: x => x < 0 ? throw defect : v, onNone: () => v));
 
         // The listener keeps the map linked, thus a send into the sink runs it.
         using IListener listener = checkedValueCell.Listen(static _ => { });
+        IEqualityComparer<int> comparer = EqualityComparer<int>.Default;
+        // ReSharper disable once UseIndexFromEndExpression - net472 has no System.Index.
+        Func<SelectionFallback<int>, int> choose = static fallback => fallback.Items[fallback.Items.Count - 1];
 
-        using IBindableSelection<int> fromEdits = factory.CreateSelection(
-            itemsCell: itemsCell,
-            selectedCell: acceptedCell,
-            editsStreamSink: editsStreamSink);
+        List<IBindableSelection<int>> selections =
+        [
+            factory.CreateSelection(itemsCell: itemsCell, selectedCell: acceptedCell, editsStreamSink: editsStreamSink),
+            factory.CreateSelection(itemsCell: itemsCell, selectedCellSink: cellSink),
+            factory.CreateSelection(
+                itemsCell: itemsCell,
+                selectedCell: acceptedCell,
+                editsStreamSink: editsStreamSink,
+                comparer: comparer),
+            factory.CreateSelection(itemsCell: itemsCell, selectedCellSink: cellSink, comparer: comparer),
+            factory.CreateSelection(
+                itemsCell: itemsCell,
+                selectedCell: acceptedCell,
+                editsStreamSink: editsStreamSink,
+                chooseSelection: choose),
+            factory.CreateSelection(itemsCell: itemsCell, selectedCellSink: cellSink, chooseSelection: choose),
+            factory.CreateSelection(
+                itemsCell: itemsCell,
+                selectedCell: acceptedCell,
+                editsStreamSink: editsStreamSink,
+                chooseSelection: choose,
+                comparer: comparer),
+            factory.CreateSelection(
+                itemsCell: itemsCell,
+                selectedCellSink: cellSink,
+                chooseSelection: choose,
+                comparer: comparer)
+        ];
 
-        using IBindableSelection<int> fromSink =
-            factory.CreateSelection(itemsCell: itemsCell, selectedCellSink: cellSink);
+        for (int i = 0; i < selections.Count; i++)
+        {
+            selections[i].Selected.Value = -1 - i;
+        }
 
-        using IBindableSelection<int> fromEditsWithComparer = factory.CreateSelection(
-            itemsCell: itemsCell,
-            selectedCell: acceptedCell,
-            editsStreamSink: editsStreamSink,
-            comparer: EqualityComparer<int>.Default);
+        foreach (IBindableSelection<int> selection in selections)
+        {
+            selection.Dispose();
+        }
 
-        using IBindableSelection<int> fromSinkWithComparer = factory.CreateSelection(
-            itemsCell: itemsCell,
-            selectedCellSink: cellSink,
-            comparer: EqualityComparer<int>.Default);
-
-        fromEdits.Selected.Value = -1;
-        fromSink.Selected.Value = -2;
-        fromEditsWithComparer.Selected.Value = -3;
-        fromSinkWithComparer.Selected.Value = -4;
-
-        object?[] expected = [-1, -2, -3, -4];
+        object?[] expected = [Maybe.Some(-1), Maybe.Some(-2), Maybe.Some(-3), Maybe.Some(-4), Maybe.Some(-5), Maybe.Some(-6), Maybe.Some(-7), Maybe.Some(-8)];
 
         await Assert.That(failures.ConvertAll(static failure => failure.Value))
             .IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
     [Test]
+    public async Task ASelectionWithACallbackIsNotEmptyWhileTheListHoldsAnItem()
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b", "c"]);
+        CellSink<Maybe<string>> selectedCellSink = Cell.CreateSink(Maybe.Some("b"));
+        List<SelectionFallback<string>> calls = [];
+
+        using IBindableSelection<string> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
+            itemsCell: itemsCellSink,
+            selectedCellSink: selectedCellSink,
+            chooseSelection: fallback =>
+            {
+                calls.Add(fallback);
+
+                return fallback.Items[Math.Min(val1: fallback.LostIndex, val2: fallback.Items.Count - 1)];
+            });
+
+        itemsCellSink.Send(["a", "c"]);
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(Maybe.Some("c"));
+        await Assert.That(calls.Count).IsEqualTo(1);
+        await Assert.That(calls[0].LostSelection).IsEqualTo(Maybe.Some("b"));
+        await Assert.That(calls[0].LostIndex).IsEqualTo(1);
+        await Assert.That(calls[0].PreviousItems.Count).IsEqualTo(3);
+
+        itemsCellSink.Send([]);
+
+        await Assert.That(selectedCellSink.Sample()).IsEqualTo(Maybe<string>.None);
+        await Assert.That(selection.Selected.Value).IsNull();
+        await Assert.That(calls.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task ASelectionOnACellSinkUsesTheSuppliedComparer()
     {
         CountingComparer comparer = new();
-        CellSink<int> selectedCellSink = Cell.CreateSink(0);
+        CellSink<Maybe<int>> selectedCellSink = Cell.CreateSink(Maybe.Some(0));
 
         using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
             itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1]),
             selectedCellSink: selectedCellSink,
             comparer: comparer);
 
-        selectedCellSink.Send(1);
-
-        await Assert.That(selection.Selected.Value).IsEqualTo(1);
-        await Assert.That(comparer.Calls).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task ASelectionOnACellAndAStreamSinkUsesTheSuppliedComparer()
-    {
-        CountingComparer comparer = new();
-        CellSink<int> selectedCellSink = Cell.CreateSink(0);
-
-        using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
-            itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1]),
-            selectedCell: selectedCellSink,
-            editsStreamSink: Stream.CreateSink<int>(),
-            comparer: comparer);
-
-        selectedCellSink.Send(1);
+        selectedCellSink.Send(Maybe.Some(1));
 
         await Assert.That(selection.Selected.Value).IsEqualTo(1);
         await Assert.That(comparer.Calls).IsGreaterThan(0);
@@ -766,9 +852,9 @@ public sealed class BindableFactoryTests
     [Test]
     public async Task ASelectionOnACellAndAStreamSinkSendsTheWritesOfTheView()
     {
-        CellSink<int> selectedCellSink = Cell.CreateSink(0);
-        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
-        List<int> written = [];
+        CellSink<Maybe<int>> selectedCellSink = Cell.CreateSink(Maybe.Some(0));
+        StreamSink<Maybe<int>> editsStreamSink = Stream.CreateSink<Maybe<int>>();
+        List<Maybe<int>> written = [];
 
         using IBindableSelection<int> selection = new BindableFactory(BindingScheduler.Immediate).CreateSelection(
             itemsCell: Cell.Constant<IReadOnlyList<int>>([0, 1, 2]),
@@ -781,7 +867,9 @@ public sealed class BindableFactoryTests
 
         // No code sends the edit to the cell. Thus, the selection shows the value of the cell.
         await Assert.That(selection.Selected.Value).IsEqualTo(0);
-        await Assert.That(written).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(written)
+            .IsEquivalentTo(expected: [Maybe.Some(2)], ordering: CollectionOrdering.Matching);
     }
 
     /// <summary>

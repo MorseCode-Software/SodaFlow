@@ -365,7 +365,7 @@ type ``Object Model Tests``() =
             let itemsCellSink: CellSink<IReadOnlyList<string>> =
                 sinkC ([| "a"; "b" |] :> IReadOnlyList<_>)
 
-            let selectedCellSink = sinkC "a"
+            let selectedCellSink = sinkC (Some "a")
 
             use pair =
                 BindableFactory(BindingScheduler.Immediate).CreateSelection(itemsCellSink, selectedCellSink)
@@ -373,31 +373,75 @@ type ``Object Model Tests``() =
             itemsCellSink |> sendC ([| "a"; "b"; "c" |] :> IReadOnlyList<_>)
             pair.Selected.Value <- "c"
             do! Expect.Sequence([ "a"; "b"; "c" ], pair.Items.Value)
-            do! Expect.Equal("c", selectedCellSink |> sampleC)
-            do! Expect.Equal("c", pair.Selected.Value)
+            do! Expect.Equal(Some "c", selectedCellSink |> sampleC)
+            do! Expect.Equal(Some "c", pair.SelectedOption.Value)
+        }
+
+    [<Test>]
+    member _.``a selection that the new list does not hold is cleared in the graph``() =
+        task {
+            let itemsCellSink: CellSink<IReadOnlyList<int>> =
+                sinkC ([| 1; 2 |] :> IReadOnlyList<_>)
+
+            let selectedCellSink = sinkC (Some 2)
+
+            use pair =
+                BindableFactory(BindingScheduler.Immediate).CreateSelection(itemsCellSink, selectedCellSink)
+
+            itemsCellSink |> sendC ([| 1; 3 |] :> IReadOnlyList<_>)
+            do! Expect.Equal(None, selectedCellSink |> sampleC)
+            do! Expect.Equal(null, pair.Selected.Value)
         }
 
     [<Test>]
     member _.``a selection with an edits stream sink sends the writes of the view``() =
         task {
-            let selectedCellSink = sinkC "a"
-            let editsStreamSink = sinkS<string>()
-            let written = List<string>()
+            let selectedCellSink = sinkC (Some "a")
+            let editsStreamSink = sinkS<string option>()
+            let written = List<string option>()
 
             use pair =
                 BindableFactory(BindingScheduler.Immediate)
                     .CreateSelection(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), selectedCellSink, editsStreamSink)
 
             use _ = editsStreamSink |> listenS written.Add
-            pair.Selected.Value <- "b"
-            do! Expect.Sequence([ "b" ], written)
-            do! Expect.Equal("a", pair.Selected.Value)
+            pair.SelectedOption.Value <- Some "b"
+            do! Expect.Sequence([ Some "b" ], written)
+            do! Expect.Equal(Some "a", pair.SelectedOption.Value)
+        }
+
+    [<Test>]
+    member _.``a selection with a callback gets the neighbor of the row that left``() =
+        task {
+            let itemsCellSink: CellSink<IReadOnlyList<string>> =
+                sinkC ([| "a"; "b"; "c" |] :> IReadOnlyList<_>)
+
+            let selectedCellSink = sinkC (Some "b")
+            let calls = List<SelectionFallback<string>>()
+
+            use pair =
+                BindableFactory(BindingScheduler.Immediate)
+                    .CreateSelection(
+                        itemsCellSink,
+                        selectedCellSink,
+                        (fun fallback ->
+                            calls.Add fallback
+                            fallback.Items[min fallback.LostIndex (fallback.Items.Count - 1)])
+                    )
+
+            itemsCellSink |> sendC ([| "a"; "c" |] :> IReadOnlyList<_>)
+            do! Expect.Equal(Some "c", selectedCellSink |> sampleC)
+            do! Expect.Equal(1, calls.Count)
+            do! Expect.Equal(Some "b", calls[0].LostSelection)
+            itemsCellSink |> sendC ([||] :> IReadOnlyList<_>)
+            do! Expect.Equal(None, pair.SelectedOption.Value)
+            do! Expect.Equal(1, calls.Count)
         }
 
     [<Test>]
     member _.``a selection compares its items with the comparer``() =
         task {
-            let selectedCellSink = sinkC "a"
+            let selectedCellSink = sinkC (Some "a")
             let raises = List<string>()
 
             use pair =
@@ -408,10 +452,10 @@ type ``Object Model Tests``() =
                         comparer = StringComparer.OrdinalIgnoreCase
                     )
 
-            pair.Selected.PropertyChanged.Add(fun e -> raises.Add e.PropertyName)
-            selectedCellSink |> sendC "A"
+            pair.SelectedOption.PropertyChanged.Add(fun e -> raises.Add e.PropertyName)
+            selectedCellSink |> sendC (Some "A")
             do! Expect.Equal(0, raises.Count)
-            do! Expect.Equal("a", pair.Selected.Value)
+            do! Expect.Equal(Some "a", pair.SelectedOption.Value)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.

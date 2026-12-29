@@ -6,92 +6,139 @@ using System.Threading;
 
 namespace SodaFlow.Bindable.ObjectModel;
 
+/// <summary>
+///     How a language package shows a selection in the graph: a <c>Maybe</c> in C#,
+///     an option in F#. The core package knows neither type.
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage
+internal sealed class SelectionOptionKind<T, TOption>
+{
+    private readonly Func<T, TOption> some;
+    private readonly Func<TOption, (bool HasValue, T Value)> read;
+
+    internal SelectionOptionKind(TOption none, Func<T, TOption> some, Func<TOption, (bool HasValue, T Value)> read)
+    {
+        this.None = none;
+        this.some = some;
+        this.read = read;
+    }
+
+    /// <summary>No selection.</summary>
+    internal TOption None { get; }
+
+    internal TOption Some(T value) => this.some(value);
+
+    internal bool TryGetValue(TOption option, out T value)
+    {
+        (bool hasValue, T item) = this.read(option);
+        value = item;
+
+        return hasValue;
+    }
+}
+
+/// <summary>The pair of a list and its selection, as the core package builds it for a language package.</summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <typeparam name="TOption">The type of a selection in the graph.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage
+internal interface ISelectionCore<T, TOption> : IBindable
+{
+    /// <summary>The list, for the items of the control.</summary>
+    IOneWayBindableValue<IReadOnlyList<T>> Items { get; }
+
+    /// <summary>The selection, for the selected item of a control: null, or an item.</summary>
+    ITwoWayBindableValue<object?> Selected { get; }
+
+    /// <summary>The selection in the type of the graph. Its cell is the valid selection.</summary>
+    ITwoWayBindableValue<TOption> SelectedOption { get; }
+}
+
 internal static partial class BindableCoreExtensionMethods
 {
     /// <summary>
-    ///     Shows a list cell and a cell sink as a list and its selection, as one pair.
-    ///     The view writes the selection into the sink.
-    /// </summary>
-    internal static IBindableSelection<T> ToSelectionImpl<T>(
-        this Cell<IReadOnlyList<T>> itemsCell,
-        CellSink<T> selectedCellSink,
-        IBindingScheduler scheduler,
-        IEqualityComparer<T>? comparer = null,
-        Action<BindableWriteFailure>? handleWriteFailure = null)
-    {
-        ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
-        ThrowHelper.ThrowIfNull(argument: selectedCellSink, paramName: nameof(selectedCellSink));
-        ThrowHelper.ThrowIfNull(argument: scheduler, paramName: nameof(scheduler));
-
-        return new BindableSelection<T>(
-            itemsCell: itemsCell,
-            selectedCell: selectedCellSink,
-            write: selectedCellSink.SendImpl,
-            scheduler: scheduler,
-            comparer: comparer,
-            handleWriteFailure: handleWriteFailure);
-    }
-
-    /// <summary>
     ///     Shows a list cell and a selection cell as a list and its selection, as one
-    ///     pair. The view writes the selection into <paramref name="editsStreamSink" />.
+    ///     pair. The view writes the selection with <paramref name="write" />.
     /// </summary>
-    internal static IBindableSelection<T> ToSelectionImpl<T>(
+    /// <param name="itemsCell">The list.</param>
+    /// <param name="selectedCell">The selection that the application gives.</param>
+    /// <param name="write">Sends a selection: each write of the view, and each correction of the pair.</param>
+    /// <param name="kind">The option type of the language package.</param>
+    /// <param name="scheduler">Moves notifications to the binding thread.</param>
+    /// <param name="comparer">Compares two items. Null selects the default comparer.</param>
+    /// <param name="handleWriteFailure">Gets each write that the graph threw on.</param>
+    /// <param name="chooseSelection">
+    ///     Null for a selection that can be empty. Otherwise, it gives the item to select
+    ///     where the selection is not valid and the list is not empty. It gets the new
+    ///     list, the list before, the lost selection, and its index in the list before.
+    /// </param>
+    internal static ISelectionCore<T, TOption> ToSelectionImpl<T, TOption>(
         this Cell<IReadOnlyList<T>> itemsCell,
-        Cell<T> selectedCell,
-        StreamSink<T> editsStreamSink,
+        Cell<TOption> selectedCell,
+        Action<TOption> write,
+        SelectionOptionKind<T, TOption> kind,
         IBindingScheduler scheduler,
         IEqualityComparer<T>? comparer = null,
-        Action<BindableWriteFailure>? handleWriteFailure = null)
+        Action<BindableWriteFailure>? handleWriteFailure = null,
+        Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection = null)
     {
         ThrowHelper.ThrowIfNull(argument: itemsCell, paramName: nameof(itemsCell));
         ThrowHelper.ThrowIfNull(argument: selectedCell, paramName: nameof(selectedCell));
-        ThrowHelper.ThrowIfNull(argument: editsStreamSink, paramName: nameof(editsStreamSink));
+        ThrowHelper.ThrowIfNull(argument: write, paramName: nameof(write));
+        ThrowHelper.ThrowIfNull(argument: kind, paramName: nameof(kind));
         ThrowHelper.ThrowIfNull(argument: scheduler, paramName: nameof(scheduler));
 
-        return new BindableSelection<T>(
+        return new BindableSelection<T, TOption>(
             itemsCell: itemsCell,
-            selectedCell: selectedCell,
-            write: editsStreamSink.SendImpl,
+            givenCell: selectedCell,
+            write: write,
+            kind: kind,
             scheduler: scheduler,
-            comparer: comparer,
-            handleWriteFailure: handleWriteFailure);
+            comparer: comparer ?? EqualityComparer<T>.Default,
+            handleWriteFailure: handleWriteFailure,
+            chooseSelection: chooseSelection);
     }
 
-    /// <summary>
-    ///     A list and its selection, as one pair. The pair owns a one-way value of the
-    ///     list and a two-way value of the selection, and shows each through a view of
-    ///     its own. Thus, the pair knows when each raise starts and ends.
-    /// </summary>
+    /// <summary>A list and its selection, as one pair.</summary>
     /// <remarks>
     ///     <para>
-    ///         A write of the selection stays out of the graph only where all of these
-    ///         hold. The list raises now. The write is null, or the selection that the
-    ///         pair showed when the outermost raise of the list started ("before"). The
-    ///         graph's newest selection is not null, is not "before", and is in the
-    ///         graph's newest list. Each other write goes to the graph.
+    ///         The graph never holds a selection that is not in the list. The pair keeps
+    ///         a state cell of the list and the valid selection. A change of the list or
+    ///         of the given selection makes a new state: the given selection where the
+    ///         list holds it, as the object of the list. Otherwise, the item of the
+    ///         callback where the list is not empty, or no selection. Where the state
+    ///         differs from the given selection, the pair sends the state to the given
+    ///         sink in a posted action. A posted action runs in a child transaction
+    ///         before the lock is free. Thus, no other thread sees the given sink with a
+    ///         selection that is not valid.
     ///     </para>
     ///     <para>
-    ///         A control writes such a value when it gets a new list that does not hold
-    ///         its item. The last test reads the graph in the transaction of the write.
-    ///         Thus, a send of another thread cannot come between the test and the send.
+    ///         The pair shows the list and the selection through views of its own. Thus,
+    ///         it knows when each raise starts and ends. The two views of the selection
+    ///         show one selection, and a write of either one goes through one rule.
     ///     </para>
     ///     <para>
-    ///         The pair delays a raise of the selection while the list raises, and while
-    ///         a list comes that the screen does not have yet. Thus, the control has the
-    ///         list before it gets the selection. During the delay, the selection gives
-    ///         the value that the pair showed before. The delayed raise gives the graph's
-    ///         value at that time.
+    ///         With no callback, a write stays out of the graph only where all of these
+    ///         hold. The list raises now. The write is no selection, or the selection
+    ///         that the pair showed when the outermost raise of the list started
+    ///         ("before"). The graph's selection is an item and is not "before". The last
+    ///         test reads the graph in the transaction of the write. Thus, a send of
+    ///         another thread cannot come between the test and the send. With a
+    ///         callback, each write during a raise of the list stays out. A control that
+    ///         selects an item of its own for a new list then stays with the graph.
     ///     </para>
     ///     <para>
-    ///         The comparer of the pair applies to the items. Two lists compare by
-    ///         reference, thus a new list object always raises the list. Only the
-    ///         binding thread touches the fields that are not read-only, except
+    ///         A raise of the selection waits while the list raises, and while a list
+    ///         comes that the screen does not have yet. During the delay, the selection
+    ///         gives what the pair showed before. The end of the raise of the list gives
+    ///         the selection, unless a refresh of the selection waits. Only the binding
+    ///         thread touches the fields that are not read-only, except
     ///         <see cref="disposed" />.
     ///     </para>
     /// </remarks>
     // ReSharper disable once InheritdocConsiderUsage
-    private sealed class BindableSelection<T> : IBindableSelection<T>
+    private sealed class BindableSelection<T, TOption> : ISelectionCore<T, TOption>
     {
         /// <summary>This is cached, thus each notification makes no allocation.</summary>
         // ReSharper disable once StaticMemberInGenericType - Each T gets one instance. It is read-only, thus that is safe.
@@ -99,15 +146,29 @@ internal static partial class BindableCoreExtensionMethods
 
         private readonly OneWayBindableValue<IReadOnlyList<T>> items;
 
-        private readonly TwoWayBindableValue<T> selected;
+        private readonly TwoWayBindableValue<TOption> selected;
 
-        private readonly Action<T> write;
+        private readonly Cell<SelectionState> stateCell;
+
+        /// <summary>
+        ///     The listener that corrects the given sink. The subscription is weak, thus
+        ///     this field keeps it alive.
+        /// </summary>
+        private readonly IListener correction;
+
+        private readonly Action<TOption> write;
+
+        private readonly SelectionOptionKind<T, TOption> kind;
 
         private readonly IEqualityComparer<T> comparer;
 
+        private readonly Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection;
+
         private readonly ItemsView itemsView;
 
-        private readonly SelectedView selectedView;
+        private readonly OptionView optionView;
+
+        private readonly ObjectView objectView;
 
         private int disposed;
 
@@ -115,7 +176,14 @@ internal static partial class BindableCoreExtensionMethods
         private int itemsRaises;
 
         /// <summary>What the pair showed as the selection when the outermost raise of the list started.</summary>
-        private T before;
+        private TOption before;
+
+        /// <summary>
+        ///     True from the start of the outermost raise of the list until a write of that
+        ///     raise goes to the graph. After such a write, the control's old item is not
+        ///     an answer to the new list, thus <see cref="before" /> keeps no write out.
+        /// </summary>
+        private bool beforeApplies;
 
         /// <summary>
         ///     The list of the last raise of the list that ended. Null until that first
@@ -127,7 +195,7 @@ internal static partial class BindableCoreExtensionMethods
         private bool selectedWaits;
 
         /// <summary>The last selection that the control got or wrote. See <see cref="hasShown" />.</summary>
-        private T shown;
+        private TOption shown;
 
         /// <summary>True after the control got or wrote a selection.</summary>
         private bool hasShown;
@@ -141,20 +209,37 @@ internal static partial class BindableCoreExtensionMethods
 
         internal BindableSelection(
             Cell<IReadOnlyList<T>> itemsCell,
-            Cell<T> selectedCell,
-            Action<T> write,
+            Cell<TOption> givenCell,
+            Action<TOption> write,
+            SelectionOptionKind<T, TOption> kind,
             IBindingScheduler scheduler,
-            IEqualityComparer<T>? comparer,
-            Action<BindableWriteFailure>? handleWriteFailure)
+            IEqualityComparer<T> comparer,
+            Action<BindableWriteFailure>? handleWriteFailure,
+            Func<IReadOnlyList<T>, IReadOnlyList<T>, TOption, int, T>? chooseSelection)
         {
             this.write = write;
-            this.comparer = comparer ?? EqualityComparer<T>.Default;
+            this.kind = kind;
+            this.comparer = comparer;
+            this.chooseSelection = chooseSelection;
+            this.before = kind.None;
+            this.shown = kind.None;
 
-            // ReSharper disable NullableWarningSuppressionIsUsed - Never read before a write. The raise of the list
-            // writes before, and a raise or a write of the selection writes shown.
-            this.before = default!;
-            this.shown = default!;
-            // ReSharper restore NullableWarningSuppressionIsUsed
+            // The first state is a lazy sample, which the transaction forces at its close, as the first
+            // value of a bindable. Thus, a pair can be built in a loop block before the loop closes, and
+            // the callback never runs in the call. The listener comes from the same transaction.
+            (this.stateCell, this.correction) = TransactionInternal.RunImpl(() =>
+            {
+                Cell<(IReadOnlyList<T> List, TOption Given)> inputsCell =
+                    itemsCell.LiftImpl(secondCell: givenCell, f: static (list, given) => (list, given));
+
+                Cell<SelectionState> state = inputsCell.UpdatesImpl.AccumLazyImpl(
+                    initialState: new LazySample<SelectionState>(_ => this.DecideFirst(inputsCell.SampleImpl())),
+                    f: (inputs, previous) => this.Decide(list: inputs.List, given: inputs.Given, previous: previous));
+
+                IListener listener = state.UpdatesImpl.ListenImpl(this.PostCorrection);
+
+                return (state, listener);
+            });
 
             this.items = new OneWayBindableValue<IReadOnlyList<T>>(
                 cell: itemsCell,
@@ -163,23 +248,25 @@ internal static partial class BindableCoreExtensionMethods
 
             try
             {
-                this.selected = new TwoWayBindableValue<T>(
-                    cell: selectedCell,
+                this.selected = new TwoWayBindableValue<TOption>(
+                    cell: this.stateCell.MapImpl(static state => state.Selection),
                     write: this.WriteFromView,
                     scheduler: scheduler,
-                    comparer: this.comparer,
+                    comparer: new OptionComparer(this),
                     handleWriteFailure: handleWriteFailure);
             }
             catch
             {
-                // The pair does not exist for the caller. Thus, it disposes the list here.
+                // The pair does not exist for the caller. Thus, it disposes what it made here.
                 this.items.Dispose();
+                this.correction.Dispose();
 
                 throw;
             }
 
             this.itemsView = new ItemsView(this);
-            this.selectedView = new SelectedView(this);
+            this.optionView = new OptionView(this);
+            this.objectView = new ObjectView(pair: this, cell: this.selected.Cell.MapImpl(this.ToObject));
             this.items.PropertyChanged += this.OnItemsChanged;
             this.selected.PropertyChanged += this.OnSelectedChanged;
         }
@@ -188,7 +275,10 @@ internal static partial class BindableCoreExtensionMethods
         public IOneWayBindableValue<IReadOnlyList<T>> Items => this.itemsView;
 
         /// <inheritdoc />
-        public ITwoWayBindableValue<T> Selected => this.selectedView;
+        public ITwoWayBindableValue<object?> Selected => this.objectView;
+
+        /// <inheritdoc />
+        public ITwoWayBindableValue<TOption> SelectedOption => this.optionView;
 
         private bool IsDisposed => Volatile.Read(ref this.disposed) != 0;
 
@@ -202,11 +292,93 @@ internal static partial class BindableCoreExtensionMethods
 
             // A delay ends with no raise.
             this.selectedWaits = false;
+            this.correction.Dispose();
             this.selected.Dispose();
             this.items.Dispose();
             this.itemsView.ClearHandlers();
-            this.selectedView.ClearHandlers();
+            this.optionView.ClearHandlers();
+            this.objectView.ClearHandlers();
         }
+
+        private static bool IsSame(T found, T given) =>
+            typeof(T).IsValueType || ReferenceEquals(objA: found, objB: given);
+
+        /// <summary>The first state, with no list before it. It posts its own correction.</summary>
+        private SelectionState DecideFirst((IReadOnlyList<T> List, TOption Given) inputs)
+        {
+            SelectionState first = this.Decide(
+                list: inputs.List,
+                given: inputs.Given,
+                previous: new SelectionState(list: inputs.List, selection: this.kind.None, correction: false));
+
+            this.PostCorrection(first);
+
+            return first;
+        }
+
+        /// <summary>
+        ///     Gives the valid state for a list and a given selection. It runs in the
+        ///     transaction of the change, and <paramref name="previous" /> is the state
+        ///     before that transaction.
+        /// </summary>
+        private SelectionState Decide(IReadOnlyList<T> list, TOption given, SelectionState previous)
+        {
+            TOption lost = this.kind.None;
+            int lostIndex = -1;
+            bool givenHasItem = this.kind.TryGetValue(option: given, value: out T givenItem);
+
+            if (givenHasItem)
+            {
+                if (this.TryFind(list: list, item: givenItem, found: out T found))
+                {
+                    // The object of the list, also where an equal object was given.
+                    return new SelectionState(
+                        list: list,
+                        selection: this.kind.Some(found),
+                        correction: !IsSame(found: found, given: givenItem));
+                }
+
+                lost = given;
+                lostIndex = this.IndexOf(list: previous.List, item: givenItem);
+            }
+
+            if (this.chooseSelection == null || list.Count == 0)
+            {
+                // Only a given item that is not valid needs a correction to no selection.
+                return new SelectionState(list: list, selection: this.kind.None, correction: givenHasItem);
+            }
+
+            T chosen = this.chooseSelection(arg1: list, arg2: previous.List, arg3: lost, arg4: lostIndex);
+
+            if (!this.TryFind(list: list, item: chosen, found: out T chosenFound))
+            {
+                throw new InvalidOperationException(
+                    $"The callback of the selection gave {chosen}, and the list does not hold it. The callback must give "
+                    + "an item of the list that it gets.");
+            }
+
+            return new SelectionState(list: list, selection: this.kind.Some(chosenFound), correction: true);
+        }
+
+        /// <summary>
+        ///     Sends a state that differs from the given selection to the given sink. The
+        ///     post runs in a child transaction, before the lock is free.
+        /// </summary>
+        private void PostCorrection(SelectionState state)
+        {
+            if (!state.Correction)
+            {
+                return;
+            }
+
+            TOption selection = state.Selection;
+            Action<TOption> send = this.write;
+            TransactionInternal.PostImpl(() => send(selection));
+        }
+
+        private object? ToObject(TOption option) => this.kind.TryGetValue(option: option, value: out T value) ? value : null;
+
+        private TOption FromObject(object? value) => value is T item ? this.kind.Some(item) : this.kind.None;
 
         private void OnItemsChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -220,6 +392,7 @@ internal static partial class BindableCoreExtensionMethods
             if (outermost)
             {
                 this.before = this.selectedWaits ? this.shown : this.selected.Value;
+                this.beforeApplies = true;
             }
 
             this.itemsRaises++;
@@ -247,10 +420,38 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             this.screenList = this.items.Value;
+            this.beforeApplies = false;
 
-            // A refresh that waits raises the selection when it runs, with the value of the graph.
-            // Until then, the two-way value holds the write of the control.
-            if (!this.selectedWaits || this.selected.RefreshWaits)
+            if (!this.selectedWaits)
+            {
+                return;
+            }
+
+            // The last raise of the selection always gives the value of the graph. Where a refresh of
+            // the selection waits, the two-way value can hold a write of the control that stayed out,
+            // thus the pair reads the graph, and shows that value until the refresh runs. The refresh
+            // can find no change and raise nothing.
+            //
+            // A list that comes after this one keeps the wait, as for each raise of the selection. The
+            // end of its raise gives the selection.
+            if (this.selected.RefreshWaits)
+            {
+                TOption graphSelection = this.stateCell.SampleImpl().Selection;
+
+                if (this.AListIsComing(graphSelection))
+                {
+                    return;
+                }
+
+                this.shown = graphSelection;
+                this.hasShown = true;
+                this.optionView.Raise();
+                this.objectView.Raise();
+
+                return;
+            }
+
+            if (this.AListIsComing(this.selected.Value))
             {
                 return;
             }
@@ -281,7 +482,8 @@ internal static partial class BindableCoreExtensionMethods
         {
             this.shown = this.selected.Value;
             this.hasShown = true;
-            this.selectedView.Raise();
+            this.optionView.Raise();
+            this.objectView.Raise();
         }
 
         /// <summary>
@@ -294,14 +496,14 @@ internal static partial class BindableCoreExtensionMethods
         ///     with it, from another thread. The control then gets the two in sequence,
         ///     and never a selection that its list does not hold.
         /// </remarks>
-        private bool AListIsComing(T selection) =>
-            selection is not null
+        private bool AListIsComing(TOption selection) =>
+            this.kind.TryGetValue(option: selection, value: out T item)
             && this.items.RefreshWaits
-            && !this.Holds(list: this.screenList ?? this.items.Value, item: selection);
+            && this.IndexOf(list: this.screenList ?? this.items.Value, item: item) < 0;
 
-        private T ReadSelected()
+        private TOption ReadSelected()
         {
-            T value = this.selected.Value;
+            TOption value = this.selected.Value;
 
             if (this.selectedWaits)
             {
@@ -314,9 +516,13 @@ internal static partial class BindableCoreExtensionMethods
             return value;
         }
 
-        private void WriteSelected(T value)
+        private void WriteSelected(TOption value)
         {
-            this.writeCanStayOut = this.itemsRaises > 0 && (value is null || this.comparer.Equals(x: value, y: this.before));
+            this.writeCanStayOut = this.itemsRaises > 0
+                && (this.chooseSelection != null
+                    || !this.kind.TryGetValue(option: value, value: out _)
+                    || (this.beforeApplies && this.OptionsEqual(x: value, y: this.before)));
+
             this.shown = value;
             this.hasShown = true;
 
@@ -334,45 +540,101 @@ internal static partial class BindableCoreExtensionMethods
         ///     The write of the two-way value. It runs in the transaction of the write.
         ///     Thus, the graph cannot change between the test and the send.
         /// </summary>
-        private void WriteFromView(T value)
+        private void WriteFromView(TOption value)
         {
             if (this.writeCanStayOut)
             {
-                T graphSelection = this.selected.Cell.SampleImpl();
+                if (this.chooseSelection != null)
+                {
+                    return;
+                }
 
-                if (graphSelection is not null
-                    && !this.comparer.Equals(x: graphSelection, y: this.before)
-                    && this.Holds(list: this.items.Cell.SampleImpl(), item: graphSelection))
+                TOption graphSelection = this.stateCell.SampleImpl().Selection;
+
+                if (this.kind.TryGetValue(option: graphSelection, value: out _)
+                    && !(this.beforeApplies && this.OptionsEqual(x: graphSelection, y: this.before)))
                 {
                     return;
                 }
             }
 
+            // A write of the raise of the list that goes to the graph is a choice, and not an answer
+            // to the new list. Thus, the old item of the control is a choice again after it.
+            if (this.itemsRaises > 0)
+            {
+                this.beforeApplies = false;
+            }
+
             this.write(value);
         }
 
-        private bool Holds(IReadOnlyList<T> list, T item)
+        private bool OptionsEqual(TOption x, TOption y)
+        {
+            bool xHasItem = this.kind.TryGetValue(option: x, value: out T xItem);
+            bool yHasItem = this.kind.TryGetValue(option: y, value: out T yItem);
+
+            return xHasItem == yHasItem && (!xHasItem || this.comparer.Equals(x: xItem, y: yItem));
+        }
+
+        private bool TryFind(IReadOnlyList<T> list, T item, out T found)
+        {
+            int index = this.IndexOf(list: list, item: item);
+
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Never read where the index is -1.
+            found = index < 0 ? default! : list[index];
+
+            return index >= 0;
+        }
+
+        private int IndexOf(IReadOnlyList<T> list, T item)
         {
             // ReSharper disable once ForCanBeConvertedToForeach - A foreach on the interface allocates an enumerator.
-            // ReSharper disable once LoopCanBeConvertedToQuery - A query allocates also.
             for (int i = 0; i < list.Count; i++)
             {
                 if (this.comparer.Equals(x: list[i], y: item))
                 {
-                    return true;
+                    return i;
                 }
             }
 
-            return false;
+            return -1;
+        }
+
+        /// <summary>A list and its valid selection, and if the given sink needs that selection.</summary>
+        private readonly struct SelectionState(IReadOnlyList<T> list, TOption selection, bool correction)
+        {
+            internal IReadOnlyList<T> List { get; } = list;
+
+            internal TOption Selection { get; } = selection;
+
+            internal bool Correction { get; } = correction;
+        }
+
+        /// <summary>Compares two selections with the comparer of the items.</summary>
+        // ReSharper disable once InheritdocConsiderUsage
+        private sealed class OptionComparer : IEqualityComparer<TOption>
+        {
+            private readonly BindableSelection<T, TOption> pair;
+
+            internal OptionComparer(BindableSelection<T, TOption> pair) => this.pair = pair;
+
+            // ReSharper disable NullableWarningSuppressionIsUsed - The option of each language is a value that the kind reads.
+            public bool Equals(TOption? x, TOption? y) => this.pair.OptionsEqual(x: x!, y: y!);
+            // ReSharper restore NullableWarningSuppressionIsUsed
+
+            public int GetHashCode(TOption obj) =>
+                this.pair.kind.TryGetValue(option: obj, value: out T item) && item is not null
+                    ? this.pair.comparer.GetHashCode(item)
+                    : 0;
         }
 
         /// <summary>The list, as the control sees it.</summary>
         // ReSharper disable once InheritdocConsiderUsage
         private sealed class ItemsView : IOneWayBindableValue<IReadOnlyList<T>>
         {
-            private readonly BindableSelection<T> pair;
+            private readonly BindableSelection<T, TOption> pair;
 
-            internal ItemsView(BindableSelection<T> pair) => this.pair = pair;
+            internal ItemsView(BindableSelection<T, TOption> pair) => this.pair = pair;
 
             /// <inheritdoc />
             public IReadOnlyList<T> Value => this.pair.items.Value;
@@ -392,23 +654,60 @@ internal static partial class BindableCoreExtensionMethods
             internal void ClearHandlers() => this.PropertyChanged = null;
         }
 
-        /// <summary>The selection, as the control sees it.</summary>
+        /// <summary>The selection in the type of the graph, as a control sees it.</summary>
         // ReSharper disable once InheritdocConsiderUsage
-        private sealed class SelectedView : ITwoWayBindableValue<T>
+        private sealed class OptionView : ITwoWayBindableValue<TOption>
         {
-            private readonly BindableSelection<T> pair;
+            private readonly BindableSelection<T, TOption> pair;
 
-            internal SelectedView(BindableSelection<T> pair) => this.pair = pair;
+            internal OptionView(BindableSelection<T, TOption> pair) => this.pair = pair;
 
             /// <inheritdoc />
-            public T Value
+            public TOption Value
             {
                 get => this.pair.ReadSelected();
                 set => this.pair.WriteSelected(value);
             }
 
             /// <inheritdoc />
-            public Cell<T> Cell => this.pair.selected.Cell;
+            public Cell<TOption> Cell => this.pair.selected.Cell;
+
+            /// <inheritdoc />
+            public event PropertyChangedEventHandler? PropertyChanged;
+
+            /// <inheritdoc />
+            // A dispose of the view disposes the pair.
+            public void Dispose() => this.pair.Dispose();
+
+            internal void Raise() => this.PropertyChanged?.Invoke(sender: this, e: ValueChangedEventArgs);
+
+            internal void ClearHandlers() => this.PropertyChanged = null;
+        }
+
+        /// <summary>
+        ///     The selection as null or an item, for the selected item of a control. A
+        ///     write of an object that is not an item is no selection.
+        /// </summary>
+        // ReSharper disable once InheritdocConsiderUsage
+        private sealed class ObjectView : ITwoWayBindableValue<object?>
+        {
+            private readonly BindableSelection<T, TOption> pair;
+
+            internal ObjectView(BindableSelection<T, TOption> pair, Cell<object?> cell)
+            {
+                this.pair = pair;
+                this.Cell = cell;
+            }
+
+            /// <inheritdoc />
+            public object? Value
+            {
+                get => this.pair.ToObject(this.pair.ReadSelected());
+                set => this.pair.WriteSelected(this.pair.FromObject(value));
+            }
+
+            /// <inheritdoc />
+            public Cell<object?> Cell { get; }
 
             /// <inheritdoc />
             public event PropertyChangedEventHandler? PropertyChanged;
