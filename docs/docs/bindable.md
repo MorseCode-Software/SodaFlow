@@ -220,6 +220,11 @@ until it ends. A handler that waits for the UI thread, as `Dispatcher.Invoke` do
 deadlocks as soon as the UI thread opens a transaction of its own, and commands and two-way writes
 do exactly that. A listener must not wait for the UI thread.
 
+Some calls wait for the UI thread without saying so. In Windows Forms, setting a property of a
+control from another thread, such as `Text`, can do that, and so does a call to a COM object that
+belongs to the UI thread. Do not make such a call in a `Listen` handler that can run on another
+thread.
+
 `ListenOn` gives each value to the binding scheduler instead, which runs the handler on the UI
 thread after the transaction has ended:
 

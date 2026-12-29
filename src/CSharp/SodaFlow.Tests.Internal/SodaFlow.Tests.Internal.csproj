@@ -71,6 +71,7 @@
         <Compile Include="StreamFuzzTests.cs"/>
         <Compile Include="ThreadFuzzTests.cs"/>
         <Compile Include="TransactionIdSequenceTests.cs"/>
+        <Compile Include="TransactionLockWaitTests.cs"/>
         <Compile Include="TransactionOverflowTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="TwoOutputMapTests.cs"/>
