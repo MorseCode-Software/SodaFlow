@@ -1,3 +1,11 @@
+5.1.2
+
+Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
+
+Changed: only the lowest version of SodaFlow.Core that the package accepts, which is now 6.1.2. The code is as in 5.1.1.
+SodaFlow.Core 6.1.2 fixes a regression of 6.1.1, where the exception of a loop block that samples its loop too early did
+not reach the code that sent, and a transaction with two switches that did not end. No code has to change.
+
 5.1.1
 
 Requires SodaFlow.Core 6.x, which ships in the same release.

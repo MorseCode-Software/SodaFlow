@@ -36,7 +36,7 @@
              long runs, and the question here is what the unreleased changes give, which net10.0
              answers. Add net472 here to measure it there too: both copies support it. -->
         <TargetFramework>net10.0</TargetFramework>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <AssemblyName>SodaFlow.Benchmarks.Blotter</AssemblyName>
         <RootNamespace>SodaFlow.Benchmarks.Blotter</RootNamespace>
