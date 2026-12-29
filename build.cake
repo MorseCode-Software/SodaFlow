@@ -985,7 +985,9 @@ void InvokeInspectCode(FilePath solutionPath, FilePath outputPath, DirectoryPath
         .Append("--severity=INFO")
         .Append("--verbosity=WARN");
 
-    var filter = new WatcherTimeoutFilter(Console.WriteLine);
+    // Two filters, because the handlers of the two streams can run at the same time.
+    var outputFilter = new WatcherTimeoutFilter(Console.Out.WriteLine);
+    var errorFilter = new WatcherTimeoutFilter(Console.Error.WriteLine);
 
     var exitCode = StartProcess(
         "dotnet",
@@ -995,18 +997,26 @@ void InvokeInspectCode(FilePath solutionPath, FilePath outputPath, DirectoryPath
             RedirectStandardOutput = true,
             RedirectedStandardOutputHandler = line =>
             {
-                filter.Add(line);
+                outputFilter.Add(line);
+                return line;
+            },
+            RedirectStandardError = true,
+            RedirectedStandardErrorHandler = line =>
+            {
+                errorFilter.Add(line);
                 return line;
             },
         });
 
-    filter.Complete();
+    outputFilter.Complete();
+    errorFilter.Complete();
 
-    if (filter.Count > 0)
+    var leftOut = outputFilter.Count + errorFilter.Count;
+    if (leftOut > 0)
     {
         Information(
             "Left out {0} errors of inspectcode about file watchers that it did not close in time.",
-            filter.Count);
+            leftOut);
     }
 
     if (exitCode != 0)
