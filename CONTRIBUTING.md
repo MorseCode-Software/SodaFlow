@@ -8,15 +8,17 @@ how parts of the libraries work inside, and how the packages are released. To us
 ## Building and testing
 
 ```bash
-dotnet build src/SodaFlow.slnx
-dotnet test  src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj
+dotnet build src/SodaFlow.slnx --configuration Release
+dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj --configuration Release
 ```
+
+Test in Release, as CI does. Some tests check that a call allocates nothing, and that holds only for optimized code.
 
 A test project runs its tests on each framework it targets. To run them on one framework, name the project and the
 framework:
 
 ```bash
-dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj -f net6.0
+dotnet test --project src/CSharp/SodaFlow.Tests/SodaFlow.Tests.csproj --configuration Release -f net6.0
 ```
 
 Give `-f` with a project and not with the solution. Not every test project targets every framework: the analyzer tests
@@ -138,12 +140,16 @@ darker block inside it is a nested transaction under the same lock, and a stacke
 Dashed arrows are the failure path. A change to the steps of `Apply`, `Close`, `Discard`, or `RunAfterFailure` updates
 the diagram in the same pull request.
 
-**Where application code runs.** In `Transaction.Run` and `RunVoid`, the `Transaction.OnStart` hooks, the body,
-`Listen` handlers, the functions given to operators, `Defer` and `Split`, and `Transaction.Post` actions and their
-`onFailure` callbacks. An operator's function runs when its input fires, inside propagation. A derived cell's function
-also runs the first time something reads the cell, and that can be the body. The internal steps are reached through
-public operators: bindings and `MapAsync` queue after-last actions, switches, list merges, and timers queue
-after-failure work, and cells commit their values as last actions.
+**Where application code runs.** In `Transaction.Run` and `RunVoid`, the `Transaction.OnStart` hooks, the body, `Listen`
+handlers, the functions given to operators, `Defer` and `Split`, and `Transaction.Post` actions and their `onFailure`
+callbacks. An operator's function runs when its input fires, inside propagation. A derived cell's function also runs the
+first time something reads the cell, and that can be the body. The internal steps are reached through public operators:
+bindings, `ListenOn`, `MapAsync`, and `ListenAsync` queue after-last actions; switches, list merges, timers, and lazy
+samples queue after-failure work; and cells commit their values as last actions.
+
+Two of the internal steps can also run application code. The post function given to `ListenOn` runs as an after-last
+action. The function of a lazy sample, from `Defer`, `Map`, or `Lift`, runs in the after-failure work when the
+transaction failed before it read the sample.
 
 **How the steps nest.**
 
@@ -162,13 +168,13 @@ after-failure work, and cells commit their values as last actions.
 
 **The last phase reads no value.** From the end of the drain through the loop of after-last actions, the transaction
 only commits and publishes the values that the drain computed. A read there would depend on the order of the commits,
-and a first read can queue work that nothing runs. User code does not run in this phase, so the rule binds this
-library's own last and after-last actions. A send, a sample action, and the force of a cell's first value throw an
-`InvalidOperationException` at the call, with the rule in its message. That throw is a throw of the action that made
-the call, so the work does not run, the other actions still commit, and the caller gets the exception after the posts.
-A prioritized entry is not checked at the call, because that check would sit on the path of every firing; the check for
-late work at the end of `Close` fails the transaction instead, and `Discard` removes the entry. A bindable value reads
-its first value in the drain and only publishes it in its last action.
+and a first read can queue work that nothing runs. The rule binds this library's own last and after-last actions, and
+the one piece of user code that runs in this phase, the post function given to `ListenOn`. A send, a sample action, and
+the force of a cell's first value throw an `InvalidOperationException` at the call, with the rule in its message. That
+throw is a throw of the action that made the call, so the work does not run, the other actions still commit, and the
+caller gets the exception after the posts. A prioritized entry is not checked at the call, because that check would sit
+on the path of every firing; the check for late work at the end of `Close` fails the transaction instead, and `Discard`
+removes the entry. A bindable value reads its first value in the drain and only publishes it in its last action.
 
 **Where `Discard` is called.** There are three callers. `Apply` calls it when the body throws, and `Close` does not run.
 The catch of `Close` calls it when anything in `Close` throws and is not caught: a listener or an operator during
@@ -190,10 +196,11 @@ samples, and gives the posts their `onFailure`. Link actions are all or nothing:
 those already linked in reverse order, discards the rest, and throws again. They run before any last action, so a link
 that throws cannot leave a last action committed.
 
-Each discard runs in a `try` of its own, so a discard that throws does not stop the others, and every queue is still
-emptied. That matters most for the prioritized queue and the list of link actions, which are static and shared by every
-transaction: an entry left there would run in the next transaction. The exception of a discard is kept, and the caller
-gets the original cause first, then each discard's exception after it.
+Each discard runs in a `try` of its own, except the discard of a sample, which must not throw (`ISampleAction.Discard`).
+So a discard that throws does not stop the others, and every queue is still emptied. That matters most for the
+prioritized queue and the list of link actions, which are static and shared by every transaction: an entry left there
+would run in the next transaction. The exception of a discard is kept, and the caller gets the original cause first,
+then each discard's exception after it.
 
 **After-failure work.** `RunAfterFailure` runs every repair item that a failure left in one new transaction, then closes
 it once, so the repairs commit together. Each item runs in its own `try`, and the others still run when one throws.
@@ -244,7 +251,8 @@ The published pages say that a block that throws sends nothing, and stop there, 
   the transaction in the same way as a throw from its body. In a nested `Run`, the throw reaches the code that opened
   the transaction, with the same result. The state of a `Collect` does not change either.
 - **What the block built.** A stream, a cell, or a listener that the block made works in the next transaction. Only its
-  sends are undone.
+  sends are undone. The first call of a cell's listener, with the current value, is such a send, and so is the first
+  firing of `Values`. Thus, when the block listened to a cell, the listener gets only the later updates.
 - **A switch that the block built.** It selects from the committed value of its outer cell or behavior before another
   transaction runs, so it follows that selection in the next transaction. When that selection throws, its exception
   comes after the one that failed the transaction, in one `AggregateException`. When the outer cell reads a loop that
@@ -738,9 +746,9 @@ is where it belongs.
 
 There is no `Root` on a view to reach through, because there is nothing a view should need it for.
 
-Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection because their union is commutative,
-and the two cases that depend on order, two transforms for one key and two adds of one key in one transaction, throw
-rather than resolve in an undefined order.
+Merge order is arbitrary in SodaFlow. That is safe for the edits of a collection because their union is commutative, and
+the cases that depend on order throw rather than resolve in an undefined order: two transforms for one key, two adds of
+one key, and an update and a removal of one key, in one transaction.
 
 ### What a stage holds
 
@@ -748,10 +756,10 @@ Each stage of a view keeps its own snapshot current with one graph node, and eac
 holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
 of the root is built lazily: a collection that nobody lists never builds its ordered key set.
 
-Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what
-makes an edit of one row cost the same whether a hundred rows are bound or ten thousand. A cell that nothing holds any
-more is skipped, even before the garbage collector reclaims it. The index is paid for when a cell is made: a few
-hundred bytes for each cell.
+Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what makes
+an edit of one row cost the same whether a hundred rows are bound or ten thousand. The index holds each cell weakly. A
+cell that nothing holds any more still runs its projection for a change that names its key, until the garbage collector
+reclaims it. The index is paid for when a cell is made: a few hundred bytes for each cell.
 
 `StateCell` takes its new value straight off the change event rather than sampling `SnapshotCell`, because a cell
 sampled during a transaction still holds its value from before the transaction. `ItemCell` costs one cell, where
@@ -907,7 +915,8 @@ every comparison finding nothing. Thus, a `CollectionViewChange` with at least
 by a scan. Both constants are 8. A wide edit through a view therefore costs close to the same edit on the collection,
 where the item change always answers from a dictionary.
 
-A state edit never wakes an `IdentityCell`, which is what makes one nearly free to hold for the life of a row.
+A state edit wakes an `IdentityCell` only when it moves the key into the view or out of it, and never on the root, which
+is what makes one nearly free to hold for the life of a row.
 
 ### Optionality
 
@@ -1135,7 +1144,9 @@ and leaves every other package exactly where its own last tag put it.
 
 The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
 `sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
-of the analyzer as a different assembly.
+of the analyzer as a different assembly. The fourth number of that version is 0 for a stable release, and comes from the
+label for a prerelease: 1000 plus the number of an `alpha.N`, 2000 for a `beta.N`, and 3000 for an `rc.N`. The build
+fails for a `sodaflow-` tag with any other label.
 
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
@@ -1356,8 +1367,8 @@ The release notes of the package must start with the section of `<version>` on t
 that depend on it pack at their stable versions in the same build. A tag build checks only the tagged package for a
 dependency on a prerelease, so they do not stop it. Before the push, put the tag on the commit and run
 `dotnet cake --target=Pack --tag=<tag>`, which makes the check of the tag build. Without `--tag`, Pack checks every
-package and refuses the stable ones that now depend on the prerelease. The cost is a prerelease version that stays on
-nuget.org, where it can be unlisted but not deleted.
+package and lists, as a warning, the stable ones that now depend on the prerelease. The cost is a prerelease version
+that stays on nuget.org, where it can be unlisted but not deleted.
 
 #### The settings that guard a release
 
