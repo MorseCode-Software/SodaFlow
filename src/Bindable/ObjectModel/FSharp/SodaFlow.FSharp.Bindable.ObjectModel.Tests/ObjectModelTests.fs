@@ -1,5 +1,6 @@
 module SodaFlow.FSharp.Bindable.ObjectModel.Tests.ObjectModelTests
 
+open System
 open System.Collections.Generic
 open System.Windows.Input
 open SodaFlow
@@ -355,6 +356,62 @@ type ``Object Model Tests``() =
                 Expect.Throws<System.ArgumentNullException>(fun () ->
                     BindableFactory.createWithWriteFailureHandler (Unchecked.defaultof<IBindingScheduler>) ignore
                     |> ignore)
+        }
+
+    // CreateSelection is a member of the class, and not of IBindableFactory.
+    [<Test>]
+    member _.``a selection shows its list and sends its selection``() =
+        task {
+            let itemsCellSink: CellSink<IReadOnlyList<string>> =
+                sinkC ([| "a"; "b" |] :> IReadOnlyList<_>)
+
+            let selectedCellSink = sinkC "a"
+
+            use pair =
+                BindableFactory(BindingScheduler.Immediate).CreateSelection(itemsCellSink, selectedCellSink)
+
+            itemsCellSink |> sendC ([| "a"; "b"; "c" |] :> IReadOnlyList<_>)
+            pair.Selected.Value <- "c"
+            do! Expect.Sequence([ "a"; "b"; "c" ], pair.Items.Value)
+            do! Expect.Equal("c", selectedCellSink |> sampleC)
+            do! Expect.Equal("c", pair.Selected.Value)
+        }
+
+    [<Test>]
+    member _.``a selection with an edits stream sink sends the writes of the view``() =
+        task {
+            let selectedCellSink = sinkC "a"
+            let editsStreamSink = sinkS<string>()
+            let written = List<string>()
+
+            use pair =
+                BindableFactory(BindingScheduler.Immediate)
+                    .CreateSelection(constantC ([| "a"; "b" |] :> IReadOnlyList<_>), selectedCellSink, editsStreamSink)
+
+            use _ = editsStreamSink |> listenS written.Add
+            pair.Selected.Value <- "b"
+            do! Expect.Sequence([ "b" ], written)
+            do! Expect.Equal("a", pair.Selected.Value)
+        }
+
+    [<Test>]
+    member _.``a selection compares its items with the comparer``() =
+        task {
+            let selectedCellSink = sinkC "a"
+            let raises = List<string>()
+
+            use pair =
+                BindableFactory(BindingScheduler.Immediate)
+                    .CreateSelection(
+                        constantC ([| "a" |] :> IReadOnlyList<_>),
+                        selectedCellSink,
+                        comparer = StringComparer.OrdinalIgnoreCase
+                    )
+
+            pair.Selected.PropertyChanged.Add(fun e -> raises.Add e.PropertyName)
+            selectedCellSink |> sendC "A"
+            do! Expect.Equal(0, raises.Count)
+            do! Expect.Equal("a", pair.Selected.Value)
         }
 
     // A test replaces the interface, and not the class. Thus, no code derives from the factory.

@@ -2,6 +2,7 @@
 
 open System
 open System.Collections.Generic
+open System.Runtime.CompilerServices
 open SodaFlow
 open SodaFlow.Bindable.ObjectModel
 
@@ -113,6 +114,56 @@ type BindableFactory private (scheduler: IBindingScheduler, handleWriteFailure: 
     /// CanExecuteChanged does not come here. See BindableWriteFailure.
     new(scheduler: IBindingScheduler, handleWriteFailure: BindableWriteFailure -> unit) =
         BindableFactory(scheduler, Some(requireHandler handleWriteFailure))
+
+    /// <summary>
+    ///     Shows a list cell and a cell sink as a list and its selection, as one pair. The view writes
+    ///     the selection into the sink. Bind <c>Items</c> to the list of a selector control, and
+    ///     <c>Selected</c> to its selected item. Dispose the pair, and not its two values.
+    /// </summary>
+    /// <remarks>
+    ///     The comparer compares two items. Two lists compare by reference. This member is on this
+    ///     class only, and not on <c>IBindableFactory</c>. A new member of an interface breaks each
+    ///     implementation of it.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member this.CreateSelection<'T>
+        (itemsCell: Cell<IReadOnlyList<'T>>, selectedCellSink: CellSink<'T>, ?comparer: IEqualityComparer<'T>)
+        : IBindableSelection<'T> =
+        BindableCoreExtensionMethods.ToSelectionImpl(
+            itemsCell,
+            selectedCellSink,
+            scheduler,
+            comparer |> Option.defaultValue null,
+            handler
+        )
+
+    /// <summary>
+    ///     Shows a list cell and a selection cell as a list and its selection, as one pair. The view
+    ///     writes the selection into <c>editsStreamSink</c>. Bind <c>Items</c> to the list of a
+    ///     selector control, and <c>Selected</c> to its selected item. Dispose the pair, and not its
+    ///     two values.
+    /// </summary>
+    /// <remarks>
+    ///     The comparer compares two items. Two lists compare by reference. This member is on this
+    ///     class only, and not on <c>IBindableFactory</c>. A new member of an interface breaks each
+    ///     implementation of it.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member this.CreateSelection<'T>
+        (
+            itemsCell: Cell<IReadOnlyList<'T>>,
+            selectedCell: Cell<'T>,
+            editsStreamSink: StreamSink<'T>,
+            ?comparer: IEqualityComparer<'T>
+        ) : IBindableSelection<'T> =
+        BindableCoreExtensionMethods.ToSelectionImpl(
+            itemsCell,
+            selectedCell,
+            editsStreamSink,
+            scheduler,
+            comparer |> Option.defaultValue null,
+            handler
+        )
 
     interface IBindableFactory with
         member this.CreateOneWay(cell, comparer) =
