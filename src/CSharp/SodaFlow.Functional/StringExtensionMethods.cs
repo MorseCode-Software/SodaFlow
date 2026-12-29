@@ -446,6 +446,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<float> TryParseSingle(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         float.TryParse(s: value, result: out float result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
@@ -496,6 +497,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<double> TryParseDouble(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         double.TryParse(s: value, result: out double result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
@@ -545,6 +547,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<decimal> TryParseDecimal(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         decimal.TryParse(s: value, result: out decimal result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
@@ -690,6 +693,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<DateTime> TryParseDateTime(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         DateTime.TryParse(s: value, result: out DateTime result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
@@ -788,6 +792,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<DateTimeOffset> TryParseDateTimeOffset(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         DateTimeOffset.TryParse(input: value, result: out DateTimeOffset result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
@@ -846,6 +851,7 @@ public static class StringExtensionMethods
     /// </remarks>
     [Pure]
     public static Maybe<TimeSpan> TryParseTimeSpan(this string? value) =>
+        // ReSharper disable once InvocationIsCultureSensitive - This overload reads the current culture, as its documentation says.
         TimeSpan.TryParse(s: value, result: out TimeSpan result) ? Maybe.Some(result) : Maybe.None;
 
     /// <summary>
