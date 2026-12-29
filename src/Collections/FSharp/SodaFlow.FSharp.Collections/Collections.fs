@@ -1185,6 +1185,98 @@ let mapStates (f: 'TIdentity -> 'TState -> 'TResult) (collection: ReactiveCollec
     MapStatesUtility.MapStatesImpl(collection, Func<_, _, _> f)
 
 /// <summary>
+///     The items of a collection, each with a state that also reads the item of a second collection
+///     that it names.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A change of an item of <c>other</c> changes each item that names it. An item stays in the
+///         result when the item that it names leaves <c>other</c>. A transaction that changes the two
+///         collections gives one change of the result, with the two as that transaction leaves them.
+///     </para>
+///     <para>
+///         The result lists its items in the sequence of their arrival in <c>collection</c>, also when
+///         that is a sorted view. Put a sort after this operator.
+///     </para>
+/// </remarks>
+/// <param name="other">The collection or view that the items name.</param>
+/// <param name="otherKeySelector">
+///     Gives the key that an item names in <c>other</c>. It must give the same key for the same item
+///     each time.
+/// </param>
+/// <param name="f">
+///     Makes the new state from the identity and the state of an item, and the item that it names. The
+///     last one is <c>None</c> while <c>other</c> does not have that key.
+/// </param>
+/// <param name="collection">The collection or view whose items the result has.</param>
+/// <returns>
+///     A collection with the keys and the identities of <c>collection</c>, and the states that
+///     <c>f</c> gives.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let leftJoin
+    (other: ReactiveCollection<'TOtherKey, 'TOtherIdentity, 'TOtherState>)
+    (otherKeySelector: 'TIdentity -> 'TState -> 'TOtherKey)
+    (f: 'TIdentity -> 'TState -> Item<'TOtherIdentity, 'TOtherState> option -> 'TResult)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    LeftJoinOperator<'TKey, 'TIdentity, 'TState, 'TOtherKey, 'TOtherIdentity, 'TOtherState, 'TResult>
+        .LeftJoinImpl(
+            collection,
+            other,
+            Func<_, _, _>(fun identity state -> MaybeInternal.Some(otherKeySelector identity state)),
+            Func<_, _, _, _>(fun identity state item -> f identity state (Option.ofObj item))
+        )
+
+/// <summary>
+///     The items of a collection, each with a state that also reads the item of a second collection,
+///     when it names one.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A change of an item of <c>other</c> changes each item that names it. An item stays in the
+///         result when the item that it names leaves <c>other</c>. A transaction that changes the two
+///         collections gives one change of the result, with the two as that transaction leaves them.
+///     </para>
+///     <para>
+///         The result lists its items in the sequence of their arrival in <c>collection</c>, also when
+///         that is a sorted view. Put a sort after this operator.
+///     </para>
+/// </remarks>
+/// <param name="other">The collection or view that the items name.</param>
+/// <param name="otherKeySelector">
+///     Gives the key that an item names in <c>other</c>, or <c>None</c> for an item that names no key.
+///     It must give the same answer for the same item each time.
+/// </param>
+/// <param name="f">
+///     Makes the new state from the identity and the state of an item, and the item that it names. The
+///     last one is <c>None</c> while <c>other</c> does not have that key, and for an item that names
+///     no key.
+/// </param>
+/// <param name="collection">The collection or view whose items the result has.</param>
+/// <returns>
+///     A collection with the keys and the identities of <c>collection</c>, and the states that
+///     <c>f</c> gives.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let leftJoinOption
+    (other: ReactiveCollection<'TOtherKey, 'TOtherIdentity, 'TOtherState>)
+    (otherKeySelector: 'TIdentity -> 'TState -> 'TOtherKey option)
+    (f: 'TIdentity -> 'TState -> Item<'TOtherIdentity, 'TOtherState> option -> 'TResult)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    LeftJoinOperator<'TKey, 'TIdentity, 'TState, 'TOtherKey, 'TOtherIdentity, 'TOtherState, 'TResult>
+        .LeftJoinImpl(
+            collection,
+            other,
+            Func<_, _, _>(fun identity state ->
+                match otherKeySelector identity state with
+                | Some key -> MaybeInternal.Some key
+                | None -> MaybeInternal<'TOtherKey>.None),
+            Func<_, _, _, _>(fun identity state item -> f identity state (Option.ofObj item))
+        )
+
+/// <summary>
 ///     Puts each item into the group that a function gives. The groups compare with their default
 ///     equality comparer.
 /// </summary>

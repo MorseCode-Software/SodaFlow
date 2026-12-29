@@ -428,6 +428,44 @@ ReactiveCollection<Guid, AccountId, string> firstTen = labels.SortBy(static (_, 
 
 `MapStates` on a view has the items of that view only. In F#, it is `mapStates`.
 
+## A join of two collections
+
+`LeftJoin` gives each item of a collection a state that also reads an item of a second collection. The first function
+gives the key that an item names there, and the second one makes the new state:
+
+```csharp
+ReactiveCollection<int, PositionId, decimal> values = positions
+    .LeftJoin(
+        other: instruments,
+        otherKeySelector: static (identity, _) => identity.Symbol,
+        f: static (_, position, instrument) =>
+            instrument.Match(onSome: item => position.Quantity * item.State.Price, onNone: static () => 0m))
+    .SortByDescending(static (_, value) => value);
+```
+
+- The result has the keys and the identities of the first collection. An item stays when the item that it names is not
+  there, and `f` then gets no value. When that item comes later, the state follows.
+- A change of one instrument changes each position that names it. A transaction that changes both collections gives one
+  change of the result, and `f` reads both as that transaction leaves them.
+- The result lists its items in the order in which they arrived in the first collection, also when that is a sorted
+  view. Put the sort after the join, where it can read the joined state.
+- The function that gives the key must give the same key for the same item each time. If it reads something else that
+  changes, an edit can throw an `InvalidOperationException` that says so.
+
+Some items name nothing, such as an order with no customer yet. An overload takes a function that gives a `Maybe` of the
+key:
+
+```csharp
+ReactiveCollection<int, OrderId, OrderRow> rows = orders.LeftJoin(
+    other: customers,
+    otherKeySelector: static (_, order) => order.CustomerId, // A Maybe<Guid>.
+    f: static (_, order, customer) => new OrderRow(order, customer.Map(static item => item.Identity.Name)));
+```
+
+To keep only the items that found something, filter the result on its state. To join with a total of a group, join with
+the fold of [`GroupBy`](#a-total-for-each-group). In F#, the functions are `leftJoin` and `leftJoinOption`, with
+`option`.
+
 ## Totals and other aggregates
 
 `UnorderedFold` keeps a total of a collection current:

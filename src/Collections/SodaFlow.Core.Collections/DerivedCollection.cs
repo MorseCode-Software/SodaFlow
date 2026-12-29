@@ -107,6 +107,41 @@ internal static class DerivedCollection
                 f: static (store, keys) => store.ScopedTo(keys));
 
     /// <summary>
+    ///     The keys of a source, for a transaction in which the source does not change.
+    ///     An operator then reads the content from these keys and the store. The value
+    ///     is null for a root, which has each key of its store.
+    /// </summary>
+    /// <remarks>
+    ///     A read of the keys of a root makes its order by arrival, and an operator
+    ///     does not need that order. <see cref="SampleContentLazy" /> tells why an
+    ///     operator does not read the <c>SnapshotCell</c> of a view.
+    /// </remarks>
+    /// <param name="collection">The source.</param>
+    internal static Behavior<OrderedKeys<TKey, TIdentity, TState>?> ScopeOf<TKey, TIdentity, TState>(
+        ReactiveCollection<TKey, TIdentity, TState> collection)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        collection is RootCollection<TKey, TIdentity, TState>
+            ? CellInternal.ConstantImpl<OrderedKeys<TKey, TIdentity, TState>?>(null)
+            : collection.CurrentKeysCell.MapImpl(static OrderedKeys<TKey, TIdentity, TState>? (keys) => keys);
+
+    /// <summary>
+    ///     The next content of a collection after a change that writes only states.
+    /// </summary>
+    /// <param name="before">The content before the change.</param>
+    /// <param name="newStates">The states to write.</param>
+    internal static CollectionSnapshot<TKey, TIdentity, TState> NextStates<TKey, TIdentity, TState>(
+        CollectionSnapshot<TKey, TIdentity, TState> before,
+        Dictionary<TKey, TState> newStates)
+        where TKey : notnull
+        where TIdentity : notnull =>
+        new(
+            identities: before.IdentitiesImpl,
+            states: before.StatesImpl.With(updated: newStates, removed: []),
+            arrivals: before.ArrivalsImpl,
+            nextArrival: before.NextArrival);
+
+    /// <summary>
     ///     The keys that a change of a source adds to a result with the same keys, or
     ///     replaces there, and the keys that it removes from it.
     /// </summary>

@@ -9311,6 +9311,9 @@ internal sealed partial class LoopReadAnalyzerTests
             ["G105MapStatesNamedFunctionReturnsALinkedCell"] = ["SF1002"],
             ["G103GroupSelectorReads"] = ["SF1001"],
             ["G103FoldOfTheGroupsSelectReturnsALinkedCell"] = ["SF1002"],
-            ["G103GroupOfAPendingCellRead"] = ["SF1001"]
+            ["G103GroupOfAPendingCellRead"] = ["SF1001"],
+            ["G105LeftJoinFunctionReads"] = ["SF1001"],
+            ["G105LeftJoinKeySelectorReads"] = ["SF1001"],
+            ["G105LeftJoinFunctionReturnsALinkedCell"] = ["SF1002"]
         };
 }

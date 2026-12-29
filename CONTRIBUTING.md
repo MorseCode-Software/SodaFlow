@@ -771,7 +771,17 @@ only knows the group from before it.
 The first groups come in the order of their first members. The store gives its items in no order, so the fold keeps the
 lowest arrival number of each group for that.
 
-The result of `MapStates` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
+`LeftJoin` takes the changes of its two sides in one step, so the function runs one time for an item and never sees one
+side before the transaction and the other after it. It keeps an index from each key of the right side to the left keys
+that name it, in the same looped cell as its store. An edit of the left side costs the same at any number of items for
+one right key. An edit of a right item costs one call and one write of a state for each left item that names it, which
+is the work that the join is for. `KeySet` holds one key with no set, because a join of one to one has one key for each
+entry.
+
+`LeftJoin` reads the content of a view through its keys and the store of its root, and not through its `SnapshotCell`.
+The first read of that cell makes it, and each edit of the view then pays for its node.
+
+The result of `MapStates` and of `LeftJoin` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
 
 ### How the chain stays incremental
