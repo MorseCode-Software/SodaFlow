@@ -31,7 +31,7 @@ The solution has three projects:
 
 ```
 SodaFlow.Samples.FSharpCounter.ViewModels/         netstandard2.0 - F#. The graph. No UI reference.
-SodaFlow.Samples.FSharpCounter.ViewModels.Tests/   net10.0        - F#. Tests of the graph.
+SodaFlow.Samples.FSharpCounter.ViewModels.Tests/   net11.0        - F#. Tests of the graph.
 SodaFlow.Samples.FSharpCounter.Avalonia/           net10.0        - C#. XAML bound to the F# interface.
 ```
 
