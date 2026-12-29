@@ -226,8 +226,8 @@ internal sealed class AccountRowViewModel : IAccountRowViewModel
 ///         not change. A change to the frozen accounts is also a change of
 ///         criteria, but that change builds the filter again, which has a high
 ///         cost. Each change is one line here, and the code does not show the
-///         difference between them. For that cause the reference page gives the
-///         costs.
+///         difference between them. CONTRIBUTING.md gives the costs, in "A change of
+///         order or criteria".
 ///     </para>
 /// </remarks>
 // ReSharper disable once InheritdocConsiderUsage
