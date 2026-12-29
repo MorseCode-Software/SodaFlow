@@ -25,9 +25,20 @@ Give `-f` with a project and not with the solution. Not every test project targe
 target .NET 11 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops with a build error before any test
 runs.
 
-The full CI build — restore, build, test, test again with coverage, pack, check the packages against the published ones,
-inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the
-same targets; see `.github/workflows/build.yml`.
+The full CI build — restore, build, test, test the Debug checks, test again with coverage, pack, check the packages
+against the published ones, inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`.
+GitHub Actions runs the same targets; see `.github/workflows/build.yml`.
+
+Some checks of the priority queue in `SodaFlow.Core` and of the view changes in `SodaFlow.Collections.Core` are compiled
+into a Debug build only. A wrong change of that code fails more tests in Debug, and closer to its cause. To run the test
+projects that use this code the most in Debug:
+
+```bash
+dotnet cake --target=Test-Debug-Checks
+```
+
+Do not run the whole solution in Debug: a few tests that count allocations or look for dead objects need optimized code,
+and fail there.
 
 Fantomas formats the F#, at the version that `.config/dotnet-tools.json` pins and with the settings in the F# section of
 `.editorconfig`. The build fails on a tracked F# file that Fantomas would change, so format the F# before a commit:

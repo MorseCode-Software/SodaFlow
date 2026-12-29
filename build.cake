@@ -277,6 +277,41 @@ Task("Test-Coverage")
     }
 });
 
+// Some checks of the libraries are in a Debug build only: the methods with [Conditional("DEBUG")] in EntryPriorityQueue
+// of SodaFlow.Core and in CollectionViewChange of SodaFlow.Collections.Core. They cost too much for a release. Each other
+// target here builds Release, thus without this one no CI job runs them (G80).
+//
+// The three projects are the ones whose tests go through these checks the most. Some tests in
+// the other projects count allocations or look for dead objects. Such a test needs optimized code, and fails in Debug.
+// Thus, this is a list of projects and not the solution. net10.0 only: the checks are the same code on each target.
+//
+// The restore is that of Restore, because a lock file does not depend on the configuration.
+Task("Test-Debug-Checks")
+    .Description("Runs the tests of the core and of the collections in Debug, for the checks that only a Debug build has.")
+    .IsDependentOn("Restore")
+    .Does(() =>
+{
+    var projects = new[]
+    {
+        "./src/CSharp/SodaFlow.Tests.Internal/SodaFlow.Tests.Internal.csproj",
+        "./src/Collections/SodaFlow.Core.Collections.Tests/SodaFlow.Core.Collections.Tests.csproj",
+        "./src/Collections/CSharp/SodaFlow.Collections.Tests/SodaFlow.Collections.Tests.csproj",
+    };
+
+    foreach (var project in projects)
+    {
+        DotNetTest(
+            project,
+            new DotNetTestSettings
+            {
+                Configuration = "Debug",
+                Framework = "net10.0",
+                NoRestore = true,
+                PathType = DotNetTestPathType.Project,
+            });
+    }
+});
+
 Task("Pack")
     .Description("Packs every publishable project.")
     .IsDependentOn("Test")
@@ -3225,9 +3260,10 @@ Task("Backfill-GitHub-Releases")
 // published packages from the feed, as CI does after its Pack step.
 Task("Default")
     .Description(
-        "Restore, build, test, pack, check the packages against the published ones, test again with coverage, and " +
-        "inspect.")
+        "Restore, build, test, pack, check the packages against the published ones, test the Debug checks, test " +
+        "again with coverage, and inspect.")
     .IsDependentOn("Verify-Binary-Compatibility")
+    .IsDependentOn("Test-Debug-Checks")
     .IsDependentOn("Test-Coverage")
     .IsDependentOn("Inspect-Code");
 
