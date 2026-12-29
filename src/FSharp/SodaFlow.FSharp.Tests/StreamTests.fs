@@ -1527,6 +1527,23 @@ type ``Stream Tests``() =
             do! Expect.Equal(1, out.Count)
         }
 
+    // The listener from append stops the two listeners that it puts together.
+    [<Test>]
+    member _.``Test Listener Append Stops The Two Listeners``() =
+        task {
+            let streamSink = sinkS ()
+            let firstOut = List<_>()
+            let secondOut = List<_>()
+            let firstListener = streamSink |> listenS firstOut.Add
+            let secondListener = streamSink |> listenS secondOut.Add
+            let appendedListener = Listener.append firstListener secondListener
+            streamSink |> sendS 1
+            appendedListener |> unlistenL
+            streamSink |> sendS 2
+            do! Expect.Sequence([ 1 ], firstOut)
+            do! Expect.Sequence([ 1 ], secondOut)
+        }
+
     [<Test>]
     member _.``Test ListenOnce``() =
         task {
