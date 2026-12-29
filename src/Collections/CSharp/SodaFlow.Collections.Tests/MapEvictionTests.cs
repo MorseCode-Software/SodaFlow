@@ -191,7 +191,7 @@ public sealed class MapEvictionTests
         _ = mapped.Items.Sample();
         editsStreamSink.Send(TestUtil.Remove(2, 3));
 
-        await Assert.That(received.OrderBy(static row => row))
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 2", "row 3"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(1);
@@ -232,7 +232,7 @@ public sealed class MapEvictionTests
         await Assert.That(mapped.Items.Sample())
             .IsEquivalentTo(expected: ["row 1"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(released.OrderBy(static row => row))
+        await Assert.That(released.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 2", "row 3"], ordering: CollectionOrdering.Matching);
     }
 
@@ -276,7 +276,7 @@ public sealed class MapEvictionTests
         editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 9, name: "nine", score: 90)));
         mapped.Dispose();
 
-        await Assert.That(releasedByTheFirst.OrderBy(static row => row))
+        await Assert.That(releasedByTheFirst.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2", "row 3", "row 4"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(itemsAfterTheFirst).IsEmpty();
@@ -307,7 +307,7 @@ public sealed class MapEvictionTests
         using IListener disposerListener = triggerStreamSink.Listen(_ => mapped.Dispose());
         triggerStreamSink.Send(1);
 
-        await Assert.That(received.OrderBy(static row => row))
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(mapped.Items.Sample()).IsEmpty();
@@ -348,7 +348,7 @@ public sealed class MapEvictionTests
         using IListener disposerListener = disposerCell.Listen(static _ => { });
         triggerCellSink.Send(1);
 
-        await Assert.That(received.OrderBy(static row => row))
+        await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
 
         await Assert.That(mapped.Items.Sample()).IsEmpty();

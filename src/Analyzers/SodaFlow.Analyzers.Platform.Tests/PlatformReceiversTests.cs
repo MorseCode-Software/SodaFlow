@@ -912,7 +912,7 @@ internal sealed class PlatformReceiversTests
             if (found.Any(call => !permitted.Contains(call)) || (argument.Key == "array" && found.Count == 0))
             {
                 yield return $"{key.Type}.{key.Method} with {argument.Key}: the receiver is {expected}, and the calls "
-                             + $"were [{string.Join(separator: ", ", values: found.OrderBy(static call => call))}]";
+                             + $"were [{string.Join(separator: ", ", values: found.OrderBy(keySelector: static call => call, comparer: StringComparer.Ordinal))}]";
             }
         }
     }
