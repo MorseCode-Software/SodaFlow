@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -242,8 +243,8 @@ public sealed class MultipleSelectionTests
         selectionsStreamSink.Send(SelectionEdit<int>.Select(7, 1));
         selectionsStreamSink.Send(SelectionEdit<int>.Replace(1, 8));
 
-        await Assert.That(string.Join(separator: ", ", values: values.OrderBy(static value => value)))
-            .IsEqualTo("7 False, 7 True, 8 True");
+        await Assert.That(values.OrderBy(keySelector: static value => value, comparer: StringComparer.Ordinal))
+            .IsEquivalentTo(expected: ["7 False", "7 True", "8 True"], ordering: CollectionOrdering.Matching);
 
         // Each call for one key gives one cell.
         Cell<bool> firstCell = selection.IsSelectedCell(7);

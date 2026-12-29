@@ -107,6 +107,8 @@ A package depends on each SodaFlow package it uses from the version it was built
 but not including, that package's next major, so a wrapper built against 6.1.0 of a dependency
 declares `[6.1.0, 7.0.0-0.0)`. The `-0.0` keeps out the prereleases of 7.0.0 too, which NuGet sorts
 before 7.0.0. That bound is a SemVer 2.0.0 version, so these packages need NuGet 4.3.0 or later.
+A prerelease of a package accepts only the prerelease that it was built with, such as
+`[7.0.0-beta.1]`, so move all the SodaFlow packages of a project to the next prerelease together.
 NuGet never resolves past that bound on its own. A project that references a newer major directly,
 or a prerelease of it, still gets it, with warning NU1608, which a build that treats warnings as
 errors fails on. To move a project from the 5.x packages, see
