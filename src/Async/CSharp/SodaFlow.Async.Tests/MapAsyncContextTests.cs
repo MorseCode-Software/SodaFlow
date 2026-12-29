@@ -295,8 +295,20 @@ public sealed class MapAsyncContextTests
         });
 
     // True when the task ends before the wait of a test runs out.
-    private static async Task<bool> EndsInTime(Task task) =>
-        await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait)]) == task;
+    private static async Task<bool> EndsInTime(Task task)
+    {
+        // The delay ends when the task comes first, thus no timer of it stays after the test.
+        using CancellationTokenSource waitCancellation = new();
+
+        Task first =
+            await Task.WhenAny(
+                tasks: [task, Task.Delay(delay: Wait, cancellationToken: waitCancellation.Token)]);
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        waitCancellation.Cancel();
+
+        return first == task;
+    }
 
     // Ends with the result after the source ends, on the thread that ends the source.
     private static async Task<MapAsyncResult<int>> AndThen(
