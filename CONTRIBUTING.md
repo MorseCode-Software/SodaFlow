@@ -1209,6 +1209,8 @@ has.
 - Run `git fetch --tags` and `dotnet cake --target=List-Unreleased-Packages` on the commit of the release. It must list
   no package. A package that it lists changed and did not get a tag.
 - Check that nuget.org lists each version of the release.
+- Check that the documentation site shows the release: the Documentation run of the `sodaflow-` tag publishes it. See
+  [Publishing the documentation site](#publishing-the-documentation-site).
 - When nuget.org has indexed the new versions, move the samples to them in a change of their own: the pinned versions
   in the `ViewModels` project of each sample, the lock files that a restore of each sample rewrites, and the changes to
   the source of the samples that the breaking changes of the release need. `samples/Directory.Build.props` says why the
@@ -1266,6 +1268,18 @@ text, and the tags that would get no release. The text of each release is the se
 section gets no release. The second run makes the releases, in the order of the dates of their tags, and skips a tag
 that already has its release, so a run again does no harm.
 
+#### Publishing the documentation site
+
+The [documentation site](https://morsecode-software.github.io/SodaFlow/) describes the newest release of `SodaFlow`.
+The push of a stable `sodaflow-<version>` tag builds the site from the tagged commit and publishes it, with
+`.github/workflows/docs.yml`. A prerelease tag, a tag of another package, and a patch of an earlier major publish
+nothing. A push to `main` builds the site to check it and does not publish it, because `main` can have public members
+that no package has yet.
+
+To publish the site between two releases of `SodaFlow`, for a correction of a page or for a release of another package
+alone, run the workflow by hand: `gh workflow run docs.yml --ref main`. It publishes the pages of `main` as they are, so
+do it only while nothing on `main` describes an unreleased member. When something does, wait for the release.
+
 #### The publish job between releases
 
 The publish job runs only for a tag, so a change to it, or to an action that it uses, is not tried until a release.
@@ -1297,7 +1311,12 @@ shows whether they exist, which is why they are listed here.
    what stops a tag on an old commit: its workflow file has no `environment` line, so it gets no key, whatever else
    that file lacks. Set it when the change that names the environment is on `main`, and not before: until then a tag
    build of `main` has no environment either.
-3. **A ruleset for the release tags.** A tag ruleset that targets `sodaflow-*` and restricts who may create, update,
+3. **The tag rule of the `github-pages` environment.** The job that publishes the documentation site runs in it, and
+   the environment allows only the branches and tags that its settings name. Under Environments, `github-pages`,
+   "Deployment branches and tags", add a tag rule for `sodaflow-*` beside the rule for `main`. Without it, GitHub
+   refuses the deploy of a release tag. The site then stays at the earlier release until someone runs the workflow by
+   hand from `main`.
+4. **A ruleset for the release tags.** A tag ruleset that targets `sodaflow-*` and restricts who may create, update,
    and delete a matching tag, with the person who releases on its bypass list. Then no other account can start a
    release or move a tag that published.
 
