@@ -1,8 +1,8 @@
 6.2.0
 
 Requires SodaFlow.Core 6.2.0 or later, which ships in the same release, and SodaFlow.Functional 4.x. Stream.Now,
-MergeToList, the Split that infers its type argument, and SingleSelection call members that SodaFlow.Core
-6.2.0 adds.
+MergeToList, the Split that infers its type argument, SingleSelection, and MultipleSelection.Create call members that
+SodaFlow.Core 6.2.0 adds.
 
 Added: SwitchS, SwitchC, and SwitchB take a selector. cell.SwitchC(static vm => vm.BusyCell) gives what cell.Map(static
 vm => vm.BusyCell).SwitchC() gives. The three are on Behavior, thus they take a cell and a behavior. The loop analyzer
@@ -68,6 +68,10 @@ changes and no longer holds the selection, the selection becomes None. A stream 
 for, a callback that keeps the selection from going empty, and a comparer are optional. The callback gets a
 SelectionFallback<T> with the new list, the list before, the lost selection, and its index. A selection can be built in
 a loop block, as for a "next" button that reads the selection. See the page "Lists and their selection". (#639)
+
+Added: MultipleSelection.Create makes a selection of several items of a list, such as the tags of a document in a list
+of check boxes. An item that leaves the list leaves the selection in the same transaction. A comparer tells which items
+are the same item. (#645)
 
 Changed: the analyzers know UnorderedFold and UnorderedFoldByIdentity as they know Fold and FoldByIdentity. (#519)
 
