@@ -199,4 +199,20 @@ public sealed class CommonTests
         await Assert.That(u1 != u2).IsFalse();
         await Assert.That(u2 != u1).IsFalse();
     }
+
+    // Unit has one value. Thus, it is equal to each Unit, also one in a box, and to no other object.
+    [Test]
+    public async Task TestUnitEqualsObject()
+    {
+        object boxed = default(Unit);
+        object zero = 0;
+
+        await Assert.That(Unit.Value.Equals(boxed)).IsTrue();
+        await Assert.That(Unit.Value.Equals((object)Unit.Value)).IsTrue();
+        await Assert.That(Unit.Value.Equals(zero)).IsFalse();
+        await Assert.That(Unit.Value.Equals(null)).IsFalse();
+    }
+
+    [Test]
+    public async Task TestUnitToString() => await Assert.That(Unit.Value.ToString()).IsEqualTo("()");
 }

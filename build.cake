@@ -10,8 +10,9 @@
 //     dotnet tool restore
 //     dotnet cake
 //
-// which restores, builds, tests with coverage, packs, and runs the inspection. Publishing is
-// deliberately not part of the default target; see the Publish task.
+// which restores, builds, tests, packs, checks the packages against the published ones, tests again
+// with coverage, and runs the inspection. Publishing is deliberately not part of the default target;
+// see the Publish task.
 //
 // On CI the tasks are driven one phase at a time, with --exclusive, so that a failure is
 // attributed to the phase it happened in rather than all of them reading as a build failure. The
@@ -495,7 +496,7 @@ Task("Measure-Analyzer")
 
         EnsureDirectoryExists(results);
         var tool = MakeAbsolute(File($"./src/Analyzers/SodaFlow.Analyzers.Timing/bin/{configuration}/net10.0/SodaFlow.Analyzers.Timing.dll"));
-        var references = MakeAbsolute(Directory($"./src/Analyzers/SodaFlow.Analyzers.Tests/bin/{configuration}/net10.0"));
+        var references = MakeAbsolute(Directory($"./src/Analyzers/SodaFlow.Analyzers.Tests/bin/{configuration}/net11.0"));
 
         for (var round = 1; round <= rounds; round++)
         {
@@ -1141,6 +1142,24 @@ void VerifyPackageHasVersionOfTag(string tag, IEnumerable<string> prefixes, stri
     }
 }
 
+// Throws when the first line of the release notes of a package is not the version of the tag, without its prerelease
+// label and its build metadata.
+void VerifyNotesStartWithVersionOfTag(string tag, IEnumerable<string> prefixes, string packageId, FilePath project)
+{
+    var tagVersion = tag.Substring(PrefixesOf(tag, prefixes).Single().Length);
+    var expected = tagVersion.Split('-', '+')[0];
+    var newest = NewestNotesVersionOf(project);
+    if (newest != expected)
+    {
+        var notes = Context.Environment.WorkingDirectory.GetRelativePath(NotesFileOf(project));
+        throw new Exception(
+            $"Tag '{tag}' releases {packageId} {tagVersion}, and {notes} starts with the section {newest}. The " +
+            $"package would get the notes of {newest}. Start a section {expected} at the top of that file in a pull " +
+            "request, and tag the commit that has it." +
+            (IsPrerelease(tagVersion) ? $" Each prerelease of {expected} uses that one section." : string.Empty));
+    }
+}
+
 // The projects that a project file names in a ProjectReference, for a .csproj and an .fsproj alike.
 // The reference to the analyzer that src/Directory.Build.targets gives each C# project is not in the
 // project file, and a package does not depend on it. A reference with ReferenceOutputAssembly="false",
@@ -1171,10 +1190,11 @@ List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
     return lines.ToList();
 }
 
-// The last tag of a package: the tag that MinVer takes the version of the package from at this commit.
+// The last tag of a package: the tag that MinVer takes the version of the package from at a commit. The
+// commit is this one, or the one that the caller gives.
 //
 // This function goes through the history as MinVer 8.0.0 does in Versioner.GetCandidates. It goes back
-// from this commit through each parent, and stops on each path at the first commit that has a tag of the
+// from the commit through each parent, and stops on each path at the first commit that has a tag of the
 // package. The last tag is the highest version of the tags on those commits. It is not always the highest
 // tag of the history. If each path gets to the tag of a lower version before the tag of a higher one,
 // MinVer gives the lower version to the package, and this function gives that tag. A different result
@@ -1187,7 +1207,7 @@ List<string> GitLines(ProcessArgumentBuilder arguments, int[] exitCodes)
 // 4.1.0-rc.1 before 4.1.0, and the check then compares a package with its release candidate. For two
 // tags with the same version, MinVer takes the one that it finds first, and OrderByDescending keeps
 // that order.
-string LastTag(string prefix)
+string LastTag(string prefix, string commit = "HEAD")
 {
     static string TagOf(string reference)
     {
@@ -1195,9 +1215,9 @@ string LastTag(string prefix)
         return tag.EndsWith("^{}", StringComparison.Ordinal) ? tag.Substring(0, tag.Length - "^{}".Length) : tag;
     }
 
-    // Each line is a commit and then its parents. The first line is this commit.
+    // Each line is a commit and then its parents. The first line is the commit to start from.
     var history = GitLines(
-            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append("HEAD"),
+            new ProcessArgumentBuilder().Append("rev-list").Append("--parents").Append(commit),
             exitCodes: new[] { 0 })
         .Select(line => line.Split(' '))
         .ToList();
@@ -1222,20 +1242,20 @@ string LastTag(string prefix)
     next.Push(history[0][0]);
     while (next.Count > 0)
     {
-        var commit = next.Pop();
-        if (!visited.Add(commit))
+        var current = next.Pop();
+        if (!visited.Add(current))
         {
             continue;
         }
 
-        if (tagsOf.Contains(commit))
+        if (tagsOf.Contains(current))
         {
-            nearest.AddRange(tagsOf[commit]);
+            nearest.AddRange(tagsOf[current]);
             continue;
         }
 
         // The stack gives the first parent first, which is the order of MinVer.
-        foreach (var parent in Enumerable.Reverse(parentsOf[commit]))
+        foreach (var parent in Enumerable.Reverse(parentsOf[current]))
         {
             next.Push(parent);
         }
@@ -1398,10 +1418,15 @@ List<string> UnreleasedReferences(FilePath project, Dictionary<string, (string I
 // not in those folders, for example in src/Directory.Build.props or src/Directory.Build.targets. A
 // change there can change each package, and a person must decide which packages to release for it.
 // The check also does not see a Markdown file in a folder. See ChangedSince.
+//
+// The check also fails when the release notes of the package do not start with the version of the tag. The pack takes
+// the newest section of the notes, whatever its version is. Thus, without this check, the package gets the notes of the
+// version before it. All prereleases of a version use the section of that version, because the pack and NextReleaseOf
+// read a section line without a label only.
 Task("Verify-Release-Order")
     .Description(
-        "Fails when the tag names no package, or when the tagged package compiles against a package here that " +
-        "changed after its last tag.")
+        "Fails when the tag names no package, when the release notes do not start with the version of the tag, or " +
+        "when the tagged package compiles against a package here that changed after its last tag.")
     .Does(() =>
 {
     // With --tag, the check runs for a tag before the push.
@@ -1416,6 +1441,8 @@ Task("Verify-Release-Order")
     // failure skips the publish job, which would otherwise release nothing or the wrong package.
     var packages = PackagesByPrefix();
     var (packageId, project) = PackageOfTag(tag, packages);
+    VerifyNotesStartWithVersionOfTag(tag, packages.Keys, packageId, project);
+
     var unreleased = UnreleasedReferences(project, packages);
 
     if (unreleased.Count > 0)
@@ -1490,9 +1517,17 @@ List<DirectoryPath> SourcesOf(FilePath project)
 // also in the list when its notes start a version after that tag. That finds the stable release of a package whose last
 // tag is a release candidate, where no source changed after the candidate.
 //
+// A package with no change of its own is in the list when a package that it references is in the list, or has a later
+// release than the one that the last release of this package accepts as its lowest version. NuGet takes the lowest
+// version of a range. Thus, a project that references only a wrapper gets the old core until the wrapper has a release
+// too. A later prerelease counts only for a package that accepts a prerelease already, because a stable package cannot
+// depend on one.
+//
 // The target only lists. A change that is not released yet is the usual state of main, and not a failure.
 Task("List-Unreleased-Packages")
-    .Description("Lists each package that changed after its last tag, in the order to release them in.")
+    .Description(
+        "Lists each package that changed after its last tag, or that depends on such a package or on a later release, " +
+        "in the order to release them in.")
     .Does(() =>
 {
     var packages = PackagesByPrefix();
@@ -1504,6 +1539,7 @@ Task("List-Unreleased-Packages")
     var sharedFiles = new[] { "src/Directory.Build.props", "src/Directory.Build.targets" };
     var changedSharedFiles = new HashSet<string>(StringComparer.Ordinal);
     var unreleased = new List<string>();
+    var statusByProject = new Dictionary<string, ReleaseStatus>(StringComparer.OrdinalIgnoreCase);
 
     // A package references more packages than each package that it references. Thus, this puts a package after them.
     foreach (var (prefix, (id, project)) in packages
@@ -1532,28 +1568,67 @@ Task("List-Unreleased-Packages")
                 .Append("--").Append(sharedFiles[0]).Append(sharedFiles[1]),
             exitCodes: new[] { 0 }));
 
-        if (changedSources.Count == 0 && !hasNewNotes)
+        var newerDependencies = ReferencedProjects(project)
+            .Where(reference => statusByProject.ContainsKey(reference.FullPath))
+            .Select(reference => statusByProject[reference.FullPath])
+            .Select(dependency => (
+                Status: dependency,
+                Accepted: LastTag(dependency.Prefix, lastTag)?.Substring(dependency.Prefix.Length)))
+            .Where(dependency => dependency.Accepted != null && IsNewer(dependency.Status, dependency.Accepted))
+            .ToList();
+        var isListed = changedSources.Count > 0 || hasNewNotes || newerDependencies.Count > 0;
+        statusByProject.Add(
+            project.FullPath,
+            new ReleaseStatus(
+                Id: id,
+                Prefix: prefix,
+                Version: isListed ? nextVersion : tagVersion,
+                IsListed: isListed));
+
+        if (!isListed)
         {
             continue;
         }
 
+        var newerNames = string.Join(", ", newerDependencies.Select(dependency => dependency.Status.Id));
         var reason = changedSources.Count > 0
             ? $"{string.Join(", ", changedSources)} changed after {lastTag}."
-            : $"no source changed after {lastTag}, but the release notes start a later version.";
-        var next = hasNewNotes
-            ? $"The next tag is {prefix}{nextVersion}."
-            : $"The release notes have no section after {tagVersion}. Add one before the tag.";
+            : $"no source changed after {lastTag}, but " +
+              (newerDependencies.Count > 0
+                  ? $"{lastTag} does not bring in the newest version of {newerNames}."
+                  : "the release notes start a later version.");
+
+        // The range of the last release ends before the next major of the dependency. Thus, only a new major of this
+        // package can accept that major.
+        var newMajors = newerDependencies
+            .Where(dependency => MajorOf(dependency.Status.Version) != MajorOf(dependency.Accepted))
+            .Select(dependency => $"{dependency.Status.Id} {dependency.Status.Version}")
+            .ToList();
+        var next = newMajors.Count > 0 && MajorOf(nextVersion) == MajorOf(tagVersion)
+            ? $"It needs its next major, because {lastTag} does not accept {string.Join(", ", newMajors)}. Start a " +
+              "section for that major in the release notes before the tag."
+            : hasNewNotes
+                ? $"The next tag is {prefix}{nextVersion}."
+                : $"The release notes have no section after {tagVersion}. Add one before the tag.";
         unreleased.Add($"{id}: {reason} {next}");
     }
 
+    bool IsNewer(ReleaseStatus dependency, string accepted) =>
+        dependency.IsListed ||
+        CompareSemVer(dependency.Version, accepted) > 0 &&
+        (!IsPrerelease(dependency.Version) || IsPrerelease(accepted));
+
     if (unreleased.Count == 0)
     {
-        Information("Each of the {0} packages is released: none changed after its last tag.", packages.Count);
+        Information(
+            "Each of the {0} packages is released: none changed after its last tag, and none depends on a package " +
+            "with a later release.",
+            packages.Count);
     }
     else
     {
         Information(
-            "{0} of the {1} packages changed after their last tag. In the order to release them in:",
+            "{0} of the {1} packages need a release. In the order to release them in:",
             unreleased.Count,
             packages.Count);
         foreach (var entry in unreleased)
@@ -1570,6 +1645,12 @@ Task("List-Unreleased-Packages")
             string.Join(" and ", changedSharedFiles.OrderBy(file => file, StringComparer.Ordinal)));
     }
 });
+
+// What List-Unreleased-Packages knows of a package: its version, which is that of its next release when the package is
+// in the list, and that of its last tag otherwise.
+sealed record ReleaseStatus(string Id, string Prefix, string Version, bool IsListed);
+
+string MajorOf(string version) => version.Split('.')[0];
 
 // True for the build of a tag in GitHub Actions, which is the one build that publishes.
 bool IsTagBuild() =>
@@ -1875,6 +1956,11 @@ Task("Verify-Published-Dependencies")
 // through a different package, the check compares them. NuGet can pair them, for example when the core moves to the
 // next major and the package between them does not.
 //
+// When the next release of the dependency is past the end of the range, the check fails. The check reads the published
+// packages in the major of the next release of the package. Thus, such a package stays in its major while its
+// dependency starts the next one, and it must start its next major too. A dependency before the start of the range is
+// correct on a maintenance branch, where a published package of the later line needs a later dependency.
+//
 // The check compares each published assembly with the assemblies of this build for the same framework. A consumer on
 // that framework gets that pair. When this build packs no assembly with a referenced name for that framework, the check
 // fails. NuGet then gives the consumer the assembly of a different framework, and the check cannot tell which one.
@@ -1925,6 +2011,8 @@ Task("Verify-Binary-Compatibility")
             StringComparer.OrdinalIgnoreCase);
 
     var failures = new List<string>();
+    var leftBehind = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+    var publishedDependencies = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
     var assemblyCount = 0;
     var referenceCount = 0;
     var downloadCount = 0;
@@ -1978,6 +2066,13 @@ Task("Verify-Binary-Compatibility")
                         element => element.Attribute("version")?.Value ?? string.Empty,
                         StringComparer.OrdinalIgnoreCase);
 
+                AddTo(publishedDependencies, package.Id, built
+                    .Where(target => ranges.Contains(target.Id))
+                    .Select(target => target.Id));
+                AddTo(leftBehind, package.Id, built
+                    .Where(target => ranges[target.Id].Any(range => IsPastRange(range, target.Version)))
+                    .Select(target => $"{target.Id} {target.Version}"));
+
                 foreach (var published in LibraryAssembliesOf(archive))
                 {
                     if (!resolvers.TryGetValue(published.Framework, out var resolver))
@@ -2020,9 +2115,56 @@ Task("Verify-Binary-Compatibility")
         downloadBytes,
         stopwatch.Elapsed.TotalSeconds);
 
+    static void AddTo<TSet>(IDictionary<string, TSet> sets, string id, IEnumerable<string> entries)
+        where TSet : ISet<string>, new()
+    {
+        foreach (var entry in entries)
+        {
+            if (!sets.TryGetValue(id, out var set))
+            {
+                set = new TSet();
+                sets.Add(id, set);
+            }
+
+            set.Add(entry);
+        }
+    }
+
+    // When a package must start its next major, each package that depends on it must do so too. The packages are in the
+    // order of their names, and not of their references. Thus, this repeats until a pass finds no more.
+    var count = 0;
+    while (leftBehind.Count > count)
+    {
+        count = leftBehind.Count;
+        var following = publishedDependencies
+            .Where(package => !leftBehind.ContainsKey(package.Key))
+            .Select(package => (Id: package.Key, Causes: package.Value.Where(leftBehind.ContainsKey).ToList()))
+            .Where(package => package.Causes.Count > 0)
+            .ToList();
+        foreach (var (id, causes) in following)
+        {
+            AddTo(leftBehind, id, causes.Select(cause => $"the next major of {cause}"));
+        }
+    }
+
+    var problems = new List<string>();
+    if (leftBehind.Count > 0)
+    {
+        problems.Add(
+            "Packages of this repository stay in a major that does not accept the next release of a package that they " +
+            "depend on:" + Environment.NewLine +
+            string.Join(
+                Environment.NewLine,
+                leftBehind.Select(package =>
+                    $"  {package.Key}: its published versions do not accept {string.Join(", ", package.Value)}.")) +
+            Environment.NewLine +
+            "Start a section for the next major at the top of the PackageReleaseNotes.md of each one. \"Why a wrapper " +
+            "and its core move together\" in CONTRIBUTING.md gives the rule.");
+    }
+
     if (failures.Count > 0)
     {
-        throw new Exception(
+        problems.Add(
             "Published assemblies of this repository refer to types or members that this build does not have, or " +
             "does not let them see:" + Environment.NewLine +
             string.Join(Environment.NewLine, failures.Select(failure => "  " + failure)) + Environment.NewLine +
@@ -2032,6 +2174,11 @@ Task("Verify-Binary-Compatibility")
             "major, start a section for that major at the top of the PackageReleaseNotes.md of each package that it " +
             "changes, and of each package in the list above. \"Why a wrapper and its core move together\" in " +
             "CONTRIBUTING.md gives the rule.");
+    }
+
+    if (problems.Count > 0)
+    {
+        throw new Exception(string.Join(Environment.NewLine, problems));
     }
 });
 
@@ -2112,7 +2259,16 @@ BuiltPackage BuiltPackageOf(string id, FilePath project)
 // src/Directory.Build.props starts the notes of a package there.
 string NextReleaseOf(FilePath project, string packedVersion)
 {
-    var notes = project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md").FullPath;
+    var newest = NewestNotesVersionOf(project);
+    return CompareSemVer(newest, packedVersion) > 0 ? newest : packedVersion;
+}
+
+FilePath NotesFileOf(FilePath project) => project.GetDirectory().CombineWithFilePath("PackageReleaseNotes.md");
+
+// The version on the first line of the release notes of a package.
+string NewestNotesVersionOf(FilePath project)
+{
+    var notes = NotesFileOf(project).FullPath;
     var newest = System.IO.File.ReadLines(notes).FirstOrDefault()?.Trim() ?? string.Empty;
     if (!IsSemVer(newest))
     {
@@ -2121,7 +2277,7 @@ string NextReleaseOf(FilePath project, string packedVersion)
             "starts with its version on a line of its own.");
     }
 
-    return CompareSemVer(newest, packedVersion) > 0 ? newest : packedVersion;
+    return newest;
 }
 
 // Each assembly under lib/<framework>/ of a package, in the order of the framework and the name. A package names each
@@ -2351,32 +2507,43 @@ string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinitio
     }
 }
 
-// True when a NuGet version range includes a version. A range with no brackets is a lowest version, which it includes,
-// with no highest version. An empty range includes each version.
-bool RangeIncludes(string range, string version)
+// The two ends of a NuGet version range. An empty text is an open end.
+sealed record VersionRange(string Lowest, bool IncludesLowest, string Highest, bool IncludesHighest);
+
+// A range with no brackets is a lowest version, which it includes, with no highest version. An empty range has two open
+// ends.
+VersionRange VersionRangeOf(string range)
 {
     var text = range.Trim();
-    if (text.Length == 0)
-    {
-        return true;
-    }
-
     var isInterval = text.StartsWith("[", StringComparison.Ordinal) || text.StartsWith("(", StringComparison.Ordinal);
     var bounds = isInterval
         ? text.Substring(1, text.Length - 2).Split(',').Select(bound => bound.Trim()).ToArray()
         : new[] { text, string.Empty };
-    var lowest = bounds[0];
-    var highest = bounds.Length > 1 ? bounds[1] : bounds[0];
     if (bounds.Length > 2 || bounds.Any(bound => bound.Length > 0 && !IsSemVer(bound)))
     {
         throw new Exception($"The range '{range}' is not a range of SemVer 2.0.0 versions.");
     }
 
-    var includesLowest = !isInterval || text[0] == '[';
-    var includesHighest = isInterval && text[text.Length - 1] == ']';
+    return new VersionRange(
+        Lowest: bounds[0],
+        IncludesLowest: !isInterval || text[0] == '[',
+        Highest: bounds.Length > 1 ? bounds[1] : bounds[0],
+        IncludesHighest: isInterval && text[text.Length - 1] == ']');
+}
+
+// True when a NuGet version range includes a version.
+bool RangeIncludes(string range, string version)
+{
+    var (lowest, includesLowest, _, _) = VersionRangeOf(range);
     var aboveLowest = lowest.Length == 0 || CompareSemVer(version, lowest) > (includesLowest ? -1 : 0);
-    var belowHighest = highest.Length == 0 || CompareSemVer(version, highest) < (includesHighest ? 1 : 0);
-    return aboveLowest && belowHighest;
+    return aboveLowest && !IsPastRange(range, version);
+}
+
+// True when a version is past the highest version of a NuGet version range.
+bool IsPastRange(string range, string version)
+{
+    var (_, _, highest, includesHighest) = VersionRangeOf(range);
+    return highest.Length > 0 && CompareSemVer(version, highest) >= (includesHighest ? 1 : 0);
 }
 
 // The versions of a package on the feed, in lowercase. The list is empty when the feed has no version of the package.
