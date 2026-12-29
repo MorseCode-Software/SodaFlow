@@ -1,11 +1,14 @@
 5.1.0
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later, which ships in the same release, and SodaFlow.FSharp 6.2.0
-or later. CreateSelection takes the SingleSelection of SodaFlow.FSharp 6.2.0.
+or later. CreateSelection takes the SingleSelection of SodaFlow.FSharp 6.2.0, and CreateIsSelected takes the
+MultipleSelection of SodaFlow.Core 6.2.0.
 
 Added: factory.CreateSelection selection shows a SingleSelection<'T> to a selector control as an IBindableSelection<'T>,
 with Items, Selected (null for no selection), and SelectedOption ('T option). CreateSelection is a member of the
 BindableFactory class: make the factory with its constructor, and not with BindableFactory.create. (#639)
+
+Added: CreateIsSelected of the factory class does the same as CreateIsSelected of SodaFlow.Bindable.ObjectModel. (#644)
 
 Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version runs a handler of
 ListenOn and a bindable value of one transaction in one job, in the order of the posts, and gives a handler of ListenOn

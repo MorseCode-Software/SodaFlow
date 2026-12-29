@@ -5,6 +5,9 @@ Requires SodaFlow.Core 6.2.0 or later, which ships in the same release.
 Added: the bindable selection that CreateSelection of SodaFlow.Bindable.ObjectModel 5.2.0 and
 SodaFlow.FSharp.Bindable.ObjectModel 5.1.0 gives. (#639)
 
+Added: the two-way value that CreateIsSelected of SodaFlow.Bindable.ObjectModel 5.2.0 and
+SodaFlow.FSharp.Bindable.ObjectModel 5.1.0 gives. (#644)
+
 Fixed: a handler of ListenOn and a bindable value that use one SynchronizationContextBindingScheduler run in one job for
 each transaction, in the order of the posts, as the documentation says. Before, the handler could come in a second job.
 Work of the message loop that ran between the two jobs now runs after both. No code has to change, unless it counted on

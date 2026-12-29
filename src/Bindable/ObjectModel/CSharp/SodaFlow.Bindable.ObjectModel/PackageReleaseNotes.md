@@ -1,13 +1,17 @@
 5.2.0
 
 Requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later, which ships in the same release, SodaFlow 6.2.0 or later,
-and SodaFlow.Functional 4.x. CreateSelection takes the SingleSelection of SodaFlow 6.2.0.
+and SodaFlow.Functional 4.x. CreateSelection takes the SingleSelection of SodaFlow 6.2.0, and CreateIsSelected takes the
+MultipleSelection of SodaFlow.Core 6.2.0.
 
 Added: BindableFactory.CreateSelection(selection) shows a SingleSelection<T> to a selector control as an
 IBindableSelection<T>. Bind Items to the list of the control and Selected to its selected item. Selected is null for no
 selection, and SelectedMaybe gives the same selection as a Maybe<T>. The pick of the user goes to the selection, and a
 view model reads it from SelectedCell. More than one bindable can show one selection. The member is on the class, and
 not on IBindableFactory. (#639)
+
+Added: CreateIsSelected of the factory class shows if one value of a MultipleSelection is selected, as a two-way
+property. Bind it to the check box of a row. A write selects or deselects that value and no other one. (#644)
 
 Changed: the package requires SodaFlow.Bindable.ObjectModel.Core 5.2.0 or later. That version runs a handler of
 ListenOn and a bindable value of one transaction in one job, in the order of the posts, and gives a handler of ListenOn
