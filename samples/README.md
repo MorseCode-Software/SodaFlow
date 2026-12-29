@@ -30,7 +30,7 @@ Each sample has a view model project and one or more heads. Counter has a head f
 ```
 Counter/
   SodaFlow.Samples.Counter.ViewModels/         netstandard2.0  - the FRP graph. No UI reference.
-  SodaFlow.Samples.Counter.ViewModels.Tests/   net10.0         - tests of the graph, with no UI thread
+  SodaFlow.Samples.Counter.ViewModels.Tests/   net11.0         - tests of the graph, with no UI thread
   SodaFlow.Samples.Counter.Wpf/                net10.0-windows - XAML and about ten lines of C#
   SodaFlow.Samples.Counter.Wpf.NetFramework/   net481          - the same, on .NET Framework
   SodaFlow.Samples.Counter.Avalonia/           net10.0         - the same, in Avalonia
@@ -48,7 +48,7 @@ them, which measures the drain of its collection.
 FSharpCounter has an F# view model on `netstandard2.0` and a C# Avalonia head on `net10.0` that binds
 to the F# interface.
 
-Every sample also has a test project on `net10.0` beside its view model, which tests the graph with no
+Every sample also has a test project on `net11.0` beside its view model, which tests the graph with no
 UI thread. A view model takes its scheduler, its clock, and its slow service from whoever builds it,
 so a test gives it ones that it controls.
 
