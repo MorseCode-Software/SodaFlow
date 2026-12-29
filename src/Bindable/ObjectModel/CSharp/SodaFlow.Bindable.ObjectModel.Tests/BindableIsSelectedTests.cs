@@ -127,6 +127,31 @@ public sealed class BindableIsSelectedTests
         await Assert.That(selection.SelectedCell.Sample().Count).IsEqualTo(0);
     }
 
+    // The same for a list with a comparer of the id. The row was made with an old object, and the selection gets the new one.
+    [Test]
+    public async Task ARowWithAnOldItemSelectsTheItemOfTheList()
+    {
+        CellSink<IReadOnlyList<Item<int, string>>> itemsCellSink =
+            Cell.CreateSink<IReadOnlyList<Item<int, string>>>([new Item<int, string>(identity: 1, state: "old")]);
+
+        MultipleSelection<Item<int, string>> selection =
+            MultipleSelection.Create(itemsCell: itemsCellSink, initialSelection: [], comparer: new IdComparer());
+
+        using ITwoWayBindableValue<bool> row =
+            new BindableFactory(BindingScheduler.Immediate).CreateIsSelected(selection: selection, value: itemsCellSink.Sample()[0]);
+
+        itemsCellSink.Send([new Item<int, string>(identity: 1, state: "new")]);
+        row.Value = true;
+
+        await Assert.That(row.Value).IsTrue();
+        await Assert.That(selection.SelectedCell.Sample().Single().State).IsEqualTo("new");
+
+        // The selected item gets a new object. The row stays selected, and the selection has the new object.
+        itemsCellSink.Send([new Item<int, string>(identity: 1, state: "newer")]);
+        await Assert.That(row.Value).IsTrue();
+        await Assert.That(selection.SelectedCell.Sample().Single().State).IsEqualTo("newer");
+    }
+
     // A view can show a row that left the collection for a moment.
     [Test]
     public async Task AWriteForARowThatTheCollectionDoesNotHaveGoesBack()
@@ -175,6 +200,15 @@ public sealed class BindableIsSelectedTests
 
     private static string Text(MultipleSelection<int> selection) =>
         string.Join(separator: ",", values: selection.SelectedCell.Sample().OrderBy(static row => row));
+
+    /// <summary>Two items with one id are one item.</summary>
+    // ReSharper disable once InheritdocConsiderUsage - The summary says what the comparer compares.
+    private sealed class IdComparer : IEqualityComparer<Item<int, string>>
+    {
+        public bool Equals(Item<int, string>? x, Item<int, string>? y) => x?.Identity == y?.Identity;
+
+        public int GetHashCode(Item<int, string> obj) => obj.Identity;
+    }
 
     /// <summary>A binding thread that runs its work only when the test tells it.</summary>
     // ReSharper disable once InheritdocConsiderUsage - The summary says when the work runs.

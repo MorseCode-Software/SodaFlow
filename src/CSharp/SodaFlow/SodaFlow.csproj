@@ -47,6 +47,7 @@
         <Compile Include="LoopedStreamExtensionMethods.cs"/>
         <Compile Include="Operational.cs"/>
         <Compile Include="SelectionFallback.cs"/>
+        <Compile Include="MultipleSelection.cs"/>
         <Compile Include="SingleSelection.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
