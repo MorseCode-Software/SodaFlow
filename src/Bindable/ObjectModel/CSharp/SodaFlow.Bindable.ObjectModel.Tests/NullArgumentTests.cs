@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
+using SodaFlow.Collections;
 using SodaFlow.Tests.Support;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -34,12 +36,25 @@ public sealed class NullArgumentTests
         await Assert.That(e?.ParamName).IsEqualTo("sink");
     }
 
+    private static MultipleSelection<T> EmptySelection<T>()
+        where T : notnull =>
+        ReactiveCollection<T, T, int>.Create(keySelector: static key => key, initialItems: [])
+            .CreateMultipleSelection(initialSelection: []);
+
     // The values of the types of this package, which the check cannot make itself.
     private static object? Value(Type type)
     {
         if (type == typeof(IBindingScheduler))
         {
             return BindingScheduler.Immediate;
+        }
+
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(MultipleSelection<>))
+        {
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(EmptySelection), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(type.GetGenericArguments())
+                .Invoke(obj: null, parameters: []);
         }
 
         return type == typeof(BindableFactory) ? new BindableFactory(BindingScheduler.Immediate) : null;

@@ -49,6 +49,7 @@
         <Compile Include="..\..\..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="BindableFactoryTests.cs"/>
+        <Compile Include="BindableIsSelectedTests.cs"/>
         <Compile Include="BindableSelectionGraphTests.cs"/>
         <Compile Include="BindableSelectionRuleTests.cs"/>
         <Compile Include="BindableSelectionTests.cs"/>
@@ -63,6 +64,8 @@
         <ProjectReference Include="..\..\..\..\SodaFlow.Core\SodaFlow.Core.csproj"/>
         <ProjectReference Include="..\..\..\..\CSharp\SodaFlow\SodaFlow.csproj"/>
         <ProjectReference Include="..\..\..\..\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
+        <ProjectReference Include="..\..\..\..\Collections\CSharp\SodaFlow.Collections\SodaFlow.Collections.csproj"/>
+        <ProjectReference Include="..\..\..\..\Collections\SodaFlow.Core.Collections\SodaFlow.Core.Collections.csproj"/>
         <ProjectReference Include="..\SodaFlow.Bindable.ObjectModel\SodaFlow.Bindable.ObjectModel.csproj"/>
         <ProjectReference Include="..\..\SodaFlow.Core.Bindable.ObjectModel\SodaFlow.Core.Bindable.ObjectModel.csproj"/>
     </ItemGroup>
