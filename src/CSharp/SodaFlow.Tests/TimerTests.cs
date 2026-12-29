@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -842,10 +843,10 @@ public sealed class TimerTests
                     {
                     }));
 
-        List<DateTime> alarms = [];
+        ConcurrentQueue<DateTime> alarms = [];
 
         IListener listener =
-            timers.At(Cell.Constant(Maybe.Some(start.AddMinutes(5)))).Listen(alarms.Add);
+            timers.At(Cell.Constant(Maybe.Some(start.AddMinutes(5)))).Listen(alarms.Enqueue);
 
         Transaction.RunVoid(static () =>
         {
@@ -860,6 +861,9 @@ public sealed class TimerTests
         {
         });
 
+        // The timer thread can take the timer just before the transaction starts, and then the alarm comes a moment
+        // after the transaction. The wait is short, because the timer thread alone also gets to the alarm later.
+        SpinWait.SpinUntil(condition: () => !alarms.IsEmpty, timeout: TimeSpan.FromSeconds(5));
         listener.Dispose();
 
         await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddMinutes(5));
