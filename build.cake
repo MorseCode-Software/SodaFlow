@@ -985,11 +985,119 @@ void InvokeInspectCode(FilePath solutionPath, FilePath outputPath, DirectoryPath
         .Append("--severity=INFO")
         .Append("--verbosity=WARN");
 
-    var exitCode = StartProcess("dotnet", new ProcessSettings { Arguments = arguments });
+    var filter = new WatcherTimeoutFilter(Console.WriteLine);
+
+    var exitCode = StartProcess(
+        "dotnet",
+        new ProcessSettings
+        {
+            Arguments = arguments,
+            RedirectStandardOutput = true,
+            RedirectedStandardOutputHandler = line =>
+            {
+                filter.Add(line);
+                return line;
+            },
+        });
+
+    filter.Complete();
+
+    if (filter.Count > 0)
+    {
+        Information(
+            "Left out {0} errors of inspectcode about file watchers that it did not close in time.",
+            filter.Count);
+    }
+
     if (exitCode != 0)
     {
         throw new Exception($"inspectcode failed (exit {exitCode}).");
     }
+}
+
+// inspectcode watches the folders of the packages, and logs an error with a stack trace for each
+// watcher that does not close in 15 seconds. One run logged 101 of them, which was 1,728 of the
+// 2,770 lines of the job. This class leaves those blocks out and counts them.
+//
+// Only a block with exactly that form is left out. For a line that does not fit, the lines held
+// back are written too, thus each other error of inspectcode stays in the log.
+class WatcherTimeoutFilter
+{
+    private const string Start = "Cannot dispose FileSystemWatcher for directory '";
+    private const string End = " seconds timeout";
+    private const int LongestBlock = 60;
+
+    private readonly Action<string> write;
+    private readonly List<string> held = new List<string>();
+    private bool blockEnded;
+
+    public WatcherTimeoutFilter(Action<string> write)
+    {
+        this.write = write;
+    }
+
+    public int Count { get; private set; }
+
+    public void Add(string line)
+    {
+        if (line == null)
+        {
+            return;
+        }
+
+        // The empty line after a block belongs to the block.
+        var isAfterBlock = this.blockEnded;
+        this.blockEnded = false;
+        if (isAfterBlock && line.Length == 0)
+        {
+            return;
+        }
+
+        if (this.held.Count > 0 && !this.Continues(line))
+        {
+            this.Complete();
+        }
+
+        if (this.held.Count == 0 && !IsStart(line))
+        {
+            this.write(line);
+            return;
+        }
+
+        this.held.Add(line);
+
+        if (this.held.Count > 4 && line.StartsWith("HResult = ", StringComparison.Ordinal))
+        {
+            this.held.Clear();
+            this.blockEnded = true;
+            this.Count++;
+        }
+    }
+
+    // Writes the lines of a block that did not end.
+    public void Complete()
+    {
+        foreach (var line in this.held)
+        {
+            this.write(line);
+        }
+
+        this.held.Clear();
+    }
+
+    private static bool IsStart(string line) =>
+        line.StartsWith(Start, StringComparison.Ordinal) && line.EndsWith(End, StringComparison.Ordinal);
+
+    private bool Continues(string line) =>
+        this.held.Count switch
+        {
+            1 => line.Length == 0,
+            2 => line == "--- EXCEPTION #1/1 [LoggerException]",
+            3 => line == $"Message = \"{this.held[0]}\"",
+            _ => this.held.Count < LongestBlock
+                && !IsStart(line)
+                && !line.StartsWith("--- EXCEPTION", StringComparison.Ordinal),
+        };
 }
 
 Task("Inspect-Code")
