@@ -92,10 +92,10 @@ string[] items = ["France", "Italy", "Spain"];
 StreamSink<Unit> nextStreamSink = Stream.CreateSink<Unit>();
 
 (Cell<Maybe<string>> selectedCell, SingleSelection<string> selection) =
-    Cell.Loop<Maybe<string>>().WithCaptures(loopCell =>
+    Cell.Loop<Maybe<string>>().WithCaptures(selectedCellLoop =>
     {
         Stream<Maybe<string>> nextStream = nextStreamSink.Snapshot(
-            cell: loopCell,
+            cell: selectedCellLoop,
             f: (_, current) => Maybe.Some(
                 current.Match(
                     onSome: item => items[(Array.IndexOf(items, item) + 1) % items.Length],

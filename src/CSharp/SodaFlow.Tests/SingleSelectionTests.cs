@@ -193,10 +193,10 @@ public sealed class SingleSelectionTests
         StreamSink<Unit> nextStreamSink = Stream.CreateSink<Unit>();
 
         (Cell<Maybe<string>> selectedCell, SingleSelection<string> made) = Cell.Loop<Maybe<string>>()
-            .WithCaptures(loopCell =>
+            .WithCaptures(selectedCellLoop =>
             {
                 Stream<Maybe<string>> nextStream = nextStreamSink.Snapshot(
-                    cell: loopCell,
+                    cell: selectedCellLoop,
                     f: (_, current) => Maybe.Some(
                         current.Match(
                             onSome: item => items[(Array.IndexOf(array: items, value: item) + 1) % items.Length],
