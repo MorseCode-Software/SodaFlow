@@ -42,6 +42,12 @@ namespace SodaFlow.Tests;
 // Thus, the fuzzer does not send a selection that makes that cycle. The Defer gives a transaction
 // after the commit of the first. A cycle in that transaction makes the call throw, and the first
 // transaction keeps its values.
+//
+// The fuzzer does not test these things:
+// - the sequence of the values of a listener. It compares only the count and the last value
+// - a selection whose cycle goes through a node that no listener needs, as above
+// - Split, Accum, Collect, Snapshot, Gate, Once, a loop, ForwardReference, a lazy value, a timer,
+//   a post, and a second thread. It builds none of them
 public sealed class SwitchFuzzTests
 {
     private const int FirstSeed = 1;
