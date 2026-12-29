@@ -495,7 +495,7 @@ Task("Measure-Analyzer")
 
         EnsureDirectoryExists(results);
         var tool = MakeAbsolute(File($"./src/Analyzers/SodaFlow.Analyzers.Timing/bin/{configuration}/net10.0/SodaFlow.Analyzers.Timing.dll"));
-        var references = MakeAbsolute(Directory($"./src/Analyzers/SodaFlow.Analyzers.Tests/bin/{configuration}/net10.0"));
+        var references = MakeAbsolute(Directory($"./src/Analyzers/SodaFlow.Analyzers.Tests/bin/{configuration}/net11.0"));
 
         for (var round = 1; round <= rounds; round++)
         {

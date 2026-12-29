@@ -331,8 +331,19 @@ public sealed class TransactionTests
             }
         });
 
+        using CancellationTokenSource stopSource = new();
+
         bool reached =
-            await Task.WhenAny(tasks: [atTheLimit.Task, Task.Delay(delay: TimeSpan.FromSeconds(30))]) == atTheLimit.Task;
+            await Task.WhenAny(
+                tasks:
+                [
+                    atTheLimit.Task,
+                    Task.Delay(delay: TimeSpan.FromSeconds(30), cancellationToken: stopSource.Token)
+                ])
+            == atTheLimit.Task;
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        stopSource.Cancel();
 
         try
         {
