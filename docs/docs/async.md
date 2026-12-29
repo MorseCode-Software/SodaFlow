@@ -735,7 +735,7 @@ late, so the task treats it as one. A `MapAsyncEndNotRecordedException` means th
 not be taken off the queue either, so it is still in `ItemsCell`.
 
 One thing can leave it pending, and it is outside the position `Execute` is for: a custom strategy
-that parks a value in the queue forever without cancelling it. Nothing ends such an item, so nothing
+that parks a value in the queue forever without canceling it. Nothing ends such an item, so nothing
 completes its task. The documented way to refuse a value — cancel it in `Admit` and do not promote
 it — does complete the task, as a cancellation, and every built-in strategy completes it.
 
