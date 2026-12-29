@@ -9320,6 +9320,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["G127SelectedItemsOfAPendingViewRead"] = ["SF1001"],
             ["G127RequestsFromTheUpdatesOfTheLoop"] = ["SF1002"],
             ["G127CallbackOfASelectionReads"] = ["SF1001"],
-            ["G127SingleSelectionInAPendingViewRead"] = ["SF1001"]
+            ["G127SingleSelectionInAPendingViewRead"] = ["SF1001"],
+            ["G127SelectionInAPendingListRead"] = ["SF1001"]
         };
 }

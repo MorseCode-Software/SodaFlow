@@ -60,9 +60,11 @@
         <Compile Include="InputCapture.cs"/>
         <Compile Include="ITimerSystemImplementationInternal.cs"/>
         <Compile Include="KeepListenersAlive.cs"/>
+        <Compile Include="KeyedRouter.cs"/>
         <Compile Include="LazySample.cs"/>
         <Compile Include="LiftOutput.cs"/>
         <Compile Include="Listener.cs"/>
+        <Compile Include="ListSelection.cs"/>
         <Compile Include="LoopedBehavior.cs"/>
         <Compile Include="LoopedCell.cs"/>
         <Compile Include="LoopedStream.cs"/>
@@ -79,6 +81,7 @@
         <Compile Include="Operational.cs"/>
         <Compile Include="PendingReads.cs"/>
         <Compile Include="PostedListener.cs"/>
+        <Compile Include="ProjectedCellCache.cs"/>
         <Compile Include="PublishedWrappers.cs"/>
         <Compile Include="ScheduledTimer.cs"/>
         <Compile Include="SecondsClock.cs"/>

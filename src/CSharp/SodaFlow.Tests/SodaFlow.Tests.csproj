@@ -72,6 +72,7 @@
         <Compile Include="OrElseStreamsAndMergeStreamsTests.cs"/>
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
+        <Compile Include="MultipleSelectionTests.cs"/>
         <Compile Include="SingleSelectionTests.cs"/>
         <Compile Include="SendInAFunctionTests.cs"/>
         <Compile Include="StreamTests.cs"/>

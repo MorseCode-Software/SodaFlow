@@ -8,7 +8,7 @@ namespace SodaFlow.Collections;
 /// <summary>The selected keys of a collection.</summary>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says what this set holds, which the base does not.
-internal sealed class SelectedKeys<TKey>(in ImmutableHashSet<TKey> keys) : SelectedValues<TKey>
+file sealed class SelectedKeys<TKey>(in ImmutableHashSet<TKey> keys) : SelectedValues<TKey>
     where TKey : notnull
 {
     public override int Count => this.Keys.Count;
@@ -20,170 +20,69 @@ internal sealed class SelectedKeys<TKey>(in ImmutableHashSet<TKey> keys) : Selec
     public override IEnumerator<TKey> GetEnumerator() => this.Keys.GetEnumerator();
 }
 
-/// <summary>Sends each change of a selection only to the cells of the values that it names.</summary>
-/// <typeparam name="T">The type of the selected values.</typeparam>
-// ReSharper disable once InheritdocConsiderUsage - The summary says what the router does, which the base action does not.
-internal sealed class SelectionRouter<T>(
-    in TransactionInternal transaction,
-    in Stream<SelectionChange<T>> sourceStream,
-    in IEqualityComparer<T> comparer)
-    : KeyedRouter<T, SelectionChange<T>>(
-        transaction: transaction,
-        sourceStream: sourceStream,
-        comparer: comparer)
-    where T : notnull
-{
-    private protected override int NamedKeyCost(SelectionChange<T> change) => change.ChangedValues.Count;
-
-    private protected override void RouteNamedKeys(TransactionInternal transaction, SelectionChange<T> change)
-    {
-        // ReSharper disable once ForCanBeConvertedToForeach - An index does not box an enumerator of the interface.
-        for (int index = 0; index < change.ChangedValues.Count; index++)
-        {
-            this.RouteKey(transaction: transaction, change: change, key: change.ChangedValues[index]);
-        }
-    }
-}
-
-/// <summary>A selection of several keys of a collection.</summary>
+/// <summary>
+///     A selection of several keys of a collection: the changes that move a key into
+///     the collection or out of it, the keys, and the next selection.
+/// </summary>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
+/// <typeparam name="TChange">The type of the changes.</typeparam>
+/// <typeparam name="TContent">The type of the content.</typeparam>
 /// <remarks>
-///     It holds only the set of the selected keys. The items stay in the collection,
-///     and <see cref="CollectionViewUtility.SelectedImpl{TKey,TIdentity,TState}" />
-///     makes a view of them. Thus, a selection costs nothing for each item, and an
-///     edit of an item does no work here.
+///     <para>
+///         A selection holds only the set of the selected keys. The items stay in the
+///         collection, and <see cref="CollectionViewUtility.SelectedImpl{TKey,TIdentity,TState}" />
+///         makes a view of them. Thus, a selection costs nothing for each item, and an
+///         edit of an item does no work here.
+///     </para>
+///     <para>
+///         A root and a view each have an implementation. A root finds a key in its
+///         store. A read of the ordered keys of a root makes the root sort itself, which
+///         a selection does not need.
+///     </para>
 /// </remarks>
-// ReSharper disable once InheritdocConsiderUsage - The summary says what the selection is in, which the base does not.
-internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
+// ReSharper disable once InheritdocConsiderUsage - The summary says what the source is, which the base does not.
+internal abstract class CollectionSelectionSource<TKey, TChange, TContent>(in IEqualityComparer<TKey> keyEqualityComparer)
+    : SelectionSource<TKey, TChange, TContent>
     where TKey : notnull
 {
-    private readonly object cacheGate = new();
+    private readonly IEqualityComparer<TKey> keyEqualityComparer = keyEqualityComparer;
 
-    private readonly StreamSink<SelectionEdit<TKey>> editsStreamSink;
+    // The changes of each implementation have no change that moves no key into the collection or out of it. Thus, an edit
+    // of a state stops at the first node.
 
-    private readonly ProjectedCellCache<TKey, bool> isSelectedCells;
+    /// <inheritdoc />
+    internal sealed override SelectedValues<TKey> First(TContent content, IEnumerable<TKey> initialSelection) =>
+        new SelectedKeys<TKey>(this.KeysOf(content: content, named: initialSelection));
 
-    // The first per-key cell makes it. See KeyedRouter.
-    private SelectionRouter<TKey>? router;
+    protected abstract TContent ContentAfter(TChange change);
 
-    private CollectionSelection(
-        IEqualityComparer<TKey> keyEqualityComparer,
-        Cell<SelectedValues<TKey>> selectedCell,
-        Stream<SelectionChange<TKey>> changesStream,
-        StreamSink<SelectionEdit<TKey>> editsStreamSink)
+    /// <summary>Each key of the collection.</summary>
+    protected abstract IEnumerable<TKey> KeysOf(TContent content);
+
+    /// <summary>The keys that a change removes, or null for a change that does not name them.</summary>
+    protected abstract IEnumerable<TKey>? RemovedKeys(TChange change);
+
+    /// <summary>Finds a key, and gives it in the spelling of the collection.</summary>
+    protected abstract bool TryGetKey(TContent content, TKey named, out TKey key);
+
+    /// <summary>The keys of the collection that a list names.</summary>
+    private ImmutableHashSet<TKey> KeysOf(TContent content, IEnumerable<TKey> named)
     {
-        this.EqualityComparer = keyEqualityComparer;
-        this.SelectedCell = selectedCell;
-        this.ChangesStream = changesStream;
-        this.editsStreamSink = editsStreamSink;
-        this.isSelectedCells = new ProjectedCellCache<TKey, bool>(keyEqualityComparer);
-    }
+        ImmutableHashSet<TKey>.Builder keys = ImmutableHashSet.CreateBuilder(this.keyEqualityComparer);
 
-    public override Cell<SelectedValues<TKey>> SelectedCell { get; }
-
-    internal override Stream<SelectionChange<TKey>> ChangesStream { get; }
-
-    internal override IEqualityComparer<TKey> EqualityComparer { get; }
-
-    /// <summary>The number of keys with a cell. The tests read this.</summary>
-    internal int RoutedKeyCount => this.router?.KeyCount ?? 0;
-
-    public override Cell<bool> IsSelectedCell(TKey value)
-    {
-        lock (this.cacheGate)
+        foreach (TKey namedKey in named)
         {
-            Cell<bool>? cachedCell = this.isSelectedCells.Get(value);
-
-            if (cachedCell is not null)
+            if (this.TryGetKey(content: content, named: namedKey, key: out TKey key))
             {
-                return cachedCell;
+                keys.Add(key);
             }
         }
 
-        return TransactionInternal.Apply(
-            code: static (transaction, _, state) =>
-                state.Self.CreateIsSelectedCell(transaction: transaction, key: state.Key),
-            state: (Self: this, Key: value));
-    }
-
-    internal override void Select(SelectionEdit<TKey> edit) => this.editsStreamSink.SendImpl(edit);
-
-    /// <summary>Makes a selection from the changes and the content of a collection.</summary>
-    /// <typeparam name="TChange">The type of the changes.</typeparam>
-    /// <typeparam name="TContent">The type of the content, which finds a key.</typeparam>
-    /// <param name="transaction">The transaction of the construction.</param>
-    /// <param name="source">Reads the changes and the content.</param>
-    /// <param name="keyEqualityComparer">The equality comparer of the collection.</param>
-    /// <param name="initialSelection">
-    ///     The first selection. A key that the collection does not have is left out.
-    /// </param>
-    /// <param name="selectionsStreams">The requests of the graph.</param>
-    internal static CollectionSelection<TKey> Create<TChange, TContent>(
-        TransactionInternal transaction,
-        SelectionSource<TKey, TChange, TContent> source,
-        IEqualityComparer<TKey> keyEqualityComparer,
-        IEnumerable<TKey> initialSelection,
-        IEnumerable<Stream<SelectionEdit<TKey>>> selectionsStreams)
-    {
-        StreamSink<SelectionEdit<TKey>> editsStreamSink = new(static (first, second) => first.Then(second));
-
-        // The requests of the user come last. Thus, a click has its result also where the graph changes the selection in
-        // the same transaction.
-        Stream<SelectionEdit<TKey>> selectionsStream =
-            selectionsStreams.Append(editsStreamSink)
-                .MergeImpl<SelectionEdit<TKey>, Stream<SelectionEdit<TKey>>>(
-                    f: static (first, second) => first.Then(second),
-                    paramName: nameof(selectionsStreams));
-
-        // The transaction forces this at its close. Thus, a loop block can make a selection before the loop closes.
-        LazySample<SelectedValues<TKey>> initial =
-            source.ContentCell.SampleLazyMapped<SelectedValues<TKey>>(
-                transaction: transaction,
-                f: content =>
-                    new SelectedKeys<TKey>(
-                        source.KeysOf(content: content, named: initialSelection, keyEqualityComparer: keyEqualityComparer)));
-
-        (Cell<SelectedValues<TKey>> selectedCell, Stream<SelectionChange<TKey>> changesStream) =
-            LoopedCell<SelectedValues<TKey>>.WithCapturesImpl(
-                transaction: transaction,
-                state: (Source: source, SelectionsStream: selectionsStream, Initial: initial),
-                f: static (selectedLoopCell, state) =>
-                {
-                    SelectionSource<TKey, TChange, TContent> source = state.Source;
-
-                    Stream<SelectionChange<TKey>> changesStream =
-                        source.ChangesStream
-                            .MergeMaybesImpl(
-                                secondStream: state.SelectionsStream,
-                                f: static (change, edit) => (Change: change, Edit: edit))
-                            .SnapshotImpl(
-                                firstBehavior: selectedLoopCell,
-                                secondBehavior: source.ContentCell,
-                                f: (input, selected, contentBefore) =>
-                                    Next(
-                                        source: source,
-                                        before: (SelectedKeys<TKey>)selected,
-                                        contentBefore: contentBefore,
-                                        change: input.Change,
-                                        edit: input.Edit.TryGetValue(out SelectionEdit<TKey> edit) ? edit : null))
-                            .FilterSomeInternal();
-
-                    Cell<SelectedValues<TKey>> selectedCell =
-                        changesStream.MapImpl(static change => change.After).HoldLazyImpl(state.Initial);
-
-                    return (Cell: selectedCell, Captures: changesStream);
-                });
-
-        return new CollectionSelection<TKey>(
-            keyEqualityComparer: keyEqualityComparer,
-            selectedCell: selectedCell,
-            changesStream: changesStream,
-            editsStreamSink: editsStreamSink);
+        return keys.ToImmutable();
     }
 
     /// <summary>Applies one step of a request to a set of keys.</summary>
-    private static ImmutableHashSet<TKey> Apply<TChange, TContent>(
-        SelectionSource<TKey, TChange, TContent> source,
+    private ImmutableHashSet<TKey> Apply(
         TContent content,
         ImmutableHashSet<TKey> selected,
         SelectionEdit<TKey> step)
@@ -191,10 +90,10 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
         switch (step.Kind)
         {
             case SelectionStepKind.SelectAll:
-                return ImmutableHashSet.CreateRange(equalityComparer: selected.KeyComparer, items: source.KeysOf(content));
+                return ImmutableHashSet.CreateRange(equalityComparer: this.keyEqualityComparer, items: this.KeysOf(content));
 
             case SelectionStepKind.Replace:
-                return source.KeysOf(content: content, named: step.Values, keyEqualityComparer: selected.KeyComparer);
+                return this.KeysOf(content: content, named: step.Values);
 
             case SelectionStepKind.Select:
             case SelectionStepKind.Deselect:
@@ -205,7 +104,7 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
                     TKey only = step.Values[0];
 
                     return !Selects(selected.Contains(only)) ? selected.Remove(only)
-                        : source.TryGetKey(content: content, named: only, key: out TKey found) ? selected.Add(found)
+                        : this.TryGetKey(content: content, named: only, key: out TKey found) ? selected.Add(found)
                         : selected;
                 }
 
@@ -217,7 +116,7 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
                     {
                         builder.Remove(named);
                     }
-                    else if (source.TryGetKey(content: content, named: named, key: out TKey key))
+                    else if (this.TryGetKey(content: content, named: named, key: out TKey key))
                     {
                         builder.Add(key);
                     }
@@ -284,40 +183,35 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
         return [.. named.Where(key => before.Contains(key) != after.Contains(key))];
     }
 
-    /// <summary>
-    ///     The selection after a transaction, or nothing when it did not change.
-    /// </summary>
     /// <remarks>
-    ///     The change of the collection applies first, and each request then reads the
-    ///     collection after the transaction. Thus, no value of the cell has a key that
-    ///     the collection does not have in the same transaction. The work is in
-    ///     proportion to the keys that leave and that a request names. After a reset, it
-    ///     is in proportion to the selected keys.
+    ///     The work is in proportion to the keys that leave and that a request names.
+    ///     After a reset, it is in proportion to the selected keys.
     /// </remarks>
-    private static MaybeInternal<SelectionChange<TKey>> Next<TChange, TContent>(
-        SelectionSource<TKey, TChange, TContent> source,
-        SelectedKeys<TKey> before,
+    /// <inheritdoc />
+    internal sealed override MaybeInternal<SelectionChange<TKey>> Next(
+        SelectedValues<TKey> before,
         TContent contentBefore,
         MaybeInternal<TChange> change,
         SelectionEdit<TKey>? edit)
     {
-        ImmutableHashSet<TKey> selected = before.Keys;
+        ImmutableHashSet<TKey> keysBefore = ((SelectedKeys<TKey>)before).Keys;
+        ImmutableHashSet<TKey> selected = keysBefore;
         bool hasChange = change.TryGetValue(out TChange changeOfTheSource);
-        TContent content = hasChange ? source.ContentAfter(changeOfTheSource) : contentBefore;
+        TContent content = hasChange ? this.ContentAfter(changeOfTheSource) : contentBefore;
         bool isRespelled = false;
         List<TKey> leftKeys = [];
 
         if (hasChange && !selected.IsEmpty)
         {
             // A change that cannot name the keys that left is a reset. Each selected key then gets a test.
-            foreach (TKey named in source.RemovedKeys(changeOfTheSource) ?? before.Keys)
+            foreach (TKey named in this.RemovedKeys(changeOfTheSource) ?? keysBefore)
             {
                 if (!selected.TryGetValue(equalValue: named, actualValue: out TKey key))
                 {
                     continue;
                 }
 
-                if (!source.TryGetKey(content: content, named: key, key: out TKey keyAfter))
+                if (!this.TryGetKey(content: content, named: key, key: out TKey keyAfter))
                 {
                     selected = selected.Remove(key);
                     leftKeys.Add(key);
@@ -335,17 +229,17 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
         for (int index = 0; index < (edit?.StepCount ?? 0); index++)
         {
             // ReSharper disable once NullableWarningSuppressionIsUsed - The loop has no step with no request.
-            selected = Apply(source: source, content: content, selected: selected, step: edit!.Step(index));
+            selected = this.Apply(content: content, selected: selected, step: edit!.Step(index));
         }
 
-        if (ReferenceEquals(objA: selected, objB: before.Keys))
+        if (ReferenceEquals(objA: selected, objB: keysBefore))
         {
             return MaybeInternal<SelectionChange<TKey>>.None;
         }
 
         IReadOnlyList<TKey> changedKeys =
             ChangedKeys(
-                before: before.Keys,
+                before: keysBefore,
                 after: selected,
                 leftKeys: leftKeys,
                 isRespelled: isRespelled,
@@ -359,102 +253,6 @@ internal sealed class CollectionSelection<TKey> : MultipleSelection<TKey>
                     after: new SelectedKeys<TKey>(selected),
                     changedValues: changedKeys));
     }
-
-    private Cell<bool> CreateIsSelectedCell(TransactionInternal transaction, TKey key)
-    {
-        lock (this.cacheGate)
-        {
-            Cell<bool>? cachedCell = this.isSelectedCells.Get(key);
-
-            if (cachedCell is not null)
-            {
-                return cachedCell;
-            }
-
-            this.router ??=
-                new SelectionRouter<TKey>(
-                    transaction: transaction,
-                    sourceStream: this.ChangesStream,
-                    comparer: this.EqualityComparer);
-
-            // The router can visit a cell whose key did not change, when a change names more keys than have cells.
-            Cell<bool> createdCell =
-                this.router
-                    .StreamFor(
-                        transaction: transaction,
-                        key: key,
-                        project: change =>
-                        {
-                            bool isSelected = change.After.Contains(key);
-
-                            return isSelected == change.Before.Contains(key)
-                                ? MaybeInternal<bool>.None
-                                : MaybeInternal.Some(isSelected);
-                        })
-                    .HoldLazyImpl(
-                        this.SelectedCell.SampleLazyMapped(
-                            transaction: transaction,
-                            f: selected => selected.Contains(key)));
-
-            this.isSelectedCells.Set(key: key, cell: createdCell);
-
-            return createdCell;
-        }
-    }
-}
-
-/// <summary>
-///     What a selection reads of a collection: the changes that move a key into the
-///     collection or out of it, and the keys.
-/// </summary>
-/// <typeparam name="TKey">The type of the keys.</typeparam>
-/// <typeparam name="TChange">The type of the changes.</typeparam>
-/// <typeparam name="TContent">The type of the content.</typeparam>
-/// <remarks>
-///     A root and a view each have an implementation. A root finds a key in its store.
-///     A read of the ordered keys of a root makes the root sort itself, which a
-///     selection does not need.
-/// </remarks>
-internal abstract class SelectionSource<TKey, TChange, TContent>
-    where TKey : notnull
-{
-    /// <summary>
-    ///     The changes. A change that moves no key into the collection or out of it is
-    ///     not here. Thus, an edit of a state stops at the first node.
-    /// </summary>
-    internal abstract Stream<TChange> ChangesStream { get; }
-
-    internal abstract Cell<TContent> ContentCell { get; }
-
-    internal abstract TContent ContentAfter(TChange change);
-
-    /// <summary>Each key of the collection.</summary>
-    internal abstract IEnumerable<TKey> KeysOf(TContent content);
-
-    /// <summary>The keys that a change removes, or null for a change that does not name them.</summary>
-    internal abstract IEnumerable<TKey>? RemovedKeys(TChange change);
-
-    /// <summary>Finds a key, and gives it in the spelling of the collection.</summary>
-    internal abstract bool TryGetKey(TContent content, TKey named, out TKey key);
-
-    /// <summary>The keys of the collection that a list names.</summary>
-    internal ImmutableHashSet<TKey> KeysOf(
-        TContent content,
-        IEnumerable<TKey> named,
-        IEqualityComparer<TKey> keyEqualityComparer)
-    {
-        ImmutableHashSet<TKey>.Builder keys = ImmutableHashSet.CreateBuilder(keyEqualityComparer);
-
-        foreach (TKey namedKey in named)
-        {
-            if (this.TryGetKey(content: content, named: namedKey, key: out TKey key))
-            {
-                keys.Add(key);
-            }
-        }
-
-        return keys.ToImmutable();
-    }
 }
 
 /// <summary>Reads the keys of a root.</summary>
@@ -463,7 +261,8 @@ internal abstract class SelectionSource<TKey, TChange, TContent>
 /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says which collection this reads.
 internal sealed class RootSelectionSource<TKey, TIdentity, TState>(in RootCollection<TKey, TIdentity, TState> root)
-    : SelectionSource<TKey, ItemChange<TKey, TIdentity, TState>, CollectionSnapshot<TKey, TIdentity, TState>>
+    : CollectionSelectionSource<TKey, ItemChange<TKey, TIdentity, TState>, CollectionSnapshot<TKey, TIdentity, TState>>(
+        root.KeyEqualityComparer)
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -472,17 +271,17 @@ internal sealed class RootSelectionSource<TKey, TIdentity, TState>(in RootCollec
 
     internal override Cell<CollectionSnapshot<TKey, TIdentity, TState>> ContentCell { get; } = root.SnapshotCell;
 
-    internal override CollectionSnapshot<TKey, TIdentity, TState> ContentAfter(ItemChange<TKey, TIdentity, TState> change) =>
+    protected override CollectionSnapshot<TKey, TIdentity, TState> ContentAfter(ItemChange<TKey, TIdentity, TState> change) =>
         change.After;
 
-    internal override IEnumerable<TKey> KeysOf(CollectionSnapshot<TKey, TIdentity, TState> content) =>
+    protected override IEnumerable<TKey> KeysOf(CollectionSnapshot<TKey, TIdentity, TState> content) =>
         content.IdentitiesImpl.Keys;
 
     // An add that replaces an item can give its key a different spelling, and the edit then does not name a removal.
-    internal override IEnumerable<TKey> RemovedKeys(ItemChange<TKey, TIdentity, TState> change) =>
+    protected override IEnumerable<TKey> RemovedKeys(ItemChange<TKey, TIdentity, TState> change) =>
         change.Added.Count == 0 ? change.RemovedSet : change.RemovedSet.Concat(change.AddedSet);
 
-    internal override bool TryGetKey(
+    protected override bool TryGetKey(
         CollectionSnapshot<TKey, TIdentity, TState> content,
         TKey named,
         out TKey key) =>
@@ -495,7 +294,8 @@ internal sealed class RootSelectionSource<TKey, TIdentity, TState>(in RootCollec
 /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The summary says which collection this reads.
 internal sealed class ViewSelectionSource<TKey, TIdentity, TState>(in ReactiveCollection<TKey, TIdentity, TState> view)
-    : SelectionSource<TKey, CollectionViewChange<TKey, TIdentity, TState>, OrderedKeys<TKey, TIdentity, TState>>
+    : CollectionSelectionSource<TKey, CollectionViewChange<TKey, TIdentity, TState>, OrderedKeys<TKey, TIdentity, TState>>(
+        view.Root.KeyEqualityComparer)
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -504,16 +304,16 @@ internal sealed class ViewSelectionSource<TKey, TIdentity, TState>(in ReactiveCo
 
     internal override Cell<OrderedKeys<TKey, TIdentity, TState>> ContentCell { get; } = view.CurrentKeysCell;
 
-    internal override OrderedKeys<TKey, TIdentity, TState> ContentAfter(CollectionViewChange<TKey, TIdentity, TState> change) =>
+    protected override OrderedKeys<TKey, TIdentity, TState> ContentAfter(CollectionViewChange<TKey, TIdentity, TState> change) =>
         change.Keys;
 
-    internal override IEnumerable<TKey> KeysOf(OrderedKeys<TKey, TIdentity, TState> content) => content;
+    protected override IEnumerable<TKey> KeysOf(OrderedKeys<TKey, TIdentity, TState> content) => content;
 
-    internal override IEnumerable<TKey>? RemovedKeys(CollectionViewChange<TKey, TIdentity, TState> change) =>
+    protected override IEnumerable<TKey>? RemovedKeys(CollectionViewChange<TKey, TIdentity, TState> change) =>
         change.IsReset
             ? null
             : change.Operations.OfType<ViewRemove<TKey>>().Select(static operation => operation.Key);
 
-    internal override bool TryGetKey(OrderedKeys<TKey, TIdentity, TState> content, TKey named, out TKey key) =>
+    protected override bool TryGetKey(OrderedKeys<TKey, TIdentity, TState> content, TKey named, out TKey key) =>
         content.TryGetKey(named: named, key: out key);
 }

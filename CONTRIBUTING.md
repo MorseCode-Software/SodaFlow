@@ -845,10 +845,17 @@ that the collection does not have changes nothing in the graph, and the reconcil
 the check back. It is a member of the two factory classes and not of `IBindableFactory`, as `CreateSelection` is.
 
 `MultipleSelection`, `SelectedValues`, and `SelectionEdit` are in `SodaFlow.Core`, because the collections and the
-bindable packages have only that package in common. `MultipleSelection` is an abstract class that
-`SodaFlow.Collections.Core` implements, and NuGet can put a later minor of `SodaFlow.Core` under a published collections
-package. So a member that the class gets after its first release must have a body. Otherwise, the published
-implementation no longer loads.
+bindable packages have only that package in common. `MultipleSelection` is one class for a list and for a collection, and
+the two differ in their `SelectionSource`, which gives the first selection and the next one. `KeyedRouter` and
+`ProjectedCellCache` are in `SodaFlow.Core` for the same reason: the cells of a selection use them, and so do the cells
+of the items of a collection. `SelectedValues` is an abstract class that the collections package implements, and NuGet can
+put a later minor of `SodaFlow.Core` under a published collections package. So a member that the class gets after its first
+release must have a body. Otherwise, the published implementation no longer loads.
+
+A selection in a list has no key to follow. A new list does not say which items left, so it costs one walk, and an item
+that a request adds costs another. A walk stops when it found each item that it looks for, and there is none while
+nothing is selected. The selection holds the objects of the list, as a selection of one item does. It keeps them in a
+dictionary from each item to itself, because `HashSet` does not give back the object that it holds on each target.
 
 ### How the chain stays incremental
 

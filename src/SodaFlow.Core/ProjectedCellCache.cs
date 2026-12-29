@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace SodaFlow.Collections;
+namespace SodaFlow;
 
 /// <summary>
 ///     The cells for one entry that one language surface read. A weak cache holds

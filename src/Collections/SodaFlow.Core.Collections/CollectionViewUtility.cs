@@ -1123,16 +1123,16 @@ internal static class CollectionViewUtility
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
                 state.Collection is RootCollection<TKey, TIdentity, TState> root
-                    ? CollectionSelection<TKey>.Create(
+                    ? MultipleSelection<TKey>.CreateImpl(
                         transaction: transaction,
                         source: new RootSelectionSource<TKey, TIdentity, TState>(root),
-                        keyEqualityComparer: root.KeyEqualityComparer,
+                        equalityComparer: root.KeyEqualityComparer,
                         initialSelection: state.InitialSelection,
                         selectionsStreams: state.SelectionsStreams)
-                    : CollectionSelection<TKey>.Create(
+                    : MultipleSelection<TKey>.CreateImpl(
                         transaction: transaction,
                         source: new ViewSelectionSource<TKey, TIdentity, TState>(state.Collection),
-                        keyEqualityComparer: state.Collection.Root.KeyEqualityComparer,
+                        equalityComparer: state.Collection.Root.KeyEqualityComparer,
                         initialSelection: state.InitialSelection,
                         selectionsStreams: state.SelectionsStreams),
             state: (

@@ -144,18 +144,18 @@ public sealed class CollectionSelectionTests
     [Test]
     public async Task TheRouterHoldsNoCellThatNothingReads()
     {
-        CollectionSelection<int> selection = (CollectionSelection<int>)Create(Stream.Never<SelectionEdit<int>>());
-        await Assert.That(selection.RoutedKeyCount).IsEqualTo(0);
+        MultipleSelection<int> selection = Create(Stream.Never<SelectionEdit<int>>());
+        await Assert.That(selection.RoutedValueCount).IsEqualTo(0);
 
         MakeCells(selection);
-        await Assert.That(selection.RoutedKeyCount).IsEqualTo(2);
+        await Assert.That(selection.RoutedValueCount).IsEqualTo(2);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
         selection.Select(SelectionEdit<int>.SelectAll());
 
-        await Assert.That(selection.RoutedKeyCount).IsEqualTo(0);
+        await Assert.That(selection.RoutedValueCount).IsEqualTo(0);
     }
 
     private static MultipleSelection<int> Create(Stream<SelectionEdit<int>> selectionsStream) =>

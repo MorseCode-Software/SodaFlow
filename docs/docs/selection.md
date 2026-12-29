@@ -178,6 +178,44 @@ selection, and a view shows it: for example, the row of the same country with a 
 `SingleSelection.Create` has overloads for each combination of `selectionsStream`,
 `chooseSelection`, and `comparer`.
 
+## Several selected items
+
+`MultipleSelection` keeps several selected items of a list, such as the tags of a document in a list of check boxes:
+
+```csharp
+CellSink<IReadOnlyList<string>> tagsCellSink =
+    Cell.CreateSink<IReadOnlyList<string>>(["draft", "internal", "urgent"]);
+
+StreamSink<SelectionEdit<string>> editsStreamSink = Stream.CreateSink<SelectionEdit<string>>();
+
+MultipleSelection<string> selection = MultipleSelection.Create(
+    itemsCell: tagsCellSink,
+    initialSelection: ["draft"],
+    editsStreamSink);
+
+editsStreamSink.Send(SelectionEdit<string>.Toggle("urgent"));
+
+Cell<SelectedValues<string>> selectedCell = selection.SelectedCell;   // "draft" and "urgent"
+Cell<bool> isUrgentCell = selection.IsSelectedCell("urgent");         // true
+```
+
+- A request is a `SelectionEdit<T>`: `Select`, `Deselect`, `Toggle`, `Replace`, `Clear`, or `SelectAll`.
+  `SelectedValues<T>` has a `Count` and `Contains`, and you can enumerate it.
+- The selection only has items that the list holds. A new list and a request in one transaction make one new selection,
+  against the new list. A request for an item that is not in the list does nothing for that item.
+- Several requests in one transaction apply one after the other, in the order of the streams that you gave.
+- Equal items of a list count as one item. To select one of them selects them all.
+
+To show the state of one item in a view, such as a check box, use `CreateIsSelected` of the `BindableFactory`:
+
+```csharp
+ITwoWayBindableValue<bool> isUrgent = factory.CreateIsSelected(selection, "urgent");
+```
+
+**An item that you edit is a new item.** With the default comparison, a record with one changed field is not equal to
+the old one, so it is no longer selected. Pass a comparer of the item's id to `Create` to keep it selected. If your items
+have an id, change on their own, or show their state in many rows, use a reactive collection instead.
+
 ## Selecting in a reactive collection
 
 For the items of a [reactive collection](collections.md), select by the key. `CreateSingleSelection` makes a
@@ -338,6 +376,19 @@ let selectedCell: Cell<string option> = selection.SelectedCell
 
 The selection is a `'T option`, and `SelectionFallback<'T>` is a record with the same members as in
 C#, where `LostSelection` is an option.
+
+A selection of several items takes its requests as a sequence of streams, and an optional comparer:
+
+```fsharp
+let editsStreamSink = sinkS<SelectionEdit<string>> ()
+
+let tagSelection = MultipleSelection.Create(tagsCell, [ "draft" ], [ editsStreamSink ])
+
+editsStreamSink |> sendS (SelectionEdit<string>.Toggle "urgent")
+```
+
+Write the type of the items in a request, as in `SelectionEdit<string>`. With `SelectionEdit<_>`, F# takes a single string
+for a sequence of characters, and the request does not compile.
 
 `CreateSelection` is a member of the `BindableFactory` class, so make the factory with its
 constructor, and not with `BindableFactory.create`, which gives the interface:
