@@ -175,9 +175,10 @@ stops, or a filter for the case that is finished.
 A release that posts again every time its action fails makes such a chain too. Give a retry a bound,
 and where you can, retry after a delay, which starts again from a timer.
 
-Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
-it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may
-be called from inside a handler. If you need that, `Post` it.
+Sending into a sink from inside a listener, or from the function of an operator such as `Map` or
+`Lift`, is the classic mistake. The XML docs on `Send` say it directly: neither
+`StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may be called from either
+place. If you need that, `Post` it.
 
 ```csharp
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
