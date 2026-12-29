@@ -65662,6 +65662,26 @@ public static class Shapes
     public static Cell<int> G105UnionWithAViewWithAPendingLimit() =>
         Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().Union(Items().Take(limitCell: l), (first, _) => first).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
+    // S15940. G127. A selection reads the keys of its collection for its first value. A read of it in the block then reads the placeholder, which is the limit of the view.
+    public static Cell<int> G127SelectionInAPendingViewRead() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = Items().Take(limitCell: l).CreateMultipleSelection([1]).SelectedCell.Sample().Count; return S.Hold(count); });
+
+    // S15941. G127. A control. The selection samples the view lazily, thus the loop closes first.
+    public static Cell<int> G127SelectionInAPendingViewSnapshot() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<bool> isSelected = Items().Take(limitCell: l).CreateMultipleSelection([1]).IsSelectedCell(1); return S.Snapshot(isSelected, (a, b) => b ? a : 0).Hold(0); });
+
+    // S15942. G127. The selected items of a view with a pending limit. A read of them in the block then reads the placeholder.
+    public static Cell<int> G127SelectedItemsOfAPendingViewRead() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = Items().Take(limitCell: l).Selected(Items().CreateMultipleSelection([1])).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15943. G127. The updates of the loop are the requests. The selection has its new value in the transaction of the request, thus the loop waits for itself.
+    public static Cell<int> G127RequestsFromTheUpdatesOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().CreateMultipleSelection([], l.Updates().Map(v => SelectionEdit<int>.Toggle(v))).SelectedCell.Map(selected => selected.Count));
+
+    // S15944. G127. A control. The requests read the loop from before the transaction.
+    public static Cell<int> G127RequestsFromASnapshotOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().CreateMultipleSelection([], S.Snapshot(l, (a, b) => SelectionEdit<int>.Toggle(a + b))).SelectedCell.Map(selected => selected.Count));
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

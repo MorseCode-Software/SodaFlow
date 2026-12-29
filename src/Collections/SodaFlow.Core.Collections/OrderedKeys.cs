@@ -69,6 +69,38 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
     internal abstract int IndexOfInternal(TKey key);
 
     /// <summary>
+    ///     The keys from one key to a different one, in the order of this set. A list
+    ///     that a user extends with a Shift click selects these keys.
+    /// </summary>
+    /// <param name="first">
+    ///     The key at one end, such as the row of the last click with no Shift key.
+    /// </param>
+    /// <param name="second">
+    ///     The key at the other end, such as the row of the Shift click. It can come
+    ///     before <paramref name="first" />.
+    /// </param>
+    /// <returns>
+    ///     The keys, with the two ends. When this set does not have
+    ///     <paramref name="first" />, the result is <paramref name="second" /> only.
+    ///     When it does not have <paramref name="second" />, the result is empty.
+    /// </returns>
+    public IReadOnlyList<TKey> Between(TKey first, TKey second)
+    {
+        int secondIndex = this.IndexOfInternal(second);
+
+        if (secondIndex < 0)
+        {
+            return [];
+        }
+
+        int firstIndex = this.IndexOfInternal(first);
+        int start = firstIndex < 0 ? secondIndex : Math.Min(val1: firstIndex, val2: secondIndex);
+        int end = firstIndex < 0 ? secondIndex : Math.Max(val1: firstIndex, val2: secondIndex);
+
+        return [.. Enumerable.Range(start: start, count: end - start + 1).Select(index => this[index])];
+    }
+
+    /// <summary>
     ///     Puts the key at the sort value that this order makes from
     ///     <paramref name="snapshot" />. This code does not add a key that the
     ///     snapshot does not hold.
@@ -143,6 +175,18 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
     ///     the snapshot of the same instant.
     /// </remarks>
     internal virtual IEnumerable<KeyValuePair<TKey, long>>? Arrivals() => null;
+
+    /// <summary>
+    ///     Finds a key, and gives it in the spelling of this set. A comparer that
+    ///     ignores case makes two spellings one key.
+    /// </summary>
+    internal virtual bool TryGetKey(TKey named, out TKey key)
+    {
+        int index = this.IndexOfInternal(named);
+        key = index < 0 ? named : this[index];
+
+        return index >= 0;
+    }
 }
 
 /// <summary>A key with the sort value of its position.</summary>
@@ -1432,6 +1476,9 @@ file sealed class SortedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<TK
 
     public override bool Contains(TKey key) => this.byKey.ContainsKey(key);
 
+    internal override bool TryGetKey(TKey named, out TKey key) =>
+        this.byKey.TryGetKey(equalKey: named, actualKey: out key);
+
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException">
     ///     The map holds the key and the ordering does not hold its entry. That
@@ -1989,6 +2036,8 @@ file sealed class ReversedKeys<TKey, TIdentity, TState, TSortKey> : OrderedKeys<
     }
 
     public override bool Contains(TKey key) => this.Source.Contains(key);
+
+    internal override bool TryGetKey(TKey named, out TKey key) => this.Source.TryGetKey(named: named, key: out key);
 
     internal override int IndexOfInternal(TKey key)
     {

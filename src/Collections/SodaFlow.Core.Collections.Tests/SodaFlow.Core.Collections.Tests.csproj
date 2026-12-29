@@ -58,6 +58,7 @@
         <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="ArrivalNumberTests.cs"/>
         <Compile Include="CellProjectionCacheTests.cs"/>
+        <Compile Include="CollectionSelectionTests.cs"/>
         <Compile Include="FirstReadLockOrderTests.cs"/>
         <Compile Include="ItemTests.cs"/>
         <Compile Include="KeyedRouterTests.cs"/>

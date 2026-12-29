@@ -177,3 +177,41 @@ type ``Derived Collection Tests``() =
             editsStreamSink |> sendS (removeEdit [ 2 ])
             do! Expect.Equal(Some 9, all |> stateCell 2 |> sampleC |> Option.map _.Amount)
         }
+
+    [<Test>]
+    member _.``a selection follows its requests and its collection``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, SaleIdentity, Sale>>()
+            let selectionsStreamSink = sinkS<SelectionEdit<int>>()
+
+            let sales =
+                create
+                    (fun (identity: SaleIdentity) -> identity.Id)
+                    [ sale 1 "cap" "EU" 10; sale 2 "pen" "EU" 20; sale 3 "mug" "US" 30 ]
+                    [ editsStreamSink ]
+
+            let selection = sales |> createMultipleSelection [ 1; 9 ] [ selectionsStreamSink ]
+
+            let total =
+                sales
+                |> selected selection
+                |> unorderedFold (fun _ state -> state.Amount) 0 (+) (-)
+
+            let isSelected = selection.IsSelectedCell 3
+            use _totalListener = total |> listenC ignore
+            use _isSelectedListener = isSelected |> listenC ignore
+            do! Expect.Equal(10, total |> sampleC)
+
+            selectionsStreamSink |> sendS (SelectionEdit<_>.Toggle(1, 3))
+            do! Expect.Equal(30, total |> sampleC)
+            do! Expect.Equal(true, isSelected |> sampleC)
+
+            let keys = sales |> keysCell |> sampleC
+            selectionsStreamSink |> sendS (SelectionEdit<_>.Replace(keys.Between(3, 2)))
+            do! Expect.Equal(50, total |> sampleC)
+
+            editsStreamSink |> sendS (removeEdit [ 3 ])
+            do! Expect.Equal(20, total |> sampleC)
+            do! Expect.Equal(false, isSelected |> sampleC)
+            do! Expect.Sequence([ 2 ], List.ofSeq (selection.SelectedCell |> sampleC))
+        }

@@ -86,6 +86,7 @@ internal static class Program
             (Name: "a state edit and then the reverse of a sort with three levels", Check: EditAndReverse),
             (Name: "a fold of groups and a view of a group", Check: Groups),
             (Name: "a map of the states, a join, and a union", Check: JoinAndUnion),
+            (Name: "a selection of several items", Check: Selection),
             (Name: "MapAsync with the Parallel strategy", Check: MapAsyncParallel),
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
@@ -349,6 +350,48 @@ internal static class Program
 
         string NameOf(int key) =>
             joined.StateCell(key: key).Sample().Map(static state => state.Name).ValueOr(defaultValue: string.Empty);
+    }
+
+    // The view of the selected items has the order of the sort. A selection in a view has a different type
+    // of source from one in the collection itself.
+    private static bool Selection()
+    {
+        StreamSink<CollectionEdit<int, Id, State>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, Id, State>>();
+
+        StreamSink<SelectionEdit<int>> selectionsStreamSink = Stream.CreateSink<SelectionEdit<int>>();
+
+        ReactiveCollection<int, Id, State> items =
+            ReactiveCollection<int, Id, State>.Create(
+                keySelector: static identity => identity.Number,
+                initialItems: Items(),
+                editsStreamSink);
+
+        ReactiveCollection<int, Id, State> descending = items.SortByKeyDescending();
+        MultipleSelection<int> selection = items.CreateMultipleSelection(initialSelection: [1, 5], selectionsStreamSink);
+
+        MultipleSelection<int> selectionInTheView =
+            descending.Take(limit: 2).CreateMultipleSelection(initialSelection: [], selectionsStreamSink);
+
+        ReactiveCollection<int, Id, State> selected = descending.Selected(selection: selection);
+        List<bool> seen = [];
+
+        using IListener selectedListener = selected.KeysCell.Listen(handler: static _ => { });
+        using IListener viewListener = selectionInTheView.SelectedCell.Listen(handler: static _ => { });
+        using IListener cellListener = selection.IsSelectedCell(value: 5).Listen(handler: seen.Add);
+
+        selectionsStreamSink.Send(value: SelectionEdit<int>.Toggle(5, 7));
+        editsStreamSink.Send(value: CollectionEdit<int, Id, State>.Remove(keys: [1]));
+
+        bool isToggleCorrect =
+            selected.KeysCell.Sample().SequenceEqual(second: [7]) && seen.SequenceEqual(second: [true, false]);
+
+        selectionsStreamSink.Send(value: SelectionEdit<int>.SelectAll());
+
+        return isToggleCorrect
+               && selection.SelectedCell.Sample().Count == ItemCount - 1
+               && selectionInTheView.SelectedCell.Sample().Contains(value: ItemCount - 2)
+               && selectionInTheView.SelectedCell.Sample().Count == 2;
     }
 
     // A strategy of the library that reads no input gets the unit value for each input.

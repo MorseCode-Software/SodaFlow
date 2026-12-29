@@ -248,6 +248,14 @@ collection. [Storage](../../../CONTRIBUTING.md#storage) in CONTRIBUTING.md has t
 `LeftJoin`, and `Union`, with 1, 100, and 1,000 groups over 10,000 items. The arm with a filter for each group is the
 shape without `GroupBy`. The setup refuses to run unless the fold, a view, and a filter agree after an edit.
 
+### A selection of several rows
+
+`SelectionBenchmarks` takes a toggle of one row, an edit of a row that is not selected, and a removal of a selected row,
+with 20 and with 1,000 listened rows over 100,000 items. One arm is `CreateMultipleSelection`, and a second one adds
+`Selected` and a total of the selected rows. The arm with a set in a cell is the shape without them: an immutable set in
+a cell, and a map of that cell for each row. The setup refuses to run unless the selections agree after a toggle and
+after a removal.
+
 ### Figures that no class here takes
 
 No class in this project measures the figures below, so they cannot be taken again from here.

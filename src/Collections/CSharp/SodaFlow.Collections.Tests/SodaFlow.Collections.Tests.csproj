@@ -69,6 +69,7 @@
         <Compile Include="KeyEqualityComparerTests.cs"/>
         <Compile Include="LeftJoinTests.cs"/>
         <Compile Include="MapEvictionTests.cs"/>
+        <Compile Include="MultipleSelectionTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="OrElseStreamsTests.cs"/>
         <Compile Include="PerItemCellTests.cs"/>

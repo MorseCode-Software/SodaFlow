@@ -1228,6 +1228,52 @@ let union
     UnionOperator<'TKey, 'TIdentity, 'TState>.UnionImpl(collection, other, Func<_, _, _> coalesce)
 
 /// <summary>
+///     Makes a selection of several items of a collection, by their keys, such as the selected rows of
+///     a grid.
+/// </summary>
+/// <remarks>
+///     <para>
+///         An item that leaves <c>collection</c> leaves the selection. Thus, the collection that you
+///         select in tells what a filter does. In the source of the filter, an item that the filter
+///         hides stays selected. In the filtered view, it does not.
+///     </para>
+///     <para>
+///         An item that one transaction removes and adds again with the same key stays selected.
+///     </para>
+/// </remarks>
+/// <param name="initialSelection">
+///     The keys that are selected first. A key that the collection does not have is left out.
+/// </param>
+/// <param name="selectionsStreams">
+///     The requests that change the selection. In one transaction, they apply in the sequence of these
+///     streams.
+/// </param>
+/// <param name="collection">The collection or view to select in.</param>
+/// <returns>The selection.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let createMultipleSelection
+    (initialSelection: seq<'TKey>)
+    (selectionsStreams: seq<Stream<SelectionEdit<'TKey>>>)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionViewUtility.CreateMultipleSelectionImpl(collection, initialSelection, selectionsStreams)
+
+/// <summary>The selected items, as a view in the order of the collection.</summary>
+/// <remarks>
+///     The collection and the selection must compare their keys with the same equality comparer. With
+///     two different ones, the call throws <c>ArgumentException</c>.
+/// </remarks>
+/// <param name="selection">The selection.</param>
+/// <param name="collection">
+///     The collection or view of the items. It can be a different one from the collection of the
+///     selection, such as a filtered view of it. The view then has only the items that the two have.
+/// </param>
+/// <returns>The view.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let selected (selection: MultipleSelection<'TKey>) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
+    CollectionViewUtility.SelectedImpl(collection, selection)
+
+/// <summary>
 ///     The items of a collection, each with a state that also reads the item of a second collection
 ///     that it names.
 /// </summary>

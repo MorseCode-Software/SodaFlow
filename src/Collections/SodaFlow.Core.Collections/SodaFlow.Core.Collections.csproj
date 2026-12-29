@@ -47,6 +47,7 @@
         <Compile Include="CollectionEdit.cs"/>
         <Compile Include="CollectionGroups.cs"/>
         <Compile Include="CollectionInternals.cs"/>
+        <Compile Include="CollectionSelection.cs"/>
         <Compile Include="CollectionSnapshot.cs"/>
         <Compile Include="CollectionViewChange.cs"/>
         <Compile Include="Polyfills.cs"/>

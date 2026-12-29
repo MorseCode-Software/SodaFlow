@@ -796,6 +796,38 @@ two sides can have two key functions, and either one can confirm the key.
 The result of `MapStates` and of `LeftJoin` does not keep the order of a sorted source. Its order would have to carry the sort values of the source,
 whose order is typed by the state of the source, through each stage below it.
 
+### A selection of several items
+
+A selection keeps only an immutable set of keys, in one looped cell. The items stay in the collection. So a selection
+costs nothing for each item, an edit of a state stops at its first node, and a toggle writes one key. The step takes the
+change of the collection and the requests of the same transaction together. It takes out the keys that left, and then
+applies each request to the collection after the transaction. The result is one value of one cell, which is why no
+transaction and no thread sees a selected key that the collection does not have. There is no correction afterwards, no
+listener, and no `Dispose`.
+
+- **What it reads of the source** is behind `SelectionSource`, once for a root and once for a view. A root finds a key in
+  its store: its ordered keys would make it sort itself. A change that adds and removes no key does not reach the step.
+  A reset of a view does not name the keys that left, so each selected key gets a test, and not each key of the view.
+- **The cells of the rows** hear the selection through a `KeyedRouter`. The change names only the keys that entered or
+  left, so a toggle visits one cell. The naive form, a map of the set for each row, visits each row at each click.
+- **`Selected` is a stage of the chain** and not a collection of its own. It is a filter with the predicate "is selected",
+  and a key that enters or leaves the selection goes to it as an update. So it has the order of the collection that the
+  caller names, and its edits stay incremental. It costs nothing until somebody asks for it. A root from
+  `DerivedCollection` would keep maps of its own for the selected items, and would lose the order of a view.
+- **The requests of the user** come through `MultipleSelection.Select`, which is internal: only the bindable packages
+  need it, and an application declares its requests at construction. They apply after those of the graph, so a click has
+  its result where the graph clears the selection in the same transaction.
+- **A request is a sequence of steps** and not a set of changes that merge, as a `CollectionEdit` is. Two updates of one
+  key have no order, so an edit refuses them. Two requests have one: the order of the streams.
+- **Spelling.** Under a comparer that ignores case, the selection keeps the spelling of the collection, also when a
+  replacement gives the key a new one. The cells hear nothing then, because the key did not enter or leave.
+
+`MultipleSelection`, `SelectedValues`, and `SelectionEdit` are in `SodaFlow.Core`, because the collections and the
+bindable packages have only that package in common. `MultipleSelection` is an abstract class that
+`SodaFlow.Collections.Core` implements, and NuGet can put a later minor of `SodaFlow.Core` under a published collections
+package. So a member that the class gets after its first release must have a body. Otherwise, the published
+implementation no longer loads.
+
 ### How the chain stays incremental
 
 Each stage keeps its own ordered key set and applies the operations from above.
