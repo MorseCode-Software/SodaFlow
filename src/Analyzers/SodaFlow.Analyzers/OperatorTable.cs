@@ -323,6 +323,16 @@ internal static class OperatorTable
             // A bindable is pending when its cell is. A read of its value is a read of the cell.
             "CreateOneWay",
             "CreateTwoWay",
+            // A pair of a list and its selection is two bindables, with the state of their cells. The
+            // two selection properties are bindables of one selection. The members of the argument of
+            // its callback are data that holds the lists and the selection of the transaction.
+            "CreateSelection",
+            "Selected",
+            "SelectedMaybe",
+            "SelectedOption",
+            "PreviousItems",
+            "LostSelection",
+            "LostIndex",
             // The values that a collection gives: a snapshot, a change, an edit, an item, the keys
             // of a view, and the parts of each. Each is data that holds what the code or the graph
             // gave it. A read of a part runs no code of the graph and reads no cell.
@@ -575,6 +585,7 @@ internal static class OperatorTable
             "CollectLazy",
             "Construct",
             "Create",
+            "CreateSelection",
             "CreateSink",
             "CreateStreamSink",
             "Debounce",
@@ -631,6 +642,7 @@ internal static class OperatorTable
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
+            .Add(key: "CreateSelection", value: ImmutableHashSet.Create("chooseSelection", "comparer"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
             .Add(key: "Filter", value: ImmutableHashSet.Create("predicate", "predicateCell"))
