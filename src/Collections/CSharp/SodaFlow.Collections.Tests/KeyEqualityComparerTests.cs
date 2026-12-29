@@ -531,7 +531,8 @@ public sealed class KeyEqualityComparerTests
     /// <summary>
     ///     A by-identity collection compares its keys with no case. An identity whose
     ///     key changes only in case is a different identity, thus a reset fires its
-    ///     identity and its item.
+    ///     identity and its item. The state stays the same instance, thus its cell
+    ///     does not fire.
     /// </summary>
     [Test]
     public async Task AResetFiresTheIdentityOfAKeyWhoseIdentityChangesOnlyInCase()
@@ -559,6 +560,11 @@ public sealed class KeyEqualityComparerTests
         ReactiveCollection<string, SelfNamedIdentity, NamedState> page =
             collection.SortBy(orderCellSink).Slice(offsetCell: Cell.Constant(0), limitCell: Cell.Constant(2));
 
+        NamedState sameState =
+            collection.SnapshotCell.Sample().States.TryGetState(key: "ABC", state: out NamedState? state)
+                ? state
+                : throw new InvalidOperationException("The snapshot does not hold the key ABC.");
+
         List<string> fired = [];
 
         using IListener identityListener = page.IdentityCell("abc").Updates().Listen(_ => fired.Add("identity"));
@@ -575,11 +581,11 @@ public sealed class KeyEqualityComparerTests
                         CollectionEdit<string, SelfNamedIdentity, NamedState>.Add(
                             new Item<SelfNamedIdentity, NamedState>(
                                 identity: new SelfNamedIdentity("abc"),
-                                state: new NamedState(1)))));
+                                state: sameState))));
         });
 
         await Assert.That(fired)
             .IsEquivalentTo(expected: ["identity", "item"], ordering: CollectionOrdering.Any)
-            .Because("the key of the identity changes in case, and the state keeps an equal value");
+            .Because("the key of the identity changes in case, and the state stays the same instance");
     }
 }

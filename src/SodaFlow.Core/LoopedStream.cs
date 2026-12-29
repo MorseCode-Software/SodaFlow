@@ -34,7 +34,9 @@ public class LoopedStream<T> : Stream<T>
     internal bool BlockCanRun =>
         !this.blockEnded && TransactionInternal.GetCurrentTransaction()?.Id == this.transactionId;
 
-    // Each block form calls this in a finally, thus also after the block or Loop threw.
+    // Each block form of a cell or a behavior calls this in a finally, thus also after the block or
+    // Loop threw. The block forms of a stream do not call it, because only a cell and a behavior read
+    // BlockCanRun.
     internal void EndBlock() => this.blockEnded = true;
 
     internal void Loop(TransactionInternal transaction, Stream<T> stream)

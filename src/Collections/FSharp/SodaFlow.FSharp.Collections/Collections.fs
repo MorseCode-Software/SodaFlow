@@ -683,7 +683,10 @@ let sortByIdentityDescending
 /// </summary>
 /// <param name="selector">Projects the sort value from an item's identity.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view in that order.</returns>
@@ -730,7 +733,10 @@ let sortByIdentityComparer
 /// </summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view in that order.</returns>
@@ -841,7 +847,10 @@ let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<
 /// <summary>An order by a value from each item, with explicit comparers.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
 let orderByWith
@@ -914,7 +923,10 @@ let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TK
 /// </summary>
 /// <param name="selector">Projects the sort value from an identity.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
 let orderByIdentityWith
