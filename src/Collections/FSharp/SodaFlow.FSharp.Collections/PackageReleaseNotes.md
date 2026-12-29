@@ -1,3 +1,13 @@
+3.1.2
+
+Requires SodaFlow.Collections.Core 3.1.2 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
+
+Changed: the package requires SodaFlow.Collections.Core 3.1.2 or later. In that version, an update to a state whose
+Equals compares only an id reaches each reader, and a sort whose key comparer ranks two different keys equal keeps each
+key. After a dispose of the mapped items of a map in the function of lift, apply, merge, or snapshotLatest, the send no
+longer commits its values and then throws. A per-key cell of a view now compares a state or an identity that is a class
+by its reference. The notes of SodaFlow.Collections.Core 3.1.2 have the rest. No code has to change.
+
 3.1.1
 
 Requires SodaFlow.Collections.Core 3.1.1 or later, which ships in the same release, and SodaFlow.FSharp 6.x.
