@@ -2,15 +2,9 @@
 
 Requires SodaFlow.Core 6.1.2 or later, which ships in the same release.
 
-Fixed: a list box or a combo box keeps its selection when one transaction gives it a new list and a new selected item.
-Before, the control got the list first, and wrote null because the list did not hold its old item. The null went into
-the graph and replaced the new item. Avalonia also did this where the item came first. Now a value that the view can
-only read updates before a value that the view can write, in the job of one transaction. And while a control applies a
-value, its write to a different value does not reach the graph where that value has an update on its way.
-
-Fixed: a handler of ListenOn and a bindable value that use one SynchronizationContextBindingScheduler run in one job for
-each transaction, as the documentation says. Before, the handler came in a second job, and other work of the message
-loop could run between the two.
+Changed: only the lowest version of SodaFlow.Core that the package accepts, which is now 6.1.2. The code is as in 5.1.1.
+SodaFlow.Core 6.1.2 fixes a regression of 6.1.1, where the exception of a loop block that samples its loop too early did
+not reach the code that sent, and a transaction with two switches that did not end. No code has to change.
 
 5.1.1
 
