@@ -2,8 +2,9 @@
 
 The SodaFlow for .NET documentation site. Built with [DocFX](https://dotnet.github.io/docfx/)
 and published to GitHub Pages by [`.github/workflows/docs.yml`](../.github/workflows/docs.yml)
-when a push to `main` changes a file that the site is built from: anything under `docs/`, `src/`,
-or `logo/`, the tool manifest in `.config/dotnet-tools.json`, or the workflow itself.
+at each release of `SodaFlow`, or when someone runs that workflow by hand. A push to `main` and a
+pull request only build it. [Publishing the documentation
+site](../CONTRIBUTING.md#publishing-the-documentation-site) gives the details.
 
 ## Build it locally
 

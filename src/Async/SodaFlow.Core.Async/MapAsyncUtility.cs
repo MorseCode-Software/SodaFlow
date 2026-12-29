@@ -3453,6 +3453,7 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                         // The selection runs here, in the transaction, and not with the cancel
                         // after it. It calls the comparer, which is code of the caller.
                         // A throw from that code here fails the transaction and cancels nothing.
+                        // ReSharper disable once UseCollectionExpression - The constructor makes the set with room for each input, and a spread makes it grow.
                         HashSet<TInput> targets = new(collection: pair.ToCancel, comparer: this.cancelMatchingComparer);
 
                         this.CancelAfterCommit(
@@ -3985,13 +3986,13 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                     self.RemoveListeners();
                 }
 
-                // A send throws in a callback. Thus, the sends go in a posted action. The post runs
-                // after the commit, while the transaction holds the lock. Thus, no transaction on a
-                // different thread can end a Running item before the cancel and promote a Queued item.
-                // A transaction that fails drops the post and calls its failure action. That action
-                // sends after the release of the lock, because after a failure the transaction
-                // cannot receive a send.
-                if (transaction.InCallback > 0)
+                // A send throws in a callback, and from the drain on. Thus, the sends go in a
+                // posted action. The post runs after the commit, while the transaction holds the
+                // lock. Thus, no transaction on a different thread can end a Running item before
+                // the cancel and promote a Queued item. A transaction that fails drops the post and
+                // calls its failure action. That action sends after the release of the lock,
+                // because after a failure the transaction cannot receive a send.
+                if (transaction.RefusesSend)
                 {
                     TransactionInternal.PostImpl(
                         action: self.SendTheDisposal,
