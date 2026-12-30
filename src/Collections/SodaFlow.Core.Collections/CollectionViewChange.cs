@@ -469,8 +469,10 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return false;
         }
 
-        // An edit is always here, because the two sides do not share their maps.
-        return this.Edit?.Rewrote(key: key, identity: identity, state: state) ?? true;
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Edit is null only where the two sides share
+        // the two maps, and the test above returned for that. A null here is a bug in SodaFlow. This then
+        // throws, and does not continue with no sign.
+        return this.Edit!.Rewrote(key: key, identity: identity, state: state);
     }
 
     /// <summary>
@@ -551,8 +553,10 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return false;
         }
 
-        // An edit is always here, because the two sides do not share their maps.
-        return this.Edit?.Rewrote(key: key, identity: identity, state: state) ?? true;
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Edit is null only where the two sides share
+        // the two maps, and the test above returned for that. A null here is a bug in SodaFlow. This then
+        // throws, and does not continue with no sign.
+        return this.Edit!.Rewrote(key: key, identity: identity, state: state);
     }
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
