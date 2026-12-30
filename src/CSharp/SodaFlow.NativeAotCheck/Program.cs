@@ -314,7 +314,7 @@ internal static class Program
                                     ItemCell: pageCollection.ItemCell(key: key)));
 
                     Cell<long> totalCell =
-                        evenCollection.Fold(
+                        evenCollection.UnorderedFold(
                             select: ByWeight,
                             zero: 0L,
                             add: static (first, second) => first + second,
@@ -323,7 +323,7 @@ internal static class Program
                     return (RowItems: mappedItems, WeightCell: totalCell);
                 });
 
-        IReadOnlyList<Row> firstPage = rowItems.Items.Sample();
+        IReadOnlyList<Row> firstPage = rowItems.ItemsCell.Sample();
 
         bool isFirstPageCorrect =
             Numbers(rows: firstPage).SequenceEqual(second: [0, 2, 4]) && weightCell.Sample() == 12;
@@ -341,7 +341,7 @@ internal static class Program
         // A page turn keeps the row of each key that stays on the page.
         offsetCellSink.Send(value: 1);
 
-        IReadOnlyList<Row> secondPage = rowItems.Items.Sample();
+        IReadOnlyList<Row> secondPage = rowItems.ItemsCell.Sample();
 
         bool isTurnCorrect =
             Numbers(rows: secondPage).SequenceEqual(second: [2, 4, 6])
@@ -350,7 +350,7 @@ internal static class Program
         // A remove from the source goes through the filter to the page and to the total.
         editsStreamSink.Send(value: CollectionEdit<int, Id, State>.Remove(keys: [2]));
 
-        IReadOnlyList<Row> thirdPage = rowItems.Items.Sample();
+        IReadOnlyList<Row> thirdPage = rowItems.ItemsCell.Sample();
 
         bool isRemoveCorrect =
             Numbers(rows: thirdPage).SequenceEqual(second: [4, 6, 8])
@@ -502,7 +502,7 @@ internal static class Program
                 },
                 strategy: AsyncConcurrencyStrategy.Queue());
 
-        Cell<AsyncItemsSnapshot<string>> itemsCell = savingStatus.Items;
+        Cell<AsyncItemsSnapshot<string>> itemsCell = savingStatus.ItemsCell;
 
         foreach (string value in values)
         {
