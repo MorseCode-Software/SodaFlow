@@ -86,6 +86,11 @@ var timingProject = File("./src/Analyzers/SodaFlow.Analyzers.Timing/SodaFlow.Ana
 // and what Rider shows, and that disagreement is the thing this whole setup exists to prevent.
 var inspectionSettings = File("./src/SodaFlow.sln.DotSettings");
 
+// The breaks of the public API that a person accepted, and the page that explains those of a major version. See
+// Verify-Public-Api.
+var apiBreaksFile = File("./src/ApiBreaks.txt");
+var upgradeGuide = File("./docs/docs/upgrading.md");
+
 // The editor-only copies, which must match it byte for byte.
 var mirroredInspectionSettings = new[]
 {
@@ -274,6 +279,41 @@ Task("Test-Coverage")
     foreach (var report in reports)
     {
         Information("  {0}", report.FullPath);
+    }
+});
+
+// Some checks of the libraries are in a Debug build only: the methods with [Conditional("DEBUG")] in EntryPriorityQueue
+// of SodaFlow.Core and in CollectionViewChange of SodaFlow.Collections.Core. They cost too much for a release. Each other
+// target here builds Release, thus without this one no CI job runs them (G80).
+//
+// The three projects are the ones whose tests go through these checks the most. Some tests in
+// the other projects count allocations or look for dead objects. Such a test needs optimized code, and fails in Debug.
+// Thus, this is a list of projects and not the solution. net10.0 only: the checks are the same code on each target.
+//
+// The restore is that of Restore, because a lock file does not depend on the configuration.
+Task("Test-Debug-Checks")
+    .Description("Runs the tests of the core and of the collections in Debug, for the checks that only a Debug build has.")
+    .IsDependentOn("Restore")
+    .Does(() =>
+{
+    var projects = new[]
+    {
+        "./src/CSharp/SodaFlow.Tests.Internal/SodaFlow.Tests.Internal.csproj",
+        "./src/Collections/SodaFlow.Core.Collections.Tests/SodaFlow.Core.Collections.Tests.csproj",
+        "./src/Collections/CSharp/SodaFlow.Collections.Tests/SodaFlow.Collections.Tests.csproj",
+    };
+
+    foreach (var project in projects)
+    {
+        DotNetTest(
+            project,
+            new DotNetTestSettings
+            {
+                Configuration = "Debug",
+                Framework = "net10.0",
+                NoRestore = true,
+                PathType = DotNetTestPathType.Project,
+            });
     }
 });
 
@@ -986,11 +1026,129 @@ void InvokeInspectCode(FilePath solutionPath, FilePath outputPath, DirectoryPath
         .Append("--severity=INFO")
         .Append("--verbosity=WARN");
 
-    var exitCode = StartProcess("dotnet", new ProcessSettings { Arguments = arguments });
+    // Two filters, because the handlers of the two streams can run at the same time.
+    var outputFilter = new WatcherTimeoutFilter(Console.Out.WriteLine);
+    var errorFilter = new WatcherTimeoutFilter(Console.Error.WriteLine);
+
+    var exitCode = StartProcess(
+        "dotnet",
+        new ProcessSettings
+        {
+            Arguments = arguments,
+            RedirectStandardOutput = true,
+            RedirectedStandardOutputHandler = line =>
+            {
+                outputFilter.Add(line);
+                return line;
+            },
+            RedirectStandardError = true,
+            RedirectedStandardErrorHandler = line =>
+            {
+                errorFilter.Add(line);
+                return line;
+            },
+        });
+
+    outputFilter.Complete();
+    errorFilter.Complete();
+
+    var leftOut = outputFilter.Count + errorFilter.Count;
+    if (leftOut > 0)
+    {
+        Information(
+            "Left out {0} errors of inspectcode about file watchers that it did not close in time.",
+            leftOut);
+    }
+
     if (exitCode != 0)
     {
         throw new Exception($"inspectcode failed (exit {exitCode}).");
     }
+}
+
+// inspectcode watches the folders of the packages, and logs an error with a stack trace for each
+// watcher that does not close in 15 seconds. One run logged 101 of them, which was 1,728 of the
+// 2,770 lines of the job. This class leaves those blocks out and counts them.
+//
+// Only a block with exactly that form is left out. For a line that does not fit, the lines held
+// back are written too, thus each other error of inspectcode stays in the log.
+class WatcherTimeoutFilter
+{
+    private const string Start = "Cannot dispose FileSystemWatcher for directory '";
+    private const string End = " seconds timeout";
+    private const int LongestBlock = 60;
+
+    private readonly Action<string> write;
+    private readonly List<string> held = new List<string>();
+    private bool blockEnded;
+
+    public WatcherTimeoutFilter(Action<string> write)
+    {
+        this.write = write;
+    }
+
+    public int Count { get; private set; }
+
+    public void Add(string line)
+    {
+        if (line == null)
+        {
+            return;
+        }
+
+        // The empty line after a block belongs to the block.
+        var isAfterBlock = this.blockEnded;
+        this.blockEnded = false;
+        if (isAfterBlock && line.Length == 0)
+        {
+            return;
+        }
+
+        if (this.held.Count > 0 && !this.Continues(line))
+        {
+            this.Complete();
+        }
+
+        if (this.held.Count == 0 && !IsStart(line))
+        {
+            this.write(line);
+            return;
+        }
+
+        this.held.Add(line);
+
+        if (this.held.Count > 4 && line.StartsWith("HResult = ", StringComparison.Ordinal))
+        {
+            this.held.Clear();
+            this.blockEnded = true;
+            this.Count++;
+        }
+    }
+
+    // Writes the lines of a block that did not end.
+    public void Complete()
+    {
+        foreach (var line in this.held)
+        {
+            this.write(line);
+        }
+
+        this.held.Clear();
+    }
+
+    private static bool IsStart(string line) =>
+        line.StartsWith(Start, StringComparison.Ordinal) && line.EndsWith(End, StringComparison.Ordinal);
+
+    private bool Continues(string line) =>
+        this.held.Count switch
+        {
+            1 => line.Length == 0,
+            2 => line == "--- EXCEPTION #1/1 [LoggerException]",
+            3 => line == $"Message = \"{this.held[0]}\"",
+            _ => this.held.Count < LongestBlock
+                && !IsStart(line)
+                && !line.StartsWith("--- EXCEPTION", StringComparison.Ordinal),
+        };
 }
 
 Task("Inspect-Code")
@@ -2594,6 +2752,384 @@ List<(string Path, string Version)> FolderFeedFilesOf(string lowerId) =>
         .Where(file => IsSemVer(file.Version))
         .ToList();
 
+// The public API of each package against the last release of that package. Verify-Binary-Compatibility reads only what
+// the packages of this repository call. A user can call each public member, thus this check compares all of them. The
+// comparison is that of the package validation of the .NET SDK, with its tool, Microsoft.DotNet.ApiCompat.Tool. It
+// gives each break an ID such as CP0002, and the page in apiBreaksHeader explains each ID.
+//
+// The last release is the highest stable version on the feed that is not later than the next release of the package. On
+// a maintenance branch it is thus the last version of that line. It is not a version in a project file, because then
+// somebody must change it in each release.
+//
+// A break is not always a mistake. A major version has breaks, and SodaFlow.Functional 4.1.0 had one on purpose. Thus,
+// src/ApiBreaks.txt records each break that a person accepted, for one version of one package. The check fails for each
+// break that is not there. It also fails for a line whose break is gone. Thus, the file is the full list of what the
+// upgrade guide must explain. A section has no effect after the release of its version.
+//
+// The check also reads names of parameters, because a C# call can name an argument. It does not see a new overload that
+// makes a call ambiguous, a changed default value, or a change of behavior. It also does not see an attribute, a
+// nullable annotation, or a type abbreviation of F#.
+Task("Verify-Public-Api")
+    .Description(
+        "Fails when the public API of a package breaks a caller of its last release, and src/ApiBreaks.txt does not " +
+        "record that break.")
+    .IsDependentOn("Pack")
+    .Does(async () =>
+{
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+    var recorded = RecordedApiBreaks();
+    var comparisons = await ComparePublicApis();
+    var releaseTag = ReleaseTag();
+    var releasedPackageId = string.IsNullOrEmpty(releaseTag)
+        ? null
+        : PackageOfTag(releaseTag, PackagesByPrefix()).Id;
+
+    var problems = new List<string>();
+    var unexplained = new List<string>();
+    var unexplainedInRelease = new List<string>();
+    foreach (var comparison in comparisons.Where(comparison => comparison.LastRelease != null))
+    {
+        problems.AddRange(comparison.FrameworkDifferences.Select(difference => $"{comparison.Id}: {difference}"));
+
+        var name = $"{comparison.Id} {comparison.NextRelease}";
+        if (comparison.LastRelease == comparison.NextRelease)
+        {
+            // The next release is not known until the notes name it, thus a break has no section to go to.
+            problems.AddRange(comparison.Breaks.Select(apiBreak =>
+                $"{name} is released, and its notes have no section for a later version: {apiBreak.Text}"));
+            continue;
+        }
+
+        var accepted = recorded
+            .Where(section => section.Id == comparison.Id && section.Version == comparison.NextRelease)
+            .SelectMany(section => section.Breaks)
+            .ToDictionary(apiBreak => apiBreak.Text, StringComparer.Ordinal);
+        var found = new HashSet<string>(comparison.Breaks.Select(apiBreak => apiBreak.Text), StringComparer.Ordinal);
+        problems.AddRange(found
+            .Where(text => !accepted.ContainsKey(text))
+            .Select(text => $"{name} breaks {comparison.LastRelease}, and the file does not record it: {text}"));
+        problems.AddRange(accepted.Keys
+            .Where(text => !found.Contains(text))
+            .Select(text => $"{name} does not break {comparison.LastRelease} as the file records: {text}"));
+
+        var missing = BreaksThatTheGuideLeavesOut(
+            comparison,
+            accepted.Values.Where(apiBreak => found.Contains(apiBreak.Text)).ToList());
+        (comparison.Id == releasedPackageId && !IsPrerelease(comparison.PackedVersion)
+                ? unexplainedInRelease
+                : unexplained)
+            .AddRange(missing.Select(text => $"{name}: {text}"));
+    }
+
+    Information(
+        "Compared {0} packages with their last release in {1:N1} s.",
+        comparisons.Count,
+        stopwatch.Elapsed.TotalSeconds);
+
+    // Only a warning before the release, because the guide can come after the changes. The tag build of a stable
+    // version fails.
+    if (unexplained.Count > 0)
+    {
+        Warning(
+            "The upgrade guide does not explain these breaks yet. The tag build of each stable version below fails " +
+            "until it does:" + Environment.NewLine + Lines(unexplained));
+    }
+
+    var messages = new List<string>();
+    if (problems.Count > 0)
+    {
+        messages.Add(
+            $"The public API of these packages does not agree with {apiBreaksFile.Path}:" + Environment.NewLine +
+            Lines(problems) + Environment.NewLine +
+            "A break in a minor or a patch version is almost always a mistake: keep the old member, and mark it as " +
+            "obsolete. For a break on purpose, run dotnet cake --target=Record-Api-Breaks --exclusive after a pack, " +
+            "and commit the file that it writes. \"Breaks of the public API\" in CONTRIBUTING.md gives the rule.");
+    }
+
+    if (unexplainedInRelease.Count > 0)
+    {
+        messages.Add(
+            "The upgrade guide does not explain these breaks of the version that this tag releases:" +
+            Environment.NewLine + Lines(unexplainedInRelease) + Environment.NewLine +
+            $"Explain each one in {upgradeGuide.Path}, or write at the end of its line in {apiBreaksFile.Path} the " +
+            "text that covers it there, after \" -> \".");
+    }
+
+    if (messages.Count > 0)
+    {
+        throw new Exception(string.Join(Environment.NewLine, messages));
+    }
+
+    static string Lines(IEnumerable<string> texts) =>
+        string.Join(Environment.NewLine, texts.Select(text => "  " + text));
+});
+
+Task("Record-Api-Breaks")
+    .Description("Writes src/ApiBreaks.txt: each break of the public API since the last release of each package.")
+    .IsDependentOn("Pack")
+    .Does(async () =>
+{
+    var guideTexts = RecordedApiBreaks()
+        .SelectMany(section => section.Breaks
+            .Select(apiBreak => (Key: (section.Id, apiBreak.Text), apiBreak.GuideText)))
+        .GroupBy(entry => entry.Key)
+        .ToDictionary(group => group.Key, group => group.Last().GuideText);
+    var sections = (await ComparePublicApis())
+        .Where(comparison => comparison.Breaks.Count > 0 && comparison.LastRelease != comparison.NextRelease)
+        .Select(comparison =>
+            $"{comparison.Id} {comparison.NextRelease}\n" +
+            string.Concat(comparison.Breaks.Select(apiBreak =>
+                $"  {apiBreak.Text}" +
+                (guideTexts.TryGetValue((comparison.Id, apiBreak.Text), out var guideText) && guideText != null
+                    ? $" -> {guideText}"
+                    : string.Empty) +
+                "\n")))
+        .ToList();
+
+    if (sections.Count == 0)
+    {
+        System.IO.File.Delete(MakeAbsolute(apiBreaksFile).FullPath);
+        Information("No package breaks its last release, thus there is no {0}.", apiBreaksFile.Path);
+        return;
+    }
+
+    System.IO.File.WriteAllText(
+        MakeAbsolute(apiBreaksFile).FullPath,
+        apiBreaksHeader + string.Concat(sections.Select(section => "\n" + section)));
+    Information("Wrote {0}, with the breaks of {1} package(s).", apiBreaksFile.Path, sections.Count);
+});
+
+const string apiBreaksHeader =
+    "# Each break of the public API that the next release of a package has on purpose. Verify-Public-Api in\n" +
+    "# build.cake reads this file, and Record-Api-Breaks writes it. This page explains the IDs:\n" +
+    "# https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids\n" +
+    "# For a major version, the upgrade guide must contain the name of the type or the member, or the text\n" +
+    "# after \" -> \" where a line has one.\n";
+
+// A break. Text is the ID of the rule and the documentation ID of what broke. It also has the frameworks when the break
+// is not in all of them. GuideText is the text to look for in the upgrade guide, or null for the name in Text.
+sealed record ApiBreak(string Text, string GuideText);
+
+// The breaks that src/ApiBreaks.txt records for one version of a package.
+sealed record ApiBreakSection(string Id, string Version, List<ApiBreak> Breaks);
+
+// A package of this build against its last release, which is null for a package with no stable version yet.
+// FrameworkDifferences has the members that one framework of the package has and a framework that can take its place
+// does not. Those need no last release, and no version can accept them.
+sealed record ApiComparison(
+    string Id,
+    string PackedVersion,
+    string NextRelease,
+    string LastRelease,
+    IReadOnlyList<ApiBreak> Breaks,
+    IReadOnlyList<string> FrameworkDifferences);
+
+List<ApiBreakSection> RecordedApiBreaks()
+{
+    var sections = new List<ApiBreakSection>();
+    if (!FileExists(apiBreaksFile))
+    {
+        return sections;
+    }
+
+    foreach (var line in System.IO.File.ReadLines(MakeAbsolute(apiBreaksFile).FullPath)
+                 .Select(line => line.TrimEnd())
+                 .Where(line => line.Length > 0 && line[0] != '#'))
+    {
+        var heading = Regex.Match(line, @"^(\S+) (\S+)$");
+        if (heading.Success)
+        {
+            sections.Add(new ApiBreakSection(heading.Groups[1].Value, heading.Groups[2].Value, new List<ApiBreak>()));
+            continue;
+        }
+
+        var entry = Regex.Match(line, @"^  (\S+ \S+(?: in \S+)?)(?: -> (.+))?$");
+        if (!entry.Success || sections.Count == 0)
+        {
+            throw new Exception(
+                $"{apiBreaksFile.Path} has a line that is not a package with a version, or a break under one: {line}");
+        }
+
+        sections[sections.Count - 1].Breaks.Add(new ApiBreak(
+            Text: entry.Groups[1].Value,
+            GuideText: entry.Groups[2].Success ? entry.Groups[2].Value : null));
+    }
+
+    return sections;
+}
+
+async Task<List<ApiComparison>> ComparePublicApis()
+{
+    var comparisons = new List<ApiComparison>();
+    var folder = System.IO.Directory.CreateTempSubdirectory("sodaflow-public-api-").FullName;
+    try
+    {
+        using var client = new HttpClient();
+        var flatContainer = await FlatContainerOf(client);
+        foreach (var (id, project) in PackagesByPrefix().Values.OrderBy(package => package.Id, StringComparer.Ordinal))
+        {
+            var package = PackageFileOf(id);
+            var packedVersion = NuspecValue(NuspecOf(package), "version");
+            var nextRelease = NextReleaseOf(project, packedVersion);
+            var lastRelease = (await FeedVersionsOf(client, flatContainer, id))
+                .Where(version =>
+                    IsSemVer(version) && !IsPrerelease(version) && CompareSemVer(version, nextRelease) <= 0)
+                .OrderBy(version => version, Comparer<string>.Create(CompareSemVer))
+                .LastOrDefault();
+            if (lastRelease == null)
+            {
+                Information("{0}: {1} has no stable version to compare with {2}.", id, nugetSource, nextRelease);
+                comparisons.Add(new ApiComparison(
+                    id, packedVersion, nextRelease, null, Array.Empty<ApiBreak>(), Array.Empty<string>()));
+                continue;
+            }
+
+            var image = await FeedPackageOf(client, flatContainer, id, lastRelease);
+            var comparison = ComparePublicApi(
+                id: id,
+                package: package,
+                packedVersion: packedVersion,
+                nextRelease: nextRelease,
+                lastRelease: lastRelease,
+                lastReleaseImage: image,
+                folder: folder);
+            Information(
+                "{0}: the next release is {1}. It has {2} break(s) of {3}.",
+                id,
+                nextRelease,
+                comparison.Breaks.Count,
+                lastRelease);
+            comparisons.Add(comparison);
+        }
+    }
+    finally
+    {
+        System.IO.Directory.Delete(folder, recursive: true);
+    }
+
+    return comparisons;
+}
+
+// Runs the tool on one package. The tool writes what it finds as a suppression file, which is its only output with the
+// documentation IDs. It writes no file when it finds nothing. It then ends with 0 in both cases, thus another exit code
+// is a failure of the tool.
+ApiComparison ComparePublicApi(
+    string id,
+    FilePath package,
+    string packedVersion,
+    string nextRelease,
+    string lastRelease,
+    byte[] lastReleaseImage,
+    string folder)
+{
+    var baseline = System.IO.Path.Combine(folder, $"{id}.{lastRelease}.nupkg");
+    var output = System.IO.Path.Combine(folder, $"{id}.xml");
+    System.IO.File.WriteAllBytes(baseline, lastReleaseImage);
+
+    var exitCode = StartProcess(
+        "dotnet",
+        new ProcessSettings
+        {
+            Arguments = new ProcessArgumentBuilder()
+                .Append("apicompat")
+                .Append("package")
+                .AppendQuoted(MakeAbsolute(package).FullPath)
+                .Append("--baseline-package")
+                .AppendQuoted(baseline)
+                .Append("--enable-rule-cannot-change-parameter-name")
+                .Append("--generate-suppression-file")
+                .Append("--suppression-output-file")
+                .AppendQuoted(output),
+            RedirectStandardOutput = true,
+        },
+        out var lines);
+    if (exitCode != 0)
+    {
+        throw new Exception(
+            $"The comparison of {id} with {lastRelease} failed (exit {exitCode}):" + Environment.NewLine +
+            string.Join(Environment.NewLine, lines));
+    }
+
+    using var archive = new ZipArchive(new System.IO.MemoryStream(lastReleaseImage), ZipArchiveMode.Read);
+    var frameworkCount = LibraryAssembliesOf(archive).Select(assembly => assembly.Framework).Distinct().Count();
+
+    // Left is lib/<framework>/<assembly> of the last release, or of this package for a difference between two of its
+    // frameworks. A break of the package itself, such as a framework that it drops, has no Left.
+    var findings = System.IO.File.Exists(output)
+        ? XDocument.Load(output).Root.Elements("Suppression")
+            .Select(element => (
+                Text: $"{element.Element("DiagnosticId")?.Value} {element.Element("Target")?.Value}",
+                Left: element.Element("Left")?.Value,
+                Right: element.Element("Right")?.Value,
+                IsBaseline: element.Element("IsBaselineSuppression")?.Value == "true"))
+            .ToList()
+        : new();
+    var breaks = findings
+        .Where(finding => finding.IsBaseline || finding.Left == null)
+        .GroupBy(finding => finding.Text, StringComparer.Ordinal)
+        .Select(group =>
+        {
+            var frameworks = group
+                .Where(finding => finding.Left != null)
+                .Select(finding => finding.Left.Split('/')[1])
+                .Distinct()
+                .OrderBy(framework => framework, StringComparer.Ordinal)
+                .ToList();
+            return group.Key + (frameworks.Count == 0 || frameworks.Count == frameworkCount
+                ? string.Empty
+                : $" in {string.Join(",", frameworks)}");
+        })
+        .OrderBy(text => text, StringComparer.Ordinal)
+        .Select(text => new ApiBreak(Text: text, GuideText: null))
+        .ToList();
+    var differences = findings
+        .Where(finding => !finding.IsBaseline && finding.Left != null)
+        .Select(finding => $"{finding.Right} does not agree with {finding.Left}: {finding.Text}")
+        .ToList();
+    return new ApiComparison(id, packedVersion, nextRelease, lastRelease, breaks, differences);
+}
+
+// What the upgrade guide does not have for a new major version of a package. It must have a row that gives the version,
+// and the name of each break. The guide explains the renamed parameters (CP0017) as one group, thus this does not look
+// for them. A minor version has no guide, and its release notes explain a break.
+List<string> BreaksThatTheGuideLeavesOut(ApiComparison comparison, IReadOnlyList<ApiBreak> breaks)
+{
+    var major = comparison.NextRelease.Split('.')[0];
+    if (breaks.Count == 0 || comparison.LastRelease.Split('.')[0] == major)
+    {
+        return new List<string>();
+    }
+
+    var guide = System.IO.File.ReadAllText(MakeAbsolute(upgradeGuide).FullPath);
+    var hasRow = guide.Split('\n')
+        .Select(line => line.Split('|').Select(cell => cell.Trim()).ToList())
+        .Any(cells => cells.Count == 4 && cells[1].Split(", ").Contains(comparison.Id) && cells[2] == $"{major}.0");
+    if (!hasRow)
+    {
+        return new List<string> { $"{upgradeGuide.Path} has no row that moves this package to {major}.0." };
+    }
+
+    return breaks
+        .Where(apiBreak => !apiBreak.Text.StartsWith("CP0017 ", StringComparison.Ordinal))
+        .Select(apiBreak => (
+            apiBreak.Text,
+            Name: apiBreak.GuideText ?? NameInDocumentationId(apiBreak.Text.Split(' ')[1])))
+        .Where(entry => !Regex.IsMatch(guide, $@"(?<!\w){Regex.Escape(entry.Name)}(?!\w)"))
+        .Select(entry => $"the guide does not contain \"{entry.Name}\", for {entry.Text}")
+        .ToList();
+}
+
+// The name that a user writes for a documentation ID. It is the type for a type and a constructor, and the member for
+// each other member. It has no accessor prefix and no number of type parameters.
+string NameInDocumentationId(string documentationId)
+{
+    var names = Regex.Replace(documentationId.Split('(', '$')[0], "`+[0-9]+(:.*)?", string.Empty)
+        .Split(':', '.')
+        .Where(name => name.Length > 0 && name != "#ctor" && name != "#cctor")
+        .ToList();
+    return Regex.Replace(names[names.Count - 1], "^(get|set|add|remove)_", string.Empty);
+}
+
 Task("Publish")
     .Description("Pushes the one package this build's tag names to nuget.org.")
     .IsDependentOn("Verify-Published-Dependencies")
@@ -3107,10 +3643,12 @@ Task("Backfill-GitHub-Releases")
 // published packages from the feed, as CI does after its Pack step.
 Task("Default")
     .Description(
-        "Restore, build, test, pack, check the packages against the published ones, test again with coverage, and " +
-        "inspect.")
+        "Restore, build, test, pack, check the packages against the published ones, test the Debug checks, test " +
+        "again with coverage, and inspect.")
     .IsDependentOn("Verify-Binary-Compatibility")
+    .IsDependentOn("Test-Debug-Checks")
     .IsDependentOn("Test-Coverage")
+    .IsDependentOn("Verify-Public-Api")
     .IsDependentOn("Inspect-Code");
 
 RunTarget(target);
