@@ -730,8 +730,9 @@ one key, and an update and a removal of one key, in one transaction.
 ### What a stage holds
 
 Each stage of a view keeps its own snapshot current with one graph node, and each change makes one small object, which
-holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
-of the root is built lazily: a collection that nobody lists never builds its ordered key set.
+holds the two maps behind the visible keys of that stage, and the edit of the transaction. The items themselves are
+never copied by a stage. The order of the root is built lazily: a collection that nobody lists never builds its ordered
+key set.
 
 Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what makes
 an edit of one row cost the same whether a hundred rows are bound or ten thousand. The index holds each cell weakly. A
@@ -864,6 +865,14 @@ which is the reason for the advice to put a `Filter` before a `Take` or a `Slice
 The per-key cells of a window do not pay for those removes and inserts. A key that a removal and then an insert of one
 change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with the same item,
 fires no cell.
+
+That test asks the edit, and not the `Equals` of the state or the identity. Each change of a view carries the
+`ItemChange` of the root, which every stage hands to the stage below it. When the two sides of a change do not share
+their maps, that edit is the whole difference between them, and a debug build checks it at each change. So a key the
+edit does not name is unchanged, at the cost of one lookup. A key it does name is unchanged only when the edit wrote
+the same instance, or, on .NET 6 and later, a value type with no references and the same bytes. `Equals` cannot decide,
+because a type whose `Equals` compares only an id tells that an updated state is equal, and the cell then keeps the old
+one.
 
 There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
 collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
