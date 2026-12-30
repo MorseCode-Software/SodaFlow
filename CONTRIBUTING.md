@@ -1031,6 +1031,11 @@ framework, and the member. CI runs it on every build, after the Pack step, so a 
 package fails before it merges. Locally, `dotnet cake --target=Verify-Binary-Compatibility` packs first; add
 `--exclusive` to check the packages already in `artifacts`. It sees signatures only, not a change of behavior.
 
+- Published packages also have types that implement an internal interface of another package, such as `ILastAction`, or
+  that derive from one of its classes, such as `ScheduledTimer<T>`. When such an interface or class gets a new abstract
+  member, no reference shows it, and the published type fails to load. So the check also fails for each abstract member
+  that a published type does not implement, and for a base class that is now sealed. Inside a major, put a new member
+  on a new interface, and look for that interface where the member is needed.
 - It checks every stable version of the major, not only the newest, because each one can be paired with the next
   release. A prerelease on nuget.org is not checked.
 - The major is that of the next release, not of the packed version. A build without a tag packs each package at the

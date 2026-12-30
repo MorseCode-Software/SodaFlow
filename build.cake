@@ -2100,6 +2100,11 @@ Task("Verify-Published-Dependencies")
 // a missing type or member, and for a method that changed between static and instance. It also fails for a type or a
 // member that the published assembly cannot see. It sees signatures only, and not a change of behavior.
 //
+// A published assembly also has types that implement an internal interface of a different package, such as ILastAction.
+// Other types derive from one of its classes, such as ScheduledTimer. When this build gives such an interface a new
+// member, no reference shows it, and the published type does not load. Thus, the check also looks for each abstract
+// member that a published type does not implement. See ProblemsOfDefinedTypes.
+//
 // The check reads each stable version of the major, and not only the newest. Each one can go on this build, thus a
 // forwarder stays until the next major. A prerelease makes no such promise, thus the check does not read it.
 //
@@ -2130,7 +2135,7 @@ Task("Verify-Published-Dependencies")
 Task("Verify-Binary-Compatibility")
     .Description(
         "Fails when an assembly of a published package of this repository refers to a type or a member that the " +
-        "packed assemblies do not have, or do not let it see.")
+        "packed assemblies do not have, or do not let it see, or has a type that does not load on them.")
     .IsDependentOn("Pack")
     .Does(async () =>
 {
@@ -2173,6 +2178,7 @@ Task("Verify-Binary-Compatibility")
     var publishedDependencies = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
     var assemblyCount = 0;
     var referenceCount = 0;
+    var typeCount = 0;
     var downloadCount = 0;
     var downloadBytes = 0L;
     try
@@ -2249,6 +2255,7 @@ Task("Verify-Binary-Compatibility")
 
                     assemblyCount++;
                     referenceCount += result.References;
+                    typeCount += result.Types;
                     failures.AddRange(result.Failures);
                     Information("  {0}", result.Summary);
                 }
@@ -2264,9 +2271,10 @@ Task("Verify-Binary-Compatibility")
     }
 
     Information(
-        "Checked {0} references of {1} published assemblies: {2} bad. Downloaded {3} packages, {4:N0} bytes, " +
-        "in {5:N1} s.",
+        "Checked {0} references and {1} types of {2} published assemblies: {3} bad. Downloaded {4} packages, " +
+        "{5:N0} bytes, in {6:N1} s.",
         referenceCount,
+        typeCount,
         assemblyCount,
         failures.Count,
         downloadCount,
@@ -2324,11 +2332,12 @@ Task("Verify-Binary-Compatibility")
     {
         problems.Add(
             "Published assemblies of this repository refer to types or members that this build does not have, or " +
-            "does not let them see:" + Environment.NewLine +
+            "does not let them see, or have types that do not load on this build:" + Environment.NewLine +
             string.Join(Environment.NewLine, failures.Select(failure => "  " + failure)) + Environment.NewLine +
             "Each published package accepts the packages of this build, thus NuGet can pair them, and each call " +
-            "above then fails at run time. Keep the old member as a forwarder to the new one until the next major, " +
-            "with a comment that names the published packages that call it. Or, to release the change in the next " +
+            "and type above then fails at run time. Keep the old member as a forwarder to the new one until the next " +
+            "major, with a comment that names the published packages that call it. Put a new abstract member on a new " +
+            "interface, and not on one that a published type implements. Or, to release the change in the next " +
             "major, start a section for that major at the top of the PackageReleaseNotes.md of each package that it " +
             "changes, and of each package in the list above. \"Why a wrapper and its core move together\" in " +
             "CONTRIBUTING.md gives the rule.");
@@ -2469,9 +2478,10 @@ List<PackageAssembly> LibraryAssembliesOf(ZipArchive archive)
 bool IsAssemblyOfThisRepository(string name) =>
     string.Equals(name, "SodaFlow", StringComparison.Ordinal) || name.StartsWith("SodaFlow.", StringComparison.Ordinal);
 
-// Checks each reference from one published assembly into the assemblies of this build for its framework. It gives the
-// line to print, the number of references that it checked, and a line for each failure.
-(string Summary, int References, List<string> Failures) CheckPublishedAssembly(
+// Checks each reference from one published assembly into the assemblies of this build for its framework. It also checks
+// each type of it that derives from or implements one of theirs. It gives the line to print, the number of references
+// and of types that it checked, and a line for each failure.
+(string Summary, int References, int Types, List<string> Failures) CheckPublishedAssembly(
     string subject,
     PackageAssembly published,
     BuiltAssemblyResolver resolver,
@@ -2486,6 +2496,11 @@ bool IsAssemblyOfThisRepository(string name) =>
     var checkedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var checkedPackages = new List<string>();
     var skippedPackages = new List<string>();
+
+    // NuGet pairs the published package with a target that its ranges do not name, or that one of them includes.
+    bool IsPaired(BuiltPackage target) =>
+        !ranges.Contains(target.Id) || ranges[target.Id].Any(range => RangeIncludes(range, target.Version));
+
     foreach (var name in module.AssemblyReferences
                  .Select(reference => reference.Name)
                  .Where(IsAssemblyOfThisRepository)
@@ -2498,10 +2513,10 @@ bool IsAssemblyOfThisRepository(string name) =>
         }
 
         var target = packageOfAssembly[name];
-        var accepted = ranges[target.Id].Distinct().ToList();
-        if (accepted.Count > 0 && !accepted.Any(range => RangeIncludes(range, target.Version)))
+        if (!IsPaired(target))
         {
-            skippedPackages.Add($"{target.Id} {target.Version}, outside {string.Join(" and ", accepted)}");
+            var accepted = string.Join(" and ", ranges[target.Id].Distinct());
+            skippedPackages.Add($"{target.Id} {target.Version}, outside {accepted}");
             continue;
         }
 
@@ -2538,13 +2553,24 @@ bool IsAssemblyOfThisRepository(string name) =>
         }
     }
 
-    var summary = $"{subject}: {references} references into " +
+    // A base class or an interface can come from a package that the assembly does not reference, through a type of a
+    // package between them. Thus, this takes each package of the build that is paired, and not only checkedNames.
+    var (types, typeProblems) = ProblemsOfDefinedTypes(
+        module,
+        name =>
+            name != friend &&
+            resolver.Has(name) &&
+            packageOfAssembly.TryGetValue(name, out var target) &&
+            IsPaired(target));
+    failures.AddRange(typeProblems.Select(problem => $"{subject}: {problem}"));
+
+    var summary = $"{subject}: {types} types on, and {references} references into, " +
                   (checkedPackages.Count == 0 ? "no package of this build" : string.Join(" and ", checkedPackages)) +
                   $", {failures.Count} bad." +
                   (skippedPackages.Count == 0
                       ? string.Empty
                       : $" Not paired with {string.Join("; ", skippedPackages)}.");
-    return (summary, references, failures);
+    return (summary, references, types, failures);
 }
 
 // The problem of a reference to a type, or null when it resolves and the referring assembly can see it.
@@ -2664,6 +2690,189 @@ string VisibilityProblemOf(string what, Visibility visibility, AssemblyDefinitio
                 : $"{what} is internal, and {owner.Name.Name} does not name {friend} in InternalsVisibleTo";
     }
 }
+
+// A type with its type arguments, each one as the text that NameOf gives.
+sealed record TypeInstance(TypeDefinition Definition, IReadOnlyList<string> Arguments);
+
+// The problems of the types that a published assembly defines. A problem is an abstract member that a type does not
+// implement, or a base class that is now sealed. No reference of the published assembly shows such a problem. The
+// runtime finds it when it loads the type, and throws a TypeLoadException. This looks only at members of the other
+// assemblies that isChecked accepts. It leaves out a type that also uses an assembly of this repository that isChecked
+// refuses. NuGet does not pair that assembly with this one.
+//
+// It compares names and signatures with the type arguments in place, as the runtime does. A member implements a member
+// of an interface when it names that member in an explicit implementation. It also does so when it is public and
+// virtual and has the same name and signature. An abstract member of a base class needs an override in a class that is
+// not abstract.
+(int Types, List<string> Problems) ProblemsOfDefinedTypes(ModuleDefinition module, Func<string, bool> isChecked)
+{
+    var problems = new List<string>();
+    var typeCount = 0;
+    foreach (var type in module.GetTypes().Where(type => type.IsClass && type.BaseType != null))
+    {
+        // The type first, then its base class, and so on, up to the first class from outside this repository.
+        var classes = new List<TypeInstance>();
+        for (var current = new TypeInstance(type, type.GenericParameters.Select(NameOfOwnParameter).ToList());
+             current != null;
+             current = InstanceOf(current.Definition.BaseType, current.Arguments))
+        {
+            classes.Add(current);
+        }
+
+        var interfaces = new Dictionary<string, TypeInstance>(StringComparer.Ordinal);
+        foreach (var item in classes)
+        {
+            AddInterfaces(item);
+        }
+
+        var owners = classes.Concat(interfaces.Values).ToList();
+        if (!owners.Any(owner => isChecked(AssemblyOf(owner))) ||
+            owners.Any(owner =>
+                IsAssemblyOfThisRepository(AssemblyOf(owner)) &&
+                AssemblyOf(owner) != module.Assembly.Name.Name &&
+                !isChecked(AssemblyOf(owner))))
+        {
+            continue;
+        }
+
+        typeCount++;
+        if (classes.Count > 1 && classes[1].Definition.IsSealed && isChecked(AssemblyOf(classes[1])))
+        {
+            problems.Add($"type {type.FullName} derives from {NameOfInstance(classes[1])}, which is sealed");
+        }
+
+        var explicitlyImplemented = new HashSet<string>(
+            owners.SelectMany(owner => owner.Definition.Methods
+                .Where(method => !method.IsAbstract)
+                .SelectMany(method => method.Overrides)
+                .Select(target => NameOfMember(target, owner.Arguments))),
+            StringComparer.Ordinal);
+        var publicSignatures = new HashSet<string>(
+            classes.SelectMany(owner => owner.Definition.Methods
+                .Where(method => method.IsVirtual && method.IsPublic)
+                .Select(method => SignatureOf(method, owner.Arguments))),
+            StringComparer.Ordinal);
+        problems.AddRange(
+            from owner in interfaces.Values
+            where isChecked(AssemblyOf(owner))
+            from method in owner.Definition.Methods
+            where method.IsAbstract &&
+                  !explicitlyImplemented.Contains(NameOfMember(method, owner)) &&
+                  !publicSignatures.Contains(SignatureOf(method, owner.Arguments))
+            select $"type {type.FullName} does not implement {NameOfMember(method, owner)}");
+
+        if (type.IsAbstract)
+        {
+            continue;
+        }
+
+        // From the type to the base classes, thus each override comes before the member that it overrides.
+        var overridden = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var owner in classes)
+        {
+            foreach (var method in owner.Definition.Methods.Where(method => method.IsVirtual))
+            {
+                var signature = SignatureOf(method, owner.Arguments);
+                if (!method.IsAbstract)
+                {
+                    overridden.Add(signature);
+                }
+                else if (isChecked(AssemblyOf(owner)) &&
+                         !overridden.Contains(signature) &&
+                         !explicitlyImplemented.Contains(NameOfMember(method, owner)))
+                {
+                    problems.Add($"type {type.FullName} does not override {NameOfMember(method, owner)}");
+                }
+            }
+        }
+
+        void AddInterfaces(TypeInstance owner)
+        {
+            foreach (var implementation in owner.Definition.Interfaces)
+            {
+                var instance = InstanceOf(implementation.InterfaceType, owner.Arguments);
+                if (instance != null && interfaces.TryAdd(NameOfInstance(instance), instance))
+                {
+                    AddInterfaces(instance);
+                }
+            }
+        }
+    }
+
+    return (typeCount, problems);
+
+    static string AssemblyOf(TypeInstance instance) => instance.Definition.Module.Assembly.Name.Name;
+}
+
+// The definition of a referenced type with its type arguments, which replace the type parameters of the type that has
+// the reference. It is null for a type from outside this repository, because such a type has no member to check. It is
+// also null for a type of this repository that is missing, which the check of the references reports.
+TypeInstance InstanceOf(TypeReference reference, IReadOnlyList<string> arguments)
+{
+    if (reference == null ||
+        reference.GetElementType().Scope is AssemblyNameReference assembly &&
+        !IsAssemblyOfThisRepository(assembly.Name))
+    {
+        return null;
+    }
+
+    TypeDefinition definition;
+    try
+    {
+        definition = reference.Resolve();
+    }
+    catch (AssemblyResolutionException)
+    {
+        return null;
+    }
+
+    return definition == null ? null : new TypeInstance(definition, ArgumentsOf(reference, arguments));
+}
+
+IReadOnlyList<string> ArgumentsOf(TypeReference reference, IReadOnlyList<string> arguments) =>
+    reference is GenericInstanceType instance
+        ? instance.GenericArguments.Select(argument => NameOf(argument, arguments)).ToList()
+        : Array.Empty<string>();
+
+string NameOfOwnParameter(GenericParameter parameter) => $"!{parameter.Position}";
+
+string NameOfInstance(TypeInstance instance) => NameWithArguments(instance.Definition.FullName, instance.Arguments);
+
+string NameWithArguments(string name, IReadOnlyCollection<string> arguments) =>
+    arguments.Count == 0 ? name : $"{name}<{string.Join(",", arguments)}>";
+
+// A type as text, with the arguments in place of the type parameters of the type around it. A type parameter of a
+// method has only its position, because an implementation can give it another name.
+string NameOf(TypeReference type, IReadOnlyList<string> arguments) =>
+    type switch
+    {
+        GenericParameter { Type: GenericParameterType.Method } parameter => $"!!{parameter.Position}",
+        GenericParameter parameter => arguments[parameter.Position],
+        GenericInstanceType instance =>
+            NameWithArguments(instance.ElementType.FullName, ArgumentsOf(instance, arguments).ToList()),
+        ArrayType array => $"{NameOf(array.ElementType, arguments)}[{new string(',', array.Rank - 1)}]",
+        ByReferenceType reference => $"{NameOf(reference.ElementType, arguments)}&",
+        PointerType pointer => $"{NameOf(pointer.ElementType, arguments)}*",
+        IModifierType modifier =>
+            $"{NameOf(modifier.ElementType, arguments)} mod({NameOf(modifier.ModifierType, arguments)})",
+        _ => type.FullName,
+    };
+
+string SignatureOf(MethodReference method, IReadOnlyList<string> arguments) =>
+    $"{method.Name}{(method.HasGenericParameters ? $"``{method.GenericParameters.Count}" : string.Empty)}" +
+    $"({string.Join(",", method.Parameters.Select(parameter => NameOf(parameter.ParameterType, arguments)))}) : " +
+    NameOf(method.ReturnType, arguments);
+
+// The member that an explicit implementation names. Its signature has the type parameters of the type that declares it.
+string NameOfMember(MethodReference target, IReadOnlyList<string> arguments)
+{
+    var declaringArguments = ArgumentsOf(target.DeclaringType, arguments);
+    return $"{NameWithArguments(target.DeclaringType.GetElementType().FullName, declaringArguments.ToList())}::" +
+           SignatureOf(target, declaringArguments);
+}
+
+string NameOfMember(MethodDefinition method, TypeInstance owner) =>
+    $"{NameOfInstance(owner)}::{SignatureOf(method, owner.Arguments)}";
 
 // The two ends of a NuGet version range. An empty text is an open end.
 sealed record VersionRange(string Lowest, bool IncludesLowest, string Highest, bool IncludesHighest);
