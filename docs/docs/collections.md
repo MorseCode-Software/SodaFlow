@@ -386,12 +386,13 @@ MappedItems<AccountRowViewModel> rows = page.Map(
 
 // The view binds to the interface of a row.
 Cell<IReadOnlyList<IAccountRowViewModel>> rowsCell =
-    rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>();
+    rows.ItemsCell.Widen<IReadOnlyList<IAccountRowViewModel>>();
 ```
 
 Build each row's bindings from `StateCell` and `IdentityCell` *inside* the projection and every row
 follows its own item — so an edit to one account moves that row and leaves the list, and the other
-rows, alone. Bind to `rowsCell`, or to `rows.Items` when the view takes the class; put `rows` itself in whatever the caller disposes, the way
+rows, alone. Bind to `rowsCell`, or to `rows.ItemsCell` when the view takes the class; put `rows`
+itself in whatever the caller disposes, the way
 `MapAsync`'s status is handled.
 
 It is the end of a chain rather than a stage of one. What comes back is objects, and an object has
@@ -402,17 +403,17 @@ view is kept whatever the bound says. Departed keys go oldest first — oldest m
 departure — so paging back and forth over the same rows gives back the same objects. For
 performance, put a `Take` or a `Slice` before a `Map` of a large view.
 
-`onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
-and no transaction is open. It can therefore send, and each send is a transaction of its own. A
+`onEvicted` runs after the transaction that evicted the row, when `ItemsCell` no longer holds the
+row and no transaction is open. It can therefore send, and each send is a transaction of its own. A
 dispose is the same: every row is released after the transaction of the dispose.
 
 `onEvicted` is where anything a row owns gets released, and disposing the `MappedItems` releases
 everything still held, including the rows that never left and so were never evicted. A projection
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
-dispose, the projection never runs again and `Items` goes empty in the same transaction, so a list
-that is still bound to it, such as a view that outlives its view model, shows nothing that was
+dispose, the projection never runs again and `ItemsCell` goes empty in the same transaction, so a
+list that is still bound to it, such as a view that outlives its view model, shows nothing that was
 released. A dispose from inside a callback, such as a listener, the function of a `Lift`, or the
-`onEvicted` of another projection, empties `Items` in the transaction just after, and no other
+`onEvicted` of another projection, empties `ItemsCell` in the transaction just after, and no other
 thread sees the released rows in between. Work that the first transaction posted before the dispose,
 such as the refresh of a binding, runs first and does see them.
 
@@ -422,11 +423,11 @@ eviction callback.
 ### Events from the rows
 
 A row often owns a stream of its own, such as the deposits a row's buttons send, and the screen
-wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `Items` give it, and keep the
-link of each row's stream while the row stays:
+wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `ItemsCell` give it, and keep
+the link of each row's stream while the row stays:
 
 ```csharp
-Stream<Deposit> deposits = rows.Items.OrElseStreams(static row => row.DepositsStream);
+Stream<Deposit> deposits = rows.ItemsCell.OrElseStreams(static row => row.DepositsStream);
 ```
 
 [Switch](switch.md#a-stream-from-each-item-of-a-collection) describes both, and their timing. F#

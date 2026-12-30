@@ -464,7 +464,7 @@ internal static class Program
                 strategy: strategy,
                 inputConverter: inputConverter);
 
-        Cell<AsyncItemsSnapshot<string>> items = status.Items;
+        Cell<AsyncItemsSnapshot<string>> items = status.ItemsCell;
 
         foreach (string input in inputs)
         {

@@ -130,7 +130,7 @@ public sealed class MapAsyncImplTests
             .ThrowsExactly<InvalidOperationException>()
             .WithMessage("after last");
 
-        TestUtil.WaitUntil(() => started.Task.IsCompleted && !status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => started.Task.IsCompleted && !status.IsRunningCell.Sample());
         status.Dispose();
 
         await Assert.That(await started.Task).IsEqualTo("hello");
@@ -212,8 +212,8 @@ public sealed class MapAsyncImplTests
         await Assert.That(failures[0]).IsTypeOf<TestDeliveryException>();
         await Assert.That(failures[0].InnerException).IsSameReferenceAs(thrown);
         await Assert.That((failures[0] as TestDeliveryException)?.UndeliveredError.HasValue()).IsFalse();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
 
         status.Dispose();
     }
@@ -275,8 +275,8 @@ public sealed class MapAsyncImplTests
         await Assert.That(reported[0]).IsTypeOf<TestDeliveryException>();
         await Assert.That(unhandled.Count).IsEqualTo(1);
         await Assert.That((unhandled[0] as AggregateException)?.InnerExceptions[0]).IsSameReferenceAs(reported[0]);
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
         await Assert.That(status.Dispose).ThrowsNothing();
     }
 
@@ -358,7 +358,7 @@ public sealed class MapAsyncImplTests
         await Assert.That(report).IsNotNull();
         await Assert.That(report?.InnerException).IsSameReferenceAs(listenerError);
         await Assert.That(report?.UndeliveredError).IsEqualTo(MaybeInternal.Some<Exception>(operationError));
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -442,7 +442,7 @@ public sealed class MapAsyncImplTests
         TestUtil.WaitUntil(() => failures.Count == 1);
 
         await Assert.That(failures[0]).IsTypeOf<TestDeliveryException>();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -484,7 +484,7 @@ public sealed class MapAsyncImplTests
         TestUtil.WaitUntil(() => unhandled.Count == 1);
 
         await Assert.That(unhandled[0]).IsTypeOf<AggregateException>();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -520,7 +520,7 @@ public sealed class MapAsyncImplTests
 
         // The operation ends synchronously. Thus, the pipeline tried each end of the item before this
         // point.
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(1);
         await Assert.That(unhandled.Count).IsEqualTo(1);
         await Assert.That(unhandled[0]).IsTypeOf<AggregateException>();
         await Assert.That(status.Dispose).ThrowsNothing();
@@ -596,9 +596,9 @@ public sealed class MapAsyncImplTests
 
         // The cancel ends the refused item after the transaction of its admission. Thus, the item
         // does not stay in the items with the Queued status.
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
-        await Assert.That(status.Items.Sample().Any(static i => i.Value == -1)).IsFalse();
+        await Assert.That(status.ItemsCell.Sample().Any(static i => i.Value == -1)).IsFalse();
 
         status.Dispose();
         listener.Dispose();
@@ -1226,8 +1226,8 @@ public sealed class MapAsyncImplTests
     }
 
     // The switch removes the link at the commit of the disposal. A send in that transaction, after
-    // the disposal, comes before the commit. The pipeline must give that send no queue, thus Items
-    // and IsRunning get no new value.
+    // the disposal, comes before the commit. The pipeline must give that send no queue, thus ItemsCell
+    // and IsRunningCell get no new value.
     [Test]
     public async Task Dispose_ASendInTheTransactionOfTheDisposalChangesNoItems()
     {
@@ -1247,8 +1247,8 @@ public sealed class MapAsyncImplTests
 
         int itemsUpdates = 0;
         int isRunningUpdates = 0;
-        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
-        IListener isRunningListener = status.IsRunning.Updates().Listen(_ => isRunningUpdates++);
+        IListener itemsListener = status.ItemsCell.Updates().Listen(_ => itemsUpdates++);
+        IListener isRunningListener = status.IsRunningCell.Updates().Listen(_ => isRunningUpdates++);
 
         Transaction.RunVoid(() =>
         {
@@ -1283,7 +1283,7 @@ public sealed class MapAsyncImplTests
                 inputConverter: static v => v);
 
         int itemsUpdates = 0;
-        IListener itemsListener = status.Items.Updates().Listen(_ => itemsUpdates++);
+        IListener itemsListener = status.ItemsCell.Updates().Listen(_ => itemsUpdates++);
 
         status.Dispose();
         Task<string> task = status.Execute("after-dispose");
@@ -1317,7 +1317,7 @@ public sealed class MapAsyncImplTests
                 strategy: AsyncConcurrencyStrategyFactory.Parallel("unused"),
                 inputConverter: static v => v);
 
-        IListener itemsListener = status.Items.Updates().Listen(static _ => { });
+        IListener itemsListener = status.ItemsCell.Updates().Listen(static _ => { });
 
         status.Dispose();
 
@@ -1480,7 +1480,7 @@ public sealed class MapAsyncImplTests
 
         await Assert.That(strategy.FirstItem.Cancellation.IsCancellationRequested).IsTrue();
 
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
     }
 
     // A transaction that fails must cancel nothing: no token, and no record. A record that stays
@@ -1573,7 +1573,7 @@ public sealed class MapAsyncImplTests
         // The odd values from 1 to 19: ten Queued items.
         cancelMatchingStreamSink.Send([.. Enumerable.Range(start: 0, count: count / 2).Select(static i => 2 * i + 1)]);
 
-        int[] remaining = [.. status.Items.Sample().Select(static item => item.Value)];
+        int[] remaining = [.. status.ItemsCell.Sample().Select(static item => item.Value)];
 
         op.Release(input: 0, result: 0);
         TestUtil.WaitUntil(() => op.HasStarted(2));
@@ -1646,7 +1646,7 @@ public sealed class MapAsyncImplTests
             .IsEquivalentTo(expected: [release.ManagedThreadId])
             .Because("Each operation starts inline, on the thread of the release.");
 
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -1844,7 +1844,7 @@ public sealed class MapAsyncImplTests
         await Assert.That(failures[0]).IsTypeOf<TestDeliveryException>();
         await Assert.That(failures[0].InnerException).IsSameReferenceAs(thrown);
         await Assert.That(deliveredAtOnce).IsTrue();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -2004,16 +2004,16 @@ public sealed class MapAsyncImplTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<string>(),
                 inputConverter: static v => v);
 
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
-        await Assert.That(status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
+        await Assert.That(status.ItemsCell.Sample().Count).IsEqualTo(0);
 
         sourceStreamSink.Send("a");
         sourceStreamSink.Send("b");
 
         TestUtil.WaitUntil(() => op.HasStarted("a"));
-        TestUtil.WaitUntil(() => status.IsRunning.Sample());
+        TestUtil.WaitUntil(() => status.IsRunningCell.Sample());
 
-        AsyncItemsSnapshot<string> items = status.Items.Sample();
+        AsyncItemsSnapshot<string> items = status.ItemsCell.Sample();
         await Assert.That(items.Count).IsEqualTo(2);
         await Assert.That(items.Any(static i => i is { Value: "a", Status: AsyncItemStatus.Running })).IsTrue();
         await Assert.That(items.Any(static i => i is { Value: "b", Status: AsyncItemStatus.Queued })).IsTrue();
@@ -2022,8 +2022,8 @@ public sealed class MapAsyncImplTests
         TestUtil.WaitUntil(() => op.HasStarted("b"));
 
         op.Release(input: "b", result: "B");
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
-        await Assert.That(status.IsRunning.Sample()).IsFalse();
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
+        await Assert.That(status.IsRunningCell.Sample()).IsFalse();
 
         status.Dispose();
     }
@@ -2194,7 +2194,7 @@ public sealed class MapAsyncImplTests
             .ThrowsExactly<ArgumentNullException>();
     }
 
-    // Items is a view of the immutable entry array, and not a copy. A list that a caller holds
+    // ItemsCell is a view of the immutable entry array, and not a copy. A list that a caller holds
     // keeps its contents after the subsequent updates of the queue.
     [Test]
     public async Task AListOfTheItemsKeepsItsContentsAfterSubsequentUpdates()
@@ -2218,7 +2218,7 @@ public sealed class MapAsyncImplTests
         sourceStreamSink.Send(1);
         sourceStreamSink.Send(2);
 
-        AsyncItemsSnapshot<int> held = status.Items.Sample();
+        AsyncItemsSnapshot<int> held = status.ItemsCell.Sample();
 
         // The end of 1 promotes 2, and a third value comes after it. Each changes the queue.
         op.Release(input: 1, result: 1);
@@ -2260,7 +2260,7 @@ public sealed class MapAsyncImplTests
         sourceStreamSink.Send(1);
         sourceStreamSink.Send(2);
 
-        AsyncItemsSnapshot<int> held = status.Items.Sample();
+        AsyncItemsSnapshot<int> held = status.ItemsCell.Sample();
         List<(int Value, AsyncItemStatus Status)> before = Read(held);
 
         op.Release(input: 1, result: 1);
@@ -2301,11 +2301,11 @@ public sealed class MapAsyncImplTests
 
         sourceStreamSink.Send(1);
 
-        AsyncItemsSnapshot<int> held = status.Items.Sample();
+        AsyncItemsSnapshot<int> held = status.ItemsCell.Sample();
         List<(int Value, AsyncItemStatus Status)> before = Read(held);
 
         op.Release(input: 1, result: 1);
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
         // The finalizer step and the second collection also let the sweep of
         // StreamListenerManager run. See StreamTests.
@@ -2354,12 +2354,12 @@ public sealed class MapAsyncImplTests
         }
 
         // A first list, read in full, so that the code of a read is ready before the measurement.
-        _ = SumByIndex(status.Items.Sample());
+        _ = SumByIndex(status.ItemsCell.Sample());
 
         // A new value makes a new list, which no code read.
         sourceStreamSink.Send(101);
 
-        IReadOnlyList<AsyncItem<int>> list = status.Items.Sample();
+        IReadOnlyList<AsyncItem<int>> list = status.ItemsCell.Sample();
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         long first = SumByIndex(list);
@@ -2416,7 +2416,7 @@ public sealed class MapAsyncImplTests
             sourceStreamSink.Send(v);
         }
 
-        AsyncItemsSnapshot<int> snapshot = status.Items.Sample();
+        AsyncItemsSnapshot<int> snapshot = status.ItemsCell.Sample();
         long byIndex = SumByIndex(snapshot);
 
         // A first foreach, so that the code of the loop is ready before the measurement.
@@ -2470,11 +2470,11 @@ public sealed class MapAsyncImplTests
                 strategy: AsyncConcurrencyStrategyFactory.Queue<int>(),
                 inputConverter: static v => v);
 
-        await Assert.That(Read(status.Items.Sample())).IsEmpty();
+        await Assert.That(Read(status.ItemsCell.Sample())).IsEmpty();
 
         sourceStreamSink.Send(1);
 
-        await Assert.That(Read(status.Items.Sample())).IsEquivalentTo(
+        await Assert.That(Read(status.ItemsCell.Sample())).IsEquivalentTo(
             expected: [(1, AsyncItemStatus.Running)],
             ordering: CollectionOrdering.Matching);
 
@@ -2490,7 +2490,7 @@ public sealed class MapAsyncImplTests
             deep.Add((v, AsyncItemStatus.Queued));
         }
 
-        await Assert.That(Read(status.Items.Sample()))
+        await Assert.That(Read(status.ItemsCell.Sample()))
             .IsEquivalentTo(expected: deep, ordering: CollectionOrdering.Matching);
 
         // 1 and 2 end. Each end removes its item, and promotes the next one.
@@ -2506,7 +2506,7 @@ public sealed class MapAsyncImplTests
             afterTheEnds.Add((v, AsyncItemStatus.Queued));
         }
 
-        AsyncItemsSnapshot<int> items = status.Items.Sample();
+        AsyncItemsSnapshot<int> items = status.ItemsCell.Sample();
 #pragma warning disable CA1859 // The test reads through the interface on purpose.
         IReadOnlyList<AsyncItem<int>> list = items;
 #pragma warning restore CA1859 // The test reads through the interface on purpose.
@@ -2553,7 +2553,7 @@ public sealed class MapAsyncImplTests
 
         // A listener callback, thus the disposal posts its trigger and does not send it.
         using IListener disposesListener =
-            status.Items.Updates()
+            status.ItemsCell.Updates()
                 .Listen(items =>
                 {
                     if (items.Count > 0)
@@ -2567,7 +2567,7 @@ public sealed class MapAsyncImplTests
         // The start runs on this thread after the release, thus it ran when the send returns.
         await Assert.That(op.HasStarted(1)).IsFalse().Because("the disposal canceled the item before its start");
 
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(received).IsEmpty();
     }
@@ -2616,7 +2616,7 @@ public sealed class MapAsyncImplTests
             strategy.FirstItem.Cancel();
         }
 
-        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(received).IsEmpty();
         await Assert.That(failed).IsEmpty();
@@ -2713,7 +2713,7 @@ public sealed class MapAsyncImplTests
     }
 
     private static List<(int Value, AsyncItemStatus Status)> Snapshot(AsyncMapStatus<int> status) =>
-        [.. status.Items.Sample().Select(static i => (i.Value, i.Status))];
+        [.. status.ItemsCell.Sample().Select(static i => (i.Value, i.Status))];
 
     private static List<int> Started(List<int> started)
     {

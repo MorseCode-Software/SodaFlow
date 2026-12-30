@@ -340,12 +340,12 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                         onEvicted: static row => row.Dispose());
 
                 Stream<OrderEdit> rowEdits =
-                    rows.Items
+                    rows.ItemsCell
                         .Map(static items => items.Select(static row => row.EditsStream).OrElse())
                         .SwitchS();
 
                 Stream<int> rowSelections =
-                    rows.Items
+                    rows.ItemsCell
                         .Map(static items => items.Select(static row => row.SelectionsStream).OrElse())
                         .SwitchS();
 
@@ -426,7 +426,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 return new BlotterViewModel(
                     rows: bindableFactory.CreateOneWay(
-                        rows.Items.Map(static IReadOnlyList<IOrderRowViewModel> (items) => items)),
+                        rows.ItemsCell.Map(static IReadOnlyList<IOrderRowViewModel> (items) => items)),
                     idHeader: bindableFactory.CreateOneWay(
                         sort.Map(static selection => selection.Caption(column: OrderColumn.Id, name: "Order"))),
                     symbolHeader: bindableFactory.CreateOneWay(
