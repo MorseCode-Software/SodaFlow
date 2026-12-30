@@ -281,9 +281,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // below runs only when events are due, which is rare. It is a loop and not TakeWhile, because
     // the lambda of TakeWhile captured first, and that closure came at each call.
     //
-    // Where the earliest event is after time, each event of the set is after time. Then this removes them
-    // all and gives them in ahead. The clock went back after their timers fired, which is rare. Ahead is
-    // null in each other case.
+    // OnStart calls this until it gives null. Each call removes the events of one time, thus the calls
+    // remove the due events first. The last call finds no due event. Each event that is still in the set is
+    // then after time, because the clock went back after its timer fired, which is rare. The last call removes
+    // these events and gives them in ahead. For example, the set holds events at 5, 20, and 30, and the clock
+    // went back to 10. The first call gives the event at 5. The second call gives null, and the events at 20
+    // and 30 in ahead. Ahead is null in each call that gives events, and where no event is in the set.
     private List<Event>? TakeDueEvents(T time, out List<Event>? ahead)
     {
         ahead = null;
@@ -598,10 +601,6 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             return timer;
         }
 
-        // The flag and the removal of the queued event are in one lock, thus no arrival comes
-        // between them. The cancel is out of the lock, because it calls the code of the
-        // implementation. The flag comes before the cancel. Thus, a cancel that throws, or that
-        // does not stop the timer, also stops its alarm.
         // Revokes the timer of a dropped alarm, on the cleanup thread. An exception goes to the handler of the
         // system, because no caller waits for the sweep.
         internal void RevokeAtRelease()
@@ -616,6 +615,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             }
         }
 
+        // The flag and the removal of the queued event are in one lock, thus no arrival comes
+        // between them. The cancel is out of the lock, because it calls the code of the
+        // implementation. The flag comes before the cancel. Thus, a cancel that throws, or that
+        // does not stop the timer, also stops its alarm.
         internal void Revoke()
         {
             lock (this.system.eventQueue)
@@ -707,9 +710,6 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink) ? alarmStreamSink : null;
     }
 
-    // The event holds its timer and not a copy of the time, thus the timer can set itself again. See
-    // SetTimersAgain. The field takes the place of the time, thus an event is not larger than before for
-    // a time of eight bytes or more.
     // The node of the alarm sink of one At. The registry holds the node, and its sweep calls Release after a
     // collection took the sink. Release revokes the committed timer then. Before, nothing revoked it, and the
     // scheduler held the timer, the AlarmReference, and the callback until the deadline. With far deadlines
@@ -732,6 +732,9 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         }
     }
 
+    // The event holds its timer and not a copy of the time, thus the timer can set itself again. See
+    // SetTimersAgain. The field takes the place of the time, thus an event is not larger than before for
+    // a time of eight bytes or more.
     private sealed class Event(in AlarmTimer timer, in long seq, in StreamSink<T> alarmStreamSink)
     {
         internal readonly StreamSink<T> Alarm = alarmStreamSink;
