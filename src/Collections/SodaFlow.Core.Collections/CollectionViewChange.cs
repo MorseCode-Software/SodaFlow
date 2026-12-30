@@ -390,6 +390,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     Makes sure that <see cref="Edit" /> is the difference between the stores of
     ///     the two sides. A stage that gives a different edit fails the tests.
     /// </summary>
+    /// <remarks>
+    ///     The scopes are not compared, because a scope does not change the store.
+    /// </remarks>
     [Conditional("DEBUG")]
     private void CheckEdit()
     {
