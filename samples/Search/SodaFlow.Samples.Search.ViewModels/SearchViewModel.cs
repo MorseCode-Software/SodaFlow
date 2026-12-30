@@ -36,7 +36,7 @@ public sealed class SearchViewModel : ISearchViewModel
 {
     private static readonly IReadOnlyList<string> NoResults = [];
 
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     #region Constructor
 
@@ -50,19 +50,18 @@ public sealed class SearchViewModel : ISearchViewModel
         IOneWayBindableValue<bool> isBusy,
         IBindableAction cancel)
     {
-        this.Query = query;
-        this.Results = results;
-        this.Summary = summary;
-        this.Error = error;
-        this.HasError = hasError;
-        this.IsBusy = isBusy;
-        this.Cancel = cancel;
+        this.Query = this.disposables.Add(query);
+        this.Results = this.disposables.Add(results);
+        this.Summary = this.disposables.Add(summary);
+        this.Error = this.disposables.Add(error);
+        this.HasError = this.disposables.Add(hasError);
+        this.IsBusy = this.disposables.Add(isBusy);
+        this.Cancel = this.disposables.Add(cancel);
 
-        // Each bindable holds a subscription into the graph, and the status is the async
-        // pipeline. Disposal of the pipeline removes it and cancels each operation in it. The two
-        // types are different, but the disposal of each is the same, thus one list holds the two
-        // types.
-        this.disposables = [query, results, summary, error, hasError, isBusy, cancel, status];
+        // The status is the async pipeline. Disposal of the pipeline removes it and cancels each
+        // operation in it. The type argument is necessary here, because the analyzer of SodaFlow
+        // 6.1.1 reports SF2001 when Add gives back a status. The group holds the status.
+        this.disposables.Add<IDisposable>(status);
     }
 
     #endregion
@@ -91,21 +90,10 @@ public sealed class SearchViewModel : ISearchViewModel
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Each entry holds a subscription into the graph, and its disposal releases
-    ///     that subscription.
-    ///     <para />
-    ///     The remarks of the counter sample name this condition. The list holds the
-    ///     status of the async pipeline and the bindables, thus its type is
-    ///     <see cref="IDisposable" />. The constructor gives the result of the
-    ///     disposal of the status.
+    ///     The group holds the bindables, and it also holds the status of the async
+    ///     pipeline. The constructor gives the result of the disposal of the status.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     /// <param name="bindableFactory">The bindable factory.</param>
     /// <param name="search">

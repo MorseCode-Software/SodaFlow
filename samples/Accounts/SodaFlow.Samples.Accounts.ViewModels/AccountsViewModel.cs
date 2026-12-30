@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Collections;
 using SodaFlow.Functional;
@@ -159,7 +158,7 @@ internal static class SortSelectionExtensions
 // ReSharper disable once InheritdocConsiderUsage
 internal sealed class AccountRowViewModel : IAccountRowViewModel
 {
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     internal AccountRowViewModel(
         IOneWayBindableValue<string> number,
@@ -169,13 +168,12 @@ internal sealed class AccountRowViewModel : IAccountRowViewModel
         IBindableAction deposit,
         Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsStream)
     {
-        this.Number = number;
-        this.Holder = holder;
-        this.Balance = balance;
-        this.IsFrozen = isFrozen;
-        this.Deposit = deposit;
+        this.Number = this.disposables.Add(number);
+        this.Holder = this.disposables.Add(holder);
+        this.Balance = this.disposables.Add(balance);
+        this.IsFrozen = this.disposables.Add(isFrozen);
+        this.Deposit = this.disposables.Add(deposit);
         this.DepositsStream = depositsStream;
-        this.disposables = [number, holder, balance, isFrozen, deposit];
     }
 
     /// <summary>
@@ -199,13 +197,7 @@ internal sealed class AccountRowViewModel : IAccountRowViewModel
     public IBindableAction Deposit { get; }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 }
 
 /// <summary>
@@ -244,7 +236,7 @@ public sealed class AccountsViewModel : IAccountsViewModel
 
     private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits;
 
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
     private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains;
 
     private AccountsViewModel(
@@ -266,44 +258,27 @@ public sealed class AccountsViewModel : IAccountsViewModel
         Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains,
         IDisposable projectedRows)
     {
-        this.Rows = rows;
-        this.Total = total;
-        this.Page = page;
-        this.FilterDescription = filterDescription;
-        this.NumberHeader = numberHeader;
-        this.HolderHeader = holderHeader;
-        this.BalanceHeader = balanceHeader;
-        this.NextPage = nextPage;
-        this.PreviousPage = previousPage;
-        this.ShowFrozen = showFrozen;
-        this.DrainFrozenAccounts = drainFrozenAccounts;
-        this.SortByNumber = sortByNumber;
-        this.SortByHolder = sortByHolder;
-        this.SortByBalance = sortByBalance;
+        this.Rows = this.disposables.Add(rows);
+        this.Total = this.disposables.Add(total);
+        this.Page = this.disposables.Add(page);
+        this.FilterDescription = this.disposables.Add(filterDescription);
+        this.NumberHeader = this.disposables.Add(numberHeader);
+        this.HolderHeader = this.disposables.Add(holderHeader);
+        this.BalanceHeader = this.disposables.Add(balanceHeader);
+        this.NextPage = this.disposables.Add(nextPage);
+        this.PreviousPage = this.disposables.Add(previousPage);
+        this.ShowFrozen = this.disposables.Add(showFrozen);
+        this.DrainFrozenAccounts = this.disposables.Add(drainFrozenAccounts);
+        this.SortByNumber = this.disposables.Add(sortByNumber);
+        this.SortByHolder = this.disposables.Add(sortByHolder);
+        this.SortByBalance = this.disposables.Add(sortByBalance);
         this.deposits = deposits;
         this.drains = drains;
 
-        // The projection is also in here. Disposal of the projection releases each row that it
+        // The group also takes the projection. Disposal of the projection releases each row that it
         // holds. Those are the rows that stayed in the view and thus did not cause the eviction
         // callback.
-        this.disposables =
-        [
-            rows,
-            total,
-            page,
-            filterDescription,
-            numberHeader,
-            holderHeader,
-            balanceHeader,
-            nextPage,
-            previousPage,
-            showFrozen,
-            drainFrozenAccounts,
-            sortByNumber,
-            sortByHolder,
-            sortByBalance,
-            projectedRows
-        ];
+        this.disposables.Add(projectedRows);
     }
 
     /// <inheritdoc />
@@ -351,16 +326,10 @@ public sealed class AccountsViewModel : IAccountsViewModel
     /// <inheritdoc />
     /// <remarks>
     ///     This code does not name each row. The rows belong to the projection, which
-    ///     is in the list and releases all of them at its disposal. This applies to a
+    ///     is in the group and releases all of them at its disposal. This applies to a
     ///     row that left the view before now and to a row that stayed until now.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     public static IAccountsViewModel Create(IBindableFactory bindableFactory) =>
         Transaction.Run(() =>
@@ -469,14 +438,10 @@ public sealed class AccountsViewModel : IAccountsViewModel
                         onEvicted: static row => row.Dispose());
 
                 // The deposits are the edits that the rows on the page send. The set of those
-                // rows changes with the page, thus this code builds the merge again from each
-                // version of the list and switches to it. A row that left the page sends nothing
-                // more, before or after its eviction. A page holds six rows, thus each build is
-                // six streams.
+                // rows changes with the page, and this merge follows the list. A row that left the
+                // page sends nothing more, before or after its eviction.
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits =
-                    rows.Items
-                        .Map(static items => items.Select(static row => row.DepositsStream).OrElse())
-                        .SwitchS();
+                    rows.Items.OrElseStreams(static row => row.DepositsStream);
 
                 // The total folds the change and does not calculate the total again from the
                 // store. The change contains the two sides of it, thus a delta needs no other
@@ -494,11 +459,8 @@ public sealed class AccountsViewModel : IAccountsViewModel
 
                 return new AccountsViewModel(
                     // A list of rows is a list of the interface of those rows, but a cell is a
-                    // class and cannot be covariant. Thus, this code gives the conversion as the
-                    // return type of the lambda.
-                    rows: bindableFactory.CreateOneWay(
-                        rows.Items
-                            .Map(static IReadOnlyList<IAccountRowViewModel> (items) => items)),
+                    // class and cannot be covariant. Widen gives the cell of the base type.
+                    rows: bindableFactory.CreateOneWay(rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>()),
                     total: bindableFactory.CreateOneWay(
                         total.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(
