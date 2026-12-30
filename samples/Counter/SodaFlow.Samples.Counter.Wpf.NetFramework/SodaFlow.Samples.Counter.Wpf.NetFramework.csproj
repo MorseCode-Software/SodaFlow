@@ -11,7 +11,7 @@
             say which runtime it is running on, and reading one never means following a path into
             the other.
 
-            C# 14, as every project in the samples is. .NET Framework defaults to 7.3, and this
+            C# 15, as every project in the samples is. .NET Framework defaults to 7.3, and this
             code is written the way the rest of the sample is - file-scoped namespaces and
             target-typed new - which needs nothing from the runtime.
 
@@ -22,7 +22,7 @@
         <TargetFramework>net481</TargetFramework>
         <UseWPF>true</UseWPF>
         <Nullable>enable</Nullable>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 

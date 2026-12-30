@@ -365,8 +365,8 @@ public static class CollectionViewExtensionMethods
     /// <param name="selector">Projects the sort value from an item.</param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>A view in that order.</returns>
@@ -729,8 +729,8 @@ public static class CollectionViewExtensionMethods
     /// <param name="selector">Projects the sort value from an item's identity.</param>
     /// <param name="sortComparer">Compares two projected sort values.</param>
     /// <param name="keyComparer">
-    ///     Compares two keys with equal sort values, thus the
-    ///     order is total.
+    ///     Compares two keys with equal sort values. Two keys that this comparer
+    ///     ranks equal stay in the sequence of their arrival.
     /// </param>
     /// <param name="isDescending">True when the sort uses the opposite direction.</param>
     /// <returns>A view in that order.</returns>
@@ -909,8 +909,9 @@ public static class CollectionViewExtensionMethods
     ///     when the objects are large.
     /// </param>
     /// <returns>
-    ///     The projected objects and the path to release them. Bind to <c>Items</c>,
-    ///     and dispose this object with the other resources of the caller.
+    ///     The projected objects and the path to release them. Bind to
+    ///     <c>ItemsCell</c>, and dispose this object with the other resources of the
+    ///     caller.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="collection" /> or <paramref name="project" /> is null.
@@ -986,7 +987,7 @@ public static class CollectionViewExtensionMethods
     ///     must dispose them here, or they continue after the rows that held them.
     ///     <para>
     ///         The callback runs after the transaction that removed the object, when
-    ///         <c>Items</c> no longer holds the object and no transaction is open.
+    ///         <c>ItemsCell</c> no longer holds the object and no transaction is open.
     ///         Thus, it can send, and each send is a transaction of its own.
     ///     </para>
     /// </param>
@@ -997,8 +998,9 @@ public static class CollectionViewExtensionMethods
     ///     when the objects are large.
     /// </param>
     /// <returns>
-    ///     The projected objects and the path to release them. Bind to <c>Items</c>,
-    ///     and dispose this object with the other resources of the caller.
+    ///     The projected objects and the path to release them. Bind to
+    ///     <c>ItemsCell</c>, and dispose this object with the other resources of the
+    ///     caller.
     /// </returns>
     public static MappedItems<TResult> Map<TKey, TIdentity, TState, TResult>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,

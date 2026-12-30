@@ -151,8 +151,13 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
             initialItemsBehavior.SampleLazyImpl()
                 .MapImpl(initialItems =>
                 {
+                    // The value comparer replaces the identity of an item that an add of its key
+                    // replaces, also an identity that is equal to the old one. See
+                    // SameInstanceComparer.
                     ImmutableDictionary<TKey, TIdentity>.Builder identities =
-                        ImmutableDictionary.CreateBuilder<TKey, TIdentity>(keyEqualityComparer);
+                        ImmutableDictionary.CreateBuilder(
+                            keyComparer: keyEqualityComparer,
+                            valueComparer: SameInstanceComparer<TIdentity>.Instance);
 
                     Dictionary<TKey, TState> states = new(keyEqualityComparer);
 

@@ -110,6 +110,8 @@ internal static class FuzzSupport
 internal sealed class FuzzMismatchException(string message) : Exception(message);
 
 // A thread of the fuzzer did not end in time. The run stops at this seed.
+// ReSharper disable once ClassNeverInstantiated.Global - Only ThreadFuzzTests throws it.
+// ReSharper disable once MemberCanBeFileLocal - ThreadFuzzTests throws it.
 internal sealed class FuzzHangException(string message) : Exception(message);
 
 // A listener or a transaction body throws this on purpose.
@@ -147,6 +149,7 @@ internal sealed class FuzzProbe
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static IListener Listen(Cell<int> cell, FuzzProbe probe) => cell.Listen(probe.Fire);
 
+    // ReSharper disable once UnusedMember.Global - Only the fuzzers of SodaFlow.Tests.Internal listen to a stream.
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static IListener Listen(Stream<int> stream, FuzzProbe probe) => stream.Listen(probe.Fire);
 }

@@ -683,7 +683,10 @@ let sortByIdentityDescending
 /// </summary>
 /// <param name="selector">Projects the sort value from an item's identity.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view in that order.</returns>
@@ -730,7 +733,10 @@ let sortByIdentityComparer
 /// </summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <param name="upstream">The collection or view to reorder.</param>
 /// <returns>A view in that order.</returns>
@@ -841,7 +847,10 @@ let orderByDescending (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<
 /// <summary>An order by a value from each item, with explicit comparers.</summary>
 /// <param name="selector">Projects the sort value from an item.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
 let orderByWith
@@ -914,7 +923,10 @@ let orderByIdentityDescending (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TK
 /// </summary>
 /// <param name="selector">Projects the sort value from an identity.</param>
 /// <param name="sortComparer">Compares two projected sort values.</param>
-/// <param name="keyComparer">Compares two keys with equal sort values, thus the order is total.</param>
+/// <param name="keyComparer">
+///     Compares two keys with equal sort values. Two keys that this comparer ranks equal stay in the sequence of
+///     their arrival.
+/// </param>
 /// <param name="isDescending">True when the sort uses the opposite direction.</param>
 /// <returns>The order.</returns>
 let orderByIdentityWith
@@ -1269,7 +1281,7 @@ let mapRetaining
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let fold
+let unorderedFold
     (select: 'TIdentity -> 'TState -> 'TAccumulate)
     (zero: 'TAccumulate)
     (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
@@ -1288,15 +1300,15 @@ let fold
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This gives the same value as <c>fold</c> with a select that reads only the identity. For
+///         This gives the same value as <c>unorderedFold</c> with a select that reads only the identity. For
 ///         performance, use this fold where the select reads only the identity. The cell sends no
 ///         value at a state edit.
 ///     </para>
 ///     <para>
 ///         A count of the items, and a count for each group of an identity, are the usual examples.
-///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of <c>fold</c>.
-///         This fold also does not follow the order of a view. The remarks of <c>fold</c> say what
-///         to use for a value that depends on the order.
+///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of
+///         <c>unorderedFold</c>. This fold also does not follow the order of a view. The remarks of
+///         <c>unorderedFold</c> say what to use for a value that depends on the order.
 ///     </para>
 ///     <para>
 ///         A slice can name a key that stays in its window as a removal and an add. A state edit
@@ -1311,6 +1323,52 @@ let fold
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+let unorderedFoldByIdentity
+    (select: 'TIdentity -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    // This fold costs less to keep than unorderedFold. A state edit cannot change an identity, thus this
+    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
+    // test. The select receives the identity and not the state, thus it cannot read the state that
+    // it says it does not read.
+    CollectionFoldUtility.FoldByIdentityImpl(
+        collection,
+        Func<_, _> select,
+        zero,
+        Func<_, _, _> add,
+        Func<_, _, _> subtract
+    )
+
+/// <summary>The previous name of <c>unorderedFold</c>, which gives the same cell.</summary>
+/// <param name="select">
+///     The part of an item that this fold adds, from its identity and its state, such as a balance.
+/// </param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let fold
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionFoldUtility.FoldImpl(collection, Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>The previous name of <c>unorderedFoldByIdentity</c>, which gives the same cell.</summary>
+/// <param name="select">The part of an identity that this fold adds.</param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
 let foldByIdentity
     (select: 'TIdentity -> 'TAccumulate)
     (zero: 'TAccumulate)
@@ -1318,10 +1376,6 @@ let foldByIdentity
     (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
-    // This fold costs less to keep than fold. A state edit cannot change an identity, thus this
-    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
-    // test. The select receives the identity and not the state, thus it cannot read the state that
-    // it says it does not read.
     CollectionFoldUtility.FoldByIdentityImpl(
         collection,
         Func<_, _> select,

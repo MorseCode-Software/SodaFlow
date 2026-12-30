@@ -474,10 +474,10 @@ let mapAsyncWithInputConverterAndCancelMatchingComparer
 ///     pipeline ignores each subsequent send.
 /// </param>
 /// <returns>
-///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c>. <c>IsRunning</c> is a
+///     An <c>AsyncMapStatus&lt;'TInput, 'TResult&gt;</c>. <c>IsRunningCell</c> is a
 ///     <c>Cell&lt;bool&gt;</c> that is true while one call or more has the Running status, and a
 ///     Queued item does not make it true. It updates with no glitch, in the transaction of the
-///     event that changes it. <c>Items</c> gives each tracked value with its status.
+///     event that changes it. <c>ItemsCell</c> gives each tracked value with its status.
 ///     <c>Execute</c> puts one value in, for an operation that drives a second pipeline. A
 ///     disposal of it stops the pipeline. Keep it. When no code holds it, the next garbage
 ///     collection stops the pipeline.
@@ -719,12 +719,12 @@ let listenAsyncWithInputConverterAndCancelMatchingComparer
 ///     send.
 /// </param>
 /// <returns>
-///     An <c>AsyncListenStatus&lt;'TInput&gt;</c>. <c>IsRunning</c> is true while one call or more
-///     has the Running status. <c>Items</c> gives each tracked value with its status.
+///     An <c>AsyncListenStatus&lt;'TInput&gt;</c>. <c>IsRunningCell</c> is true while one call or
+///     more has the Running status. <c>ItemsCell</c> gives each tracked value with its status.
 ///     <c>Execute</c> starts one call and gives a Task that ends with it. That Task also gets the
 ///     fault of the call, and <paramref name="handleException" /> gets the fault too. A disposal of
 ///     the status stops the pipeline. Keep it. When no code holds it, the next garbage collection
-///     stops the pipeline. A caller that reads only <c>IsRunning</c> can keep the status as an
+///     stops the pipeline. A caller that reads only <c>IsRunningCell</c> can keep the status as an
 ///     <c>AsyncListenStatus</c>.
 /// </returns>
 let listenAsync
