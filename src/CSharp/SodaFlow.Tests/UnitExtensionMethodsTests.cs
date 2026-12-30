@@ -12,6 +12,19 @@ public sealed class UnitExtensionMethodsTests
 {
     private static readonly TimeSpan BlockedWait = TimeSpan.FromSeconds(2);
 
+    // The function runs the action at each call, and not before the first call.
+    [Test]
+    public async Task ToFuncRunsTheActionAtEachCall()
+    {
+        int runs = 0;
+        Func<Unit> f = new Action(() => runs++).ToFunc();
+
+        await Assert.That(runs).IsEqualTo(0);
+        await Assert.That(f()).IsEqualTo(Unit.Value);
+        await Assert.That(f()).IsEqualTo(Unit.Value);
+        await Assert.That(runs).IsEqualTo(2);
+    }
+
     // A caller on a single-threaded context, such as a UI thread, blocks on the task from a wrapped
     // action. While it waits, it runs nothing that its context receives. The wrapper awaits the action
     // and then gives Unit.Value, and the action here completes on a different thread. Thus, the

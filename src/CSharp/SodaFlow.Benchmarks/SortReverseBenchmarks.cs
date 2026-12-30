@@ -515,7 +515,7 @@ internal sealed class SortedViewShape
 
             Cell<long>? totalCell =
                 foldBelow
-                    ? sorted.Fold(
+                    ? sorted.UnorderedFold(
                         select: static (_, state) => state.Score,
                         zero: 0L,
                         add: static (a, b) => a + b,

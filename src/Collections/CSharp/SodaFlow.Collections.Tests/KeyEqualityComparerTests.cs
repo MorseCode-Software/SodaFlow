@@ -488,13 +488,13 @@ public sealed class KeyEqualityComparerTests
                 return key;
             });
 
-        await Assert.That(rows.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(rows.ItemsCell.Sample().Count).IsEqualTo(1);
 
         // This is a structural edit, thus the view changes and the projection runs again for each
         // key.
         editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "DEF", score: 3)));
 
-        await Assert.That(rows.Items.Sample().Count).IsEqualTo(2);
+        await Assert.That(rows.ItemsCell.Sample().Count).IsEqualTo(2);
 
         // The projection made "ABC" one time and kept it, and only "DEF" is new.
         await Assert.That(projected).IsEquivalentTo(expected: ["ABC", "DEF"], ordering: CollectionOrdering.Matching);

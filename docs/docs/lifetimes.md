@@ -12,8 +12,9 @@ that never die leak, also silently. Neither throws.
 
 `Listen` returns an `IListener`. The handler runs for as long as you hold that listener, and no
 longer. The listener keeps the graph that it observes in memory, and nothing but your reference
-keeps the listener. `IListener` is an `IDisposable`, and `Dispose()` stops the handler immediately.
-It takes the place of `unlisten` in Sodium. In F#, `Listener.unlisten` calls it.
+keeps the listener. `IListener` is an `IDisposable`, and `Dispose()` stops the handler for every
+transaction that starts after it. It takes the place of `unlisten` in Sodium. In F#,
+`Listener.unlisten` calls it.
 
 Hold the listener in a field of the object that owns the subscription:
 
@@ -34,6 +35,19 @@ using (result.Listen(@out.Add))
 `ListenOnce` unsubscribes itself after the first firing, and follows the same rule. Hold its
 listener until the firing that you wait for.
 
+To hold several listeners as one, use `Listener.CreateComposite`, or `Listener.fromList` in F#. It
+gives one listener that stops all of them:
+
+```csharp
+this.listener = Listener.CreateComposite([
+    totalCell.Listen(this.ShowTotal),
+    statusCell.Listen(this.ShowStatus)
+]);
+```
+
+A view model with bindables as well as listeners can keep them all in a
+[`DisposableGroup`](bindable.md#disposal).
+
 The library keeps its own wiring alive. A combinator such as [`Switch`](switch.md) holds the
 subscriptions it makes for as long as the stream it returns lives, so the only listener you hold
 is your own. A `MapAsync` or `ListenAsync` pipeline returns no stream: what you hold is its status,
@@ -51,14 +65,35 @@ commits. So give such a function an answer for every input, for example a `Maybe
 operations such as `Hold` and `Accum` stay connected, because they have to see every update to
 keep their state.
 
+## Releasing what a handler uses
+
+`Dispose()` does not wait for a transaction that another thread is running at that moment, and that
+transaction can still run the handler. Before you release something that the handler uses, dispose the
+listener inside a transaction, which waits for the other one to end:
+
+# [C#](#tab/csharp)
+
+```csharp
+Transaction.RunVoid(() => this.listener.Dispose());
+this.connection.Dispose();
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+runT (fun () -> listener |> unlistenL)
+connection.Dispose()
+```
+
+---
+
 ## Waiting for one firing
 
 `ListenOnceAsync` gives you the next firing as a `Task<T>`, with an optional
 `CancellationToken`. An `await` has no place to keep a listener, so this is the one call that
 needs no handle: the sources of the stream hold the wait.
 
-A stream with more than one input, which is a lift, a merge, `Apply`, `MergeMaybes`, or a
-switch, is held by every one of its roots, so the wait lives while any of them does. Lift a
+A stream with more than one input, which is a lift, a merge, `Apply`, or a switch, is held by every one of its roots, so the wait lives while any of them does. Lift a
 cell you own with one you were handed, and the wait stays after the owner of the handed cell
 drops it, for as long as yours lives. A switch is held by the outer cell and by the inner
 stream or cell that it selects now, so `Cell.Constant(s).SwitchS().ListenOnceAsync()` waits for
