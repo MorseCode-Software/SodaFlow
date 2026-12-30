@@ -958,6 +958,57 @@ public sealed class TimerTests
         await Assert.That(await alarm.Task).IsEqualTo(deadline);
     }
 
+    // Three timers fire while a transaction is open, thus their events wait in the queue. Then the clock goes
+    // back to a time between them. The next transaction sends the alarm that is due. Each of the others gets its
+    // timer again, and its alarm fires one time, when the clock gets to its time.
+    [Test]
+    public async Task AClockThatGoesBackBetweenTheWaitingEventsSendsOnlyTheAlarmsThatAreDue()
+    {
+        ScriptedClock clock = new();
+        TimerSystem<int> timers = this.Keep(clock.CreateTimerSystem());
+        List<int> alarms = [];
+        List<int> times = [];
+        IListener firstListener = timers.At(Cell.Constant(Maybe.Some(5))).Listen(alarms.Add);
+        IListener secondListener = timers.At(Cell.Constant(Maybe.Some(20))).Listen(alarms.Add);
+        IListener thirdListener = timers.At(Cell.Constant(Maybe.Some(30))).Listen(alarms.Add);
+        IListener timeListener = Operational.Updates(timers.Time).Listen(times.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            clock.MoveTo(40);
+            clock.RunTimersTo(40);
+        });
+
+        clock.AdvanceTo(10);
+        int[] alarmsAt10 = [.. alarms];
+
+        clock.AdvanceTo(19);
+        int[] alarmsAt19 = [.. alarms];
+
+        // Only the timer opens the transaction here, as the timer thread does. Thus, the alarm comes only
+        // where the timer was set again.
+        clock.MoveTo(25);
+        clock.RunTimersTo(25);
+        int[] alarmsAt25 = [.. alarms];
+
+        clock.MoveTo(35);
+        clock.RunTimersTo(35);
+        clock.AdvanceTo(50);
+
+        timeListener.Dispose();
+        thirdListener.Dispose();
+        secondListener.Dispose();
+        firstListener.Dispose();
+
+        await Assert.That(alarmsAt10).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+        await Assert.That(alarmsAt19).IsEquivalentTo(expected: [5], ordering: CollectionOrdering.Matching);
+        await Assert.That(alarmsAt25).IsEquivalentTo(expected: [5, 20], ordering: CollectionOrdering.Matching);
+        await Assert.That(alarms).IsEquivalentTo(expected: [5, 20, 30], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(times)
+            .IsEquivalentTo(expected: [5, 10, 19, 20, 25, 30, 35, 50], ordering: CollectionOrdering.Matching);
+    }
+
     // The clock jumps forward past a deadline while the timer thread waits, for example at the start of
     // daylight saving time. The alarm fires within the longest wait while a timer is set, 10 seconds, with no
     // other transaction. Before, the thread waited for the interval from before the jump, up to 1,000 seconds.
