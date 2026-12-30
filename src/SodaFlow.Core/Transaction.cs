@@ -2110,35 +2110,27 @@ internal sealed class TransactionInternal
     }
 
     // Runs the samples of an overflow, in sequence, after the samples of its list. A loop with no
-    // definition gives no value here too. The overflow has no index, thus the run starts again after
-    // each such throw and goes past the samples that ran. Only a list above LargestQueue has an
-    // overflow.
+    // definition gives no value here too. The enumerator is out of the try, thus it keeps its
+    // position, and the run continues at the next sample after such a throw. Only a list above
+    // LargestQueue has an overflow.
     private void RunOverflow(BlockQueue<SampleEntry> samples)
     {
-        int ran = 0;
+        BlockQueue<SampleEntry>.Enumerator entries = samples.GetEnumerator();
 
         while (true)
         {
             try
             {
-                int position = 0;
-
-                foreach (SampleEntry s in samples)
+                while (entries.MoveNext())
                 {
-                    if (position++ < ran)
-                    {
-                        continue;
-                    }
-
-                    s.Run(this);
-                    ran++;
+                    entries.Current.Run(this);
                 }
 
                 return;
             }
             catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
             {
-                ran++;
+                // The sample gives no value. Each later read of that value throws the same exception.
             }
         }
     }

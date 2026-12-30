@@ -885,6 +885,59 @@ public sealed class LoopTests
         await Assert.That(() => fromTheLoopCell?.Sample()).ThrowsExactly<InvalidOperationException>();
     }
 
+    // After each read of a dead loop, the run of the overflow continues at the next sample. Each
+    // cell from the dead loop is between two usual cells here, in more than one array of the
+    // overflow (BlockQueue.BlockSize). The functions of the usual cells record their sequence in the
+    // transaction, because a later read of a cell calculates a value that the run did not.
+    [Test]
+    public async Task EachCellBetweenCellsFromADeadLoopInTheOverflowGetsItsValueInTheTransaction()
+    {
+        const int cellCount = 2_100;
+        const int deadCount = 1_100;
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int>? deadLoopCell = null;
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    deadLoopCell = loopCell;
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        List<int> calculated = [];
+        List<Cell<int>?> keep = [];
+
+        Transaction.RunVoid(() =>
+        {
+            for (int i = 0; i < cellCount + deadCount; i++)
+            {
+                int position = i;
+
+                if (i >= cellCount)
+                {
+                    keep.Add(deadLoopCell?.Map(static v => v + 1));
+                }
+
+                keep.Add(
+                    sourceCellSink.Map(v =>
+                    {
+                        calculated.Add(position);
+
+                        return v + position;
+                    }));
+            }
+        });
+
+        await Assert.That(calculated)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: cellCount + deadCount),
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(keep.Count).IsEqualTo(cellCount + 2 * deadCount);
+    }
+
     // An operator with more than one input reads the dead loop at its first firing, and gives no
     // value. It then stops, as an operator with one input does. Thus, the loop throws at the first
     // firing only, and not at each later firing (O82). The count is of the throws on the thread of
