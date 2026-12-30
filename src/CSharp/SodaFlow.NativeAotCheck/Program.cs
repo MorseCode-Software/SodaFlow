@@ -3,12 +3,14 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using SodaFlow.Async;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Collections;
 using SodaFlow.Functional;
+using SodaFlow.Time;
 
 namespace SodaFlow.NativeAotCheck;
 
@@ -38,10 +40,28 @@ namespace SodaFlow.NativeAotCheck;
 ///         operation awaits before it ends, thus the pipeline gets its result on a
 ///         different thread.
 ///     </para>
+///     <para>
+///         The compiler makes only the code that the app reaches. Thus, the app also
+///         uses a view chain with rows and a fold, a forward reference with a
+///         switch, a loop, ListenAsync, and a timer system. A timer system fires on a
+///         thread of its own. One check collects the memory and then sends again,
+///         because a weak reference and a finalizer start the cleanup of a listener.
+///     </para>
 /// </remarks>
 internal static class Program
 {
     private const int ItemCount = 24;
+
+    private const int PageSize = 3;
+
+    // The time between two ticks, in seconds.
+    private const double TickPeriod = 0.01;
+
+    // The time with no word before Debounce fires, in seconds. It is long, thus a slow machine does
+    // not make a space between two sends that is longer than it.
+    private const double QuietPeriod = 1.0;
+
+    private const int TickCount = 3;
 
     private static readonly Func<Id, State, int> ByGroup = static (_, state) => state.Group;
 
@@ -84,12 +104,18 @@ internal static class Program
             (Name: "cell operations", Check: CellOperations),
             .. Enumerable.Range(start: 1, count: NextLevels.Length + 1).Select(selector: SortCheck),
             (Name: "a state edit and then the reverse of a sort with three levels", Check: EditAndReverse),
+            (Name: "a view chain with rows and a fold", Check: ViewChainWithRowsAndFold),
             (Name: "MapAsync with the Parallel strategy", Check: MapAsyncParallel),
             (Name: "MapAsync with the Queue strategy", Check: MapAsyncQueue),
             (Name: "MapAsync with the QueuePerGroup strategy", Check: MapAsyncQueuePerGroup),
             (Name: "MapAsync with the SwitchLatest strategy", Check: MapAsyncSwitchLatest),
+            (Name: "ListenAsync with the Queue strategy", Check: ListenAsyncQueue),
             (Name: "bindable values and a bindable action", Check: Bindables),
-            (Name: "Widen through each interface", Check: Widens)
+            (Name: "Widen through each interface", Check: Widens),
+            (Name: "a forward reference with a switch of each kind", Check: ForwardReferenceWithSwitches),
+            (Name: "a stream loop, Split, and Defer", Check: LoopSplitAndDefer),
+            (Name: "a periodic alarm and Debounce", Check: Timers),
+            (Name: "a send after a full collection", Check: SendAfterCollection)
         ];
 
         return checks.Count(static check => !Passes(name: check.Name, check: check.Check));
@@ -254,6 +280,93 @@ internal static class Program
         static State Edit(State state) => state with { Group = state.Group + 1, Weight = -state.Weight };
     }
 
+    // A chain as a screen makes it: a filter, an order, and a page, with a row for each key of the
+    // page. Each row reads its item through the cells of the page. The fold adds the weights of the
+    // filter. The even numbers have the weights 0 and 2 in turn, thus the first total is 12.
+    private static bool ViewChainWithRowsAndFold()
+    {
+        StreamSink<CollectionEdit<int, Id, State>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, Id, State>>();
+
+        CellSink<int> offsetCellSink = Cell.CreateSink(initialValue: 0);
+
+        (MappedItems<Row> rowItems, Cell<long> weightCell) =
+            Transaction.Run(
+                () =>
+                {
+                    ReactiveCollection<int, Id, State> evenCollection =
+                        ReactiveCollection<int, Id, State>.Create(
+                                keySelector: static identity => identity.Number,
+                                initialItems: Items(),
+                                editsStreamSink)
+                            .Filter(predicate: static (_, state) => state.Group == 0);
+
+                    ReactiveCollection<int, Id, State> pageCollection =
+                        evenCollection.SortByKey()
+                            .Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(value: PageSize));
+
+                    MappedItems<Row> mappedItems =
+                        pageCollection.Map(
+                            project: key =>
+                                new Row(
+                                    IdentityCell: pageCollection.IdentityCell(key: key),
+                                    StateCell: pageCollection.StateCell(key: key),
+                                    ItemCell: pageCollection.ItemCell(key: key)));
+
+                    Cell<long> totalCell =
+                        evenCollection.UnorderedFold(
+                            select: ByWeight,
+                            zero: 0L,
+                            add: static (first, second) => first + second,
+                            subtract: static (first, second) => first - second);
+
+                    return (RowItems: mappedItems, WeightCell: totalCell);
+                });
+
+        IReadOnlyList<Row> firstPage = rowItems.ItemsCell.Sample();
+
+        bool isFirstPageCorrect =
+            Numbers(rows: firstPage).SequenceEqual(second: [0, 2, 4]) && weightCell.Sample() == 12;
+
+        // The edit changes the weight of the last row of the page and the total.
+        editsStreamSink.Send(
+            value: CollectionEdit<int, Id, State>.Update(
+                key: 4,
+                transform: static state => state with { Weight = 100 }));
+
+        bool isEditCorrect =
+            firstPage[2].StateCell.Sample().Map(static state => state.Weight).ValueOr(defaultValue: -1) == 100
+            && weightCell.Sample() == 112;
+
+        // A page turn keeps the row of each key that stays on the page.
+        offsetCellSink.Send(value: 1);
+
+        IReadOnlyList<Row> secondPage = rowItems.ItemsCell.Sample();
+
+        bool isTurnCorrect =
+            Numbers(rows: secondPage).SequenceEqual(second: [2, 4, 6])
+            && ReferenceEquals(objA: secondPage[1], objB: firstPage[2]);
+
+        // A remove from the source goes through the filter to the page and to the total.
+        editsStreamSink.Send(value: CollectionEdit<int, Id, State>.Remove(keys: [2]));
+
+        IReadOnlyList<Row> thirdPage = rowItems.ItemsCell.Sample();
+
+        bool isRemoveCorrect =
+            Numbers(rows: thirdPage).SequenceEqual(second: [4, 6, 8])
+            && thirdPage[0].ItemCell.Sample().Map(static item => item.State.Weight).ValueOr(defaultValue: -1) == 100
+            && weightCell.Sample() == 110;
+
+        rowItems.Dispose();
+
+        return isFirstPageCorrect && isEditCorrect && isTurnCorrect && isRemoveCorrect;
+
+        static IEnumerable<int> Numbers(IEnumerable<Row> rows) =>
+            rows.Select(
+                static row =>
+                    row.IdentityCell.Sample().Map(static identity => identity.Number).ValueOr(defaultValue: -1));
+    }
+
     // A strategy of the library that reads no input gets the unit value for each input.
     private static Unit ToUnit(string value) => Unit.Value;
 
@@ -369,6 +482,40 @@ internal static class Program
         return ended && failures.IsEmpty ? [.. received] : ["the pipeline did not end, or it failed"];
     }
 
+    // Each handler ends on a thread of the pool after a wait, as a save in an application does.
+    // Queue runs one input at a time, in the order of the sends.
+    private static bool ListenAsyncQueue()
+    {
+        string[] values = ["a", "b", "c"];
+        StreamSink<string> savesStreamSink = Stream.CreateSink<string>();
+        ConcurrentQueue<string> saved = new();
+        ConcurrentQueue<Exception> failures = new();
+
+        using AsyncListenStatus<string> savingStatus =
+            savesStreamSink.ListenAsync(
+                handleException: failures.Enqueue,
+                handler: async (value, token) =>
+                {
+                    await Task.Delay(millisecondsDelay: 1, cancellationToken: token).ConfigureAwait(false);
+
+                    saved.Enqueue(value);
+                },
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        Cell<AsyncItemsSnapshot<string>> itemsCell = savingStatus.ItemsCell;
+
+        foreach (string value in values)
+        {
+            savesStreamSink.Send(value: value);
+        }
+
+        bool ended = SpinWait.SpinUntil(
+            condition: () => Transaction.Run(itemsCell.Sample).Count == 0,
+            timeout: TimeSpan.FromSeconds(30));
+
+        return ended && failures.IsEmpty && saved.SequenceEqual(second: values);
+    }
+
     // Widen is a call of a generic method through an interface. The compiler must make its
     // code for each type of value. The value of a reference type gets a map. Each other value
     // gets the same object.
@@ -441,6 +588,154 @@ internal static class Program
                && fired.SequenceEqual(second: [5]);
     }
 
+    // The panel reads its own reading through the reference, once with SwitchC and once with
+    // SwitchS. The reference resolves one time, thus each switch follows the reading of the panel.
+    // The reading switches between two sources. A send to the source that the panel does not show
+    // changes nothing.
+    private static bool ForwardReferenceWithSwitches()
+    {
+        CellSink<int> firstCellSink = Cell.CreateSink(initialValue: 1);
+        CellSink<int> secondCellSink = Cell.CreateSink(initialValue: 2);
+        StreamSink<bool> selectsStreamSink = Stream.CreateSink<bool>();
+        List<int> seen = [];
+
+        Panel panel =
+            ForwardReference<Panel>.WithoutCaptures(
+                panelCell =>
+                    new Panel(
+                        ReadingCell: selectsStreamSink
+                            .Map(isSecond => isSecond ? secondCellSink : (Cell<int>)firstCellSink)
+                            .Hold(initialValue: firstCellSink)
+                            .SwitchC(),
+                        EchoCell: panelCell.AsCell().Map(static self => self.ReadingCell).SwitchC(),
+                        ChangesStream: panelCell.AsCell().Map(static self => self.ReadingCell.Updates()).SwitchS()));
+
+        using (panel.ChangesStream.Listen(handler: seen.Add))
+        {
+            firstCellSink.Send(value: 5);
+            selectsStreamSink.Send(value: true);
+            firstCellSink.Send(value: 7);
+            secondCellSink.Send(value: 9);
+        }
+
+        return seen.SequenceEqual(second: [5, 2, 9]) && panel.EchoCell.Sample() == 9;
+    }
+
+    // Split fires each number of a batch in a transaction of its own. The loop keeps a running total,
+    // and Defer fires each total in the transaction after it.
+    private static bool LoopSplitAndDefer()
+    {
+        StreamSink<int[]> batchesStreamSink = Stream.CreateSink<int[]>();
+        List<int> seen = [];
+
+        Stream<int> totalsStream =
+            Transaction.Run(
+                () =>
+                {
+                    Stream<int> numbersStream = Operational.Split<int, int[]>(stream: batchesStreamSink);
+
+                    return Stream.Loop<int>()
+                        .WithoutCaptures(
+                            totalStream =>
+                                numbersStream.Snapshot(
+                                    cell: totalStream.Hold(initialValue: 0),
+                                    f: static (number, total) => number + total));
+                });
+
+        using (Operational.Defer(stream: totalsStream).Listen(handler: seen.Add))
+        {
+            batchesStreamSink.Send(value: [1, 2, 3]);
+            batchesStreamSink.Send(value: [4]);
+        }
+
+        return seen.SequenceEqual(second: [1, 3, 6, 10]);
+    }
+
+    // A loop of alarms gives a tick at each period, as the docs page on time shows. At fires each alarm
+    // with its own time. The timer system fires on a thread of its own, thus the handlers write to
+    // queues that more than one thread can write. Debounce fires the last word one time.
+    private static bool Timers()
+    {
+        ConcurrentQueue<Exception> failures = new();
+        ConcurrentQueue<double> ticks = new();
+        ConcurrentQueue<string> quietWords = new();
+        StreamSink<string> wordsStreamSink = Stream.CreateSink<string>();
+
+        using SecondsTimerSystem timerSystem = new(handleException: failures.Enqueue);
+
+        double start = timerSystem.Time.Sample();
+
+        Stream<double> ticksStream =
+            Transaction.Run(
+                () =>
+                    Cell.Loop<Maybe<double>>()
+                        .WithCaptures(
+                            deadlineCell =>
+                            {
+                                Stream<double> alarmStream = timerSystem.At(deadline: deadlineCell.AsCell());
+
+                                return (
+                                    Cell: alarmStream.Map(static time => Maybe.Some(time + TickPeriod))
+                                        .Hold(initialValue: Maybe.Some(start + TickPeriod)),
+                                    Captures: alarmStream);
+                            })
+                        .Captures);
+
+        Stream<string> quietStream =
+            wordsStreamSink.Debounce(timers: timerSystem, deadline: static now => now + QuietPeriod);
+
+        using IListener tickListener = ticksStream.Listen(handler: ticks.Enqueue);
+        using IListener quietListener = quietStream.Listen(handler: quietWords.Enqueue);
+
+        wordsStreamSink.Send(value: "a");
+        wordsStreamSink.Send(value: "b");
+        wordsStreamSink.Send(value: "c");
+
+        bool fired = SpinWait.SpinUntil(
+            condition: () => ticks.Count >= TickCount && !quietWords.IsEmpty,
+            timeout: TimeSpan.FromSeconds(30));
+
+        double[] firstTicks = [.. ticks.Take(count: TickCount)];
+
+        return fired
+               && failures.IsEmpty
+               && quietWords.SequenceEqual(second: ["c"])
+               && firstTicks.Select((tick, index) => tick - start - (index + 1) * TickPeriod)
+                   .All(static error => Math.Abs(error) < 1e-6);
+    }
+
+    // A graph that only its listener holds runs after a full collection. A listener that nothing
+    // holds stops. The library removes a collected listener on a thread of its own, or at the next
+    // send. Thus, the send after the collection gives a result that is always the same.
+    private static bool SendAfterCollection()
+    {
+        StreamSink<int> numbersStreamSink = Stream.CreateSink<int>();
+        List<int> kept = [];
+        List<int> dropped = [];
+        IListener keptListener = ListenToDoubles(numbersStream: numbersStreamSink, seen: kept);
+        WeakReference droppedListener = ListenAndDrop(numbersStream: numbersStreamSink, seen: dropped);
+
+        // Each generation, with the finalizers between two collections. The finalizer of the
+        // listener manager asks for a sweep.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        numbersStreamSink.Send(value: 1);
+        keptListener.Dispose();
+
+        return kept.SequenceEqual(second: [2]) && dropped.Count == 0 && !droppedListener.IsAlive;
+    }
+
+    [MethodImpl(methodImplOptions: MethodImplOptions.NoInlining)]
+    private static IListener ListenToDoubles(Stream<int> numbersStream, ICollection<int> seen) =>
+        numbersStream.Map(static number => number * 2).Listen(handler: seen.Add);
+
+    // A method of its own, thus no local of the caller holds the listener.
+    [MethodImpl(methodImplOptions: MethodImplOptions.NoInlining)]
+    private static WeakReference ListenAndDrop(Stream<int> numbersStream, ICollection<int> seen) =>
+        new(target: ListenToDoubles(numbersStream: numbersStream, seen: seen));
+
     private static KeyOrder<int, Id, State> ThreeLevels(bool isReversed) =>
         KeyOrder<int, Id, State>.By(
                 selector: ByGroup,
@@ -485,6 +780,13 @@ internal static class Program
     private sealed record Level(
         Func<KeyOrder<int, Id, State>, KeyOrder<int, Id, State>> Then,
         Func<IOrderedEnumerable<Item<Id, State>>, IOrderedEnumerable<Item<Id, State>>> ThenLinq);
+
+    private sealed record Panel(Cell<int> ReadingCell, Cell<int> EchoCell, Stream<int> ChangesStream);
+
+    private sealed record Row(
+        Cell<Maybe<Id>> IdentityCell,
+        Cell<Maybe<State>> StateCell,
+        Cell<Maybe<Item<Id, State>>> ItemCell);
 
     private sealed record Id(int Number, DateTime Stamp);
 

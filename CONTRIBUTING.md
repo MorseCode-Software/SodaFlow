@@ -25,9 +25,20 @@ Give `-f` with a project and not with the solution. Not every test project targe
 target .NET 11 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops with a build error before any test
 runs.
 
-The full CI build — restore, build, test, test again with coverage, pack, check the packages against the published ones,
-inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the
-same targets; see `.github/workflows/build.yml`.
+The full CI build — restore, build, test, test the Debug checks, test again with coverage, pack, check the packages
+against the published ones, inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`.
+GitHub Actions runs the same targets; see `.github/workflows/build.yml`.
+
+Some checks of the priority queue in `SodaFlow.Core` and of the view changes in `SodaFlow.Collections.Core` are compiled
+into a Debug build only. A wrong change of that code fails more tests in Debug, and closer to its cause. To run the test
+projects that use this code the most in Debug:
+
+```bash
+dotnet cake --target=Test-Debug-Checks
+```
+
+Do not run the whole solution in Debug: a few tests that count allocations or look for dead objects need optimized code,
+and fail there.
 
 Fantomas formats the F#, at the version that `.config/dotnet-tools.json` pins and with the settings in the F# section of
 `.editorconfig`. The build fails on a tracked F# file that Fantomas would change, so format the F# before a commit:
@@ -1107,6 +1118,33 @@ makes itself. `NullElementTests` covers each such C# member, and the F# tests co
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
 at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
 
+### Breaks of the public API
+
+A minor or a patch version breaks no caller, and a major version explains each break in
+[Upgrading](docs/docs/upgrading.md). After Pack, `Verify-Public-Api` compares each packed package with its last release
+on nuget.org, which is the highest stable version that is not later than the next release of the package. The comparison
+is the package validation of the .NET SDK, run by its tool, `apicompat`. The check fails for each break that
+`src/ApiBreaks.txt` does not record, and for each line of that file whose break is gone. CI runs it on every build, after
+the check of the binary compatibility. Locally, `dotnet cake --target=Verify-Public-Api` packs first; add `--exclusive`
+to check the packages already in `artifacts`.
+
+- To make a break on purpose, start the section for the next version in the package's `PackageReleaseNotes.md`, pack,
+  and run `dotnet cake --target=Record-Api-Breaks --exclusive`. It writes `src/ApiBreaks.txt`, and the pull request
+  commits it. The file has a section for each package and version, so a reviewer sees each break as a line of the diff.
+  It does not exist while no package has a break.
+- A section has no effect after its version is on nuget.org, and the next run of `Record-Api-Breaks` removes it.
+- For a new major version, the upgrade guide must have the row that gives the version of the package, and the name of
+  each type or member in the file. Where the guide covers a break under another name, write that text at the end of the
+  line, as in `CP0001 T:SodaFlow.CellStreamSinkExtensionMethods -> CellStreamSink`. `Record-Api-Breaks` keeps that text.
+  What the guide leaves out is a warning in each build, and it fails the tag build of the stable version. The guide
+  covers renamed parameters (CP0017) as one group, so the check does not look for each one.
+- When one target framework of a package lacks a member that another one has, and a consumer can compile against the one
+  and run on the other, the check fails, and the file cannot accept it.
+
+The check reads the names of parameters, because a C# call can name an argument. It does not see a new overload that
+makes a call ambiguous, a changed default value of a parameter, an attribute such as `[Obsolete]`, a nullable annotation,
+an F# type abbreviation, or a change of behavior. Those need a reviewer.
+
 ### A rename across a major release
 
 A member that a major release renames gets its new name in the minor release before it, and the old name stays beside it
@@ -1164,6 +1202,11 @@ The native AOT compiler builds the code of every generic type before the app run
 with no limit that the compiler can prove, it stops at a fixed depth and reports IL3054, and code that needed an
 expansion past that depth throws at run time. That is why an order of a reactive collection holds its sort values as
 objects from the third level on; see [Orders](#orders).
+
+The target `Verify-Native-Aot` of `build.cake` publishes the app in `src/CSharp/SodaFlow.NativeAotCheck` with native
+AOT, and then runs it. The Build workflow runs this target. The compiler makes only the code that the app reaches.
+Thus, when you add an operation with generic types of its own, add a check that uses it to the app. On Linux, publish
+the app with `-r linux-x64`, and do not commit the changes that this restore makes to the lock files of the libraries.
 
 The two typed levels of an order have a cost of their own under native AOT, and only there. The compiler cannot tell
 which level will meet which at run time, so it builds a pair for every combination: each sort value type that the app

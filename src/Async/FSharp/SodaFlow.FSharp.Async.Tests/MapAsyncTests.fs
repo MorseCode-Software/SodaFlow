@@ -641,8 +641,9 @@ type ``MapAsync Tests``() =
             waitUntil (fun () -> op.HasStarted "a" && op.HasStarted "b")
 
             cancelAllStreamSink |> sendS ()
+            waitUntil (fun () -> op.IsCanceled "a" && op.IsCanceled "b")
+            waitUntil (fun () -> status.Items |> sampleC |> Seq.isEmpty)
 
-            Thread.Sleep(200)
             do! Expect.Equal(0, received.Count, "A canceled outcome must never be published.")
 
             status.Dispose()
@@ -850,8 +851,8 @@ type ``MapAsync Tests``() =
             waitUntil (fun () -> op.HasStarted "a")
 
             status.Dispose()
+            waitUntil (fun () -> op.IsCanceled "a")
 
-            Thread.Sleep(200)
             do! Expect.Equal(0, received.Count)
 
             listener |> unlistenL
