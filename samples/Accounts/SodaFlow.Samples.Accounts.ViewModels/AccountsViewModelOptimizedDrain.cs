@@ -27,8 +27,8 @@ namespace SodaFlow.Samples.Accounts.ViewModels;
 ///         not change. A change to the frozen accounts is also a change of
 ///         criteria, but that change builds the filter again, which has a high
 ///         cost. Each change is one line here, and the code does not show the
-///         difference between them. For that cause the reference page gives the
-///         costs.
+///         difference between them. CONTRIBUTING.md gives the costs, in "A change of
+///         order or criteria".
 ///     </para>
 ///     <para>
 ///         The graph is the graph of <see cref="AccountsViewModel" /> with one

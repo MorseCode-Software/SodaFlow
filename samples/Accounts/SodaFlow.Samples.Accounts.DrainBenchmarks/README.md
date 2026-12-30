@@ -4,9 +4,6 @@ Measures the Accounts sample's ways of knowing which frozen accounts still hold 
 allocation for a Pay (before and after a drain) and a Drain, plus retained memory, and for two clicks that reshape the
 view - Show frozen and reversing a sort.
 
-This branch starts from `origin/collections-next` at c890caa, which `main` has since taken in, with
-`samples/Accounts` brought over from `samples/next` at b1398a3 and changed here since.
-
 ## The view models compared
 
 | Name             | Where                             | How drainable accounts are tracked                                |
@@ -54,9 +51,10 @@ non-zero exit code.
 ## Results
 
 Intel Core i7-9700, Windows 11, .NET 10.0.12, BenchmarkDotNet 0.15.8, out of process. Drain and Pay measured at d2ee700,
-the rest at dc3eadf; nothing between the two touches the toggles, the tracker or what is retained. 100,000 accounts in
-the default state (arrival order, frozen accounts hidden). Pay pays into the first row; Drain and the toggles run on a
-fresh view model each iteration.
+the rest at dc3eadf; nothing between the two touches the toggles, the tracker or what is retained. Both commits are
+older than the packages that the project references now, so take the figures again before you compare with them. 100,000
+accounts in the default state (arrival order, frozen accounts hidden). Pay pays into the first row; Drain and the
+toggles run on a fresh view model each iteration.
 
 |                          | Original           | OptimizedDrain       |
 |--------------------------|--------------------|----------------------|

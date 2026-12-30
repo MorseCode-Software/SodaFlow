@@ -7,7 +7,7 @@ using SodaFlow.Time;
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
-///     The three scenes, the scene that shows now, and the clock of all of them.
+///     The scenes, the scene that shows now, and the clock of all of them.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,9 +24,9 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 ///     <para>
 ///         The heads give a <see cref="SecondsTimerSystem" />. It measures the
 ///         time in seconds from its construction, and that is necessary for a
-///         simulation. <see cref="SystemClockTimerSystem" /> is the second timer
-///         system in the library, and it gives a <see cref="DateTime" /> for a
-///         schedule on true calendar times.
+///         simulation. <see cref="UtcClockTimerSystem" /> and
+///         <see cref="SystemClockTimerSystem" /> give a <see cref="DateTime" />, for
+///         a schedule on true calendar times.
 ///     </para>
 ///     <para>
 ///         See which parts of this are bindable and which parts are not. The balls
@@ -161,10 +161,8 @@ public sealed class BounceViewModel : IBounceViewModel
                             restitutionCell: restitutionCell,
                             restartsStream: ActivatedAt(2));
 
-                    // This scene damps at the walls, as the other two scenes do, but it does not
-                    // damp at the impacts between balls. Those impacts stay elastic at each
-                    // position of the slider, because the conservation is the purpose of the
-                    // scene. See CollisionScene.Reflected.
+                    // This scene damps at the walls, and also at the impacts between balls. See
+                    // CollisionScene.Collide.
                     IScene ricochets =
                         CollisionScene.Create(
                             timers: timers,

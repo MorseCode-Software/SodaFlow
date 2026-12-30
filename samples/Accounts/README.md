@@ -39,16 +39,16 @@ it was, because a sort reorders the members rather than choosing different ones 
 filter, which can shorten the list out from under an offset and so sends it back to the first
 page.
 
-**Flip the frozen accounts switch.** A criteria change too, but this one rebuilds the filter,
-which is the expensive kind — where a page turn is the cheap kind and a re-sort is in between. All
-three are one line in the view model and the differences between them are invisible in the code,
-which is why the [reference page](../../docs/docs/collections.md) spells the costs out. The switch
-binds two-way to a cell sink rather than firing a command, because a switch holds its own position.
+**Flip the frozen accounts switch.** A criteria change too, but this one rebuilds the filter, which
+is the expensive kind — where a page turn is the cheap kind and a re-sort is in between. All three
+are one line in the view model and the differences between them are invisible in the code, which is
+why [CONTRIBUTING.md](../../CONTRIBUTING.md#a-change-of-order-or-criteria) spells the costs out. The
+switch binds two-way to a cell sink rather than firing a command, because a switch holds its own
+position.
 
-**Look at a frozen account.** It is greyed out and says *Frozen* where its button would be. That is
-only what the row looks like: the command checks that the account is not frozen again when it
-sends, so nothing that reaches the command — a stale binding, or code calling `Execute` — can pay
-into one.
+**Look at a frozen account.** It is grayed out and says *Frozen* where its button would be. That is
+only what the row looks like: the command checks that the account is not frozen again when it sends,
+so nothing that reaches the command — a stale binding, or code calling `Execute` — can pay into one.
 
 **Drain the frozen accounts.** Every frozen account's balance goes to zero, about twenty-five
 thousand of them, whether or not they are showing. It is the other end from a deposit: one edit
