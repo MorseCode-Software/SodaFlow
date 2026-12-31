@@ -39,16 +39,16 @@ it was, because a sort reorders the members rather than choosing different ones 
 filter, which can shorten the list out from under an offset and so sends it back to the first
 page.
 
-**Flip the frozen accounts switch.** A criteria change too, but this one rebuilds the filter,
-which is the expensive kind — where a page turn is the cheap kind and a re-sort is in between. All
-three are one line in the view model and the differences between them are invisible in the code,
-which is why the [reference page](../../docs/docs/collections.md) spells the costs out. The switch
-binds two-way to a cell sink rather than firing a command, because a switch holds its own position.
+**Flip the frozen accounts switch.** A criteria change too, but this one rebuilds the filter, which
+is the expensive kind — where a page turn is the cheap kind and a re-sort is in between. All three
+are one line in the view model and the differences between them are invisible in the code, which is
+why [CONTRIBUTING.md](../../CONTRIBUTING.md#a-change-of-order-or-criteria) spells the costs out. The
+switch binds two-way to a cell sink rather than firing a command, because a switch holds its own
+position.
 
-**Look at a frozen account.** It is greyed out and says *Frozen* where its button would be. That is
-only what the row looks like: the command checks that the account is not frozen again when it
-sends, so nothing that reaches the command — a stale binding, or code calling `Execute` — can pay
-into one.
+**Look at a frozen account.** It is grayed out and says *Frozen* where its button would be. That is
+only what the row looks like: the command checks that the account is not frozen again when it sends,
+so nothing that reaches the command — a stale binding, or code calling `Execute` — can pay into one.
 
 **Drain the frozen accounts.** Every frozen account's balance goes to zero, about twenty-five
 thousand of them, whether or not they are showing. It is the other end from a deposit: one edit
@@ -87,8 +87,8 @@ those fields and flattening with `SwitchS` — which is the shape to reach for w
 being looped is an object under construction, rather than one stream or cell on its own.
 
 Which rows are on the page moves as the page does, so the deposits are themselves a merge of the
-current rows' deposits, rebuilt from each version of the list and switched to with `SwitchS` as
-well.
+current rows' deposits. `OrElseStreams` is that merge: given the cell that holds the rows, it
+follows whichever rows are in it.
 
 The deposit's rule is its command's enablement cell, and nothing else enforces it. The view
 disables the button from a copy of that cell on the binding thread, and the copy can trail the
@@ -103,7 +103,17 @@ buttons merge into one stream of columns, and a fold over that stream is the who
 
 `Map` hands back a `MappedItems`, which holds the rows and is disposable. Rows are released when
 their key leaves and the bound is exceeded, and the ones that never leave are released when the
-projection is — so the view model puts it in the same list as everything else it owns.
+projection is — so the view model adds it to the same `DisposableGroup` as everything else it owns.
+
+## Testing it
+
+[`SodaFlow.Samples.Accounts.ViewModels.Tests`](SodaFlow.Samples.Accounts.ViewModels.Tests) runs each
+test on both view models, with `BindingScheduler.Immediate` in place of a UI thread, so it also checks
+that the two behave the same:
+
+```bash
+dotnet run --project samples/Accounts/SodaFlow.Samples.Accounts.ViewModels.Tests
+```
 
 ## A note on how this sample is built
 

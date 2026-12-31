@@ -61,7 +61,7 @@ public class AsyncSnapshotBenchmarks
             source.Send(i);
         }
 
-        AsyncItemsSnapshot<int> items = this.status.Items.Sample();
+        AsyncItemsSnapshot<int> items = this.status.ItemsCell.Sample();
         this.array = new AsyncItem<int>[items.Count];
 
         for (int i = 0; i < items.Count; i++)
