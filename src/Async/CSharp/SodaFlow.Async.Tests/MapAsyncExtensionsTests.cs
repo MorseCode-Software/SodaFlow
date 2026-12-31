@@ -1284,10 +1284,19 @@ public sealed class MapAsyncExtensionsTests
 
         Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
         InvalidOperationException failure = new("The start hook throws.");
+        int thread = Environment.CurrentManagedThreadId;
 
         sourceStreamSink.Send("a");
 
-        using (Transaction.OnStart(() => throw failure))
+        // The hook runs for each transaction of the process, and an end of an earlier test can run on the
+        // thread pool. Thus, the hook fails only the transactions of this thread.
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       throw failure;
+                   }
+               }))
         {
             await Assert.That(status.Dispose).ThrowsExactly<InvalidOperationException>();
         }

@@ -29,12 +29,16 @@ public abstract class AsyncListenStatus : IDisposable
 
     /// <summary>
     ///     True while one item or more has Status == Running. An item with the Queued
-    ///     status does not count. See <see cref="AsyncMapStatus.IsRunningCell" />.
+    ///     status does not count. This cell updates only when its value changes. See
+    ///     <see cref="AsyncMapStatus.IsRunningCell" />.
     /// </summary>
     public Cell<bool> IsRunningCell => this.status.IsRunningCell;
 
-    /// <summary>The same cell as <see cref="IsRunningCell" />.</summary>
-    public Cell<bool> IsRunning => this.IsRunningCell;
+    /// <summary>
+    ///     The value of <see cref="IsRunningCell" />. This cell updates at each change
+    ///     of the queue, also when its value stays the same.
+    /// </summary>
+    public Cell<bool> IsRunning => this.status.IsRunning;
 
     /// <summary>
     ///     Stops this pipeline. The pipeline admits no more values from the source

@@ -1,0 +1,118 @@
+using System;
+using System.Threading.Tasks;
+using JetBrains.Annotations;
+
+namespace SodaFlow.Async;
+
+/// <summary>
+///     A MapAsync pipeline that gives its results and its failures as streams. It
+///     is also the only handle to stop the pipeline. See
+///     <see cref="AsyncMapStatus.Dispose" />.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Keep the pipeline, or a part of the graph that comes from one of its
+///         streams or its cells, such as a listener or a cell. When no code holds one
+///         of them, the next garbage collection stops the pipeline.
+///     </para>
+///     <para>
+///         A result, the removal of its item from
+///         <see cref="AsyncMapStatus{TInput}.ItemsCell" />, and the start of the next
+///         item are in one transaction. Thus, a graph that reads them together sees
+///         one instant.
+///     </para>
+/// </remarks>
+/// <typeparam name="TInput">The type of the input values.</typeparam>
+/// <typeparam name="TResult">The type of the results.</typeparam>
+[PublicAPI]
+// ReSharper disable once InheritdocConsiderUsage
+public sealed class AsyncPipeline<TInput, TResult> : AsyncMapStatus<TInput>
+{
+    private readonly IAsyncPipelineEngine<TInput, TResult> engine;
+
+    internal AsyncPipeline(
+        Cell<bool> isRunningCell,
+        Cell<AsyncItemsSnapshot<TInput>> itemsCell,
+        Stream<TResult> resultsStream,
+        Stream<AsyncFailure<TInput>> errorsStream,
+        IAsyncPipelineEngine<TInput, TResult> engine)
+        : base(isRunningCell: isRunningCell, itemsCell: itemsCell, dispose: engine.Dispose)
+    {
+        this.ResultsStream = resultsStream;
+        this.ErrorsStream = errorsStream;
+        this.engine = engine;
+    }
+
+    /// <summary>
+    ///     The result of each operation that succeeded, in the sequence of the ends
+    ///     and not in the sequence of the inputs. The pipeline gives no result from a
+    ///     run that a different run replaced, or from a run that a cancellation
+    ///     stopped.
+    /// </summary>
+    public Stream<TResult> ResultsStream { get; }
+
+    /// <summary>
+    ///     Each operation that failed, with its input. A cancellation is not a
+    ///     failure.
+    /// </summary>
+    /// <remarks>
+    ///     A listener or a strategy that throws can stop the send of an outcome. This
+    ///     stream then gives a <see cref="MapAsyncDeliveryExceptionBase" /> with the
+    ///     input of that item. Where a strategy throws for more than one item that a
+    ///     cancellation ended, the failure has the input of the first one.
+    /// </remarks>
+    public Stream<AsyncFailure<TInput>> ErrorsStream { get; }
+
+    /// <summary>
+    ///     Puts one value into this pipeline and answers with the Task of that value
+    ///     alone. The operation of a different pipeline calls it, and waits for the
+    ///     result of that one value. Other code sends the value on the source stream.
+    ///     <para>
+    ///         The Task obeys the rules of
+    ///         <see cref="AsyncMapStatus{TInput,TResult}.Execute(TInput)" />, with
+    ///         <see cref="ResultsStream" /> and <see cref="ErrorsStream" /> in the
+    ///         positions of the results and the errors. Where the operation throws, the
+    ///         Task carries the exception of the operation.
+    ///     </para>
+    /// </summary>
+    /// <param name="value">The value to put into the pipeline.</param>
+    /// <returns>The Task of this value alone.</returns>
+    public Task<TResult> Execute(TInput value) => this.engine.Execute(value);
+
+    /// <summary>
+    ///     Puts the value of a cell into this pipeline and answers with the Task of
+    ///     that value alone. This method reads the cell in the transaction that puts
+    ///     the value in. The Task obeys the rules of <see cref="Execute(TInput)" />.
+    /// </summary>
+    /// <param name="valueCell">The cell to read.</param>
+    /// <returns>The Task of the value that the cell gives.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="valueCell" /> is null.</exception>
+    public Task<TResult> Execute(Cell<TInput> valueCell)
+    {
+        ThrowHelper.ThrowIfNull(argument: valueCell, paramName: nameof(valueCell));
+
+        return this.engine.ExecuteFromCell(valueCell);
+    }
+
+    // The Execute path for an input that can be missing. Each wrapper adds the public overload with
+    // the Maybe type of its language. See AsyncMapStatus<TInput, TResult>.ExecuteIfSome.
+    internal void ExecuteIfSome(
+        Func<MaybeInternal<TInput>> read,
+        ExecuteCompletion<TResult> completion,
+        Action onNone) =>
+        this.engine.ExecuteIfSome(read: read, completion: completion, onNone: onNone);
+}
+
+// The part of an execution manager that an AsyncPipeline calls. The type of the manager has the input
+// type of the strategy, which no caller of the pipeline sees. One reference to this interface is
+// smaller than a delegate for each method.
+internal interface IAsyncPipelineEngine<TInput, TResult>
+{
+    void Dispose();
+
+    Task<TResult> Execute(TInput value);
+
+    Task<TResult> ExecuteFromCell(Cell<TInput> value);
+
+    void ExecuteIfSome(Func<MaybeInternal<TInput>> read, ExecuteCompletion<TResult> completion, Action onNone);
+}

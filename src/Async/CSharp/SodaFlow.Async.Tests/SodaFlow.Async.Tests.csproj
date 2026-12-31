@@ -60,6 +60,7 @@
         <Compile Include="ListenAsyncExtensionsTests.cs"/>
         <Compile Include="MapAsyncDepthTests.cs"/>
         <Compile Include="MapAsyncExtensionsTests.cs"/>
+        <Compile Include="MapAsyncToStreamsTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="TestUtil.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>

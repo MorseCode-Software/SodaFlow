@@ -286,7 +286,9 @@ internal static class OperatorTable
             "CreateBindableAction",
             "Create",
             "Update",
-            "FromUpdates");
+            "FromUpdates",
+            "ResultsStream",
+            "ErrorsStream");
 
     /// <summary>
     ///     The public members of the library with no row, for which the default
@@ -471,6 +473,12 @@ internal static class OperatorTable
             "Status",
             "SwitchLatest",
             "UndeliveredError",
+            // The form of MapAsync that gives streams. Each cell of the pipeline has the state of its
+            // inputs. A failure and the options are data. See FiresLater for the two streams.
+            "CancelAllStream",
+            "CancelOnDispose",
+            "CancelWhereStream",
+            "Input",
             // The data of a custom strategy of MapAsync: an item, a value to start, a step, a result,
             // and an end. Each holds what the pipeline or the strategy gave it, and reads no cell.
             // Match and MatchVoid of an end run one of their functions in the call. Thus, each is in
@@ -501,7 +509,9 @@ internal static class OperatorTable
             // gets, or makes an object of the library from it. The constructor of a timer system
             // also calls Start and Now of its implementation, and the walk follows those calls. The
             // Now of SystemClockTimerSystem calls its function of the time, and the walk follows it.
+            "AsyncFailure",
             "AsyncItem",
+            "AsyncPipelineOptions",
             "BindableFactory",
             "BindableWriteFailure",
             "CollectionEdit",
@@ -771,6 +781,14 @@ internal static class OperatorTable
         && parameters.Contains("selector")
         && method.Parameters.Any(static parameter => parameter.Name == "selector")
         && method.Parameters.All(static parameter => parameter.Name != "sortComparer");
+
+    /// <summary>
+    ///     True for a stream of a MapAsync pipeline: its results or its failures.
+    ///     The pipeline sends each one in a transaction after that of its input.
+    ///     Thus, the stream has no link to the source of the pipeline, as the
+    ///     result of a defer has none, and the source can come from it.
+    /// </summary>
+    public static bool FiresLater(IPropertySymbol property) => property.Name is "ResultsStream" or "ErrorsStream";
 
     /// <summary>
     ///     False for an argument of an operator in

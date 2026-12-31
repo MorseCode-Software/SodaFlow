@@ -35,6 +35,7 @@
         <Compile Include="..\..\..\TestUnobservedTaskExceptions.fs" Link="TestUnobservedTaskExceptions.fs"/>
         <Compile Include="TestUtil.fs"/>
         <Compile Include="MapAsyncTests.fs"/>
+        <Compile Include="MapAsyncToStreamsTests.fs"/>
         <Compile Include="ListenAsyncTests.fs"/>
         <Compile Include="CancellationArgumentTests.fs"/>
         <Compile Include="AsyncStrategyTestingTests.fs"/>

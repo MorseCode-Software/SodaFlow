@@ -34,10 +34,14 @@
         <Compile Include="AsyncConcurrencyStrategy.cs"/>
         <Compile Include="AsyncListenStatusExtensions.cs"/>
         <Compile Include="AsyncMapStatusExtensions.cs"/>
+        <Compile Include="AsyncPipelineExtensions.cs"/>
+        <Compile Include="AsyncPipelineOptions.cs"/>
+        <Compile Include="IsExternalInit.cs"/>
         <Compile Include="ListenAsyncExtensions.cs"/>
         <Compile Include="MapAsyncDeliveryException.cs"/>
         <Compile Include="MapAsyncEndNotRecordedException.cs"/>
         <Compile Include="MapAsyncExtensions.cs"/>
+        <Compile Include="MapAsyncToStreamsExtensions.cs"/>
     </ItemGroup>
 
     <ItemGroup>

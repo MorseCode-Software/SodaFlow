@@ -2046,6 +2046,7 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ag69SortByADescendingOrderThatReads"] = ["SF1001"],
             ["Ag69SortByADescendingIdentityOrderThatReads"] = ["SF1001"],
             ["Ag70MapAsyncItemsOfALinkedSourceAsTheClose"] = ["SF1002"],
+            ["A13ItemsOfAPipelineOfTheLoopAsTheClose"] = ["SF1002"],
             ["Ag70AsyncItemValueOfAPendingCellSampled"] = ["SF1001"],
             ["Ab78ProbeASecondReadOfTheElement"] = ["SF1001"],
             ["Ab78ProbeAWriteThroughTheElement"] = ["SF1001"],
