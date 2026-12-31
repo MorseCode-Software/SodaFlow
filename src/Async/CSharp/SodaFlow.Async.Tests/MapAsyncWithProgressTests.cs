@@ -88,6 +88,64 @@ public sealed class MapAsyncWithProgressTests
         await Assert.That(log).IsEquivalentTo(expected: ["a 1", "b 2"], ordering: CollectionOrdering.Matching);
     }
 
+    // A value that the strategy keeps back starts after the end of the first one, and its reports come with
+    // its own input. A value that DropWhileRunning drops does not start, and gives no report.
+    [Test]
+    [Arguments(nameof(AsyncConcurrencyStrategy.Parallel))]
+    [Arguments(nameof(AsyncConcurrencyStrategy.QueueLatest))]
+    [Arguments(nameof(AsyncConcurrencyStrategy.DropWhileRunning))]
+    public async Task AValueThatTheStrategyKeepsBackReportsWithItsInputWhenItStarts(string strategyName)
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        Reports reports = new();
+
+        AsyncConcurrencyStrategyBase<Unit> strategy =
+            strategyName switch
+            {
+                nameof(AsyncConcurrencyStrategy.Parallel) => AsyncConcurrencyStrategy.Parallel(maxConcurrency: 1),
+                nameof(AsyncConcurrencyStrategy.QueueLatest) => AsyncConcurrencyStrategy.QueueLatest(),
+                _ => AsyncConcurrencyStrategy.DropWhileRunning()
+            };
+
+        using AsyncPipeline<string, int, string> pipeline = sourceStreamSink.MapAsync<string, int, string>(
+            handleException: TestUtil.Unexpected,
+            operation: reports.Run,
+            strategy: strategy);
+
+        ConcurrentQueue<string> log = [];
+
+        using IListener progressListener =
+            pipeline.ProgressStream.Listen(progress => log.Enqueue($"{progress.Input} {progress.Value}"));
+
+        using IListener resultsListener = pipeline.ResultsStream.Listen(log.Enqueue);
+
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
+        TestUtil.WaitUntil(() => reports.HasStarted("a"));
+
+        await Assert.That(reports.HasStarted("b")).IsFalse();
+
+        reports.Of("a").Report(1);
+        reports.Release("a");
+        TestUtil.WaitUntil(() => log.Count == 2);
+
+        bool keeps = strategyName != nameof(AsyncConcurrencyStrategy.DropWhileRunning);
+
+        if (keeps)
+        {
+            TestUtil.WaitUntil(() => reports.HasStarted("b"));
+            reports.Of("b").Report(2);
+            reports.Release("b");
+            TestUtil.WaitUntil(() => log.Count == 4);
+        }
+
+        await Assert.That(reports.HasStarted("b")).IsEqualTo(keeps);
+
+        string[] expected = keeps ? ["a 1", "done a", "b 2", "done b"] : ["a 1", "done a"];
+
+        await Assert.That(log).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+    }
+
     // The cancel commits while the report waits for the transaction lock. A test of the token before the
     // send does not find it.
     [Test]
@@ -247,6 +305,8 @@ public sealed class MapAsyncWithProgressTests
     {
         private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> gates = new();
         private readonly ConcurrentDictionary<string, IProgress<int>> reporters = new();
+
+        public bool HasStarted(string input) => this.reporters.ContainsKey(input);
 
         public IProgress<int> Of(string input) => this.reporters[input];
 
