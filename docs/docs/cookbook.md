@@ -169,11 +169,57 @@ AsyncMapStatus<string> status = queries.Calm().MapAsync(
     operation: async (q, factory, token) => factory.FromValue(await SearchAsync(q, token)),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-Cell<bool> spinner = status.IsRunning;
+Cell<bool> spinner = status.IsRunningCell;
 ```
 
 `Calm` first so identical queries do not re-fire; `SwitchLatest` so only the newest request
-survives. See [Asynchronous work](async.md).
+survives. To start no request until the user stops typing, put a
+[`Debounce`](time.md#debounce) before the `Calm`. See [Asynchronous work](async.md).
+
+## Do work that has no result
+
+Saving a document gives nothing back to the graph. `ListenAsync` runs the work for each firing, and
+`Queue` runs one at a time, in order:
+
+```csharp
+AsyncListenStatus<Document> savingStatus = savesStream.ListenAsync(
+    handleException: ReportSaveFailure,
+    handler: static (document, token) => SaveAsync(document, token),
+    strategy: AsyncConcurrencyStrategy.Queue());
+```
+
+Hold the status for as long as the work should run. See [Work with no
+result](async.md#work-with-no-result).
+
+## Update a control from a listener
+
+A `Listen` handler runs inside the transaction, on whichever thread sent the value. `ListenOn` gives
+the value to a queue instead, such as the UI thread's:
+
+```csharp
+// Captured on the UI thread.
+SynchronizationContext ui = SynchronizationContext.Current!;
+
+IListener priceListener = priceCell.ListenOn(
+    post: action => ui.Post(_ => action(), null),
+    handler: price => this.priceText.Text = price.ToString("C"));
+```
+
+See [Running work outside the lock](transactions.md#running-work-outside-the-lock). In a view model
+with data binding, bind to the cell instead.
+
+## Take one stream from a list of rows
+
+Each row owns a stream, and the screen wants all of them as one. `OrElseStreams` follows the list as
+rows come and go:
+
+```csharp
+Cell<IReadOnlyList<Row>> rowsCell = ...;
+Stream<Deposit> depositsStream = rowsCell.OrElseStreams(static row => row.DepositsStream);
+```
+
+When two rows can fire in one transaction and you need both values, use `MergeStreams`. See [A stream
+from each item of a collection](switch.md#a-stream-from-each-item-of-a-collection).
 
 ## Keep a large list on screen
 
@@ -202,7 +248,7 @@ MappedItems<AccountRowViewModel> rows = page.Map(
     onEvicted: static row => row.Dispose());
 ```
 
-Bind the view to `rows.Items`. The important part is that each row's bindings are built from
+Bind the view to `rows.ItemsCell`. The important part is that each row's bindings are built from
 `IdentityCell` and `StateCell` *inside* the projection, so every row follows its own item. That
 is what makes an edit reach the row it is about rather than the list: a deposit moves one
 balance while the other rows on the page, and the list itself, stay put.

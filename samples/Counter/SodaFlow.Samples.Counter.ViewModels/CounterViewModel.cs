@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
@@ -29,7 +28,7 @@ namespace SodaFlow.Samples.Counter.ViewModels;
 public sealed class CounterViewModel
     : ICounterViewModel
 {
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     #region Constructor
 
@@ -40,13 +39,11 @@ public sealed class CounterViewModel
         IBindableAction decrement,
         IBindableAction reset)
     {
-        this.Count = count;
-        this.CountText = countText;
-        this.Increment = increment;
-        this.Decrement = decrement;
-        this.Reset = reset;
-
-        this.disposables = [count, countText, increment, decrement, reset];
+        this.Count = this.disposables.Add(count);
+        this.CountText = this.disposables.Add(countText);
+        this.Increment = this.disposables.Add(increment);
+        this.Decrement = this.disposables.Add(decrement);
+        this.Reset = this.disposables.Add(reset);
     }
 
     #endregion
@@ -68,21 +65,13 @@ public sealed class CounterViewModel
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Each entry holds a subscription into the graph, and its disposal releases
-    ///     that subscription.
-    ///     <para />
-    ///     The list holds <see cref="IDisposable" /> and not bindables, because the
-    ///     disposables of a view model are not always bindables. A graph with MapAsync
-    ///     also holds an AsyncMapStatus, as the search sample shows. Disposal is the
-    ///     only operation on them here.
+    ///     Each bindable holds a subscription into the graph, and its disposal
+    ///     releases that subscription. The group disposes each object that the
+    ///     constructor added to it. It takes each <see cref="IDisposable" /> and not
+    ///     only bindables. A graph with MapAsync also adds its AsyncMapStatus, as the
+    ///     search sample shows.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     public static ICounterViewModel Create(IBindableFactory bindableFactory) =>
         // There is one transaction for the full graph. No code here fires during the

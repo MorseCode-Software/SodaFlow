@@ -31,6 +31,6 @@ The suffix names the type operated on — `S` stream, `C` cell, `B` behavior, `L
 index of most of the F# API.
 
 Some functions have no alias and are spelled only the qualified way: the whole `Operational`
-module, `LazySample.map` and `LazySample.lift2` to `lift8`, `Listener.empty`, `Listener.fromList`,
-`Listener.fromSeq`, and `Listener.append`, and `Transaction.postWithFailureHandler`. For those,
-read the module's own file.
+module, `Cell.orElseStreams` and `Cell.mergeStreams`, `LazySample.map` and `LazySample.lift2` to
+`lift8`, `Listener.empty`, `Listener.fromList`, `Listener.fromSeq`, and `Listener.append`, and
+`Transaction.postWithFailureHandler`. For those, read the module's own file.

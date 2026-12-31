@@ -72,7 +72,7 @@ public sealed class MapAsyncDepthTests
             .Because("each level of the chain must end");
 
         await Assert.That(await result).IsEqualTo(depth);
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
         await Assert.That(unhandled).IsEmpty();
 
         status.Dispose();
@@ -249,7 +249,7 @@ public sealed class MapAsyncDepthTests
 
             IListener throwerListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == failing))
                         .Listen(_ => throw failure));
 
@@ -272,7 +272,7 @@ public sealed class MapAsyncDepthTests
             }
 
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             throwerListener.Dispose();
             status.Dispose();
@@ -335,7 +335,7 @@ public sealed class MapAsyncDepthTests
             // admission. Only that transaction posts the action.
             IListener posterListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == throwing))
                         .Listen(_ =>
                         {
@@ -354,7 +354,7 @@ public sealed class MapAsyncDepthTests
             await Assert.That(result.Status).IsEqualTo(TaskStatus.RanToCompletion);
             await Assert.That(await result).IsEqualTo(depth);
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             posterListener.Dispose();
             status.Dispose();
@@ -1126,7 +1126,7 @@ public sealed class MapAsyncDepthTests
 
         using IListener throwerListener =
             Transaction.Run(() =>
-                status.Items.Updates()
+                status.ItemsCell.Updates()
                     .Filter(static items => items.Any(static item => item.Value == 7))
                     .Listen(_ => throw failure));
 
@@ -1140,7 +1140,7 @@ public sealed class MapAsyncDepthTests
         await Assert.That(await EndsInTime(admitted)).IsTrue();
         await Assert.That(admitted.IsCanceled).IsTrue();
         await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
         status.Dispose();
     }

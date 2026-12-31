@@ -1321,6 +1321,25 @@ public sealed class TimerTests
         await Assert.That(raw.Time.Sample()).IsGreaterThan(0.0);
     }
 
+    // The constructor with a resolution and no clock reads the local time, which a test cannot
+    // move. A step of one day rounds that time down to midnight. The time as it is falls on
+    // midnight to the tick in almost no run.
+    [Test]
+    public async Task TheSystemClockWithAResolutionRoundsTheLocalTime()
+    {
+        SystemClockTimerSystem dailyTimerSystem =
+            this.Keep(new SystemClockTimerSystem(resolution: TimeSpan.FromDays(1), handleException: Ignore));
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+
+        DateTime time = dailyTimerSystem.Time.Sample();
+
+        await Assert.That(time.TimeOfDay).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(time.Kind).IsEqualTo(DateTimeKind.Local);
+    }
+
     // The start hook of each transaction runs the timers that are due. A deadline that is far
     // away, or at infinity, has no interval in a TimeSpan. A hook that asked for that interval
     // failed each transaction in the process, the one that clears the deadline included.
