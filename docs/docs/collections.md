@@ -556,7 +556,8 @@ For the items 1, 2, and 3 of the view, the value is `combine(combine(v1, v2), v3
 that **`combine` must be associative**: `combine(combine(a, b), c)` must equal
 `combine(a, combine(b, c))`. It need not be commutative, because the fold keeps the order, and
 nothing has to undo it. A maximum, a minimum, the first item that matches, and text in the order of
-the view all qualify.
+the view all qualify. The order does not matter for a maximum or a minimum. They use `OrderedFold`
+because it does not need to undo a value.
 
 `empty` is the value of a view with no items, and nothing more. The fold combines only the values
 of items. Thus, `empty` need not be an identity of `combine`. Above, `null` means "no accounts", and
