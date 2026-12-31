@@ -161,8 +161,10 @@ public sealed class MapAsyncDepthTests
     // Dispose did nothing. The next Dispose must stop the pipeline.
     //
     // No operation runs at the depth limit. Thus, the release of a post calls Dispose there. The
-    // hook throws one time, for the first transaction after the test arms it. No other transaction
-    // starts until the pool runs the disposal, because the test waits.
+    // hook throws one time, for the first transaction of this test after the test arms it. That is
+    // the disposal on the pool, because the test waits. A hook runs for the transactions of each
+    // thread, and work that an earlier test left on the pool can open one. The pool gives the
+    // AsyncLocal of the caller to the work that it runs, and that other work does not have it.
     [Test]
     public async Task ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain()
     {
@@ -170,11 +172,12 @@ public sealed class MapAsyncDepthTests
         TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ConcurrentQueue<Exception> otherUnhandled = [];
         int armed = 0;
+        AsyncLocal<bool> inThisTest = new() { Value = true };
 
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (inThisTest.Value && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
                 {
                     throw failure;
                 }
@@ -838,11 +841,12 @@ public sealed class MapAsyncDepthTests
         TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ConcurrentQueue<Exception> unhandled = [];
         int armed = 0;
+        AsyncLocal<bool> inThisTest = new() { Value = true };
 
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Interlocked.Exchange(location1: ref armed, value: 0) == 1)
+                if (inThisTest.Value && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
                 {
                     throw hookFailure;
                 }
@@ -856,7 +860,8 @@ public sealed class MapAsyncDepthTests
             });
 
         // The transaction that fails is open when the test arms the hook. Thus, the next
-        // transaction is the one that sends the disposal.
+        // transaction of this test is the one that sends the disposal. See
+        // ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain for the AsyncLocal.
         RunInAReleaseAtDepth(
             depth: Limit - 1,
             action: () =>
