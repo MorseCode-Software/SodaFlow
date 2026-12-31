@@ -78,11 +78,14 @@
         <Compile Include="MaybeMonadTests.cs"/>
         <Compile Include="MaybeTableTests.cs"/>
         <Compile Include="MaybeTests.cs"/>
+        <Compile Include="MergeToListTests.cs"/>
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="NullElementTests.cs"/>
         <Compile Include="OrElseStreamsAndMergeStreamsTests.cs"/>
+        <Compile Include="PartitionTests.cs"/>
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
+        <Compile Include="StreamNowTests.cs"/>
         <Compile Include="SendInAFunctionTests.cs"/>
         <Compile Include="StreamTests.cs"/>
         <Compile Include="StringExtensionMethodsTests.cs"/>

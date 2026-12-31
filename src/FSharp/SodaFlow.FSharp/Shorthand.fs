@@ -111,6 +111,18 @@ let inline lazySample f = LazySample.defer f
 let inline neverS<'a> () = Stream.never<'a>()
 
 /// <summary>
+/// Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.now</c>. See it for the full contract.
+///
+/// It throws when no transaction is open. Call it in <c>runT</c>.
+/// </remarks>
+let inline nowS value = Stream.now value
+
+/// <summary>
 /// Creates a stream sink. A second <c>send</c> in one transaction throws an exception.
 /// </summary>
 /// <typeparam name="'a">The type of the values the stream sink fires.</typeparam>
@@ -1549,6 +1561,18 @@ let inline onceS stream = Stream.once stream
 /// Shorthand for <c>Stream.mergeAll</c>. See it for the full contract.
 /// </remarks>
 let inline mergeAllS f streams = Stream.mergeAll f streams
+
+/// <summary>
+/// Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+/// A stream that fires the list of the values of each transaction, in the order of the streams.
+/// </returns>
+/// <remarks>
+/// Shorthand for <c>Stream.mergeToList</c>. See it for the full contract.
+/// </remarks>
+let inline mergeToListS streams = Stream.mergeToList streams
 
 /// <summary>
 /// Merges any number of streams, preferring the earliest where some fire in one transaction.
