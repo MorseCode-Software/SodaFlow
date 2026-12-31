@@ -30,42 +30,45 @@ open SodaFlow.FSharp.Bindable.ObjectModel
 let create (bindableFactory: IBindableFactory) : ICounterViewModel =
     // There is one transaction for the full graph, as in the C# Counter, for the same cause.
     runT (fun () ->
-        let increment = sinkS<unit>()
-        let decrement = sinkS<unit>()
-        let reset = sinkS<unit>()
+        let incrementStreamSink = sinkS<unit>()
+        let decrementStreamSink = sinkS<unit>()
+        let resetStreamSink = sinkS<unit>()
 
         // Each button gives a function of the current count and not a number. Thus, Reset uses the
         // same stream as the other two buttons.
-        let edits =
+        let editsStream =
             orElseAllS
-                [ increment |> mapToS (fun n -> n + 1)
-                  decrement |> mapToS (fun n -> n - 1)
-                  reset |> mapToS (fun _ -> 0) ]
+                [ incrementStreamSink |> mapToS (fun n -> n + 1)
+                  decrementStreamSink |> mapToS (fun n -> n - 1)
+                  resetStreamSink |> mapToS (fun _ -> 0) ]
 
-        let count = edits |> accumS 0 (fun edit n -> edit n)
+        let countCell = editsStream |> accumS 0 (fun edit n -> edit n)
 
         // The view model must dispose each bindable. The group holds them, and Add gives back the
         // bindable that it takes.
         let disposables = new DisposableGroup()
 
-        let countBindable = disposables.Add(bindableFactory.CreateOneWay count)
+        let countBindable = disposables.Add(bindableFactory.CreateOneWay countCell)
 
         let countText =
             disposables.Add(
-                bindableFactory.CreateOneWay(count |> mapC (fun n -> n.ToString(CultureInfo.CurrentCulture)))
+                bindableFactory.CreateOneWay(countCell |> mapC (fun n -> n.ToString(CultureInfo.CurrentCulture)))
             )
 
         let incrementAction =
-            disposables.Add(bindableFactory.CreateBindableAction increment)
+            disposables.Add(bindableFactory.CreateBindableAction incrementStreamSink)
 
         let decrementAction =
-            disposables.Add(bindableFactory.CreateBindableAction decrement)
+            disposables.Add(bindableFactory.CreateBindableAction decrementStreamSink)
 
         // The enabled state is one more cell. The command follows the cell, and the cell follows the
         // count.
         let resetAction =
             disposables.Add(
-                bindableFactory.CreateBindableAction(reset, isEnabledCell = (count |> mapC (fun n -> n <> 0)))
+                bindableFactory.CreateBindableAction(
+                    resetStreamSink,
+                    isEnabledCell = (countCell |> mapC (fun n -> n <> 0))
+                )
             )
 
         { new ICounterViewModel with

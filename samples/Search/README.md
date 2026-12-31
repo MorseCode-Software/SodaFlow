@@ -26,7 +26,7 @@ None of them are reachable in
 - clearing the box cancels the search and empties the list
 
 ```csharp
-Cell<string> error = failed
+Cell<string> errorCell = failedStreamSink
     .Map(e => e.Message)
     .OrElse(textChangesStream.MapTo(string.Empty))
     .Hold(string.Empty);
@@ -43,8 +43,8 @@ token still runs to completion; canceling then only means nothing is published.
 
 ## Exceptions with no caller
 
-A failed search goes to the `failed` stream, which the screen shows. `MapAsync` also takes a
-`handleException`, for an exception that has no caller to go to and that `failed` cannot take. A
+A failed search goes to `failedStreamSink`, which the screen shows. `MapAsync` also takes a
+`handleException`, for an exception that has no caller to go to and that the sink cannot take. A
 throw from it would end the process, so `SearchViewModel.Create` takes it from its caller, and each
 head passes a handler that logs the exception with `Trace.TraceError`.
 

@@ -127,11 +127,13 @@ public sealed class BounceViewModel : IBounceViewModel
             // The checkbox and the slider are two values, and the physics uses one value: the
             // multiplier of a bounce. A state with no damping is the same as a multiplier of one,
             // thus the graph gives that value and the bounce does not read two values.
-            CellSink<bool> dampingEnabled = Cell.CreateSink(false);
-            CellSink<double> damping = Cell.CreateSink(InitialDamping);
+            CellSink<bool> dampingEnabledCellSink = Cell.CreateSink(false);
+            CellSink<double> dampingCellSink = Cell.CreateSink(InitialDamping);
 
-            Cell<double> restitution =
-                dampingEnabled.Lift(cell2: damping, f: static (enabled, value) => enabled ? value : 1.0);
+            Cell<double> restitutionCell =
+                dampingEnabledCellSink.Lift(
+                    cell2: dampingCellSink,
+                    f: static (enabled, value) => enabled ? value : 1.0);
 
             // A scene starts again when its tab becomes the selected tab. That is a property of
             // the selection, and no view must remember to call it. This is necessary for a
@@ -145,18 +147,27 @@ public sealed class BounceViewModel : IBounceViewModel
             return Stream.Loop<int>()
                 .WithCaptures(activatedLoop =>
                 {
-                    IScene simple = SimpleScene.Create(timers: timers, restarts: ActivatedAt(0));
+                    IScene simple = SimpleScene.Create(timers: timers, restartsStream: ActivatedAt(0));
 
                     IScene walls =
-                        WallsScene.Create(timers: timers, restitution: restitution, restarts: ActivatedAt(1));
+                        WallsScene.Create(
+                            timers: timers,
+                            restitutionCell: restitutionCell,
+                            restartsStream: ActivatedAt(1));
 
                     IScene grab =
-                        GrabScene.Create(timers: timers, restitution: restitution, restarts: ActivatedAt(2));
+                        GrabScene.Create(
+                            timers: timers,
+                            restitutionCell: restitutionCell,
+                            restartsStream: ActivatedAt(2));
 
                     // This scene damps at the walls, and also at the impacts between balls. See
                     // CollisionScene.Collide.
                     IScene ricochets =
-                        CollisionScene.Create(timers: timers, restitution: restitution, restarts: ActivatedAt(3));
+                        CollisionScene.Create(
+                            timers: timers,
+                            restitutionCell: restitutionCell,
+                            restartsStream: ActivatedAt(3));
 
                     IScene[] scenes = [simple, walls, grab, ricochets];
 
@@ -164,29 +175,30 @@ public sealed class BounceViewModel : IBounceViewModel
                     // the sink holds the correct value. The two-way value gets its scheduler
                     // from bindableFactory, which the head makes at its start. Thus, the thread
                     // of this construction has no effect.
-                    CellSink<IScene> selected = Cell.CreateSink(scenes[0]);
+                    CellSink<IScene> selectedCellSink = Cell.CreateSink(scenes[0]);
 
                     // This uses the updates and not the cell, thus the scene at the start does
                     // not start again at its construction.
                     return
                     (
-                        Stream: selected.Updates().Map(scene => Array.IndexOf(array: scenes, value: scene)),
+                        Stream: selectedCellSink.Updates().Map(scene => Array.IndexOf(array: scenes, value: scene)),
                         Captures: new BounceViewModel(
                             scenes: scenes,
-                            selectedScene: bindableFactory.CreateTwoWay(selected),
-                            selectedSummary: bindableFactory.CreateOneWay(selected.Map(static scene => scene.Summary)),
+                            selectedScene: bindableFactory.CreateTwoWay(selectedCellSink),
+                            selectedSummary: bindableFactory.CreateOneWay(
+                                selectedCellSink.Map(static scene => scene.Summary)),
 
                             // This code knows the scenes with damping, because this code gave the
                             // damping to them. Thus, the answer is the set of those scenes, and no
                             // scene holds a flag.
                             isDampingAvailable: bindableFactory.CreateOneWay(
-                                selected
+                                selectedCellSink
                                     .Map(scene =>
                                         ReferenceEquals(objA: scene, objB: walls)
                                         || ReferenceEquals(objA: scene, objB: grab)
                                         || ReferenceEquals(objA: scene, objB: ricochets))),
-                            dampingEnabled: bindableFactory.CreateTwoWay(dampingEnabled),
-                            damping: bindableFactory.CreateTwoWay(damping))
+                            dampingEnabled: bindableFactory.CreateTwoWay(dampingEnabledCellSink),
+                            damping: bindableFactory.CreateTwoWay(dampingCellSink))
                     );
 
                     Stream<Unit> ActivatedAt(int index) =>

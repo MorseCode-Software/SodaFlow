@@ -80,33 +80,34 @@ public sealed class CounterViewModel
         // a transaction, and gives no message.
         Transaction.Run(() =>
         {
-            StreamSink<Unit> increment = Stream.CreateSink<Unit>();
-            StreamSink<Unit> decrement = Stream.CreateSink<Unit>();
-            StreamSink<Unit> reset = Stream.CreateSink<Unit>();
+            StreamSink<Unit> incrementStreamSink = Stream.CreateSink<Unit>();
+            StreamSink<Unit> decrementStreamSink = Stream.CreateSink<Unit>();
+            StreamSink<Unit> resetStreamSink = Stream.CreateSink<Unit>();
 
             // Each button gives a function of the current count and not a number. Thus, Reset
             // uses the same stream as the other two buttons, and does not use a mechanism of its
             // own.
-            Stream<Func<int, int>> edits =
+            Stream<Func<int, int>> editsStream =
                 new[]
                 {
-                    increment.MapTo(static (int n) => n + 1),
-                    decrement.MapTo(static (int n) => n - 1),
-                    reset.MapTo(static (int _) => 0)
+                    incrementStreamSink.MapTo(static (int n) => n + 1),
+                    decrementStreamSink.MapTo(static (int n) => n - 1),
+                    resetStreamSink.MapTo(static (int _) => 0)
                 }.OrElse();
 
-            Cell<int> count = edits.Accum(initialState: 0, f: static (edit, n) => edit(n));
+            Cell<int> countCell = editsStream.Accum(initialState: 0, f: static (edit, n) => edit(n));
 
             return new CounterViewModel(
-                count: bindableFactory.CreateOneWay(count),
-                countText: bindableFactory.CreateOneWay(count.Map(static n => n.ToString(CultureInfo.CurrentCulture))),
-                increment: bindableFactory.CreateBindableAction(increment),
-                decrement: bindableFactory.CreateBindableAction(decrement),
+                count: bindableFactory.CreateOneWay(countCell),
+                countText: bindableFactory.CreateOneWay(
+                    countCell.Map(static n => n.ToString(CultureInfo.CurrentCulture))),
+                increment: bindableFactory.CreateBindableAction(incrementStreamSink),
+                decrement: bindableFactory.CreateBindableAction(decrementStreamSink),
 
                 // The enabled state is one more cell. No code raises CanExecuteChanged
                 // manually. The command follows the cell, and the cell follows the count.
                 reset: bindableFactory.CreateBindableAction(
-                    firingsStreamSink: reset,
-                    isEnabledCell: count.Map(static n => n != 0)));
+                    firingsStreamSink: resetStreamSink,
+                    isEnabledCell: countCell.Map(static n => n != 0)));
         });
 }
