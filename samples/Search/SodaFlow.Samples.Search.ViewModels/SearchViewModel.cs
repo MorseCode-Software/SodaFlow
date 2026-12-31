@@ -19,11 +19,12 @@ namespace SodaFlow.Samples.Search.ViewModels;
 ///         than Catalog replies makes some searches operate at the same time. The
 ///         usual defects are a previous reply that replaces a new reply, a spinner
 ///         that does not stop because a canceled search did not decrease a
-///         counter, and a previous error on the screen after a subsequent search
-///         gave results. None of those defects is possible here. SwitchLatest lets
-///         only the newest search publish, the graph calculates IsRunning and does
-///         not count it, and the same stream that starts a search removes the
-///         error.
+///         counter, a previous error on the screen after a subsequent search gave
+///         results, and results below a box that is now empty. None of those
+///         defects is possible here. SwitchLatest lets only the newest search
+///         publish. The graph calculates IsRunning and does not count it. Each
+///         change of the text removes the error. An empty box cancels the search
+///         and removes the results.
 ///     </para>
 ///     <para>
 ///         Type "fail" to see the error path. Type slowly and then quickly to see
@@ -35,7 +36,7 @@ public sealed class SearchViewModel : ISearchViewModel
 {
     private static readonly IReadOnlyList<string> NoResults = [];
 
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     #region Constructor
 
@@ -49,19 +50,18 @@ public sealed class SearchViewModel : ISearchViewModel
         IOneWayBindableValue<bool> isBusy,
         IBindableAction cancel)
     {
-        this.Query = query;
-        this.Results = results;
-        this.Summary = summary;
-        this.Error = error;
-        this.HasError = hasError;
-        this.IsBusy = isBusy;
-        this.Cancel = cancel;
+        this.Query = this.disposables.Add(query);
+        this.Results = this.disposables.Add(results);
+        this.Summary = this.disposables.Add(summary);
+        this.Error = this.disposables.Add(error);
+        this.HasError = this.disposables.Add(hasError);
+        this.IsBusy = this.disposables.Add(isBusy);
+        this.Cancel = this.disposables.Add(cancel);
 
-        // Each bindable holds a subscription into the graph, and the status is the async
-        // pipeline. Disposal of the pipeline removes it and cancels each operation in it. The two
-        // types are different, but the disposal of each is the same, thus one list holds the two
-        // types.
-        this.disposables = [query, results, summary, error, hasError, isBusy, cancel, status];
+        // The status is the async pipeline. Disposal of the pipeline removes it and cancels each
+        // operation in it. The type argument is necessary here, because the analyzer of SodaFlow
+        // 6.1.1 reports SF2001 when Add gives back a status. The group holds the status.
+        this.disposables.Add<IDisposable>(status);
     }
 
     #endregion
@@ -90,21 +90,10 @@ public sealed class SearchViewModel : ISearchViewModel
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Each entry holds a subscription into the graph, and its disposal releases
-    ///     that subscription.
-    ///     <para />
-    ///     The remarks of the counter sample name this condition. The list holds the
-    ///     status of the async pipeline and the bindables, thus its type is
-    ///     <see cref="IDisposable" />. The constructor gives the result of the
-    ///     disposal of the status.
+    ///     The group holds the bindables, and it also holds the status of the async
+    ///     pipeline. The constructor gives the result of the disposal of the status.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     /// <param name="bindableFactory">The bindable factory.</param>
     /// <param name="search">
@@ -123,30 +112,33 @@ public sealed class SearchViewModel : ISearchViewModel
         Action<Exception> handleException) =>
         Transaction.Run(() =>
         {
-            CellSink<string> query = Cell.CreateSink(string.Empty);
-            StreamSink<Unit> cancel = Stream.CreateSink<Unit>();
+            CellSink<string> queryCellSink = Cell.CreateSink(string.Empty);
+            StreamSink<Unit> cancelStreamSink = Stream.CreateSink<Unit>();
 
             // MapAsync publishes into these two streams, and the code after them reads the two
             // streams. This code divides the successes from the failures at the source, thus no
             // result needs a test for an error.
-            StreamSink<IReadOnlyList<string>> found =
+            StreamSink<IReadOnlyList<string>> foundStreamSink =
                 Stream.CreateSink<IReadOnlyList<string>>();
 
-            StreamSink<Exception> failed = Stream.CreateSink<Exception>();
+            StreamSink<Exception> failedStreamSink = Stream.CreateSink<Exception>();
 
             // Calm is first. A key that stays down, or a move of the caret, sends the same text
             // again, and a second search for that text has no value. This code uses Updates and
             // not Values, because a round-trip is not necessary for the empty initial query.
-            Stream<string> searches =
-                query
-                    .Calm()
-                    .Updates()
-                    .Filter(static q => !string.IsNullOrWhiteSpace(q));
+            Stream<string> textChangesStream = queryCellSink.Calm().Updates();
+
+            Stream<string> searchesStream = textChangesStream.Filter(static q => !string.IsNullOrWhiteSpace(q));
+
+            // An empty box starts no search. Thus, it needs a stream of its own that cancels the
+            // search in operation and removes the results of the text before it.
+            Stream<Unit> clearedStream =
+                textChangesStream.Filter(string.IsNullOrWhiteSpace).MapTo(Unit.Value);
 
             AsyncMapStatus<string> searchStatus =
-                searches.MapAsync(
-                    results: found,
-                    errors: failed,
+                searchesStream.MapAsync(
+                    results: foundStreamSink,
+                    errors: failedStreamSink,
                     handleException: handleException,
                     operation: async (query, factory, token) =>
                         factory.FromValue(await search(query: query, cancellationToken: token)),
@@ -156,27 +148,29 @@ public sealed class SearchViewModel : ISearchViewModel
                     // That is the race condition that makes this screen difficult to write
                     // manually.
                     strategy: AsyncConcurrencyStrategy.SwitchLatest(),
-                    cancelAll: cancel);
+                    cancelAll: cancelStreamSink.OrElse(clearedStream));
 
-            // The results stay until the next search replaces them.
-            Cell<IReadOnlyList<string>> results = found.Hold(NoResults);
+            // The results stay until the next search replaces them or the box becomes empty. Thus,
+            // after a cancellation and after a failure, the list shows the last results that came.
+            Cell<IReadOnlyList<string>> resultsCell =
+                foundStreamSink.OrElse(clearedStream.MapTo(NoResults)).Hold(NoResults);
 
-            // The same stream that starts a search removes the error, thus a previous message
-            // cannot stay after its search. A failure has priority when the two streams fire
-            // together, because OrElse uses its left argument first.
-            Cell<string> error =
-                failed
+            // Each change of the text removes the error, thus a previous message cannot stay after
+            // its text. A failure has priority when the two streams fire together, because OrElse
+            // uses its left argument first.
+            Cell<string> errorCell =
+                failedStreamSink
                     .Map(static e => e.Message)
-                    .OrElse(searches.MapTo(string.Empty))
+                    .OrElse(textChangesStream.MapTo(string.Empty))
                     .Hold(string.Empty);
 
             // The graph calculates this and does not count it. There is no += 1 that can become
             // incorrect.
-            Cell<bool> busy = searchStatus.IsRunning;
+            Cell<bool> busyCell = searchStatus.IsRunning;
 
-            Cell<string> summary =
-                results.Lift(
-                    cell2: busy,
+            Cell<string> summaryCell =
+                resultsCell.Lift(
+                    cell2: busyCell,
                     f: static (r, isBusy) =>
                         isBusy
                             ? "Searching..."
@@ -184,15 +178,16 @@ public sealed class SearchViewModel : ISearchViewModel
 
             return new SearchViewModel(
                 status: searchStatus,
-                query:
-                bindableFactory.CreateTwoWay(query), // Two-way: the view writes here, and the cell stays authoritative.
-                results: bindableFactory.CreateOneWay(results),
-                summary: bindableFactory.CreateOneWay(summary),
-                error: bindableFactory.CreateOneWay(error),
-                hasError: bindableFactory.CreateOneWay(error.Map(static e => e.Length > 0)),
-                isBusy: bindableFactory.CreateOneWay(busy),
+
+                // Two-way: the view writes here, and the cell stays authoritative.
+                query: bindableFactory.CreateTwoWay(queryCellSink),
+                results: bindableFactory.CreateOneWay(resultsCell),
+                summary: bindableFactory.CreateOneWay(summaryCell),
+                error: bindableFactory.CreateOneWay(errorCell),
+                hasError: bindableFactory.CreateOneWay(errorCell.Map(static e => e.Length > 0)),
+                isBusy: bindableFactory.CreateOneWay(busyCell),
                 cancel: bindableFactory.CreateBindableAction(
-                    firingsStreamSink: cancel,
-                    isEnabledCell: busy)); // Cancel is offered only while something is actually running.
+                    firingsStreamSink: cancelStreamSink,
+                    isEnabledCell: busyCell)); // Cancel is offered only while something is actually running.
         });
 }

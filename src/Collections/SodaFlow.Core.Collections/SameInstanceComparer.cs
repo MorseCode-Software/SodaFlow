@@ -90,7 +90,7 @@ internal sealed class SameInstanceComparer<T> : IEqualityComparer<T>
     ///     </para>
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool HaveSameValue(ref T? x, ref T? y) =>
+    private static bool HaveSameValue(ref T? x, ref T? y) =>
         EqualsComparesBytes ? EqualityComparer<T>.Default.Equals(x: x, y: y) : HaveSameBytes(x: ref x, y: ref y);
 #else
     /// <inheritdoc />

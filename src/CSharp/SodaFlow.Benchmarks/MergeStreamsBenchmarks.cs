@@ -136,19 +136,19 @@ public class MergeStreamsBenchmarks
 
             this.listener = arm switch
             {
-                Arm.OrElseStreams => this.rows.Items.OrElseStreams(static row => row.Events).Listen(Ignore),
-                Arm.SwitchOfAnOrElse => this.rows.Items
+                Arm.OrElseStreams => this.rows.ItemsCell.OrElseStreams(static row => row.Events).Listen(Ignore),
+                Arm.SwitchOfAnOrElse => this.rows.ItemsCell
                     .Map(static items => items.Select(static Stream<int> (row) => row.Events).OrElse())
                     .SwitchS()
                     .Listen(Ignore),
-                Arm.MergeStreams => this.rows.Items.MergeStreams(static row => row.Events).Listen(Ignore),
-                Arm.SwitchOfAMerge => this.rows.Items
+                Arm.MergeStreams => this.rows.ItemsCell.MergeStreams(static row => row.Events).Listen(Ignore),
+                Arm.SwitchOfAMerge => this.rows.ItemsCell
                     .Map(static items => items
                         .Select(static row => row.Events.Map(static IReadOnlyCollection<int> (fired) => [fired]))
                         .Merge(static IReadOnlyCollection<int> (left, right) => [.. left, .. right]))
                     .SwitchS()
                     .Listen(Ignore),
-                _ => this.rows.Items.Listen(Ignore)
+                _ => this.rows.ItemsCell.Listen(Ignore)
             };
         }
 

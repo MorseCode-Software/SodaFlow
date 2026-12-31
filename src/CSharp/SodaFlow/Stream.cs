@@ -20,6 +20,25 @@ public static class Stream
     public static Stream<T> Never<T>() => StreamInternal.NeverImpl<T>();
 
     /// <summary>
+    ///     Creates a stream that fires one time, in the transaction of this
+    ///     call, and never again.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="value">The value that the stream fires.</param>
+    /// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     No transaction is open. The firing then has no transaction to occur
+    ///     in.
+    /// </exception>
+    /// <remarks>
+    ///     Use it for a first event, such as the command that loads the data of
+    ///     a view model. Call it in <see cref="Transaction.Run{T}(Func{T})" />,
+    ///     and connect the result to the graph or listen to it in that
+    ///     transaction.
+    /// </remarks>
+    public static Stream<T> Now<T>(T value) => StreamInternal.NowImpl(value);
+
+    /// <summary>
     ///     Creates a StreamSink that throws an exception if
     ///     <see cref="Stream{T}.Send" /> gets more than one time per transaction.
     /// </summary>

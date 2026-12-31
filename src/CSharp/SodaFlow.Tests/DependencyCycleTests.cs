@@ -857,6 +857,48 @@ public sealed class DependencyCycleTests
         await Assert.That(secondValues).IsEquivalentTo(expected: [13], ordering: CollectionOrdering.Matching);
     }
 
+    // A SwitchS selects the stream that it follows again, and a later link of the transaction
+    // throws. The new link of the switch is a link of the same stream. Thus, the switch keeps it,
+    // and each later firing of the stream arrives one time.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASwitchSThatSelectsItsStreamAgainKeepsItWhenALaterLinkThrows(bool cycleFirst)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        CellSink<Stream<int>> selectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> addedStream = selectCellSink.SwitchS().Map(static v => v + 1);
+        CellSink<Stream<int>> cycleSelectCellSink = Cell.CreateSink<Stream<int>>(streamSink);
+        Stream<int> cycleOutputStream = cycleSelectCellSink.SwitchS();
+        Stream<int> cycleAddedStream = cycleOutputStream.Map(static v => v + 100);
+        List<int> values = [];
+        using IListener listener = addedStream.Listen(v => Collect(values: values, value: v));
+        using IListener cycleListener = cycleAddedStream.Listen(static _ => { });
+
+#pragma warning disable SF1002 // The cycle is the subject of this test.
+        await Assert.That(() =>
+                Transaction.RunVoid(() =>
+                {
+                    if (cycleFirst)
+                    {
+                        cycleSelectCellSink.Send(cycleAddedStream);
+                        selectCellSink.Send(streamSink);
+                    }
+                    else
+                    {
+                        selectCellSink.Send(streamSink);
+                        cycleSelectCellSink.Send(cycleAddedStream);
+                    }
+                }))
+            .ThrowsExactly<DependencyCycleException>();
+#pragma warning restore SF1002 // The cycle is the subject of this test.
+
+        streamSink.Send(10);
+        streamSink.Send(20);
+
+        await Assert.That(values).IsEquivalentTo(expected: [11, 21], ordering: CollectionOrdering.Matching);
+    }
+
     // The same for two list merges. Each merge keeps its previous list, in its sequence.
     [Test]
     public async Task TwoListMergesThatChangePlacesKeepTheirListsWhenALaterLinkThrows()
