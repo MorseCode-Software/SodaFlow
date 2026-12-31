@@ -30,8 +30,8 @@ Added: Partition gives one stream for each case of a stream of Either, as a tupl
 Each stream is the Choose of its case. (#539)
 
 Added: MergeToList merges a collection of streams, and fires one time in each transaction in which one or more of them
-fire, with the list of their values in the order of the streams. OrElse keeps one of those values, and Merge needs a
-function that makes one value of two. (#539)
+fire, with the list of their values in the order of the streams. OrElse keeps one of those values. The Merge of two to
+eight streams with no function also keeps each value, in a tuple that says which stream fired. (#539)
 
 Added: Debounce takes a quiet time directly. Use stream.Debounce(timers, TimeSpan.FromMilliseconds(300)) with a timer
 system of DateTime, such as UtcClockTimerSystem, or stream.Debounce(timers, 0.3) with SecondsTimerSystem. The form that
