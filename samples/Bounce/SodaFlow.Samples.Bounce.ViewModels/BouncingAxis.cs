@@ -81,14 +81,15 @@ internal static class BouncingAxis
     ///     The maximum bound. On an axis that points down it is the
     ///     floor.
     /// </param>
-    /// <param name="restarts">
+    /// <param name="restartsStream">
     ///     Flights from other code. They have priority above a bounce in the same
     ///     transaction.
     ///     The release of a thrown ball comes here, and so does the restart of a scene
     ///     that damping stopped. The scene with one ball sends no flights and gives a
-    ///     stream that never fires.
+    ///     stream that never fires. A flight that starts at a bound and goes out of the
+    ///     box bounces at its start.
     /// </param>
-    /// <param name="restitution">
+    /// <param name="restitutionCell">
     ///     The multiplier for the speed at each bounce. A value of one is a fully
     ///     elastic bounce, a lower value decreases the speed, and a higher value
     ///     increases it. The code reads this at the moment of the bounce, thus a
@@ -99,17 +100,17 @@ internal static class BouncingAxis
         Flight initial,
         double min,
         double max,
-        Stream<Flight> restarts,
-        Cell<double> restitution) =>
+        Stream<Flight> restartsStream,
+        Cell<double> restitutionCell) =>
         Position(
             timers: timers,
-            flight: Flights(
+            flightCell: Flights(
                 timers: timers,
                 initial: initial,
                 min: min,
                 max: max,
-                restarts: restarts,
-                restitution: restitution));
+                restartsStream: restartsStream,
+                restitutionCell: restitutionCell));
 
     /// <summary>
     ///     The equation that applies at each moment. Each bounce replaces the equation
@@ -120,36 +121,43 @@ internal static class BouncingAxis
         Flight initial,
         double min,
         double max,
-        Stream<Flight> restarts,
-        Cell<double> restitution) =>
+        Stream<Flight> restartsStream,
+        Cell<double> restitutionCell) =>
         Cell.Loop<Flight>()
-            .WithoutCaptures(flight =>
+            .WithoutCaptures(flightLoop =>
             {
                 // This alarm is set for the moment when the current flight touches a bound, and
                 // it is off when the flight touches no bound. No code does a step to set the
                 // alarm again. The target is a function of the flight, thus a new flight is a new
                 // target.
-                Cell<Maybe<double>> nextBounce = flight.Map(f => NextBounceTime(flight: f, min: min, max: max));
+                Cell<Maybe<double>> nextBounceCell = flightLoop.Map(f => NextBounceTime(flight: f, min: min, max: max));
 
-                Stream<Flight> bounced =
+                Stream<Flight> bouncedStream =
                     timers
-                        .At(nextBounce)
+                        .At(nextBounceCell)
                         .Snapshot(
-                            cell1: flight,
-                            cell2: restitution,
+                            cell1: flightLoop,
+                            cell2: restitutionCell,
                             f: (time, f, e) =>
                                 Reflect(flight: f, time: time, min: min, max: max, restitution: e));
 
-                return restarts.OrElse(bounced).Hold(initial);
+                // A flight from other code can start at a bound, because a user can release a ball
+                // there. This code reads the restitution in the transaction of that flight.
+                return restartsStream
+                    .Snapshot(
+                        cell: restitutionCell,
+                        f: (f, e) => KeptInside(flight: f, min: min, max: max, restitution: e))
+                    .OrElse(bouncedStream)
+                    .Hold(initial);
             });
 
     /// <summary>
     ///     The position, which follows the current flight.
     /// </summary>
-    private static Behavior<double> Position(ITimerSystem<double> timers, Cell<Flight> flight) =>
+    private static Behavior<double> Position(ITimerSystem<double> timers, Cell<Flight> flightCell) =>
         // Each flight becomes its own behavior, which is a function of time only. SwitchB makes
         // the cell of behaviors into one continuous position.
-        flight.Map(f => timers.Time.Map(f.PositionAt)).SwitchB();
+        flightCell.Map(f => timers.Time.Map(f.PositionAt)).SwitchB();
 
     /// <summary>
     ///     The time when the given flight next touches a bound, or none when it
@@ -213,6 +221,27 @@ internal static class BouncingAxis
                 Position: bound,
                 Velocity: velocity,
                 Acceleration: flight.Acceleration);
+    }
+
+    /// <summary>
+    ///     The given flight, or its reflection when it goes out of the box at its
+    ///     start.
+    /// </summary>
+    /// <remarks>
+    ///     A bounce is at a minimum of <see cref="MinimumInterval" /> after the start
+    ///     of a flight. Thus, a flight that touches a bound before that time has no
+    ///     bounce there. The body then goes through the bound and does not come back.
+    ///     The position at that time tells if this flight is one of those. The start
+    ///     position and the velocity are not sufficient. A body at the floor with no
+    ///     velocity also goes out, because gravity moves it.
+    /// </remarks>
+    private static Flight KeptInside(Flight flight, double min, double max, double restitution)
+    {
+        double position = flight.PositionAt(flight.StartTime + MinimumInterval);
+
+        return position <= min || position >= max
+            ? Reflect(flight: flight, time: flight.StartTime, min: min, max: max, restitution: restitution)
+            : flight;
     }
 
     /// <summary>

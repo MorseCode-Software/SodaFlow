@@ -281,6 +281,47 @@ public sealed class SortOrderChangeTests
         await Assert.That(KeysOf(sorted)).IsEquivalentTo(expected: [3, 1, 2], ordering: CollectionOrdering.Matching);
     }
 
+    /// <summary>
+    ///     An order that is equivalent to the order that the stage holds is no
+    ///     change, thus the stage reports nothing. The same instance and a new
+    ///     instance from the same selector and comparers are each equivalent.
+    /// </summary>
+    [Test]
+    public async Task AnEquivalentOrderReportsNothing()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        KeyOrder<int, ItemIdentity, ItemState> ascending = ByScore(isDescending: false);
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink = Cell.CreateSink(ascending);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = Scores(editsStreamSink).SortBy(orderCellSink);
+
+        await Assert.That(KeysOf(sorted))
+            .IsEquivalentTo(expected: [1, 4, 3, 2, 5], ordering: CollectionOrdering.Matching);
+
+        int keyChanges = 0;
+        int itemChanges = 0;
+        int keys = 0;
+        IListener keyChangesListener = sorted.KeyChangesStream.Listen(_ => keyChanges++);
+        IListener itemChangesListener = sorted.ItemChangesStream.Listen(_ => itemChanges++);
+        IListener keysListener = sorted.KeysCell.Updates().Listen(_ => keys++);
+
+        orderCellSink.Send(ascending);
+        orderCellSink.Send(ByScore(isDescending: false));
+
+        keysListener.Dispose();
+        itemChangesListener.Dispose();
+        keyChangesListener.Dispose();
+
+        await Assert.That(keyChanges).IsEqualTo(0);
+        await Assert.That(itemChanges).IsEqualTo(0);
+        await Assert.That(keys).IsEqualTo(0);
+
+        await Assert.That(KeysOf(sorted))
+            .IsEquivalentTo(expected: [1, 4, 3, 2, 5], ordering: CollectionOrdering.Matching);
+    }
+
     private static ReactiveCollection<int, ItemIdentity, ItemState> Scores(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream) =>
         Create(

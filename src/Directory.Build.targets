@@ -27,8 +27,8 @@
         every project has to remember is one a new project forgets, and a project without the
         analyzer would be the one that reads a loop early without hearing about it.
 
-        The analyzer reaches a consumer inside the SodaFlow package, under analyzers/dotnet/cs, which
-        SodaFlow.csproj packs from the analyzer's build output; see the note there. It is not a
+        The analyzer reaches a consumer inside the SodaFlow package, under
+        analyzers/dotnet/roslyn4.8/cs, which SodaFlow.csproj packs from the analyzer's build output; see the note there. It is not a
         package of its own: NuGet leaves a ReferenceOutputAssembly="false" reference out of the
         restore graph that pack reads its dependencies from, so SodaFlow could not depend on a
         sibling analyzer package, and the spelling that keeps the reference in the graph also makes
@@ -54,8 +54,18 @@
         identify an analyzer by its assembly name and its assembly version. MinVer gives the
         assembly version Major.0.0.0. Thus, two releases with one major give one identity to two
         different analyzers. The host can then use the analyzer that it loaded first, or ask for a
-        restart. This target gives the assembly version Major.Minor.Patch.0, from the properties
+        restart. This target gives the assembly version Major.Minor.Patch.N, from the properties
         that MinVer sets. Thus, each release gives the analyzer a different identity.
+
+        N is 0 for a stable release. For a prerelease it comes from the label: alpha.1 gives 1001,
+        beta.1 gives 2001, and rc.1 gives 3001. A different label fails the build, because no number
+        is reserved for it. A number made from a hash of the label can be the same for two labels.
+        A build with no tag in its history, such as one from a shallow clone, has the label alpha.0
+        from MinVer.
+
+        A build after a tag has the version of the tag, because MinVerIgnoreHeight is on. Thus, the
+        analyzer of a local build has the identity of the last release, and a host that loaded one
+        of them can need a restart for the other.
 
         The libraries keep Major.0.0.0. A library is a compile reference. On .NET Framework, a new
         assembly version in each patch makes a binding redirect necessary for each consumer.
@@ -66,7 +76,19 @@
             AfterTargets="MinVer"
             Condition="'$(IsRoslynComponent)' == 'true' and '$(MinVerMajor)' != ''">
         <PropertyGroup>
-            <AssemblyVersion>$(MinVerMajor).$(MinVerMinor).$(MinVerPatch).0</AssemblyVersion>
+            <_AnalyzerLabelNumber>$([System.Text.RegularExpressions.Regex]::Match('$(MinVerPreRelease)', `^(alpha|beta|rc)\.([0-9]{1,3})$`).Groups[2].Value)</_AnalyzerLabelNumber>
+            <_AnalyzerLabelStart Condition="$(MinVerPreRelease.StartsWith('alpha.'))">1000</_AnalyzerLabelStart>
+            <_AnalyzerLabelStart Condition="$(MinVerPreRelease.StartsWith('beta.'))">2000</_AnalyzerLabelStart>
+            <_AnalyzerLabelStart Condition="$(MinVerPreRelease.StartsWith('rc.'))">3000</_AnalyzerLabelStart>
+        </PropertyGroup>
+
+        <Error Condition="'$(MinVerPreRelease)' != '' and '$(_AnalyzerLabelNumber)' == ''"
+               Text="The analyzer has no assembly version for the prerelease label '$(MinVerPreRelease)'. Use alpha.N, beta.N, or rc.N with N from 0 to 999, or give the label a number in SetAnalyzerAssemblyVersion in $(MSBuildThisFileFullPath)."/>
+
+        <PropertyGroup>
+            <_AnalyzerFourthPart>0</_AnalyzerFourthPart>
+            <_AnalyzerFourthPart Condition="'$(MinVerPreRelease)' != ''">$([MSBuild]::Add($(_AnalyzerLabelStart), $(_AnalyzerLabelNumber)))</_AnalyzerFourthPart>
+            <AssemblyVersion>$(MinVerMajor).$(MinVerMinor).$(MinVerPatch).$(_AnalyzerFourthPart)</AssemblyVersion>
         </PropertyGroup>
     </Target>
 

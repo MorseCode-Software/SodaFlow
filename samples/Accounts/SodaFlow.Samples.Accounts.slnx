@@ -7,5 +7,6 @@
     <Project Path="SodaFlow.Samples.Accounts.Avalonia/SodaFlow.Samples.Accounts.Avalonia.csproj"/>
     <Project Path="SodaFlow.Samples.Accounts.DrainBenchmarks/SodaFlow.Samples.Accounts.DrainBenchmarks.csproj"/>
     <Project Path="SodaFlow.Samples.Accounts.ViewModels/SodaFlow.Samples.Accounts.ViewModels.csproj"/>
+    <Project Path="SodaFlow.Samples.Accounts.ViewModels.Tests/SodaFlow.Samples.Accounts.ViewModels.Tests.csproj"/>
     <Project Path="SodaFlow.Samples.Accounts.Wpf/SodaFlow.Samples.Accounts.Wpf.csproj"/>
 </Solution>

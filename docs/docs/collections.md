@@ -85,10 +85,58 @@ does beside `create`. Neither is required: the selector overloads are the way to
 identity cannot or should not implement an interface.
 
 Both forms also take the initial contents as a `Cell<IEnumerable<Item<TIdentity, TState>>>`
-instead of a sequence, with or without a comparer. The transaction that builds the collection
-samples the cell at its close, so a collection can be seeded from another part of the graph
-without a `Sample` at the call site. F# names those variants with its usual `C` suffix: `createC`,
+instead of a sequence, with or without a comparer. The collection starts from
+the committed value of the cell, so a collection can be seeded from another part of the graph
+without a `Sample` at the call site. Items sent to the cell in the same transaction reach the
+collection only through an edit stream. F# names those variants with its usual `C` suffix: `createC`,
 `createWithC`, `createByIdentityC`, and `createByIdentityWithC`.
+
+### Many keys in one edit
+
+`FromAdds`, `FromRemoves`, and `FromUpdates` each make an edit of one item or one key from each
+firing, and `FromStates` replaces the state of one fixed key. An edit can hold any number of keys. To
+load a page of items, or to change many keys at once, map a stream of your own to a `CollectionEdit`:
+
+# [C#](#tab/csharp)
+
+```csharp
+// A page of items arrives from a server.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> loadEditsStream =
+    loadedStream.Map(static items => CollectionEdit<Guid, AccountId, AccountState>.Add([.. items]));
+
+// One edit with updates, adds, and removes.
+Stream<CollectionEdit<Guid, AccountId, AccountState>> syncEditsStream =
+    syncStream.Map(static sync => new CollectionEdit<Guid, AccountId, AccountState>(
+        updates: sync.Deposits.ToDictionary(
+            static deposit => deposit.Key,
+            static deposit => (Func<AccountState, AccountState>)(state =>
+                state with { Balance = state.Balance + deposit.Amount })),
+        adds: sync.Opened,
+        removes: sync.Closed));
+
+ReactiveCollection<Guid, AccountId, AccountState> accounts =
+    ReactiveCollection.Create(initialAccounts, loadEditsStream, syncEditsStream);
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+// A page of items arrives from a server.
+let loadEditsStream = loadedStream |> mapS addEdit
+
+// The keys to close, all in one edit.
+let closeEditsStream = closedStream |> mapS removeEdit
+
+let accounts = createByIdentity initialAccounts [ loadEditsStream; closeEditsStream ]
+```
+
+---
+
+`Remove` takes any number of keys, as `Add` takes any number of items. `Update` takes one key; for
+more than one, use the constructor above, which F# has too. The whole edit arrives in one transaction,
+so an observer never sees half of it.
+
+### Where the edits come from
 
 Sinks belong to the caller: create them at the edge of the program, where UI events and I/O enter
 the graph, and pass them in here as streams. If an edit stream depends on something derived from
@@ -111,7 +159,7 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 | What this collection holds | `SnapshotCell` | On every change |
 | Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
-| How those keys changed | `KeyChangesStream` | Same, as positional operations |
+| How those keys changed | `KeyChangesStream` | When that view's membership or order changes, or an item in it does, as positional operations |
 | How the items changed | `ItemChangesStream` | On every change, as keyed deltas |
 
 `SnapshotCell` answers for whatever you ask. On the root it is the store; on a filtered view it
@@ -146,8 +194,8 @@ and `Cell<'TState option>` in F#, and takes its new value from the change itself
 value for one key yourself, do the same: a `Sample` of `SnapshotCell` inside the transaction of a
 change returns the value from before that transaction.
 
-The key need not exist yet. A removal fires no value and a later add under the same key fires
-one again, so a view bound to a key can outlive its item and can be built before it. Feed it
+The key need not exist yet. A removal fires a `Maybe` that holds no value, and a later add under
+the same key fires one that does, so a view bound to a key can outlive its item and can be built before it. Feed it
 straight into `IOneWayBindableValue<T>` for the bound row; see [Data binding](bindable.md).
 
 Observers of one key share one `StateCell`, which lasts as long as one of them holds it.
@@ -170,8 +218,8 @@ ReactiveCollection<Guid, AccountId, AccountState> topTen = accounts
 | --- | --- |
 | `Filter` | A predicate, a `Cell<Func<TIdentity, TState, bool>>`, or a criteria cell plus a predicate |
 | `SortBy` / `SortByDescending` | A selector, a selector with a comparer for the sort value, a selector with both comparers, a `KeyOrder<…>`, or a `Cell<KeyOrder<…>>` — see below |
-| `SortByIdentity` / `SortByIdentityDescending` | The same, over the identity alone — see below |
-| `FilterByIdentity` | A predicate over the identity alone — see below |
+| `SortByIdentity` / `SortByIdentityDescending` | A selector, a selector with a comparer for the sort value, or a selector with both comparers, over the identity alone — see below |
+| `FilterByIdentity` | The same as `Filter`, over the identity alone — see below |
 | `SortByKey` / `SortByKeyDescending` | Key order, over any stage, or a key comparer with a direction |
 | `SortByArrival` | The order items arrived in — the root's own order — over any stage |
 | `Take` | A count, or a `Cell<int>` |
@@ -208,7 +256,8 @@ cells, so that the identity binding does not recompute at a state edit.
 
 `IdentityCell` answers the same way and moves even less: an identity cannot change while its key
 stays put, so only the key entering or leaving reaches it — on a view, that includes a criteria
-deciding differently about an item the store never touched. A state edit never wakes one.
+deciding differently about an item the store never touched. On the root, a state edit never wakes
+one. On a view, it does when it moves the key into the view or out of it.
 Observers of one key through one view share one, as they share a state cell.
 
 Membership questions belong to `KeysCell`.
@@ -251,7 +300,7 @@ ReactiveCollection<Guid, AccountId, AccountState> byHolder = accounts.SortBy(
 Keep the comparer in a field, because two orders are the same order only when they hold the same
 comparer instances, and a view that is handed a different order sorts again. A sort value that
 contains a string, such as a tuple or a record, is compared by its own `IComparable`, which does
-read the culture: give that order a comparer too.
+read the culture: give that order a comparer too. For F#, see [Sorting by a tuple](#sorting-by-a-tuple).
 
 To change what a view sorts by — as clickable column headers need — hold the order in a cell
 and pass it to `SortBy`. A `KeyOrder<TKey, TIdentity, TState>` carries its own sort value type
@@ -329,16 +378,21 @@ be able to move a key.
 kept so that the same key gives back the same object.
 
 ```csharp
-MappedItems<IAccountRowViewModel> rows = page.Map(
+MappedItems<AccountRowViewModel> rows = page.Map(
     key => new AccountRowViewModel(
         bindableFactory.CreateOneWay(page.IdentityCell(key).Map(...)),
         bindableFactory.CreateOneWay(page.StateCell(key).Map(...))),
     onEvicted: static row => row.Dispose());
+
+// The view binds to the interface of a row.
+Cell<IReadOnlyList<IAccountRowViewModel>> rowsCell =
+    rows.ItemsCell.Widen<IReadOnlyList<IAccountRowViewModel>>();
 ```
 
 Build each row's bindings from `StateCell` and `IdentityCell` *inside* the projection and every row
 follows its own item — so an edit to one account moves that row and leaves the list, and the other
-rows, alone. Bind to `rows.Items`; put `rows` itself in whatever the caller disposes, the way
+rows, alone. Bind to `rowsCell`, or to `rows.ItemsCell` when the view takes the class; put `rows`
+itself in whatever the caller disposes, the way
 `MapAsync`'s status is handled.
 
 It is the end of a chain rather than a stage of one. What comes back is objects, and an object has
@@ -346,19 +400,20 @@ no identity and no state for a later `Filter` or `SortBy` to work on.
 
 What it keeps is bounded. **The bound counts keys that have left**: everything currently in the
 view is kept whatever the bound says. Departed keys go oldest first — oldest meaning longest since
-departure — so paging back and forth over the same rows gives back the same objects.
+departure — so paging back and forth over the same rows gives back the same objects. For
+performance, put a `Take` or a `Slice` before a `Map` of a large view.
 
-`onEvicted` runs after the transaction that evicted the row, when `Items` no longer holds the row
-and no transaction is open. It can therefore send, and each send is a transaction of its own. A
+`onEvicted` runs after the transaction that evicted the row, when `ItemsCell` no longer holds the
+row and no transaction is open. It can therefore send, and each send is a transaction of its own. A
 dispose is the same: every row is released after the transaction of the dispose.
 
 `onEvicted` is where anything a row owns gets released, and disposing the `MappedItems` releases
 everything still held, including the rows that never left and so were never evicted. A projection
 that builds bindables needs both halves of that or it leaks the ones still on screen. After the
-dispose, the projection never runs again and `Items` goes empty in the same transaction, so a list
-that is still bound to it, such as a view that outlives its view model, shows nothing that was
+dispose, the projection never runs again and `ItemsCell` goes empty in the same transaction, so a
+list that is still bound to it, such as a view that outlives its view model, shows nothing that was
 released. A dispose from inside a callback, such as a listener, the function of a `Lift`, or the
-`onEvicted` of another projection, empties `Items` in the transaction just after, and no other
+`onEvicted` of another projection, empties `ItemsCell` in the transaction just after, and no other
 thread sees the released rows in between. Work that the first transaction posted before the dispose,
 such as the refresh of a binding, runs first and does see them.
 
@@ -368,15 +423,15 @@ eviction callback.
 ### Events from the rows
 
 A row often owns a stream of its own, such as the deposits a row's buttons send, and the screen
-wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `Items` give it, and keep the
-link of each row's stream while the row stays:
+wants one stream of all of them. `OrElseStreams` and `MergeStreams` on `ItemsCell` give it, and keep
+the link of each row's stream while the row stays:
 
 ```csharp
-Stream<Deposit> deposits = rows.Items.OrElseStreams(static row => row.DepositsStream);
+Stream<Deposit> deposits = rows.ItemsCell.OrElseStreams(static row => row.DepositsStream);
 ```
 
 [Switch](switch.md#a-stream-from-each-item-of-a-collection) describes both, and their timing. F#
-has `Cell.orElseStreams` and `Cell.mergeStreams`.
+has `orElseStreamsC` and `mergeStreamsC`.
 
 ### Paging
 
@@ -404,10 +459,10 @@ A page turn reports `IsReset`.
 
 ## Totals and other aggregates
 
-`Fold` keeps a total of a collection current:
+`UnorderedFold` keeps a total of a collection current:
 
 ```csharp
-Cell<long> total = accounts.Fold(
+Cell<long> total = accounts.UnorderedFold(
     select: static (_, state) => state.Balance,
     zero: 0L,
     add: static (a, b) => a + b,
@@ -416,22 +471,24 @@ Cell<long> total = accounts.Fold(
 
 It takes a group rather than one combining function: `zero`, `add`, and its inverse `subtract`. An
 edit replaces the value of a key, so the fold subtracts what the key contributed before and adds
-what it contributes now. The first value comes from reading the store once, when the transaction
-that builds the fold closes, so nothing has to supply a seed. A collection made from a cell in that
-same transaction already has the cell's items by then, and so does one that a loop seeds. `select`
-receives the identity and the state of each item, as the predicate of `Filter` and the selector of
+what it contributes now. The first value comes from the items that the collection already
+holds, so nothing has to supply a seed, even when the same transaction builds the collection.
+`select` receives the identity and the state of each item, as the predicate of `Filter` and the selector of
 `SortBy` do.
 
+`Fold` and `FoldByIdentity`, and `fold` and `foldByIdentity` in F#, are the previous names of
+`UnorderedFold` and `UnorderedFoldByIdentity`. They give the same cells. Use the new names.
+
 The group is also the limit. A maximum is not one — nothing subtracts a value from a maximum — so
-`Fold` cannot express it. Sort the view and read its first key instead. Neither can it express
-anything order-dependent (first, last), string concatenation (not commutative), or a product where a
-value might be zero.
+`UnorderedFold` cannot express it. Sort the view and read its first key instead. Neither can it
+express anything order-dependent (first, last), string concatenation (not commutative), or a product
+where a value might be zero.
 
 Inside the limit there is more room than a sum, because the accumulated type is yours. Carry a tuple
 and divide at the end for an average:
 
 ```csharp
-Cell<(long Sum, int Count)> parts = accounts.Fold(
+Cell<(long Sum, int Count)> parts = accounts.UnorderedFold(
     select: static (_, state) => (Sum: state.Balance, Count: 1),
     zero: (Sum: 0L, Count: 0),
     add: static (a, b) => (Sum: a.Sum + b.Sum, Count: a.Count + b.Count),
@@ -443,24 +500,24 @@ Cell<double> average = parts.Map(static p => p.Count == 0 ? 0 : (double)p.Sum / 
 Carry `(n, Σx, Σx²)` the same way for a variance, or several unrelated totals to get them in one
 fold. Carry a map for group-by counts, where `add` increments a bucket and `subtract` decrements it,
 dropping a bucket that reaches zero — an update that moves an item between buckets falls out of
-subtracting its old contribution and adding its new one. `select: (_, state) => state.IsOpen ? 1 : 0`
-counts matching items with no `Filter` stage at all. And where `add` and `subtract` are the *same*
-function, as with exclusive or, you get an order-independent fingerprint of the states, which answers
-"are these the same?" without comparing them.
+subtracting its old contribution and adding its new one. `select: (_, state) => state.IsOpen ? 1 :
+0` counts matching items with no `Filter` stage at all. And where `add` and `subtract` are the
+*same* function, as with exclusive or, you get an order-independent fingerprint of the states, which
+answers "are these the same?" without comparing them.
 
-The requirement behind all of these is that the group be commutative. The fold applies `subtract` and
-`add` in whatever order a change enumerates its keys, so an operation whose result depends on that
-order — matrix products, say — would give answers that depend on the sequence of the edits.
+The requirement behind all of these is that the group be commutative. The fold applies `subtract`
+and `add` in whatever order a change enumerates its keys, so an operation whose result depends on
+that order — matrix products, say — would give answers that depend on the sequence of the edits.
 
-`Fold` does not follow the order of a view. For a value that depends on the order, such as a
-comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
+`UnorderedFold` does not follow the order of a view. For a value that depends on the order, such as
+a comparison of each item with the one before it, use `Lift` on the view's `KeysCell` and
 `SnapshotCell`.
 
-When the value depends only on the immutable part of each item, use `FoldByIdentity`, whose `select`
-receives the identity alone:
+When the value depends only on the immutable part of each item, use `UnorderedFoldByIdentity`, whose
+`select` receives the identity alone:
 
 ```csharp
-Cell<int> count = accounts.FoldByIdentity(
+Cell<int> count = accounts.UnorderedFoldByIdentity(
     select: static _ => 1,
     zero: 0,
     add: static (a, b) => a + b,
@@ -468,9 +525,9 @@ Cell<int> count = accounts.FoldByIdentity(
 ```
 
 An edit to a state cannot change an identity, so this fold looks only at changes that add or remove
-an item. A balance edit sends nothing, where `Fold` with the same `select` would send the unchanged
-count again. It is to `Fold` what `FilterByIdentity` and `SortByIdentity` are to `Filter` and
-`SortBy`.
+an item. A balance edit sends nothing, where `UnorderedFold` with the same `select` would send the
+unchanged count again. It is to `UnorderedFold` what `FilterByIdentity` and `SortByIdentity` are to
+`Filter` and `SortBy`.
 
 Two kinds of change still reach it without changing its value. A `Take` or `Slice` whose window a
 state edit reordered reports the keys that moved as removed and inserted again, and a view that
@@ -478,7 +535,7 @@ resets for a new predicate or a page turn makes it read every key in the view. I
 sends a value equal to the one it had. A reset that only reorders the view, such as a sort given a
 new order with no edit in the same transaction, does not reach it.
 
-For performance, use `Fold` rather than a `Map` of `SnapshotCell` that reads every item.
+For performance, use `UnorderedFold` rather than a `Map` of `SnapshotCell` that reads every item.
 
 Floating point deserves one warning. A group that loses precision is still a group, but each edit
 adds an operation to the running value, so a long sequence of edits can drift from the sum of the
@@ -487,25 +544,25 @@ cents for exactly this reason.
 
 ### A total over a view
 
-`Fold` on a view totals that view. A view is a collection, and its `ItemChangesStream` is scoped to
-it: an item arrives when the filter accepts it, leaves when the filter refuses it, and an edit to
-an item the view does not hold reports nothing at all. So the same call reads however far down the
-chain you put it.
+`UnorderedFold` on a view totals that view. A view is a collection, and its `ItemChangesStream` is
+scoped to it: an item arrives when the filter accepts it, leaves when the filter refuses it, and an
+edit to an item the view does not hold reports nothing at all. So the same call reads however far
+down the chain you put it.
 
 ```csharp
-Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).Fold(/* ... */);
+Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).UnorderedFold(/* ... */);
 ```
 
 A stage that resets — a sort given a new order, a slice whose offset moved, a filter whose new
-predicate moved many keys, or any stage under one that reset — makes an item change that names
-every key in the view. `Fold` stays correct across it. A reset that only reorders the view, such as
-a sort given a new order with no edit in the same transaction, changes no item, and `Fold` and
-`FoldByIdentity` do not read it. `ItemChangesStream` still reports it.
+predicate moved many keys, or any stage under one that reset — makes an item change that names every
+key in the view. `UnorderedFold` stays correct across it. A reset that only reorders the view, such
+as a sort given a new order with no edit in the same transaction, changes no item, and
+`UnorderedFold` and `UnorderedFoldByIdentity` do not read it. `ItemChangesStream` still reports it.
 
-If you need an aggregate `Fold` cannot express, fold `KeyChangesStream` yourself. It carries exactly
-the four cases that can move a view-scoped value. `ViewMove` counts the same way `ViewUpdate` does:
-a key whose change moved it reports the move alone, so the move carries the new value. Treating a
-move as position-only drops that edit from the total.
+If you need an aggregate `UnorderedFold` cannot express, fold `KeyChangesStream` yourself. It
+carries exactly the four cases that can move a view-scoped value. `ViewMove` counts the same way
+`ViewUpdate` does: a key whose change moved it reports the move alone, so the move carries the new
+value. Treating a move as position-only drops that edit from the total.
 
 | Operation | Contribution |
 | --- | --- |
@@ -545,10 +602,11 @@ Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for per
 ## Simultaneous edits
 
 Edits arriving from different input streams in the same transaction merge into one change
-event and one cell update. The two cases that would depend on the order of the edits throw: two
-transforms for the same key in one transaction, and two adds of the same key in one transaction.
-Combine the transforms into a single transform before firing, and add
-each key once. Both checks use the collection's key comparer, so under
+event and one cell update. The cases that would depend on the order of the edits throw
+`InvalidOperationException`: two transforms for the same key in one transaction, two adds of the same
+key, and an update and a removal of the same key. Combine the transforms into a single transform
+before firing, add each key once, and leave a key that you remove out of the updates. These checks
+use the collection's key comparer, so under
 `StringComparer.OrdinalIgnoreCase` an update of `"a"` and an update of `"A"` are two transforms
 for one key. Whichever spelling an edit uses, a key keeps the spelling its item arrived with: an
 update or a removal of `"A"` for an item added as `"a"` reports `"a"` in the item change, in the
@@ -556,9 +614,10 @@ snapshot, and in every view. A remove of `"a"` and an add of `"A"` in one transa
 item, and the replacement is a new arrival: the new item is `"A"`, and the removal of the old one
 reports `"a"`.
 
-An update against a key that is not there throws `KeyNotFoundException`; an add of a key that
-is already there throws `InvalidOperationException`; and an edit that resolves to no change at
-all fires nothing.
+An update against a key that is not there throws `KeyNotFoundException`, and an add of a key that
+is already there throws `InvalidOperationException`. A removal of a key that is not there does
+nothing. An edit that names no key, or that only removes keys that are not there, fires nothing. An
+update always fires, even when its transform gives back an equal state.
 
 ## Optionality
 
@@ -607,6 +666,24 @@ the predicate apart, as the C# overload does: `filterCriteriaC` and `filterByIde
 ```fsharp
 let matching = accounts |> filterCriteriaC searchText (fun text identity _ -> identity.Name.Contains text)
 ```
+
+### Sorting by a tuple
+
+`sortBy`, `sortByKey`, and the rest of the sorts with no comparer compare a tuple with the comparison
+of .NET, not with the `compare` of F#. A string in the tuple is then compared by the culture of the
+thread, where `List.sortBy` compares it by ordinal, and an edit from a thread with a different
+culture can throw. Give such an order the F# comparer:
+
+```fsharp
+let byNameThenAge =
+    people
+    |> sortByComparer (fun _ state -> struct (state.Name, state.Age)) LanguagePrimitives.FastGenericComparer false
+```
+
+A sort value that is a plain string, a record, a union, a list, or an option is compared as `compare`
+does.
+
+### Matching the operations of a change
 
 An operation of `keyChangesStream` matches on four cases, and the match is complete:
 

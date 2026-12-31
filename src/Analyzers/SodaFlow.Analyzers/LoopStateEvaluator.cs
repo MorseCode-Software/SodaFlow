@@ -2834,13 +2834,15 @@ internal sealed partial class LoopStateEvaluator
                         argumentTypes: argumentTypes),
                     contentPending: false,
                     contentLinked: false).WithContent(
-                    inputs.Content.Join(
-                        this.MergedContent(
-                            invocation: invocation,
-                            method: method,
-                            receiverType: receiverType,
-                            receiverState: receiverState,
-                            argumentStates: argumentStates))),
+                    ListedByTheMerge(
+                        method: method,
+                        content: inputs.Content.Join(
+                            this.MergedContent(
+                                invocation: invocation,
+                                method: method,
+                                receiverType: receiverType,
+                                receiverState: receiverState,
+                                argumentStates: argumentStates)))),
                 OperatorRule.MergeItemStreams => this.MergedItemStreams(
                     invocation: invocation,
                     method: method,

@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using SodaFlow.Analyzers.CodeFixes;
 using SodaFlow.Async;
 using SodaFlow.Functional;
@@ -51,6 +53,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -74,6 +77,7 @@ internal sealed class ListenerCodeFixTests
                                 handleException: static _ => { },
                                 handler: static (_, _) => Task.CompletedTask,
                                 strategy: AsyncConcurrencyStrategy.Parallel());
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -264,6 +268,7 @@ internal sealed class ListenerCodeFixTests
                 public void Start(StreamSink<int> clicks)
                 {
                     _ = clicks.ListenOnce(static _ => { });
+                    clicks.Send(1);
                 }
             }
             """;
@@ -280,6 +285,7 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         clicksListener = clicks.ListenOnce(static _ => { });
+                        clicks.Send(1);
                     }
                 }
                 """);
@@ -294,6 +300,7 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         using var clicksListener = clicks.ListenOnce(static _ => { });
+                        clicks.Send(1);
                     }
                 }
                 """);
@@ -311,6 +318,7 @@ internal sealed class ListenerCodeFixTests
                 public void Start(StreamSink<int> clicks)
                 {
                     var subscription = clicks.Listen(static _ => { });
+                    clicks.Send(1);
                 }
             }
             """;
@@ -327,6 +335,7 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         subscription = clicks.Listen(static _ => { });
+                        clicks.Send(1);
                     }
                 }
                 """);
@@ -341,6 +350,73 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         using var subscription = clicks.Listen(static _ => { });
+                        clicks.Send(1);
+                    }
+                }
+                """);
+    }
+
+    // The name of the local is a keyword, thus the field needs the @ also.
+    [Test]
+    public async Task ALocalWithTheNameOfAKeywordKeepsItsAtSign()
+    {
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            var @event = clicks.Listen(static _ => { });
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? @event;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        @event = clicks.Listen(static _ => { });
+                    }
+                }
+                """);
+
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            IListener @new;
+                            @new = clicks.Listen(static _ => { });
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? @new;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        @new = clicks.Listen(static _ => { });
                     }
                 }
                 """);
@@ -581,6 +657,7 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         clicks.Map(static x => x).Listen(static _ => { });
+                        clicks.Send(1);
                     }
                 }
                 """,
@@ -596,6 +673,7 @@ internal sealed class ListenerCodeFixTests
                     public void Start(StreamSink<int> clicks)
                     {
                         using var listener = clicks.Map(static x => x).Listen(static _ => { });
+                        clicks.Send(1);
                     }
                 }
                 """);
@@ -651,6 +729,7 @@ internal sealed class ListenerCodeFixTests
                         public static void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -670,6 +749,7 @@ internal sealed class ListenerCodeFixTests
                             static clicks =>
                             {
                                 clicks.Listen(static _ => { });
+                                clicks.Send(1);
                             };
                     }
                     """))
@@ -692,11 +772,13 @@ internal sealed class ListenerCodeFixTests
                     foreach (StreamSink<int> s in streams)
                     {
                         s.Listen(static _ => { });
+                        s.Send(1);
                     }
 
                     for (int i = 0; i < streams.Count; i++)
                     {
                         streams[i].Listen(static _ => { });
+                        streams[0].Send(1);
                     }
 
                     int j = 0;
@@ -704,11 +786,13 @@ internal sealed class ListenerCodeFixTests
                     while (j < streams.Count)
                     {
                         streams[j++].Listen(static _ => { });
+                        streams[0].Send(1);
                     }
 
                     do
                     {
                         streams[0].Listen(static _ => { });
+                        streams[0].Send(1);
                     }
                     while (j-- > 0);
 
@@ -716,6 +800,7 @@ internal sealed class ListenerCodeFixTests
                         s.Listen(static _ => { });
 
                     streams[0].Listen(static _ => { });
+                    streams[0].Send(1);
                 }
             }
             """;
@@ -730,6 +815,36 @@ internal sealed class ListenerCodeFixTests
         await Assert.That(await Offered(source: source, at: 5))
             .IsEquivalentTo([DroppedListenerCodeFixProvider.FieldKey, DroppedListenerCodeFixProvider.UsingKey]);
     }
+
+    // A goto after the call to a label before it is a loop, thus the call gets no field. C# does not allow a jump over a
+    // using declaration in the block of the label, forward or back.
+    [Test]
+    [Arguments("again: clicks.Send(1); clicks.Listen(static _ => { }); if (count-- > 0) goto again;", "")]
+    [Arguments("again: { clicks.Listen(static _ => { }); clicks.Send(1); } if (count-- > 0) goto again;", "SF2001.Using")]
+    [Arguments("again: { clicks.Listen(static _ => { }); if (count-- > 0) goto again; }", "SF2001.Using")]
+    [Arguments("if (count > 0) goto done; clicks.Listen(static _ => { }); done: clicks.Send(1);", "SF2001.Field")]
+    [Arguments("if (count > 0) goto done; clicks.Listen(static _ => { }); first: done: clicks.Send(1);", "SF2001.Field")]
+    [Arguments("clicks.Listen(static _ => { }); if (count > 0) goto done; clicks.Send(1); done: clicks.Send(2);", "SF2001.Field SF2001.Using")]
+    [Arguments("again: if (count-- > 0) goto again; clicks.Listen(static _ => { }); clicks.Send(1);", "SF2001.Field SF2001.Using")]
+    [Arguments("switch (count) { case 1: { clicks.Listen(static _ => { }); clicks.Send(1); goto case 2; } case 2: break; }", "SF2001.Field SF2001.Using")]
+    [Arguments("switch (count) { case 1: break; case 2: { clicks.Listen(static _ => { }); clicks.Send(1); goto case 1; } }", "SF2001.Using")]
+    [Arguments("switch (count) { default: { clicks.Listen(static _ => { }); clicks.Send(1); goto default; } }", "SF2001.Using")]
+    public async Task ACallNearAGotoGetsOnlyTheFixesThatKeepItsMeaning(string body, string keys) =>
+        await Assert.That(await OfferedIn(body)).IsEqualTo(keys);
+
+    // A using declaration disposes the listener at the end of its block. With no code after it, that is at once.
+    [Test]
+    [Arguments("clicks.Listen(static _ => { });", "SF2001.Field")]
+    [Arguments("var listener = clicks.Listen(static _ => { });", "SF2001.Field")]
+    [Arguments("clicks.Listen(static _ => { }); return;", "SF2001.Field")]
+    [Arguments("clicks.Listen(static _ => { }); ; void Later() => clicks.Send(1); Later();", "SF2001.Field SF2001.Using")]
+    [Arguments("clicks.Listen(static _ => { }); ; void Later() => clicks.Send(1);", "SF2001.Field")]
+    [Arguments("{ clicks.Listen(static _ => { }); } clicks.Send(1);", "SF2001.Field")]
+    [Arguments("while (count-- > 0) { clicks.Listen(static _ => { }); continue; }", "")]
+    [Arguments("while (count-- > 0) { clicks.Listen(static _ => { }); break; }", "")]
+    [Arguments("clicks.Listen(static _ => { }); while (count-- > 0) clicks.Send(1);", "SF2001.Field SF2001.Using")]
+    public async Task ACallWithNoCodeAfterItGetsNoUsingDeclaration(string body, string keys) =>
+        await Assert.That(await OfferedIn(body)).IsEqualTo(keys);
 
     // A lambda, an anonymous method, and a local function can run more than once.
     [Test]
@@ -747,16 +862,19 @@ internal sealed class ListenerCodeFixTests
                     Action first = () =>
                     {
                         clicks.Listen(static _ => { });
+                        clicks.Send(1);
                     };
 
                     Action second = delegate
                     {
                         clicks.Listen(static _ => { });
+                        clicks.Send(1);
                     };
 
                     void Third()
                     {
                         clicks.Listen(static _ => { });
+                        clicks.Send(1);
                     }
 
                     return first + second + Third;
@@ -791,6 +909,7 @@ internal sealed class ListenerCodeFixTests
                         handleException: static _ => { },
                         operation: static (_, factory, _) => Task.FromResult(factory.FromValue(1)),
                         strategy: AsyncConcurrencyStrategy.SwitchLatest());
+                    searches.Send(default!);
                 }
 
                 public void Listen<T>(StreamSink<T> saves)
@@ -799,6 +918,7 @@ internal sealed class ListenerCodeFixTests
                         handleException: static _ => { },
                         handler: static (_, _) => Task.CompletedTask,
                         strategy: AsyncConcurrencyStrategy.Parallel());
+                    saves.Send(default!);
                 }
 
                 public void Declare<T>(StreamSink<T> saves)
@@ -807,6 +927,7 @@ internal sealed class ListenerCodeFixTests
                         handleException: static _ => { },
                         handler: static (_, _) => Task.CompletedTask,
                         strategy: AsyncConcurrencyStrategy.Parallel());
+                    saves.Send(default!);
                 }
 
                 public void DeclareWithAType<T>(StreamSink<T> saves)
@@ -815,6 +936,7 @@ internal sealed class ListenerCodeFixTests
                         handleException: static _ => { },
                         handler: static (_, _) => Task.CompletedTask,
                         strategy: AsyncConcurrencyStrategy.Parallel());
+                    saves.Send(default!);
                 }
             }
             """;
@@ -884,6 +1006,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -970,6 +1093,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -985,6 +1109,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """))
@@ -1005,6 +1130,7 @@ internal sealed class ListenerCodeFixTests
                             static void Go(StreamSink<int> s)
                             {
                                 s.Listen(static _ => { });
+                                s.Send(1);
                             }
 
                             Go(clicks);
@@ -1026,6 +1152,7 @@ internal sealed class ListenerCodeFixTests
                         public readonly Action<StreamSink<int>> Start = clicks =>
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         };
                     }
                     """))
@@ -1086,6 +1213,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start()
                         {
                             m_taps.Listen(static _ => { });
+                            m_taps.Send(1);
                         }
                     }
                     """,
@@ -1131,6 +1259,7 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """,
@@ -1153,11 +1282,95 @@ internal sealed class ListenerCodeFixTests
                         public void Start(StreamSink<int> clicks)
                         {
                             clicks.Listen(static _ => { });
+                            clicks.Send(1);
                         }
                     }
                     """,
                     key: DroppedListenerCodeFixProvider.UsingKey))
             .Contains("using var clicksListener2 = clicks.Listen(");
+    }
+
+    // The first fix adds the field. The second fix is in a method whose local has the same name.
+    [Test]
+    public async Task TwoMethodsWhoseLocalsHaveOneNameGetTwoFields()
+    {
+        string first =
+            await Fixed(
+                source:
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        var listener = clicks.Listen(static _ => { });
+                    }
+
+                    public void StartAgain(StreamSink<int> clicks)
+                    {
+                        var listener = clicks.Listen(static _ => { });
+                    }
+                }
+                """,
+                key: DroppedListenerCodeFixProvider.FieldKey);
+
+        await Assert.That(await Fixed(source: first, key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? listener;
+                    private IListener? listener2;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        listener = clicks.Listen(static _ => { });
+                    }
+
+                    public void StartAgain(StreamSink<int> clicks)
+                    {
+                        listener2 = clicks.Listen(static _ => { });
+                    }
+                }
+                """);
+    }
+
+    // The local has the name of a method, of a member of the base class, of the type parameter of the class, of a
+    // parameter of the class, and of the class.
+    [Test]
+    [Arguments("public sealed class Sample { public static void held() { }")]
+    [Arguments("public class Base { protected int held => 0; } public sealed class Sample : Base {")]
+    [Arguments("public sealed class Sample<held> {")]
+    [Arguments("public sealed class Sample(int held) { public int Value => held;")]
+    [Arguments("public sealed class held {")]
+    public async Task AFieldDoesNotTakeANameOfTheClassFromALocal(string start)
+    {
+        string source =
+            $$"""
+              using SodaFlow;
+
+              {{start}}
+                  public void Start(StreamSink<int> clicks)
+                  {
+                      IListener held;
+                      held = clicks.Listen(static _ => { });
+                  }
+
+                  public void StartAgain(StreamSink<int> clicks)
+                  {
+                      var held = clicks.Listen(static _ => { });
+                  }
+              }
+              """;
+
+        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.FieldKey))
+            .Contains("held2 = clicks.Listen(");
+
+        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.FieldKey, at: 1))
+            .Contains("held2 = clicks.Listen(");
     }
 
     [Test]
@@ -1293,8 +1506,17 @@ internal sealed class ListenerCodeFixTests
     public async Task EachFixOfTheShapesCompilesAndClearsItsReport()
     {
         string source = await File.ReadAllTextAsync(Path.Combine(path1: AppContext.BaseDirectory, path2: "ListenerShapes.cs"));
+        SyntaxNode root = await CSharpSyntaxTree.ParseText(source).GetRootAsync();
 
-        await Assert.That(await Offers(source)).IsNotEmpty();
+        // The call is the last code of most shapes, and the provider offers no using fix there. Thus, each shape gets a
+        // statement at its end.
+        SyntaxNode longer =
+            root.ReplaceNodes(
+                nodes: root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(static method => method.Body != null),
+                computeReplacementNode: static (_, method) =>
+                    method.AddBodyStatements(SyntaxFactory.ParseStatement("GC.Collect();")));
+
+        await Assert.That(await Offers(longer.ToFullString())).IsNotEmpty();
     }
 
     // The fixes that the provider offers for each report on the sample. The harness applies and
@@ -1319,6 +1541,23 @@ internal sealed class ListenerCodeFixTests
                 .Where(offer => offer.Report == at)
                 .Select(static offer => offer.Key ?? string.Empty)
         ];
+
+    // The keys of the fixes for the first report in the body of a method.
+    private static async Task<string> OfferedIn(string body) =>
+        string.Join(
+            separator: ' ',
+            values: await Offered(
+                $$"""
+                  using SodaFlow;
+
+                  public sealed class Sample
+                  {
+                      public void Start(StreamSink<int> clicks, int count)
+                      {
+                          {{body}}
+                      }
+                  }
+                  """));
 
     // The sample after one change of the CodeFixProvider for one report, with the line ends of the samples.
     private static async Task<string> Fixed(string source, string key, int at = 0) =>

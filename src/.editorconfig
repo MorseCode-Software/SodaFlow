@@ -22,3 +22,9 @@ dotnet_diagnostic.CA2007.severity = warning
 # host gave it. Configuring those awaits would say something false about the code.
 [{**/*.Tests,**/*.Tests.*,**/*.Benchmarks}/**.cs]
 dotnet_diagnostic.CA2007.severity = none
+
+# TUnit0023 asks a test class to dispose its disposable fields. The build of the test projects has no report of
+# it. In the build of SodaFlow.Tests, this one analyzer took four fifths of the time of all analyzers, summed
+# over the threads of the compiler. With the severity none, the compiler does not run it.
+[{**/*.Tests,**/*.Tests.*}/**.cs]
+dotnet_diagnostic.TUnit0023.severity = none
