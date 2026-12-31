@@ -524,7 +524,7 @@ type ``Collections Tests``() =
                     incr projections
                     sprintf "row %d" key)
 
-            do! Expect.Sequence([ "row 1"; "row 2" ], List<string>(mapped.Items |> sampleC))
+            do! Expect.Sequence([ "row 1"; "row 2" ], List<string>(mapped.ItemsCell |> sampleC))
             do! Expect.Equal(2, projections.Value)
 
             // An edit that moves no key makes no new object.
@@ -571,10 +571,10 @@ type ``Collections Tests``() =
 
             let merged = ResizeArray<string>()
             let switched = ResizeArray<string>()
-            use _ = mapped.Items |> Cell.orElseStreams selector |> listenS merged.Add
+            use _ = mapped.ItemsCell |> Cell.orElseStreams selector |> listenS merged.Add
 
             use _ =
-                mapped.Items
+                mapped.ItemsCell
                 |> mapC (Seq.map selector >> orElseAllS)
                 |> Cell.switchS
                 |> listenS switched.Add
@@ -623,7 +623,7 @@ type ``Collections Tests``() =
                     incr projections
                     sprintf "row %d" key)
 
-            let first = List<string>(mapped.Items |> sampleC)
+            let first = List<string>(mapped.ItemsCell |> sampleC)
 
             do! Expect.Sequence([ "row 1"; "row 2" ], first)
 
@@ -631,7 +631,7 @@ type ``Collections Tests``() =
             limitCellSink |> sendC 1
             limitCellSink |> sendC 2
 
-            let second = List<string>(mapped.Items |> sampleC)
+            let second = List<string>(mapped.ItemsCell |> sampleC)
 
             do! Expect.Equal(2, projections.Value)
             do! Expect.True(Object.ReferenceEquals(first[1], second[1]), "the same object for key 2")
@@ -807,7 +807,7 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
             // The fold reads the store at its construction, thus it does not wait for an edit.
-            let totalCell = collection |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = collection |> unorderedFold (fun _ state -> state.Score) 0 (+) (-)
 
             do! Expect.Equal(15, totalCell |> sampleC)
 
@@ -832,7 +832,7 @@ type ``Collections Tests``() =
 
             let weightedCell =
                 collection
-                |> fold (fun identity state -> identity.Number * 100 + state.Score) 0 (+) (-)
+                |> unorderedFold (fun identity state -> identity.Number * 100 + state.Score) 0 (+) (-)
 
             do! Expect.Equal(315, weightedCell |> sampleC)
 
@@ -849,7 +849,8 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 5 ] [ editsStreamSink ]
 
             let numbersCell =
-                collection |> foldByIdentity (fun identity -> identity.Number) 0 (+) (-)
+                collection
+                |> unorderedFoldByIdentity (fun identity -> identity.Number) 0 (+) (-)
 
             let seen = ResizeArray<int>()
             use _ = numbersCell |> updatesC |> listenS seen.Add
@@ -873,7 +874,7 @@ type ``Collections Tests``() =
                 create keyOf [ item 1 "one" 10; item 2 "two" 1 ] [ editsStreamSink ]
 
             let high = collection |> filter (fun _ state -> state.Score >= 5)
-            let totalCell = high |> fold (fun _ state -> state.Score) 0 (+) (-)
+            let totalCell = high |> unorderedFold (fun _ state -> state.Score) 0 (+) (-)
 
             do! Expect.Equal(10, totalCell |> sampleC)
 

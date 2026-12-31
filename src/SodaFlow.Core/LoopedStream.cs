@@ -34,11 +34,22 @@ public class LoopedStream<T> : Stream<T>
     internal bool BlockCanRun =>
         !this.blockEnded && TransactionInternal.GetCurrentTransaction()?.Id == this.transactionId;
 
-    // Each block form calls this in a finally, thus also after the block or Loop threw.
+    // Each block form of a cell or a behavior calls this in a finally, thus also after the block or
+    // Loop threw. The block forms of a stream do not call it, because only a cell and a behavior read
+    // BlockCanRun.
     internal void EndBlock() => this.blockEnded = true;
 
     internal void Loop(TransactionInternal transaction, Stream<T> stream)
     {
+        // The block is a function of the user, and it can return null. A null here names that
+        // mistake, and not a NullReferenceException inside SodaFlow (G118).
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract - A block can return null.
+        if (stream is null)
+        {
+            throw new InvalidOperationException(
+                "The block of the loop returned null. It must return the stream that defines the loop.");
+        }
+
         if (this.isAssigned)
         {
             throw new InvalidOperationException("Loop was looped more than once.");
