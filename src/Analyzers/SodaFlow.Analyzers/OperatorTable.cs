@@ -331,11 +331,11 @@ internal static class OperatorTable
             "CreateOneWay",
             "CreateTwoWay",
             // A pair of a list and its selection is two bindables, with the state of their cells. The
-            // two selection properties are bindables of one selection. The cells of an SingleSelection have
-            // the state of the selection, which SingleSelection.Create gives. The members of the argument of
-            // its callback are data that holds the lists and the selection of the transaction.
+            // two selection properties are bindables of one selection. The cells of a SingleSelection have
+            // the state of the selection, which SingleSelection.Create gives. Its ItemsCell is the row of
+            // that name below. The members of the argument of its callback are data that holds the lists
+            // and the selection of the transaction.
             "CreateSelection",
-            "ItemsCell",
             "SelectedCell",
             "Selected",
             "SelectedMaybe",
