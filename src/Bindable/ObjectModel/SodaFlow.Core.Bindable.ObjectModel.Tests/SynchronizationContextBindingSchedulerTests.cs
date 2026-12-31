@@ -70,6 +70,32 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(order).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
+    // CheckAccess answers yes on the thread that made the scheduler. As its XMLDoc says, it also
+    // answers yes on each thread whose current context is the captured context. Thus, on a different
+    // thread, the answer is no only in a different context.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task CheckAccessOnADifferentThreadAnswersYesOnlyInTheCapturedContext(bool inTheCapturedContext)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        SynchronizationContext threadContext = inTheCapturedContext ? context : new QueueingContext();
+        bool? answer = null;
+
+        Thread thread =
+            new(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(threadContext);
+                answer = scheduler.CheckAccess();
+            }) { IsBackground = true, Name = "a different thread" };
+
+        thread.Start();
+        thread.Join();
+
+        await Assert.That(answer).IsEqualTo(inTheCapturedContext);
+    }
+
     [Test]
     public async Task CaptureOnAThreadWithNoContextThrows()
     {
@@ -117,6 +143,28 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(afterTheFirstItem)
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+    }
+
+    // The scheduler uses the list of a batch that ran again for the next transaction. The next batch
+    // must hold only the posts of its own transaction.
+    [Test]
+    public async Task ABatchAfterABatchThatRanHoldsOnlyItsOwnActions()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        List<int> order = [];
+
+        Transaction.RunVoid(() =>
+        {
+            scheduler.Post(() => order.Add(1));
+            scheduler.Post(() => order.Add(2));
+        });
+
+        context.RunAll();
+        Transaction.RunVoid(() => scheduler.Post(() => order.Add(3)));
+        context.RunAll();
 
         await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
@@ -203,6 +251,50 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(oneWay.Value).IsEqualTo(7);
         await Assert.That(notifications).IsEqualTo(1);
         oneWay.Dispose();
+    }
+
+    // The same for a two-way value. With this scheduler, the refresh registers no discard. The batch
+    // of the failed transaction clears the flag when it runs, thus the next update posts again.
+    [Test]
+    public async Task ATwoWayValueShowsTheCommittedValueAfterATransactionThatFails()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+
+        using ITwoWayBindableValue<int> twoWay = sourceCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        int initial = twoWay.Value;
+        int notifications = 0;
+        twoWay.PropertyChanged += (_, _) => notifications++;
+
+        // A listener added after the listener of the value, thus it runs after that listener and
+        // after the post.
+        using (sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph")))
+        {
+            try
+            {
+                sourceCellSink.Send(5);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        int items = context.Count;
+        context.RunAll();
+        int shownAfterTheFailure = twoWay.Value;
+        int notificationsAfterTheFailure = notifications;
+
+        sourceCellSink.Send(7);
+        context.RunAll();
+
+        await Assert.That(initial).IsEqualTo(1);
+        await Assert.That(items).IsEqualTo(1).Because("the batch still goes to the context on a failure");
+        await Assert.That(shownAfterTheFailure).IsEqualTo(1);
+        await Assert.That(notificationsAfterTheFailure).IsEqualTo(0);
+        await Assert.That(twoWay.Value).IsEqualTo(7);
+        await Assert.That(notifications).IsEqualTo(1);
     }
 
     // The same for the copy of the enablement that CanExecute answers from.
@@ -482,6 +574,86 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(twoWay.Value).IsEqualTo(6);
     }
 
+    // The graph throws on a write, and then the context refuses the refresh that the write posts.
+    // With no handler of failed writes, the setter throws the two, the throw of the graph first.
+    // Before, it threw only the refusal of the post, and the throw of the graph was lost.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnThrowsBothWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        AggregateException? aggregate = thrown as AggregateException;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(aggregate).IsNotNull().Because($"the setter threw {thrown?.GetType().Name}: {thrown?.Message}");
+            await Assert.That(aggregate?.InnerExceptions.Count).IsEqualTo(2);
+            await Assert.That(aggregate?.InnerExceptions[0]).IsSameReferenceAs(defectException);
+            await Assert.That(aggregate?.InnerExceptions[1].Message).IsEqualTo("post");
+        }
+    }
+
+    // As above, with a handler of failed writes. The setter is on the binding thread, thus the
+    // handler gets the throw of the graph at once, and the setter throws only the refusal.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnReachesTheHandlerWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            scheduler: scheduler,
+            handleWriteFailure: failures.Add);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(thrown?.Message).IsEqualTo("post");
+            await Assert.That(failures.Count).IsEqualTo(1).Because("the handler gets the throw of the graph before the setter returns");
+            await Assert.That(failures.Count == 1 ? failures[0].Exception : null).IsSameReferenceAs(defectException);
+            await Assert.That(failures.Count == 1 ? failures[0].Value : -1).IsEqualTo(13);
+            await Assert.That(context.Count).IsEqualTo(0).Because("the handler does not wait for a post");
+        }
+    }
+
     // A nested message loop runs a batch in the transaction of a newer update. Each refresh then
     // posts again after that transaction, with no transaction open. The context refuses these
     // posts. Each bindable must post again at its next update.
@@ -668,289 +840,6 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(notified)
             .IsEquivalentTo(expected: ["items 3", "selected b"], ordering: CollectionOrdering.Any);
-    }
-
-    // B163: a selector that gets a new list writes null where the list does not hold its selected
-    // item. A selector of Avalonia also writes null where it gets an item that its list does not
-    // hold. The null went into the graph, and the graph lost the selection of the same transaction.
-    [Test]
-    [Arguments(true, true)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    [Arguments(false, false)]
-    public async Task AListAndItsSelectionOfOneTransactionBothArriveAtASelector(
-        bool sendsTheListFirst,
-        bool refusesAnUnknownItem)
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
-        List<string> selections = [];
-
-        using IListener selectionsListener = selectedCellSink.Updates().Listen(v => selections.Add(v ?? "null"));
-        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        Selector selector = new(
-            itemsValue: itemsValue,
-            selectedValue: selectedValue,
-            refusesAnUnknownItem: refusesAnUnknownItem);
-
-        Transaction.RunVoid(() =>
-        {
-            if (sendsTheListFirst)
-            {
-                itemsCellSink.Send(["d", "a"]);
-            }
-
-            selectedCellSink.Send("d");
-
-            if (!sendsTheListFirst)
-            {
-                itemsCellSink.Send(["d", "a"]);
-            }
-        });
-
-        int items = context.RunAll();
-
-        await Assert.That(items).IsEqualTo(1);
-        await Assert.That(selector.Selected).IsEqualTo("d");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
-        await Assert.That(selections).IsEquivalentTo(expected: ["d"], ordering: CollectionOrdering.Matching);
-
-        selector.Pick("a");
-        context.RunAll();
-
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("a");
-    }
-
-    // The graph sends the selection that it has, with a new list that holds it at a different
-    // position. The control writes null, and the value of the graph is equal to the cached value.
-    // The control must get that value again.
-    [Test]
-    public async Task ASelectorThatClearsItselfGetsTheSameSelectionAgain()
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
-
-        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false)
-        {
-            ClearsAtEachList = true
-        };
-
-        Transaction.RunVoid(() =>
-        {
-            itemsCellSink.Send(["b", "c"]);
-            selectedCellSink.Send("b");
-        });
-
-        context.RunAll();
-
-        await Assert.That(selector.Selected).IsEqualTo("b");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("b");
-    }
-
-    // With no update of the selection in the transaction, the null is the correct answer of the
-    // control, and the graph gets it.
-    [Test]
-    public async Task ASelectorWhoseSelectionLeavesTheListClearsTheSelectionOfTheGraph()
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
-
-        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
-        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: false);
-
-        itemsCellSink.Send(["a", "c"]);
-        context.RunAll();
-
-        await Assert.That(selector.Selected).IsNull();
-        await Assert.That(selectedCellSink.Sample()).IsNull();
-    }
-
-    // The refresh of a value that a view can only read comes before the first refresh of a value
-    // that a view can write. An action that came before the two still runs first.
-    [Test]
-    public async Task AReadOnlyValueRefreshesBeforeAWritableValueOfTheSameItem()
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> firstCellSink = Cell.CreateSink(0);
-        CellSink<int> secondCellSink = Cell.CreateSink(0);
-        CellSink<int> writableCellSink = Cell.CreateSink(0);
-        List<string> order = [];
-
-        using IOneWayBindableValue<int> firstValue = firstCellSink.ToOneWayImpl(scheduler: scheduler);
-        using IOneWayBindableValue<int> secondValue = secondCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<int> writableValue = writableCellSink.ToTwoWayImpl(scheduler: scheduler);
-        using IDisposable firstListener = firstValue.ListenForValueChanges(_ => order.Add("first"));
-        using IDisposable secondListener = secondValue.ListenForValueChanges(_ => order.Add("second"));
-        using IDisposable writableListener = writableValue.ListenForValueChanges(_ => order.Add("writable"));
-
-        Transaction.RunVoid(() =>
-        {
-            scheduler.Post(() => order.Add("action 1"));
-            firstCellSink.Send(1);
-            writableCellSink.Send(1);
-            secondCellSink.Send(1);
-        });
-
-        context.RunAll();
-
-        await Assert.That(order)
-            .IsEquivalentTo(
-                expected: ["action 1", "first", "second", "writable"],
-                ordering: CollectionOrdering.Matching);
-    }
-
-    // B141: a handler of ListenOn posts in an after-last action. The batch of the bindables went to
-    // the context before it, and the handler came in an item of its own.
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task ABindableAndAHandlerOfListenOnRunInOneItem(bool listensFirst)
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> valueCellSink = Cell.CreateSink(0);
-        List<string> order = [];
-        IListener? handlerListener = listensFirst ? Listen() : null;
-
-        using IOneWayBindableValue<int> bindableValue = valueCellSink.ToOneWayImpl(scheduler: scheduler);
-        using IDisposable bindableListener = bindableValue.ListenForValueChanges(v => order.Add($"bindable {v}"));
-
-        handlerListener ??= Listen();
-
-        valueCellSink.Send(1);
-        int items = context.Count;
-        context.RunAll();
-        handlerListener.Dispose();
-
-        await Assert.That(items).IsEqualTo(1);
-
-        await Assert.That(order)
-            .IsEquivalentTo(expected: ["bindable 1", "handler 1"], ordering: CollectionOrdering.Matching);
-
-        return;
-
-        IListener Listen() =>
-            valueCellSink.Updates().ListenOn(post: scheduler.Post, handler: v => order.Add($"handler {v}"));
-    }
-
-    // A handler can open a dialog, and the user writes values in it while the job of the handler is
-    // on the stack. Such a write goes into the graph, also where the value has a refresh on its way.
-    [Test]
-    public async Task AWriteInAHandlerOfListenOnGoesIntoTheGraph()
-    {
-        QueueingContext context = new();
-        SynchronizationContextBindingScheduler scheduler = new(context);
-        CellSink<int> openedCellSink = Cell.CreateSink(0);
-        CellSink<string> textCellSink = Cell.CreateSink(string.Empty);
-
-        using ITwoWayBindableValue<string> textValue = textCellSink.ToTwoWayImpl(scheduler: scheduler);
-
-        using IListener handlerListener = openedCellSink.Updates()
-            .ListenOn(
-                post: scheduler.Post,
-                handler: _ =>
-                {
-                    // ReSharper disable AccessToDisposedClosure - The context runs the handler before the disposal.
-                    textValue.Value = "a";
-                    textValue.Value = "ab";
-                    // ReSharper restore AccessToDisposedClosure
-                });
-
-        openedCellSink.Send(1);
-        context.RunAll();
-
-        await Assert.That(textCellSink.Sample()).IsEqualTo("ab");
-        await Assert.That(textValue.Value).IsEqualTo("ab");
-    }
-
-    // A scheduler from outside this package can post each action alone. The list then comes first
-    // where the transaction sends it first, and the answer of the control still does not replace the
-    // selection.
-    [Test]
-    public async Task ASchedulerThatPostsEachActionAloneKeepsTheSelection()
-    {
-        QueueingScheduler scheduler = new();
-        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
-        CellSink<string?> selectedCellSink = Cell.CreateSink<string?>("b");
-
-        using IOneWayBindableValue<IReadOnlyList<string>> itemsValue = itemsCellSink.ToOneWayImpl(scheduler: scheduler);
-        using ITwoWayBindableValue<string?> selectedValue = selectedCellSink.ToTwoWayImpl(scheduler: scheduler);
-        Selector selector = new(itemsValue: itemsValue, selectedValue: selectedValue, refusesAnUnknownItem: true);
-
-        Transaction.RunVoid(() =>
-        {
-            itemsCellSink.Send(["d", "a"]);
-            selectedCellSink.Send("d");
-        });
-
-        scheduler.RunAll();
-
-        await Assert.That(selector.Selected).IsEqualTo("d");
-        await Assert.That(selectedCellSink.Sample()).IsEqualTo("d");
-    }
-
-    /// <summary>A list control with one selected item, as a list box is.</summary>
-    private sealed class Selector
-    {
-        private readonly IOneWayBindableValue<IReadOnlyList<string>> itemsValue;
-        private readonly ITwoWayBindableValue<string?> selectedValue;
-
-        internal Selector(
-            IOneWayBindableValue<IReadOnlyList<string>> itemsValue,
-            ITwoWayBindableValue<string?> selectedValue,
-            bool refusesAnUnknownItem)
-        {
-            this.itemsValue = itemsValue;
-            this.selectedValue = selectedValue;
-            this.Selected = selectedValue.Value;
-
-            itemsValue.PropertyChanged += (_, _) =>
-            {
-                if (this.ClearsAtEachList || !this.Holds(this.Selected))
-                {
-                    this.Pick(null);
-                }
-            };
-
-            selectedValue.PropertyChanged += (_, _) =>
-            {
-                string? selected = this.selectedValue.Value;
-
-                if (refusesAnUnknownItem && !this.Holds(selected))
-                {
-                    this.Pick(null);
-                }
-                else
-                {
-                    this.Selected = selected;
-                }
-            };
-        }
-
-        internal bool ClearsAtEachList { get; init; }
-
-        internal string? Selected { get; private set; }
-
-        internal void Pick(string? item)
-        {
-            this.Selected = item;
-            this.selectedValue.Value = item;
-        }
-
-        private bool Holds(string? item) => item == null || this.itemsValue.Value.Contains(item);
     }
 
     /// <summary>

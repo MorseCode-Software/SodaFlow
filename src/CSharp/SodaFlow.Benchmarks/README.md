@@ -248,7 +248,8 @@ No class in this project measures the figures below, so they cannot be taken aga
 
 A sort above a filter files every key of the collection under a new order, where a sort below a filter files only the
 keys that the filter kept. At 100,000 items, with a filter that keeps 5% of them, reversing the order took 30 ms with
-the sort first and under 1 ms with the filter first.
+the sort first and under 1 ms with the filter first. That was measured before a reversed order reused the keys that the
+sort had filed, so it stands for a change to an order with other sort values.
 
 In F#, a match through the cases of a `keyChangesStream` operation allocates the case and its tuple, which holds the
 key: for an `int` key, 56 bytes for each operation and 64 for a move, on .NET 10, and for a `Guid` key, 72 bytes for

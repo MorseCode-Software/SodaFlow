@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SodaFlow;
 
@@ -24,6 +25,25 @@ internal static class StreamExtensionMethodsInternal
         Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
 
         return MergeImpl(inputs: inputs, f: f);
+    }
+
+    // Each firing makes a new list, and the merge adds the values of the subsequent streams to the list
+    // of the first stream that fires. No other code has a list before the merge sends it. Thus, the
+    // merge copies no list again for each stream.
+    internal static Stream<IReadOnlyList<T>> MergeToListImpl<T, T2>(this IEnumerable<T2> s, string paramName)
+        where T2 : Stream<T>
+    {
+        Stream<T>[] inputs = [.. s];
+        Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
+
+        return MergeImpl(
+            inputs: [.. inputs.Select(static stream => stream.MapImpl(static IReadOnlyList<T> (value) => new List<T> { value }))],
+            f: static (list, next) =>
+            {
+                ((List<T>)list).AddRange(next);
+
+                return list;
+            });
     }
 
     // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call this overload, and they accept a 6.x core. Keep it until 7.0.0.

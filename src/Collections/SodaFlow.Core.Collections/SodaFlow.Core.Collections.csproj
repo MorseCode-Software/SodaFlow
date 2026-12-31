@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
@@ -51,6 +51,7 @@
         <Compile Include="Polyfills.cs"/>
         <Compile Include="ViewStage.cs"/>
         <Compile Include="CollectionFoldUtility.cs"/>
+        <Compile Include="CollectionOrderedFoldUtility.cs"/>
         <Compile Include="CollectionViewUtility.cs"/>
         <Compile Include="DefaultOrderComparer.cs"/>
         <Compile Include="Item.cs"/>

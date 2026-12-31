@@ -39,7 +39,7 @@ public static class MappedItems
 ///         objects that the projection holds at its end.
 ///     </para>
 ///     <para>
-///         Bind to <see cref="Items" />, and put this object with the other
+///         Bind to <see cref="ItemsCell" />, and put this object with the other
 ///         resources of the caller.
 ///     </para>
 /// </remarks>
@@ -52,12 +52,15 @@ public sealed class MappedItems<TResult> : IDisposable
 
     internal MappedItems(Cell<IReadOnlyList<TResult>> itemsCell, Action dispose)
     {
-        this.Items = itemsCell;
+        this.ItemsCell = itemsCell;
         this.dispose = dispose;
     }
 
     /// <summary>One object per key, in the collection's order.</summary>
-    public Cell<IReadOnlyList<TResult>> Items { get; }
+    public Cell<IReadOnlyList<TResult>> ItemsCell { get; }
+
+    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
+    public Cell<IReadOnlyList<TResult>> Items => this.ItemsCell;
 
     /// <inheritdoc />
     /// <remarks>
@@ -69,14 +72,14 @@ public sealed class MappedItems<TResult> : IDisposable
     ///     Where no transaction was open, that is before this call returns.
     ///     <para>
     ///         After this call, the projection does not run again, and
-    ///         <see cref="Items" /> is empty in the transaction of the call. Thus, a
+    ///         <see cref="ItemsCell" /> is empty in the transaction of the call. Thus, a
     ///         list that stays bound shows no object that this call released.
     ///     </para>
     ///     <para>
     ///         A call in a callback, such as a listener or an eviction callback, makes
-    ///         <see cref="Items" /> empty in a transaction after the current one. No
+    ///         <see cref="ItemsCell" /> empty in a transaction after the current one. No
     ///         transaction on a different thread runs between the two. Until then,
-    ///         <see cref="Items" /> keeps the objects that this call released.
+    ///         <see cref="ItemsCell" /> keeps the objects that this call released.
     ///     </para>
     ///     <para>
     ///         The call runs in the transaction that is open, or in a new one. Thus,

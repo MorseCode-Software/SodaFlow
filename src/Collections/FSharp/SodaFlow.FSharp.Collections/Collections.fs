@@ -1245,14 +1245,14 @@ let mapRetaining
 ///         <c>add</c> and <c>subtract</c> must make a group with <c>zero</c>: <c>subtract</c> must
 ///         remove each value that <c>add</c> includes, and <c>zero</c> changes no value. A sum and a
 ///         count are groups. A maximum is not one, because no function removes a value from a
-///         maximum, and this operation cannot give one. Read the first key of a view with a sort
-///         for that. The group must also be commutative: this code adds and subtracts in the
-///         sequence of the keys of a change.
+///         maximum, and this operation cannot give one. Use <c>orderedFold</c> for that. The group
+///         must also be commutative: this code adds and subtracts in the sequence of the keys of a
+///         change.
 ///     </para>
 ///     <para>
 ///         The fold does not follow the order of a view. A value can depend on the order, such as a
-///         comparison of each item with the item before it. For such a value, use <c>Cell.lift2</c>
-///         on <c>keysCell</c> and <c>snapshotCell</c>.
+///         comparison of each item with the item before it. For such a value, use
+///         <c>orderedFold</c>.
 ///     </para>
 ///     <para>
 ///         The accumulated type belongs to the caller, thus a group gives more than a sum. A pair
@@ -1281,7 +1281,7 @@ let mapRetaining
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let fold
+let unorderedFold
     (select: 'TIdentity -> 'TState -> 'TAccumulate)
     (zero: 'TAccumulate)
     (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
@@ -1300,15 +1300,15 @@ let fold
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This gives the same value as <c>fold</c> with a select that reads only the identity. For
+///         This gives the same value as <c>unorderedFold</c> with a select that reads only the identity. For
 ///         performance, use this fold where the select reads only the identity. The cell sends no
 ///         value at a state edit.
 ///     </para>
 ///     <para>
 ///         A count of the items, and a count for each group of an identity, are the usual examples.
-///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of <c>fold</c>.
-///         This fold also does not follow the order of a view. The remarks of <c>fold</c> say what
-///         to use for a value that depends on the order.
+///         The rules of <c>add</c>, <c>subtract</c>, and <c>zero</c> are the rules of
+///         <c>unorderedFold</c>. This fold also does not follow the order of a view. The remarks of
+///         <c>unorderedFold</c> say what to use for a value that depends on the order.
 ///     </para>
 ///     <para>
 ///         A slice can name a key that stays in its window as a removal and an add. A state edit
@@ -1323,6 +1323,147 @@ let fold
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+let unorderedFoldByIdentity
+    (select: 'TIdentity -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    // This fold costs less to keep than unorderedFold. A state edit cannot change an identity, thus this
+    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
+    // test. The select receives the identity and not the state, thus it cannot read the state that
+    // it says it does not read.
+    CollectionFoldUtility.FoldByIdentityImpl(
+        collection,
+        Func<_, _> select,
+        zero,
+        Func<_, _, _> add,
+        Func<_, _, _> subtract
+    )
+
+/// <summary>
+///     Folds the value of each item into one cell, in the order of the collection, and keeps that
+///     cell current as the collection changes.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The value is <c>combine (combine v1 v2) v3</c> for the items 1, 2, and 3 of the
+///         collection, in its order. <c>combine</c> must be associative:
+///         <c>combine (combine a b) c</c> must be equal to <c>combine a (combine b c)</c>. It need not
+///         be commutative, thus the order of the view counts. A maximum, a minimum, the first item
+///         that agrees with a condition, and text in the order of the view are examples.
+///     </para>
+///     <para>
+///         <c>empty</c> is the value of an empty collection. The fold combines only the values of
+///         items. Thus, <c>empty</c> need not be an identity of <c>combine</c>. A maximum can use a
+///         value that tells that there are no items, such as <c>None</c>.
+///     </para>
+///     <para>
+///         An edit of one item calls <c>combine</c> approximately two times the binary logarithm of
+///         the count of the items. A reset of the view, such as a new sort order, calls
+///         <c>select</c> one time for each item. The fold keeps one node for each item. For a sum
+///         or a count, use <c>unorderedFold</c>, which keeps one value.
+///     </para>
+///     <para>
+///         Use this fold for a value of a fixed size. Text or a list of each item grows with the
+///         view, and each edit then copies it again.
+///     </para>
+///     <para>
+///         A view folds its own items, in its own order. Thus, the value follows a filter, a sort,
+///         and a window.
+///     </para>
+/// </remarks>
+/// <param name="select">
+///     The value of an item, from its identity and its state, such as a score or a name.
+/// </param>
+/// <param name="empty">The value for no items.</param>
+/// <param name="combine">
+///     Combines the value of the items before with the value of the items after. It must be
+///     associative.
+/// </param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>
+///     A cell with the values of the items that the collection holds, combined in the order of the
+///     collection.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let orderedFold
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (empty: 'TAccumulate)
+    (combine: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    // The fold keeps a balanced tree over the positions of the view, with the combined value of each
+    // branch. Thus, an edit combines again only the nodes on one path from the root.
+    CollectionOrderedFoldUtility.OrderedFoldImpl(collection, Func<_, _, _> select, empty, Func<_, _, _> combine)
+
+/// <summary>
+///     Folds the value of the identity of each item into one cell, in the order of the collection,
+///     and keeps that cell current as the collection adds, removes, and moves items.
+/// </summary>
+/// <remarks>
+///     <para>
+///         This gives the same value as <c>orderedFold</c> with a select that reads only the
+///         identity. The rules of <c>combine</c> and <c>empty</c> are the rules of
+///         <c>orderedFold</c>.
+///     </para>
+///     <para>
+///         A state edit that moves no item sends no value. An edit that moves an item moves its
+///         value, and does not call <c>select</c>. Thus, the names of the items in the order of a
+///         sort by score change only when an item moves.
+///     </para>
+/// </remarks>
+/// <param name="select">The value of an item, from its identity.</param>
+/// <param name="empty">The value for no items.</param>
+/// <param name="combine">
+///     Combines the value of the items before with the value of the items after. It must be
+///     associative.
+/// </param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>
+///     A cell with the values of the items that the collection holds, combined in the order of the
+///     collection.
+/// </returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let orderedFoldByIdentity
+    (select: 'TIdentity -> 'TAccumulate)
+    (empty: 'TAccumulate)
+    (combine: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    // This fold reads only the changes that move a key, because a state edit cannot change an
+    // identity. The select receives the identity and not the state, thus it cannot read the state
+    // that it says it does not read.
+    CollectionOrderedFoldUtility.OrderedFoldByIdentityImpl(collection, Func<_, _> select, empty, Func<_, _, _> combine)
+
+/// <summary>The previous name of <c>unorderedFold</c>, which gives the same cell.</summary>
+/// <param name="select">
+///     The part of an item that this fold adds, from its identity and its state, such as a balance.
+/// </param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let fold
+    (select: 'TIdentity -> 'TState -> 'TAccumulate)
+    (zero: 'TAccumulate)
+    (add: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
+    (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
+    =
+    CollectionFoldUtility.FoldImpl(collection, Func<_, _, _> select, zero, Func<_, _, _> add, Func<_, _, _> subtract)
+
+/// <summary>The previous name of <c>unorderedFoldByIdentity</c>, which gives the same cell.</summary>
+/// <param name="select">The part of an identity that this fold adds.</param>
+/// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
+/// <param name="add">Adds the value of one item to the accumulated value.</param>
+/// <param name="subtract">Removes the value of one item from the accumulated value.</param>
+/// <param name="collection">The collection or view to fold.</param>
+/// <returns>A cell with the folded value of the items that the collection holds.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
 let foldByIdentity
     (select: 'TIdentity -> 'TAccumulate)
     (zero: 'TAccumulate)
@@ -1330,10 +1471,6 @@ let foldByIdentity
     (subtract: 'TAccumulate -> 'TAccumulate -> 'TAccumulate)
     (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
     =
-    // This fold costs less to keep than fold. A state edit cannot change an identity, thus this
-    // fold reads only the changes that add or remove an item. The cost of a state edit here is one
-    // test. The select receives the identity and not the state, thus it cannot read the state that
-    // it says it does not read.
     CollectionFoldUtility.FoldByIdentityImpl(
         collection,
         Func<_, _> select,
