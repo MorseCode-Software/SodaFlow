@@ -414,7 +414,7 @@ public sealed class AsyncConcurrencyStrategyTests
         // no value here holds such an item, and a cancellation starts nothing.
         // The closure below reads this cell and not `status`. A closure over `status` reads it after
         // the disposal at the end of this method.
-        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
 
         IListener probeListener =
             Transaction.Run(() =>
@@ -487,7 +487,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
 
         sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -532,7 +532,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
 
         sourceStreamSink.Send("a");
         TestUtil.WaitUntil(() => op.HasStarted("a"));
@@ -667,7 +667,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 operation: op.Operation,
                 strategy: new CancelAndStartStrategy());
 
-        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
 
         Task<string> task = status.Execute("a");
 
@@ -1053,7 +1053,7 @@ public sealed class AsyncConcurrencyStrategyTests
                 strategy: strategy,
                 cancelAll: cancelAllStreamSink);
 
-        Cell<AsyncItemsSnapshot<string>> trackedCell = status.Items;
+        Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
 
         sourceStreamSink.Send("a");
         sourceStreamSink.Send("b");
@@ -1452,7 +1452,7 @@ public sealed class AsyncConcurrencyStrategyTests
 
     // The items of a pipeline as "value:status".
     private static List<string> Describe(AsyncMapStatus<string> status) =>
-        [.. Transaction.Run(status.Items.Sample).Select(static item => $"{item.Value}:{item.Status}")];
+        [.. Transaction.Run(status.ItemsCell.Sample).Select(static item => $"{item.Value}:{item.Status}")];
 
     /// <summary>The state of <see cref="LatestWaitingStrategy" />.</summary>
     /// <param name="Running">True while an item runs.</param>

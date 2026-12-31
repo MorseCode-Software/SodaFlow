@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -72,7 +73,7 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(task.Exception?.InnerException).IsTypeOf<TestDeliveryException>();
         await Assert.That(task.Exception?.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
         await Assert.That(pipeline.Unhandled.IsEmpty).IsTrue();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(0);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(0);
     }
 
     // The admission of 2 tries the end of 1 again, after its transaction. With Queue, 2 waits for
@@ -89,7 +90,7 @@ public sealed class MapAsyncFailedEndTests
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
 
-        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+        int[] values = [.. pipeline.Status.ItemsCell.Sample().Select(static i => i.Value)];
 
         await Assert.That(values).IsEquivalentTo([2]);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -115,7 +116,7 @@ public sealed class MapAsyncFailedEndTests
 
         TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(2));
 
-        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+        int[] values = [.. pipeline.Status.ItemsCell.Sample().Select(static i => i.Value)];
 
         await Assert.That(values).IsEquivalentTo([2]);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -132,7 +133,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.Operation.Release(input: 2, result: 20);
 
-        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => pipeline.Status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(pipeline.Results.Contains(20)).IsTrue();
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
@@ -149,7 +150,7 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.CancelAllStreamSink.Send(UnitInternal.Value);
 
-        TestUtil.WaitUntil(() => pipeline.Status.Items.Sample().Count == 0);
+        TestUtil.WaitUntil(() => pipeline.Status.ItemsCell.Sample().Count == 0);
 
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
     }
@@ -174,7 +175,7 @@ public sealed class MapAsyncFailedEndTests
         // before this point.
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(3);
         await Assert.That(pipeline.Unhandled.All(static e => e is AggregateException)).IsTrue();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(6);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(6);
     }
 
     // Dispose tries the end one time, and that try fails. Then the pipeline drops the end. Thus, a
@@ -197,12 +198,126 @@ public sealed class MapAsyncFailedEndTests
         pipeline.Failing = false;
         pipeline.SourceStreamSink.Send(2);
 
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
     }
 
+    // A start hook of the disposal cancels 1, and the two transactions of that end fail. Then the hook
+    // throws, thus the disposal does not start, and the pipeline stays live. Before, the end came to
+    // Keep while the disposal was in progress, and Keep read that as a disposal that ran. It dropped
+    // the end, 1 stayed in Items, and with Queue no value after it started.
+    [Test]
+    public async Task ADisposalThatDoesNotStartKeepsAnEndThatFailsWhileItIsInProgress()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        pipeline.SourceStreamSink.Send(1);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1));
+
+        pipeline.Failing = true;
+
+        // A local, thus the hook does not capture the pipeline that the test disposes at its end.
+        StreamSink<UnitInternal> cancelAllStreamSink = pipeline.CancelAllStreamSink;
+
+        Exception? disposalFailure =
+            DisposeWithAStartHookThatThrows(
+                pipeline: pipeline,
+                inTheHook: () => cancelAllStreamSink.Send(UnitInternal.Value));
+
+        await AssertThePipelineKeptTheEndOfOne(
+            pipeline: pipeline,
+            disposalFailure: disposalFailure,
+            send: 2,
+            starts: 2);
+    }
+
+    // The end of 1 is a kept end. A start hook of the disposal sends 2, and the retry after that
+    // admission fails. Then the hook throws, thus the disposal does not start. Before, the retry read
+    // the disposal in progress as a disposal that ran. It took the retry as the last one, and dropped
+    // the end.
+    [Test]
+    public async Task ADisposalThatDoesNotStartKeepsAKeptEndWhoseRetryFailsWhileItIsInProgress()
+    {
+        using Pipeline pipeline = new(AsyncConcurrencyStrategyFactory.Queue<int>());
+
+        pipeline.FailTheEndOfOne();
+
+        // A local, thus the hook does not capture the pipeline that the test disposes at its end.
+        StreamSink<int> sourceStreamSink = pipeline.SourceStreamSink;
+
+        Exception? disposalFailure =
+            DisposeWithAStartHookThatThrows(pipeline: pipeline, inTheHook: () => sourceStreamSink.Send(2));
+
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2).Because("the retry in the hook failed");
+
+        await AssertThePipelineKeptTheEndOfOne(
+            pipeline: pipeline,
+            disposalFailure: disposalFailure,
+            send: 3,
+            starts: 2);
+    }
+
+    // Calls Dispose with a start hook that runs inTheHook and then throws. The hook acts only at the
+    // first start of a transaction on this thread, and that is the start of the disposal. The hook
+    // holds the lock of the transactions. Thus, no transaction on a different thread runs in the
+    // hook, and the test does not depend on a race.
+    private static Exception? DisposeWithAStartHookThatThrows(Pipeline pipeline, Action inTheHook)
+    {
+        InvalidOperationException hookFailure = new("The hook fails the start of the disposal.");
+        int thread = Environment.CurrentManagedThreadId;
+        bool ran = false;
+        Exception? disposalFailure = null;
+
+        using IDisposable hook =
+            Transaction.OnStart(() =>
+            {
+                if (Environment.CurrentManagedThreadId != thread || ran)
+                {
+                    return;
+                }
+
+                ran = true;
+                inTheHook();
+
+                throw hookFailure;
+            });
+
+        try
+        {
+            pipeline.Status.Dispose();
+        }
+        catch (Exception e)
+        {
+            disposalFailure = e;
+        }
+
+        return ran ? disposalFailure : new InvalidOperationException("The hook did not run.");
+    }
+
+    // The disposal failed, thus the pipeline is live. The admission of send tries the end of 1 again,
+    // and that retry removes 1. With Queue, the first value after 1 then starts.
+    private static async Task AssertThePipelineKeptTheEndOfOne(
+        Pipeline pipeline,
+        Exception? disposalFailure,
+        int send,
+        int starts)
+    {
+        await Assert.That(disposalFailure?.Message).IsEqualTo("The hook fails the start of the disposal.");
+
+        pipeline.Failing = false;
+        pipeline.SourceStreamSink.Send(send);
+
+        bool started =
+            SpinWait.SpinUntil(condition: () => pipeline.Operation.HasStarted(starts), millisecondsTimeout: 5_000);
+
+        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+
+        await Assert.That(values).DoesNotContain(1).Because("the retry removes the end of 1");
+        await Assert.That(started).IsTrue().Because("with Queue, the first value after 1 starts after the end of 1");
+    }
+
     // The task of a kept end fails with a TestEndNotRecordedException. Its report is the report that
-    // the errors get. The second failure goes to handleException, and the item stays in Items.
+    // the errors get. The second failure goes to handleException, and the item stays in ItemsCell.
     private static async Task AssertTheTaskOfAKeptEnd(Pipeline pipeline, Task task)
     {
         await Assert.That(task.IsFaulted).IsTrue();
@@ -221,7 +336,7 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(notRecorded.InnerException).IsSameReferenceAs(pipeline.Reported.Single());
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
         await Assert.That(pipeline.Unhandled.Single()).IsTypeOf<AggregateException>();
-        await Assert.That(pipeline.Status.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(pipeline.Status.ItemsCell.Sample().Count).IsEqualTo(1);
     }
 
     // The core counts the after-release runs on one thread, and refuses a new transaction at the
@@ -284,7 +399,7 @@ public sealed class MapAsyncFailedEndTests
         }
     }
 
-    // A pipeline with a listener on Items. That listener throws, while Failing is true, for each
+    // A pipeline with a listener on ItemsCell. That listener throws, while Failing is true, for each
     // queue that does not hold the item of 1. Thus, while Failing is true, the end of 1 fails, and
     // each other edit of the queue commits.
     private sealed class Pipeline : IDisposable
@@ -317,7 +432,7 @@ public sealed class MapAsyncFailedEndTests
             this.errorsListener = errorsStreamSink.Listen(this.Reported.Enqueue);
 
             this.itemsListener =
-                this.Status.Items.Updates()
+                this.Status.ItemsCell.Updates()
                     // ReSharper disable once ParameterOnlyUsedForPreconditionCheck.Local - The throw is the test.
                     .Listen(items =>
                     {

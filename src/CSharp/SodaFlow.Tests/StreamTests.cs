@@ -670,6 +670,33 @@ public sealed class StreamTests
             .IsEquivalentTo(expected: new char?[] { 'H', 'I' }, ordering: CollectionOrdering.Matching);
     }
 
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
+    [Test]
+    public async Task AGateOfACellKeepsOnlyTheFiringsWhileTheCellHoldsTrue()
+    {
+        StreamSink<char> streamSink = Stream.CreateSink<char>();
+        CellSink<bool> gateCellSink = Cell.CreateSink(true);
+        List<char> @out = [];
+        IListener listener = streamSink.Gate(gateCellSink).Listen(@out.Add);
+        streamSink.Send('H');
+        gateCellSink.Send(false);
+        streamSink.Send('O');
+        gateCellSink.Send(true);
+        streamSink.Send('I');
+
+        Transaction.RunVoid(() =>
+        {
+            gateCellSink.Send(false);
+            streamSink.Send('!');
+        });
+
+        streamSink.Send('?');
+        listener.Dispose();
+
+        await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I', '!'], ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task TestCalm()
     {
@@ -2415,15 +2442,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        char r = await streamSink.ListenOnceAsync();
+        char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
 
@@ -2432,16 +2460,16 @@ public sealed class StreamTests
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
 
+        Task<char> t = streamSink.ListenOnceAsync();
+        Collect();
+
         new Thread(() =>
         {
-            Thread.Sleep(250);
             streamSink.Send('A');
             streamSink.Send('B');
             streamSink.Send('C');
         }).Start();
 
-        Task<char> t = streamSink.ListenOnceAsync();
-        Collect();
         char r = await t;
         await Assert.That(r).IsEqualTo('A');
     }
@@ -2483,6 +2511,36 @@ public sealed class StreamTests
         cts.Cancel();
         streamSink.Send('A');
         await Assert.That(t.IsCanceled).IsTrue();
+    }
+
+    // A caller tells its own cancellation from a different one by the token of the exception. Thus,
+    // the exception of a canceled task must carry the token of the caller.
+    [Test]
+    public async Task ListenOnceAsync_CanceledWhileItWaits_ThrowsWithTheTokenOfTheCaller()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        using CancellationTokenSource cts = new();
+        Task<int> task = streamSink.ListenOnceAsync(cts.Token);
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        cts.Cancel();
+
+        OperationCanceledException? exception = await Assert.That(() => task).Throws<OperationCanceledException>();
+        await Assert.That(exception?.CancellationToken).IsEqualTo(cts.Token);
+    }
+
+    [Test]
+    public async Task ListenOnceAsync_CanceledBeforeTheCall_ThrowsWithTheTokenOfTheCaller()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        using CancellationTokenSource cts = new();
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        cts.Cancel();
+        Task<int> task = streamSink.ListenOnceAsync(cts.Token);
+
+        OperationCanceledException? exception = await Assert.That(() => task).Throws<OperationCanceledException>();
+        await Assert.That(exception?.CancellationToken).IsEqualTo(cts.Token);
     }
 
     // The task gives the value of the stream, thus only a transaction that committed can give that

@@ -495,7 +495,7 @@ public static class ListenerShapes
         GC.KeepAlive(status);
     }
 
-    // A07. Only IsRunning of the status is kept. The async page says that a cell from the status
+    // A07. Only IsRunningCell of the status is kept. The async page says that a cell from the status
     // holds the pipeline. The rule does not report a call whose result the code reads.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ListenAsyncWhoseIsRunningIsKept(StreamSink<int> s, List<int> seen)
@@ -504,7 +504,7 @@ public static class ListenerShapes
             handleException: static _ => { },
             handler: Work.Into(seen),
             strategy: AsyncConcurrencyStrategy.Parallel())
-            .IsRunning;
+            .IsRunningCell;
         Probe.Fire(s);
         GC.KeepAlive(running);
     }

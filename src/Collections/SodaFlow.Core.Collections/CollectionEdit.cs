@@ -219,13 +219,10 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
             updates.Add(key: pair.Key, value: pair.Value);
         }
 
-        List<Item<TIdentity, TState>> adds = new(this.Adds.Count + other.Adds.Count);
-        adds.AddRange(this.Adds);
-        adds.AddRange(other.Adds);
+        List<Item<TIdentity, TState>> adds =
+            [with(capacity: this.Adds.Count + other.Adds.Count), .. this.Adds, .. other.Adds];
 
-        List<TKey> removes = new(this.Removes.Count + other.Removes.Count);
-        removes.AddRange(this.Removes);
-        removes.AddRange(other.Removes);
+        List<TKey> removes = [with(capacity: this.Removes.Count + other.Removes.Count), .. this.Removes, .. other.Removes];
 
         return new CollectionEdit<TKey, TIdentity, TState>(updates: updates, adds: adds, removes: removes);
     }

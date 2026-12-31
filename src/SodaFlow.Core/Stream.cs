@@ -8,6 +8,14 @@ namespace SodaFlow;
 internal static class StreamInternal
 {
     internal static Stream<T> NeverImpl<T>() => new();
+
+    internal static Stream<T> NowImpl<T>(T value) =>
+        TransactionInternal.HasCurrentTransaction()
+            ? CellInternal.ConstantImpl(value).ValuesImpl
+            : throw new InvalidOperationException(
+                "The stream fires its value in the transaction that makes it, and no transaction is open. "
+                + "Make the stream in Transaction.Run.");
+
     internal static StreamSink<T> CreateSinkImpl<T>() => new();
     internal static StreamSink<T> CreateSinkImpl<T>(Func<T, T, T> coalesce) => new(coalesce);
 

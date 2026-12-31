@@ -8,16 +8,16 @@ graph is the same as in the C# sample. Each button contributes a function of the
 the count is a fold over those functions:
 
 ```fsharp
-let edits =
+let editsStream =
     orElseAllS
-        [ increment |> mapToS (fun n -> n + 1)
-          decrement |> mapToS (fun n -> n - 1)
-          reset |> mapToS (fun _ -> 0) ]
+        [ incrementStreamSink |> mapToS (fun n -> n + 1)
+          decrementStreamSink |> mapToS (fun n -> n - 1)
+          resetStreamSink |> mapToS (fun _ -> 0) ]
 
-let count = edits |> accumS 0 (fun edit n -> edit n)
+let countCell = editsStream |> accumS 0 (fun edit n -> edit n)
 ```
 
-The label and whether Reset is enabled are both functions of `count`, so they cannot disagree.
+The label and whether Reset is enabled are both functions of `countCell`, so they cannot disagree.
 
 Two things differ from the C# sample, and both are about F# rather than about the graph:
 
@@ -31,7 +31,7 @@ The solution has three projects:
 
 ```
 SodaFlow.Samples.FSharpCounter.ViewModels/         netstandard2.0 - F#. The graph. No UI reference.
-SodaFlow.Samples.FSharpCounter.ViewModels.Tests/   net10.0        - F#. Tests of the graph.
+SodaFlow.Samples.FSharpCounter.ViewModels.Tests/   net11.0        - F#. Tests of the graph.
 SodaFlow.Samples.FSharpCounter.Avalonia/           net10.0        - C#. XAML bound to the F# interface.
 ```
 

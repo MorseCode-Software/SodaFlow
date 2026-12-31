@@ -40,6 +40,8 @@ type ControlledOperation<'TInput, 'TResult when 'TInput: equality>() =
 
     member _.HasStarted(input: 'TInput) = started.ContainsKey(input)
 
+    member _.IsCanceled(input: 'TInput) = (gateFor input).Task.IsCanceled
+
     member _.Release(input: 'TInput, result: 'TResult) =
         (gateFor input).TrySetResult(result) |> ignore
 
