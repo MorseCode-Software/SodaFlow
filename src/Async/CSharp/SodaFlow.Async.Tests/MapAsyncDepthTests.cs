@@ -161,9 +161,10 @@ public sealed class MapAsyncDepthTests
     // Dispose did nothing. The next Dispose must stop the pipeline.
     //
     // No operation runs at the depth limit. Thus, the release of a post calls Dispose there. The
-    // hook throws at each start until the report comes. A hook that threw one time could fail a
-    // transaction of an earlier test: the end of an item can run on a thread of the pool after its
-    // test ended. The disposal then ran with no failure, and no report came.
+    // hook throws one time, for the first transaction of this test after the test arms it. That is
+    // the disposal on the pool, because the test waits. A hook runs for the transactions of each
+    // thread, and work that an earlier test left on the pool can open one. The pool gives the
+    // AsyncLocal of the caller to the work that it runs, and that other work does not have it.
     [Test]
     public async Task ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain()
     {
@@ -171,11 +172,12 @@ public sealed class MapAsyncDepthTests
         TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ConcurrentQueue<Exception> otherUnhandled = [];
         int armed = 0;
+        AsyncLocal<bool> inThisTest = new() { Value = true };
 
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Volatile.Read(location: ref armed) == 1)
+                if (inThisTest.Value && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
                 {
                     throw failure;
                 }
@@ -184,7 +186,6 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, Task otherCanceled) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
-                Volatile.Write(location: ref armed, value: 0);
                 otherUnhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
@@ -520,6 +521,101 @@ public sealed class MapAsyncDepthTests
         status.Dispose();
     }
 
+    // B166: a send of the innermost operation has work after its release, and that work sends again,
+    // one level deeper for each send. A PropertyChanged handler with BindingScheduler.Immediate does
+    // this. Before, an operation one level above the limit started on this thread. The send that
+    // followed from its send then threw, and the chain faulted. The start must keep room for 8 such
+    // levels, at each depth.
+    [Test]
+    [Arguments(20)]
+    [Arguments(21)]
+    [Arguments(22)]
+    [Arguments(23)]
+    [Arguments(24)]
+    [Arguments(25)]
+    [Arguments(26)]
+    [Arguments(27)]
+    [Arguments(28)]
+    [Arguments(29)]
+    [Arguments(30)]
+    [Arguments(31)]
+    [Arguments(32)]
+    [Arguments(54)]
+    public async Task AnOperationAtEachDepthHasRoomForSendsThatFollowFromItsSend(int depth)
+    {
+        const int levels = 8;
+
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<int> sent = [];
+        StreamSink<int> sentStreamSink = Stream.CreateSink<int>();
+        using IListener sentListener = sentStreamSink.Listen(sent.Enqueue);
+        AsyncMapStatus<int, int>[] self = new AsyncMapStatus<int, int>[1];
+
+        AsyncMapStatus<int, int> status =
+            Stream.Never<int>()
+                .MapAsync(
+                    results: Stream.CreateSink<int>(),
+                    errors: Stream.CreateSink<Exception>(),
+                    handleException: unhandled.Enqueue,
+                    operation: async (n, factory, _) =>
+                    {
+                        if (n == 0)
+                        {
+                            SendInReleases(level: 1);
+
+                            return factory.FromValue(0);
+                        }
+
+                        int below = await self[0].Execute(n - 1);
+
+                        return factory.FromValue(below + 1);
+                    },
+                    strategy: AsyncConcurrencyStrategy.Parallel());
+
+        self[0] = status;
+
+        Task<int> result = status.Execute(depth);
+
+        await Assert.That(await EndsInTime(result)).IsTrue();
+
+        // A read of Exception observes a fault. Thus, a fault does not go to a later test.
+        await Assert.That(result.Exception).IsNull();
+
+        await Assert.That(sent)
+            .IsEquivalentTo(expected: Enumerable.Range(start: 1, count: levels + 1), ordering: CollectionOrdering.Matching)
+            .Because($"the operation at the end of a chain of {depth} must have room for {levels} levels");
+
+        await Assert.That(unhandled).IsEmpty();
+
+        status.Dispose();
+
+        return;
+
+        // Sends the level, and then does the same one level deeper, in the release of a post that
+        // fails. The throw of that post comes out here, thus this method catches it. A send that
+        // the limit refuses leaves its value out of the record.
+        void SendInReleases(int level)
+        {
+            sentStreamSink.Send(level);
+
+            if (level > levels)
+            {
+                return;
+            }
+
+            InvalidOperationException deeper = new("The test fails this post to go one level deeper.");
+
+            try
+            {
+                Transaction.Post(action: () => throw deeper, onFailure: _ => SendInReleases(level + 1));
+            }
+            catch (Exception)
+            {
+                // The record of the sends is the result.
+            }
+        }
+    }
+
     // The documentation of ListenAsync lets handleException send to a sink. The report of a fault
     // runs after the release of the transaction that sends the fault. Before, at the depth limit,
     // the send in handleException threw. The pipeline gave that throw to the thread pool, and the
@@ -736,8 +832,7 @@ public sealed class MapAsyncDepthTests
     }
 
     // The same disposal at the depth limit, but a start hook fails the transaction of the sends on
-    // the thread pool. That throw has no caller, thus it must go to handleException one time. The
-    // hook throws until that report. See ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain.
+    // the thread pool. That throw has no caller, thus it must go to handleException one time.
     [Test]
     public async Task AFailureOfTheDisposalOfAFailedTransactionOnThePoolGoesToHandleException()
     {
@@ -746,11 +841,12 @@ public sealed class MapAsyncDepthTests
         TaskCompletionSource<bool> reported = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ConcurrentQueue<Exception> unhandled = [];
         int armed = 0;
+        AsyncLocal<bool> inThisTest = new() { Value = true };
 
         using IDisposable hook =
             Transaction.OnStart(() =>
             {
-                if (Volatile.Read(location: ref armed) == 1)
+                if (inThisTest.Value && Interlocked.Exchange(location1: ref armed, value: 0) == 1)
                 {
                     throw hookFailure;
                 }
@@ -759,13 +855,13 @@ public sealed class MapAsyncDepthTests
         (AsyncMapStatus<int, int> other, _) =
             StartAnItemThatWaitsForItsToken(handleException: e =>
             {
-                Volatile.Write(location: ref armed, value: 0);
                 unhandled.Enqueue(e);
                 reported.TrySetResult(true);
             });
 
-        // The transaction that fails is open when the test arms the hook. Thus, the hook does not run
-        // for it.
+        // The transaction that fails is open when the test arms the hook. Thus, the next
+        // transaction of this test is the one that sends the disposal. See
+        // ADisposeAtTheDepthLimitThatAStartHookFailsCanBeCalledAgain for the AsyncLocal.
         RunInAReleaseAtDepth(
             depth: Limit - 1,
             action: () =>
@@ -779,8 +875,8 @@ public sealed class MapAsyncDepthTests
     }
 
     // The report of a fault of ListenAsync runs after the release of the transaction that ends the
-    // item. A send in a release at these depths puts that report at the depth limit. See
-    // AHandleExceptionOfListenAsyncCanSendAtEachDepth.
+    // item. With a send in a release at these depths, the handler starts on the thread pool, and its
+    // report is not at the depth limit. See AHandleExceptionOfListenAsyncCanSendAtEachDepth.
     [Test]
     [Arguments(28)]
     [Arguments(29)]
@@ -821,6 +917,59 @@ public sealed class MapAsyncDepthTests
         await Assert.That(sendFailures)
             .IsEmpty()
             .Because($"handleException must send after a send in a release at depth {depth}");
+
+        await Assert.That(reports).IsEquivalentTo(expected: new Exception[] { failure });
+    }
+
+    // The handler of ListenAsync waits, and its fault comes in a release at these depths. The end of
+    // the item runs on that thread, thus the report comes one level deeper. At 31, that is the depth
+    // limit, and the report goes to the thread pool. Without that, the send of handleException throws.
+    [Test]
+    [Arguments(28)]
+    [Arguments(29)]
+    [Arguments(30)]
+    [Arguments(31)]
+    public async Task AHandleExceptionOfListenAsyncCanSendAfterAFaultInAReleaseAtEachDepth(int depth)
+    {
+        ConcurrentQueue<Exception> sendFailures = [];
+        ConcurrentQueue<Exception> reports = [];
+        InvalidOperationException failure = new("The handler fails.");
+        TaskCompletionSource<bool> handled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The continuations run on the thread that ends this task, thus the end of the item is at the
+        // depth of the release.
+        TaskCompletionSource<bool> fault = new();
+        StreamSink<int> workStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> reportsStreamSink = Stream.CreateSink<Exception>();
+        using IListener reportsListener = reportsStreamSink.Listen(reports.Enqueue);
+
+        using AsyncListenStatus<int> listening =
+            workStreamSink.ListenAsync(
+                handleException: e =>
+                {
+                    try
+                    {
+                        reportsStreamSink.Send(e);
+                    }
+                    catch (Exception sendFailure)
+                    {
+                        sendFailures.Enqueue(sendFailure);
+                    }
+
+                    handled.TrySetResult(true);
+                },
+                handler: (_, _) => fault.Task,
+                strategy: AsyncConcurrencyStrategy.Parallel());
+
+        workStreamSink.Send(1);
+
+        RunInAReleaseAtDepth(depth: depth, action: () => fault.SetException(failure));
+
+        await Assert.That(await EndsInTime(handled.Task)).IsTrue();
+
+        await Assert.That(sendFailures)
+            .IsEmpty()
+            .Because($"handleException must send after a fault in a release at depth {depth}");
 
         await Assert.That(reports).IsEquivalentTo(expected: new Exception[] { failure });
     }

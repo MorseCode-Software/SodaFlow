@@ -72,6 +72,15 @@ public class LoopedCell<T> : Cell<T>
     // looped behavior, thus the two classes each keep the loop stream.
     internal void Loop(TransactionInternal transaction, Cell<T> cell)
     {
+        // The block is a function of the user, and it can return null. A null here names that
+        // mistake, and not a NullReferenceException inside SodaFlow (G118).
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract - A block can return null.
+        if (cell is null)
+        {
+            throw new InvalidOperationException(
+                "The block of the loop returned null. It must return the cell that defines the loop.");
+        }
+
         this.streamLoop.Loop(transaction: transaction, stream: cell.Updates());
         this.SetLazyInitialValue(cell.SampleLazy(transaction));
     }

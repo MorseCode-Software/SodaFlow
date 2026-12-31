@@ -2097,7 +2097,8 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 
 /// <summary>
 ///     The container of the strategies in the library: Parallel, Queue,
-///     QueuePerGroup, and SwitchLatest. Each one uses only the schedule, and not
+///     QueuePerGroup, SwitchLatest, ParallelWithLimit, DropWhileRunning, and
+///     QueueLatest. Each one uses only the schedule, and not
 ///     the <c>TInput</c> or the <c>TResult</c> of the call. Thus, each one is
 ///     generic over a <c>TUnit</c> from the caller. QueuePerGroup is generic over
 ///     the input type also, because it calculates a group key from the input. No
@@ -2126,7 +2127,7 @@ public abstract class AsyncConcurrencyStrategy<TInput, TState>
 ///     <see cref="AsyncConcurrencyStrategy{TInput,TState}" /> with its three type
 ///     arguments, and that gives the arity at each other use of the name.
 /// </summary>
-internal static class AsyncConcurrencyStrategyFactory
+internal static partial class AsyncConcurrencyStrategyFactory
 {
     /// <summary>
     ///     Each send starts its own operation immediately. The results come in the
@@ -3327,6 +3328,9 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // these fails with no report. Thus, an end that fails at each retry does not fill the handler.
     private const int ReportsForAFailedEnd = 3;
 
+    // The value of disposeState after the body of the disposal ran. See disposeState.
+    private const int DisposeStateBodyRan = 2;
+
     private readonly Stream<UnitInternal>? cancelAllStream;
 
     // The disposal sends a stream that never fires into this sink. The admissions read the source
@@ -3440,11 +3444,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // here, thus their handlers capture only this manager.
     private Cell<TrackedQueue>? trackedCell;
 
-    // 0 is active and 1 is disposed. This makes a second call of Dispose safe. The
-    // IsDisposed property is different, because each thread can call Dispose with no transaction open.
-    // Thus, this field needs its own thread-safe test with Interlocked, and does not use the
-    // sequence that SodaFlow gives. A disposal that does not start sets it back to 0. See
-    // AllowAnotherDisposal.
+    // 0 is active, 1 is a disposal in progress, and 2 is a disposal whose body ran. This makes a
+    // second call of Dispose safe. The IsDisposed property is different, because each thread can
+    // call Dispose with no transaction open. Thus, this field needs its own thread-safe test with
+    // Interlocked, and does not use the sequence that SodaFlow gives. A disposal that does not
+    // start sets it back to 0. See AllowAnotherDisposal. Keep and TryFailedEndsAgain test for 2,
+    // because a kept end must stay while the disposal can still fail before its body.
     private int disposeState;
 
     // The canceled ends that this transaction made, and the transaction they belong to. A
@@ -4056,11 +4061,17 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             {
                 self.IsDisposed = true;
 
+                // From here, the pipeline stays disposed. Thus, Keep drops an end, and the next retry
+                // is the last one.
+                Volatile.Write(location: ref self.disposeState, value: DisposeStateBodyRan);
+
                 // The last retry of each kept end. See Keep.
                 self.TryFailedEndsAfterThisTransaction();
 
                 if (!self.CancelsOnDispose)
                 {
+                    // Where cancelOnDispose is true, the listener of DisposeCancelTrigger removes the
+                    // listeners. See AttachInTransaction.
                     self.EndTheListenersOfADisposalThatDoesNotCancel();
                 }
 
@@ -4209,11 +4220,13 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     }
 
     // At the depth limit of the core, the code of the operation before its first await cannot open
-    // a transaction on this thread. Thus, the operation then starts on the thread pool. Each
-    // exception of StartOperation goes to Report, thus no Task faults there. See AsyncMapPool.
+    // a transaction on this thread. Near the limit, that code can send, but the work that follows
+    // from the send cannot. Thus, the operation starts on the thread pool some levels before the
+    // limit. Each exception of StartOperation goes to Report, thus no Task faults there. See
+    // AsyncMapPool.
     private void Launch(AsyncToStart<TStrategyInput> toStart, TInput value, Cell<TrackedQueue> trackedCell)
     {
-        if (AsyncMapPool.RunsOnThePoolAtTheLimit(
+        if (AsyncMapPool.RunsOnThePoolNearTheLimit(
                 state: (Self: this, ToStart: toStart, Value: value, TrackedCell: trackedCell),
                 work: static state =>
                     state.Self.Launch(toStart: state.ToStart, value: state.Value, trackedCell: state.TrackedCell),
@@ -4805,13 +4818,15 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             }
         }
 
-        if (Volatile.Read(ref this.disposeState) != 0)
-        {
-            return;
-        }
-
+        // The test is in the lock. The body of the disposal sets 2 before it reads the list in the
+        // lock. Thus, either the disposal tries this end one time, or this end does not go in.
         lock (this.failedEnds)
         {
+            if (Volatile.Read(ref this.disposeState) == DisposeStateBodyRan)
+            {
+                return;
+            }
+
             this.failedEnds.Add(new FailedEnd(ends: ends, sends: sends, trackedCell: trackedCell, report: report));
         }
     }
@@ -4869,7 +4884,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
             this.failedEnds.Clear();
         }
 
-        bool last = Volatile.Read(ref this.disposeState) != 0;
+        bool last = Volatile.Read(ref this.disposeState) == DisposeStateBodyRan;
 
         foreach (FailedEnd end in failed)
         {
@@ -5415,9 +5430,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // value, and it is the start of the index of a queue that becomes long.
         private readonly AsyncTrackedIndex<TStrategyInput>? emptyIndex;
 
-        // The count of the Running entries.
-        private readonly int running;
-
         // The items of a long queue in an array, from the first read through the index. A custom
         // strategy that reads the list by its index then reads the array, and does not search the
         // tree for each position. The library strategies do not use the index, and an edit makes a
@@ -5434,7 +5446,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         {
             this.array = array;
             this.tree = tree;
-            this.running = running;
+            this.RunningCount = running;
             this.emptyIndex = emptyIndex;
             this.Index = index;
         }
@@ -5443,7 +5455,9 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
         public int Count => this.array?.Length ?? this.tree.Count;
 
-        public bool HasRunning => this.running > 0;
+        public bool HasRunning => this.RunningCount > 0;
+
+        public int RunningCount { get; }
 
         public AsyncTrackedItem<TStrategyInput>? FirstQueued
         {
@@ -5519,7 +5533,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         // each key in the queue.
         public TrackedQueue Add(Entry entry)
         {
-            int runningAfter = this.running + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
+            int runningAfter = this.RunningCount + (entry.Status == AsyncItemStatus.Running ? 1 : 0);
 
             if (this.array == null)
             {
@@ -5581,7 +5595,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
             SequenceTree<Entry, RunningEntry> updated = this.tree;
             AsyncTrackedIndex<TStrategyInput>? index = this.Index;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < promoted.Count; i++)
@@ -5709,14 +5723,14 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 return new TrackedQueue(
                     array: rest,
                     tree: default,
-                    running: this.running - (entries[only].Status == AsyncItemStatus.Running ? 1 : 0),
+                    running: this.RunningCount - (entries[only].Status == AsyncItemStatus.Running ? 1 : 0),
                     emptyIndex: this.emptyIndex,
                     index: null);
             }
 
             int[] positions = new int[removed.Count];
             int count = 0;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < removed.Count; i++)
@@ -5785,7 +5799,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         {
             SequenceTree<Entry, RunningEntry> kept = this.tree;
             AsyncTrackedIndex<TStrategyInput>? index = this.Index;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < removed.Count; i++)
@@ -5838,7 +5852,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 return this;
             }
 
-            int runningAfter = this.running - counted.RemovedRunning;
+            int runningAfter = this.RunningCount - counted.RemovedRunning;
             KeptEntries kept = new(tree: this.tree, removed: sorted);
 
             if (count < ArrayBelow)
@@ -5897,7 +5911,7 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         private TrackedQueue PromoteInArray(Entry[] entries, IReadOnlyList<Entry> promoted)
         {
             Entry[]? updated = null;
-            int runningAfter = this.running;
+            int runningAfter = this.RunningCount;
 
             // ReSharper disable once ForCanBeConvertedToForeach - Done for performance reasons.
             for (int i = 0; i < promoted.Count; i++)

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Functional;
@@ -29,7 +28,7 @@ namespace SodaFlow.Samples.Counter.ViewModels;
 public sealed class CounterViewModel
     : ICounterViewModel
 {
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     #region Constructor
 
@@ -40,13 +39,11 @@ public sealed class CounterViewModel
         IBindableAction decrement,
         IBindableAction reset)
     {
-        this.Count = count;
-        this.CountText = countText;
-        this.Increment = increment;
-        this.Decrement = decrement;
-        this.Reset = reset;
-
-        this.disposables = [count, countText, increment, decrement, reset];
+        this.Count = this.disposables.Add(count);
+        this.CountText = this.disposables.Add(countText);
+        this.Increment = this.disposables.Add(increment);
+        this.Decrement = this.disposables.Add(decrement);
+        this.Reset = this.disposables.Add(reset);
     }
 
     #endregion
@@ -68,21 +65,13 @@ public sealed class CounterViewModel
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Each entry holds a subscription into the graph, and its disposal releases
-    ///     that subscription.
-    ///     <para />
-    ///     The list holds <see cref="IDisposable" /> and not bindables, because the
-    ///     disposables of a view model are not always bindables. A graph with MapAsync
-    ///     also holds an AsyncMapStatus, as the search sample shows. Disposal is the
-    ///     only operation on them here.
+    ///     Each bindable holds a subscription into the graph, and its disposal
+    ///     releases that subscription. The group disposes each object that the
+    ///     constructor added to it. It takes each <see cref="IDisposable" /> and not
+    ///     only bindables. A graph with MapAsync also adds its AsyncMapStatus, as the
+    ///     search sample shows.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     public static ICounterViewModel Create(IBindableFactory bindableFactory) =>
         // There is one transaction for the full graph. No code here fires during the
@@ -91,33 +80,34 @@ public sealed class CounterViewModel
         // a transaction, and gives no message.
         Transaction.Run(() =>
         {
-            StreamSink<Unit> increment = Stream.CreateSink<Unit>();
-            StreamSink<Unit> decrement = Stream.CreateSink<Unit>();
-            StreamSink<Unit> reset = Stream.CreateSink<Unit>();
+            StreamSink<Unit> incrementStreamSink = Stream.CreateSink<Unit>();
+            StreamSink<Unit> decrementStreamSink = Stream.CreateSink<Unit>();
+            StreamSink<Unit> resetStreamSink = Stream.CreateSink<Unit>();
 
             // Each button gives a function of the current count and not a number. Thus, Reset
             // uses the same stream as the other two buttons, and does not use a mechanism of its
             // own.
-            Stream<Func<int, int>> edits =
+            Stream<Func<int, int>> editsStream =
                 new[]
                 {
-                    increment.MapTo(static (int n) => n + 1),
-                    decrement.MapTo(static (int n) => n - 1),
-                    reset.MapTo(static (int _) => 0)
+                    incrementStreamSink.MapTo(static (int n) => n + 1),
+                    decrementStreamSink.MapTo(static (int n) => n - 1),
+                    resetStreamSink.MapTo(static (int _) => 0)
                 }.OrElse();
 
-            Cell<int> count = edits.Accum(initialState: 0, f: static (edit, n) => edit(n));
+            Cell<int> countCell = editsStream.Accum(initialState: 0, f: static (edit, n) => edit(n));
 
             return new CounterViewModel(
-                count: bindableFactory.CreateOneWay(count),
-                countText: bindableFactory.CreateOneWay(count.Map(static n => n.ToString(CultureInfo.CurrentCulture))),
-                increment: bindableFactory.CreateBindableAction(increment),
-                decrement: bindableFactory.CreateBindableAction(decrement),
+                count: bindableFactory.CreateOneWay(countCell),
+                countText: bindableFactory.CreateOneWay(
+                    countCell.Map(static n => n.ToString(CultureInfo.CurrentCulture))),
+                increment: bindableFactory.CreateBindableAction(incrementStreamSink),
+                decrement: bindableFactory.CreateBindableAction(decrementStreamSink),
 
                 // The enabled state is one more cell. No code raises CanExecuteChanged
                 // manually. The command follows the cell, and the cell follows the count.
                 reset: bindableFactory.CreateBindableAction(
-                    firingsStreamSink: reset,
-                    isEnabledCell: count.Map(static n => n != 0)));
+                    firingsStreamSink: resetStreamSink,
+                    isEnabledCell: countCell.Map(static n => n != 0)));
         });
 }

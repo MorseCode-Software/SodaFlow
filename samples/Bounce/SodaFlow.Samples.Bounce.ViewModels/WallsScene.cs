@@ -32,16 +32,19 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 internal sealed class WallsScene : IScene
 {
     /// <param name="timers">The clock for the position of each ball.</param>
-    /// <param name="restitution">
+    /// <param name="restitutionCell">
     ///     The multiplier for the speed at a bounce. Each axis of each ball reads it.
     ///     See <see cref="BounceViewModel" />, which holds the value that the controls
     ///     write.
     /// </param>
-    /// <param name="restarts">
+    /// <param name="restartsStream">
     ///     Fires when the tab of this scene becomes the selected
     ///     tab.
     /// </param>
-    internal static IScene Create(ITimerSystem<double> timers, Cell<double> restitution, Stream<Unit> restarts) =>
+    internal static IScene Create(
+        ITimerSystem<double> timers,
+        Cell<double> restitutionCell,
+        Stream<Unit> restartsStream) =>
         Transaction.Run(() =>
         {
             double now = timers.Time.Sample();
@@ -49,7 +52,7 @@ internal sealed class WallsScene : IScene
             // Below one each ball stops, and this scene has no pointer for a user to hold a ball
             // that stopped. Thus, the selection of the tab starts the scene again. The restart is an
             // input that the axes accept, and it is the input for a throw in the adjacent scene.
-            Stream<double> restarted = restarts.Snapshot(timers.Time);
+            Stream<double> restartedStream = restartsStream.Snapshot(timers.Time);
 
             Ball[] balls = new Ball[Arrangement.Starts.Count];
 
@@ -59,20 +62,20 @@ internal sealed class WallsScene : IScene
 
                 balls[i] =
                     new Ball(
-                        x: BouncingAxis.Create(
+                        xBehavior: BouncingAxis.Create(
                             timers: timers,
                             initial: start.InitialX(now: now),
                             min: start.Radius,
                             max: Arrangement.Width - start.Radius,
-                            restarts: restarted.Map(time => start.InitialX(now: time)),
-                            restitution: restitution),
-                        y: BouncingAxis.Create(
+                            restartsStream: restartedStream.Map(time => start.InitialX(now: time)),
+                            restitutionCell: restitutionCell),
+                        yBehavior: BouncingAxis.Create(
                             timers: timers,
                             initial: start.InitialY(now: now),
                             min: start.Radius,
                             max: Arrangement.Height - start.Radius,
-                            restarts: restarted.Map(time => start.InitialY(now: time)),
-                            restitution: restitution),
+                            restartsStream: restartedStream.Map(time => start.InitialY(now: time)),
+                            restitutionCell: restitutionCell),
                         radius: start.Radius,
                         color: start.Color);
             }
