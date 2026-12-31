@@ -148,6 +148,7 @@ internal abstract class AllFiringsGateBase<TEvent, TOut>(in Stream<TOut> outStre
 
 /// <summary>The gate of <c>MergeStreams</c>, which sends a collection.</summary>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage - The summary says what this gate sends, which the base does not.
 internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEvent>> outStream)
     : AllFiringsGateBase<TEvent, IReadOnlyCollection<TEvent>>(outStream)
 {
@@ -157,6 +158,7 @@ internal sealed class AllFiringsGate<TEvent>(in Stream<IReadOnlyCollection<TEven
 
 /// <summary>The gate of <c>MergeToList</c>, which sends a list.</summary>
 /// <typeparam name="TEvent">The type of the values of the streams.</typeparam>
+// ReSharper disable once InheritdocConsiderUsage - The summary says what this gate sends, which the base does not.
 internal sealed class AllFiringsListGate<TEvent>(in Stream<IReadOnlyList<TEvent>> outStream)
     : AllFiringsGateBase<TEvent, IReadOnlyList<TEvent>>(outStream)
 {

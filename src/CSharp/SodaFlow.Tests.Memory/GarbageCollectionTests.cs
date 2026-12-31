@@ -1246,8 +1246,10 @@ public sealed class GarbageCollectionTests
         }
     }
 
+    // ReSharper disable SuggestBaseTypeForParameter - CA1859 asks for the concrete types, which the one caller gives.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CreateMergeToListAndUnlisten(StreamSink<int>[] streamSinks, ICollection<string> @out)
+    private static WeakReference CreateMergeToListAndUnlisten(StreamSink<int>[] streamSinks, List<string> @out)
+    // ReSharper restore SuggestBaseTypeForParameter
     {
         Stream<IReadOnlyList<int>> mergedStream = streamSinks.MergeToList();
         IListener listener = mergedStream.Listen(list => @out.Add(string.Join(separator: ",", values: list)));

@@ -19,7 +19,7 @@ namespace SodaFlow.Benchmarks;
 public class MergeToListBenchmarks
 {
     // Populated fully in the setup. Built small here, thus the fields never have to be nullable.
-    private IListener listener = new Stream<int>[] { Stream.Never<int>() }.MergeToList().Listen(static _ => { });
+    private IListener listener = new[] { Stream.Never<int>() }.MergeToList().Listen(static _ => { });
     private Action sendToEach = static () => { };
     private StreamSink<int>[] streamSinks = [];
     private int value;

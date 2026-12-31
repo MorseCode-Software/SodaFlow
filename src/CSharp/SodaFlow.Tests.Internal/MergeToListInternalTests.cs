@@ -56,6 +56,7 @@ public sealed class MergeToListInternalTests
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
 
+        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
         await Assert.That(() => new[] { streamSink, null! }.MergeToList()).ThrowsExactly<ArgumentException>();
         await Assert.That(streamSink.Node.GetListenersCopy().Count).IsEqualTo(0);
     }
