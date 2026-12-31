@@ -1107,26 +1107,43 @@ type AsyncMapStatus<'TInput, 'TResult> with
     ///     The Task of the value that the cell gives, or a Task that gives <c>None</c> where the
     ///     cell holds <c>None</c>.
     /// </returns>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
     member status.Execute(value: Cell<'TInput option>) : Task<'TResult option> =
+        status.Execute(value, CancellationToken.None)
+
+    /// <summary>
+    ///     This is <c>Execute</c> of a <c>Cell&lt;'TInput option&gt;</c> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a cancellation of its item
+    ///     also cancels the work that it waits for. Where a cancellation of the token comes before the
+    ///     call, the pipeline admits nothing, and this gives a canceled Task.
+    /// </summary>
+    /// <param name="value">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation of an item
+    ///     that runs gets the cancellation through its own token. The pipeline never publishes the
+    ///     outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives. See <c>Execute</c> with no token.</returns>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member status.Execute(value: Cell<'TInput option>, token: CancellationToken) : Task<'TResult option> =
         if isNull value then
             nullArg (nameof value)
 
-        // The parameter is an inref. F# makes no delegate for an inref argument, and it needs the
-        // address of a value that it can point to.
-        let toOutput = Func<'TResult, 'TResult option> Some
-        let completion = ExecuteCompletion<'TResult, 'TResult option>(&toOutput)
+        if token.IsCancellationRequested then
+            Task.FromCanceled<'TResult option> token
+        else
+            let completion =
+                ExecuteCompletion<'TResult, 'TResult option>.Create(Func<_, _> Some, token)
 
-        status.ExecuteIfSome(
-            Func<_>(fun () ->
-                match value.SampleImpl() with
-                | Some v -> MaybeInternal.Some v
-                | None -> MaybeInternal<'TInput>.None),
-            completion,
-            Action(fun () -> completion.TrySetOutput None)
-        )
+            status.ExecuteIfSome(
+                Func<_>(fun () ->
+                    match value.SampleImpl() with
+                    | Some v -> MaybeInternal.Some v
+                    | None -> MaybeInternal<'TInput>.None),
+                completion,
+                Action(fun () -> completion.TrySetOutput None)
+            )
 
-        completion.Task
+            completion.Task
 
 // The C# wrapper adds the same overload for Maybe<'T>, in AsyncListenStatusExtensions. This
 // assembly adds it as an optional type extension, as it does for AsyncMapStatus above.
@@ -1154,8 +1171,24 @@ type AsyncListenStatus<'TInput> with
     ///     A Task that gives <c>true</c> when the handler of the value completes, or <c>false</c>
     ///     where the cell holds <c>None</c>.
     /// </returns>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
     member status.Execute(value: Cell<'TInput option>) : Task<bool> =
+        status.Execute(value, CancellationToken.None)
+
+    /// <summary>
+    ///     This is <c>Execute</c> of a <c>Cell&lt;'TInput option&gt;</c> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a cancellation of its item
+    ///     also cancels the work that it waits for. Where a cancellation of the token comes before the
+    ///     call, the pipeline admits nothing, and this gives a canceled Task.
+    /// </summary>
+    /// <param name="value">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation of an item
+    ///     that runs gets the cancellation through its own token. The pipeline never publishes the
+    ///     outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives. See <c>Execute</c> with no token.</returns>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member status.Execute(value: Cell<'TInput option>, token: CancellationToken) : Task<bool> =
         if isNull value then
             nullArg (nameof value)
 
@@ -1163,7 +1196,8 @@ type AsyncListenStatus<'TInput> with
             Func<_>(fun () ->
                 match value.SampleImpl() with
                 | Some v -> MaybeInternal.Some v
-                | None -> MaybeInternal<'TInput>.None)
+                | None -> MaybeInternal<'TInput>.None),
+            token
         )
 
 // The C# wrapper adds the same overload for Maybe<'T>, in AsyncPipelineExtensions. This assembly adds
@@ -1191,22 +1225,40 @@ type AsyncPipeline<'TInput, 'TResult> with
     ///     The Task of the value that the cell gives, or a Task that gives <c>None</c> where the
     ///     cell holds <c>None</c>.
     /// </returns>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
     member pipeline.Execute(valueCell: Cell<'TInput option>) : Task<'TResult option> =
+        pipeline.Execute(valueCell, CancellationToken.None)
+
+    /// <summary>
+    ///     This is <c>Execute</c> of a <c>Cell&lt;'TInput option&gt;</c> with a token that cancels
+    ///     this one value. An operation gives its own token here. Thus, a cancellation of its item
+    ///     also cancels the work that it waits for. Where a cancellation of the token comes before the
+    ///     call, the pipeline admits nothing, and this gives a canceled Task.
+    /// </summary>
+    /// <param name="valueCell">The cell to read.</param>
+    /// <param name="token">
+    ///     Cancels this one value. An item that waits does not start, and the operation of an item
+    ///     that runs gets the cancellation through its own token. The pipeline never publishes the
+    ///     outcome.
+    /// </param>
+    /// <returns>The Task of the value that the cell gives. See <c>Execute</c> with no token.</returns>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    member pipeline.Execute(valueCell: Cell<'TInput option>, token: CancellationToken) : Task<'TResult option> =
         if isNull valueCell then
             nullArg (nameof valueCell)
 
-        // The parameter is an inref. See Execute of AsyncMapStatus above.
-        let toOutput = Func<'TResult, 'TResult option> Some
-        let completion = ExecuteCompletion<'TResult, 'TResult option>(&toOutput)
+        if token.IsCancellationRequested then
+            Task.FromCanceled<'TResult option> token
+        else
+            let completion =
+                ExecuteCompletion<'TResult, 'TResult option>.Create(Func<_, _> Some, token)
 
-        pipeline.ExecuteIfSome(
-            Func<_>(fun () ->
-                match valueCell.SampleImpl() with
-                | Some v -> MaybeInternal.Some v
-                | None -> MaybeInternal<'TInput>.None),
-            completion,
-            Action(fun () -> completion.TrySetOutput None)
-        )
+            pipeline.ExecuteIfSome(
+                Func<_>(fun () ->
+                    match valueCell.SampleImpl() with
+                    | Some v -> MaybeInternal.Some v
+                    | None -> MaybeInternal<'TInput>.None),
+                completion,
+                Action(fun () -> completion.TrySetOutput None)
+            )
 
-        completion.Task
+            completion.Task

@@ -627,14 +627,14 @@ AsyncPipeline<SaveRequest, SaveReceipt> saver = requestsStream.MapAsync(
 // The outer pipeline: its operation drives the inner one and awaits each save.
 AsyncPipeline<Batch, BatchReceipt> batcher = batchesStream.MapAsync(
     handleException: ReportUnhandled,
-    operation: async (batch, _) =>
+    operation: async (batch, token) =>
     {
         List<SaveReceipt> receipts = [];
 
         foreach (SaveRequest request in batch.Requests)
         {
             // Queues behind anything already saving that document.
-            receipts.Add(await saver.Execute(request));
+            receipts.Add(await saver.Execute(request, token));
         }
 
         return new BatchReceipt(receipts);
@@ -642,10 +642,11 @@ AsyncPipeline<Batch, BatchReceipt> batcher = batchesStream.MapAsync(
     strategy: AsyncConcurrencyStrategy.Parallel());
 ```
 
-Note the discarded token in that outer operation. `Execute` takes no `CancellationToken`, so an
-outer item's token cannot reach the inner pipeline: canceling the outer item does not cancel the
-inner work it started. If you need that, cancel the inner pipeline through the streams of its own
-options.
+Note the `token` that the outer operation passes on. It cancels that one value: when the outer item is
+canceled, for example because the batch was replaced, the save that it waits for is canceled too, and
+the inner pipeline goes on with its next one. A queued value never starts, a running operation gets the
+cancellation through its own token, and the task ends as canceled. A token that is already canceled
+admits nothing. Without a token, a cancellation of the outer item leaves the inner work running.
 
 An operation is an `async` method, so it can await the task — and it does not have to worry about
 transactions. An operation starts only after the transaction that started it has finished and
@@ -708,7 +709,7 @@ holds at that moment — again, from inside an operation:
 
 ```csharp
 // currentRequest is a Cell<SaveRequest> that some other part of the graph keeps up to date.
-SaveReceipt receipt = await saver.Execute(currentRequest);
+SaveReceipt receipt = await saver.Execute(currentRequest, token);
 ```
 
 It reads the cell inside the same transaction that puts the value in, so the pipeline admits the
@@ -725,7 +726,7 @@ check happens in the same transaction as the read, so the guarantee above covers
 
 ```csharp
 // pendingRequest is a Cell<Maybe<SaveRequest>> that holds None while nothing is waiting.
-Maybe<SaveReceipt> receipt = await saver.Execute(pendingRequest);
+Maybe<SaveReceipt> receipt = await saver.Execute(pendingRequest, token);
 ```
 
 `None` means only that the cell held `None`. Every other outcome is the same as for the overloads
@@ -739,9 +740,9 @@ have opened that module to call `mapAsyncS`. The same rule about where to call a
 them applies:
 
 ```fsharp
-let! receipt = saver.Execute request
-let! current = saver.Execute currentRequest
-let! pending = saver.Execute pendingRequest // a Cell<SaveRequest option>; gives SaveReceipt option
+let! receipt = saver.Execute(request, token)
+let! current = saver.Execute(currentRequest, token)
+let! pending = saver.Execute(pendingRequest, token) // a Cell<SaveRequest option>; gives SaveReceipt option
 ```
 
 ## Building a result in the transaction
