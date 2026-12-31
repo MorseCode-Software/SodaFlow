@@ -76,7 +76,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull
     {
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (Collection: collection, Order: order),
@@ -85,7 +85,7 @@ internal static class CollectionViewUtility
                     (ReactiveCollection<TKey, TIdentity, TState> collection, KeyOrder<TKey, TIdentity, TState> order) =
                         state;
 
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
                         collection.ItemChangesStream
                             .SnapshotImpl(
                                 behavior: stateLoopCell,
@@ -98,7 +98,7 @@ internal static class CollectionViewUtility
                                                 OrderedKeys<TKey, TIdentity, TState> rebuilt =
                                                     RebuildRoot(order: order, snapshot: change.After);
 
-                                                return new StageResult<TKey, TIdentity, TState>(
+                                                return new CollectionViewChange<TKey, TIdentity, TState>(
                                                     keys: rebuilt,
                                                     operations: [],
                                                     isReset: true,
@@ -106,7 +106,8 @@ internal static class CollectionViewUtility
                                                     after: change.After,
                                                     movesKeys: true,
                                                     changesMembership: true,
-                                                    reordersOnly: false);
+                                                    reordersOnly: false,
+                                                    edit: change);
                                             }));
 
                     Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell =
@@ -126,9 +127,7 @@ internal static class CollectionViewUtility
             // The order of the root holds each key, thus a scope on it puts the store in a
             // filter that accepts each key.
             snapshotCell: () => collection.SnapshotCell,
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
-                keyEqualityComparer: collection.Root.KeyEqualityComparer));
+            keyChangesStream: ToChangesStream(resultsStream));
     }
 
     /// <summary>Reorders by key, over any stage.</summary>
@@ -476,7 +475,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull
     {
         (Cell<OrderedKeys<TKey, TIdentity, TState>> keysCell,
-            Stream<StageResult<TKey, TIdentity, TState>> resultsStream) =
+            Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream) =
             LoopedCell<OrderedKeys<TKey, TIdentity, TState>>.WithCapturesImpl(
                 transaction: transaction,
                 state: (
@@ -516,7 +515,7 @@ internal static class CollectionViewUtility
                     // Before, a lift of the three held them in one object. The lift cost a cell and a hold
                     // at the construction, and an object at each change of any of the three. Each cell
                     // gives the snapshot the value from before the transaction, as the lift did.
-                    Stream<StageResult<TKey, TIdentity, TState>> resultsStream =
+                    Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream =
                         inputStream.SnapshotImpl(
                             firstBehavior: stateLoopCell,
                             secondBehavior: criteriaCell,
@@ -576,9 +575,10 @@ internal static class CollectionViewUtility
                                                 state: state);
                                         }
 
-                                        CollectionSnapshot<TKey, TIdentity, TState> beforeAndAfter = snapshot.ScopedTo(state);
+                                        CollectionSnapshot<TKey, TIdentity, TState> beforeAndAfter =
+                                            snapshot.ScopedTo(state);
 
-                                        return new StageResult<TKey, TIdentity, TState>(
+                                        return new CollectionViewChange<TKey, TIdentity, TState>(
                                             keys: state,
                                             operations: [],
                                             isReset: false,
@@ -586,10 +586,17 @@ internal static class CollectionViewUtility
                                             after: beforeAndAfter,
                                             movesKeys: false,
                                             changesMembership: false,
-                                            reordersOnly: false);
+                                            reordersOnly: false,
+                                            edit: null);
                                     });
 
-                                StageResult<TKey, TIdentity, TState> CreateReset(
+                                // With no change from above, the two sides of the result share one store.
+                                ItemChange<TKey, TIdentity, TState>? GetEdit() =>
+                                    input.Change.Match<ItemChange<TKey, TIdentity, TState>?>(
+                                        onSome: static change => change.Edit,
+                                        onNone: static () => null);
+
+                                CollectionViewChange<TKey, TIdentity, TState> CreateReset(
                                     OrderedKeys<TKey, TIdentity, TState> keys,
                                     bool reordersOnly) =>
                                     new(
@@ -600,14 +607,16 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(keys),
                                         movesKeys: true,
                                         changesMembership: !reordersOnly,
-                                        reordersOnly: reordersOnly);
+                                        reordersOnly: reordersOnly,
+                                        edit: GetEdit());
 
-                                StageResult<TKey, TIdentity, TState> CreateReorder(OrderedKeys<TKey, TIdentity, TState> keys) =>
+                                CollectionViewChange<TKey, TIdentity, TState> CreateReorder(
+                                    OrderedKeys<TKey, TIdentity, TState> keys) =>
                                     CreateReset(keys: keys, reordersOnly: true);
 
                                 // A reset from above, with no criteria of this stage, in a transaction
                                 // that edited no item. Each key that stays has its value from before.
-                                StageResult<TKey, TIdentity, TState> RebaseOrRebuild(
+                                CollectionViewChange<TKey, TIdentity, TState> RebaseOrRebuild(
                                     CollectionViewChange<TKey, TIdentity, TState> change) =>
                                     !hasCriteriaChange
                                     && rebase is not null
@@ -616,12 +625,12 @@ internal static class CollectionViewUtility
                                         ? CreateReset(keys: rebased, reordersOnly: false)
                                         : Rebuild();
 
-                                StageResult<TKey, TIdentity, TState> Rebuild() =>
+                                CollectionViewChange<TKey, TIdentity, TState> Rebuild() =>
                                     CreateReset(
                                         keys: rebuild(criteria: criteria, upstreamKeys: upstreamKeys, snapshot: snapshot),
                                         reordersOnly: false);
 
-                                StageResult<TKey, TIdentity, TState> ConvertOutcome(
+                                CollectionViewChange<TKey, TIdentity, TState> ConvertOutcome(
                                     StageOutcome<TKey, TIdentity, TState> outcome) =>
                                     new(
                                         keys: outcome.Keys,
@@ -631,9 +640,10 @@ internal static class CollectionViewUtility
                                         after: snapshot.ScopedTo(outcome.Keys),
                                         movesKeys: outcome.MovesKeys,
                                         changesMembership: outcome.ChangesMembership,
-                                        reordersOnly: false);
+                                        reordersOnly: false,
+                                        edit: GetEdit());
 
-                                StageResult<TKey, TIdentity, TState> ConvertOutcomeMaybe(
+                                CollectionViewChange<TKey, TIdentity, TState> ConvertOutcomeMaybe(
                                     MaybeInternal<StageOutcome<TKey, TIdentity, TState>> outcome) =>
                                     outcome.Match(onSome: ConvertOutcome, onNone: Rebuild);
                             });
@@ -665,31 +675,16 @@ internal static class CollectionViewUtility
                             secondCell: state.KeysCell,
                             f: static (snapshot, keys) => snapshot.ScopedTo(keys)),
                     state: (Upstream: upstream, KeysCell: keysCell)),
-            keyChangesStream: ToChangesStream(
-                resultsStream: resultsStream,
-                keyEqualityComparer: upstream.Root.KeyEqualityComparer));
+            keyChangesStream: ToChangesStream(resultsStream));
     }
 
     private static Stream<CollectionViewChange<TKey, TIdentity, TState>> ToChangesStream<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
-        IEqualityComparer<TKey> keyEqualityComparer)
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream)
         where TKey : notnull
         where TIdentity : notnull =>
-        // The test comes before the change, thus a result with no operation makes no change.
-        resultsStream.ChooseInternal(result =>
-            result.IsReset || result.Operations.Count > 0
-                ? MaybeInternal.Some(
-                    new CollectionViewChange<TKey, TIdentity, TState>(
-                        before: result.Before,
-                        after: result.After,
-                        keys: result.Keys,
-                        operations: result.Operations,
-                        isReset: result.IsReset,
-                        movesKeys: result.MovesKeys,
-                        changesMembership: result.ChangesMembership,
-                        reordersOnly: result.ReordersOnly,
-                        keyEqualityComparer: keyEqualityComparer))
-                : MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None);
+        // A result with no operation and no reset changes nothing in the view, thus no consumer
+        // gets it.
+        resultsStream.FilterImpl(static result => result.IsReset || result.Operations.Count > 0);
 
     /// <summary>
     ///     The keys that a stage gives to other code. They move only at a change of
@@ -713,7 +708,7 @@ internal static class CollectionViewUtility
     ///     </para>
     /// </remarks>
     private static Cell<OrderedKeys<TKey, TIdentity, TState>> PublishedKeys<TKey, TIdentity, TState>(
-        Stream<StageResult<TKey, TIdentity, TState>> resultsStream,
+        Stream<CollectionViewChange<TKey, TIdentity, TState>> resultsStream,
         Behavior<OrderedKeys<TKey, TIdentity, TState>> stateKeysBehavior)
         where TKey : notnull
         where TIdentity : notnull =>
@@ -883,10 +878,13 @@ internal static class CollectionViewUtility
         where TKey : notnull
         where TIdentity : notnull;
 
-    private delegate StageResult<TKey, TIdentity, TState> ProcessNewCriteria<in TCriteria, TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private delegate CollectionViewChange<TKey, TIdentity, TState> ProcessNewCriteria<
+        in TCriteria, TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         TCriteria criteria,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -955,7 +953,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         FileAll(order: order, keys: snapshot.Identities.Keys, snapshot: snapshot);
 
-    private static MaybeInternal<StageResult<TKey, TIdentity, TState>> ProcessRoot<TKey, TIdentity, TState>(
+    private static MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>> ProcessRoot<TKey, TIdentity, TState>(
         ItemChange<TKey, TIdentity, TState> change,
         OrderedKeys<TKey, TIdentity, TState> state)
         where TKey : notnull
@@ -968,7 +966,7 @@ internal static class CollectionViewUtility
         // update costs the root one lookup, and each stage below counts its own cost.
         if (change.Added.Count + change.Removed.Count > maxNumberOfOperations)
         {
-            return MaybeInternal<StageResult<TKey, TIdentity, TState>>.None;
+            return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.None;
         }
 
         OrderedKeys<TKey, TIdentity, TState> keys = state;
@@ -1031,8 +1029,8 @@ internal static class CollectionViewUtility
             }
         }
 
-        return MaybeInternal<StageResult<TKey, TIdentity, TState>>.Some(
-            new StageResult<TKey, TIdentity, TState>(
+        return MaybeInternal<CollectionViewChange<TKey, TIdentity, TState>>.Some(
+            new CollectionViewChange<TKey, TIdentity, TState>(
                 keys: keys,
                 operations: operations,
                 isReset: false,
@@ -1040,7 +1038,8 @@ internal static class CollectionViewUtility
                 after: change.After,
                 movesKeys: movesKeys,
                 changesMembership: changesMembership,
-                reordersOnly: false));
+                reordersOnly: false,
+                edit: change));
     }
 
     #endregion
@@ -1093,10 +1092,12 @@ internal static class CollectionViewUtility
             : FileAll(order: change.Keys.Order, keys: state, snapshot: change.After);
     }
 
-    private static StageResult<TKey, TIdentity, TState> ProcessFilterNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessFilterNewCriteria<TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         Func<TIdentity, TState, bool> predicate,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1131,10 +1132,13 @@ internal static class CollectionViewUtility
         return createResultFromStageOutcome(ChangeSides(state: state, changedKeys: changedKeys, snapshot: snapshot));
     }
 
-    private static StageResult<TKey, TIdentity, TState> ProcessFilterByIdentityNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessFilterByIdentityNewCriteria<
+        TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         Func<TIdentity, bool> predicate,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1574,10 +1578,12 @@ internal static class CollectionViewUtility
     ///         cref="SortByImpl{TKey,TIdentity,TState}(ReactiveCollection{TKey,TIdentity,TState},Cell{KeyOrder{TKey,TIdentity,TState}})" />
     ///     for why a change of order cannot be reported as moves.
     /// </remarks>
-    private static StageResult<TKey, TIdentity, TState> ProcessSortNewCriteria<TKey, TIdentity, TState>(
-        Func<StageOutcome<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultFromStageOutcome,
-        Func<StageResult<TKey, TIdentity, TState>> createResultFromRebuild,
-        Func<OrderedKeys<TKey, TIdentity, TState>, StageResult<TKey, TIdentity, TState>> createResultForReorder,
+    private static CollectionViewChange<TKey, TIdentity, TState> ProcessSortNewCriteria<TKey, TIdentity, TState>(
+        Func<StageOutcome<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultFromStageOutcome,
+        Func<CollectionViewChange<TKey, TIdentity, TState>> createResultFromRebuild,
+        Func<OrderedKeys<TKey, TIdentity, TState>, CollectionViewChange<TKey, TIdentity, TState>>
+            createResultForReorder,
         KeyOrder<TKey, TIdentity, TState> order,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
         CollectionSnapshot<TKey, TIdentity, TState> snapshot,
@@ -1587,7 +1593,7 @@ internal static class CollectionViewUtility
     {
         if (order.IsEquivalentTo(state.Order))
         {
-            return new StageResult<TKey, TIdentity, TState>(
+            return new CollectionViewChange<TKey, TIdentity, TState>(
                 keys: state,
                 operations: [],
                 before: snapshot,
@@ -1595,7 +1601,8 @@ internal static class CollectionViewUtility
                 movesKeys: false,
                 changesMembership: false,
                 isReset: false,
-                reordersOnly: false);
+                reordersOnly: false,
+                edit: null);
         }
 
         // This code runs only when the order is the one change that came to this stage in the

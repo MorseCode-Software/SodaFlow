@@ -12,7 +12,8 @@ lists the latter, since that is what you get from `open SodaFlow.FSharp` alone.
 The add-on packages carry surfaces of their own, and each has its own page rather than a row
 here: [reactive collections](collections.md), [asynchronous work](async.md), [data
 binding](bindable.md), and the [`Maybe`, `Either` and `Unit`](functional.md) helpers that come
-with `SodaFlow.Functional`. Between them and this page, every public operation is described
+with `SodaFlow.Functional`. The timer systems, which are part of the core packages, are on
+[Time and timers](time.md). Between them and this page, every public operation is described
 somewhere.
 
 For full signatures and parameter contracts, follow through to the
@@ -23,15 +24,20 @@ For full signatures and parameter contracts, follow through to the
 | C# | F# alias | Result |
 | --- | --- | --- |
 | `Stream.Never<T>()` | `neverS ()` | A stream that never fires. |
+| `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
 | `Stream.CreateSink<T>()` | `sinkS ()` | A stream you can `Send` into. |
 | `Stream.CreateSink<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
-| `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read when the cell is first sampled. |
+| `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read once, in the transaction that builds the cell. |
 | `Cell.CreateSink(initial)` | `sinkC initial` | A cell you can `Send` into. |
+| `Cell.CreateSink(initial, coalesce)` | `sinkWithCoalesceC initial f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.CreateStreamSink<T>()` | `sinkCS ()` | A stream sink whose firings are treated as cell updates. |
+| `Cell.CreateStreamSink<T>(coalesce)` | `sinkWithCoalesceCS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `cs.AsStreamSink()` | — | The same object seen as the `StreamSink<T>` it already is, where one is wanted. |
 | `Behavior.Constant(v)` | `constantB v` | A behavior that never changes. |
+| `Behavior.ConstantLazy(sample)` | `constantLazyB v` | As above, from a `LazySample<T>`. |
 | `Behavior.CreateSink(initial)` | `sinkB initial` | A behavior you can `Send` into. |
+| `Behavior.CreateSink(initial, coalesce)` | `sinkWithCoalesceB initial f` | As above; `coalesce` combines multiple sends in one transaction. |
 
 Sinks are the boundary between imperative code and the FRP graph. Send into them from event
 handlers, timers, and network callbacks; everything downstream stays pure.
@@ -46,11 +52,13 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Filter(pred)` | `filterS pred s` | Drop firings failing the predicate. |
 | `s.FilterSome()` | `filterSomeS s` | Unwrap `Maybe<T>` / `option`, dropping empties. |
 | `s.Choose(f)` | `chooseS f s` | Map and filter in one step: fire only the values `f` produced. |
+| `s.Partition()` | — | One stream for each case of a stream of `Either`, as a tuple. Two to eight cases. F# uses `chooseS` with a `function` for each case. |
 | `s.Merge(s2, f)` | `mergeS f (s, s2)` | Combine two streams; `f` resolves simultaneous firings. |
 | `s.OrElse(s2)` | `orElseS (s, s2)` | Combine two streams; on simultaneity the left wins. |
 | `s.Merge(s2)` | `mergeOptions2S (s, s2)` | Combine streams of different types into a tuple of `Maybe<T>` / `option`, one element per stream, set for each stream that fired. Up to eight streams. |
 | `streams.Merge(f)` | `mergeAllS f streams` | Merge a collection of streams. |
 | `streams.OrElse()` | `orElseAllS streams` | Left-biased merge of a collection. |
+| `streams.MergeToList()` | `mergeToListS streams` | Merge a collection of streams and keep every value: one firing per transaction, with the list of the values in the order of the streams. |
 | `s.Hold(initial)` | `holdS initial s` | Turn into a cell remembering the latest value. |
 | `s.HoldLazy(sample)` | `holdLazyS v s` | As above with a `LazySample<T>` initial value. |
 | `s.Snapshot(c)` | `snapshotAndTakeC c s` | On each firing, take the cell's value, discarding the stream's. |
@@ -67,7 +75,9 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Collect(initial, f)` | `collectS initial f s` | Mealy machine: emit an output and a new state. |
 | `s.CollectLazy(initial, f)` | `collectLazyS initial f s` | As above with a `LazySample<T>` initial state. |
 | `s.Once()` | `onceS s` | Only the next firing, then never again. |
+| `s.Debounce(timers, deadline)` | `debounceS timers deadline s` | The last value, once no other has come for a time that you choose. See [Time and timers](time.md#debounce). |
 | `s.Listen(handler)` | `listenS handler s` | Subscribe. Returns an `IListener`, and the handler runs only while you hold it. See [Listener lifetimes](lifetimes.md). |
+| `s.ListenOn(post, handler)` | `listenOnS post handler s` | Subscribe, with a handler that runs outside the transaction, in a queue of yours such as the UI thread. See [Running work outside the lock](transactions.md#running-work-outside-the-lock). |
 | `s.ListenOnce(handler)` | `listenOnceS handler s` | Subscribe, then unsubscribe after one firing. Hold the `IListener` until that firing. |
 | `s.ListenOnceAsync()` | `listenOnceAsyncS s` | The next firing as a `Task<T>`. Needs no handle: the sources of the stream hold the wait. |
 
@@ -106,11 +116,12 @@ is already the new one.
 | `c.Updates()` | `updatesC c` | The stream of changes. Does **not** fire on subscribe. |
 | `c.Values()` | `valuesC c` | Changes, **plus** one firing in the transaction it was obtained in. |
 | `c.Listen(handler)` | `listenC handler c` | Subscribe. Fires immediately with the current value. The handler runs only while you hold the `IListener`. |
+| `c.ListenOn(post, handler)` | `listenOnC post handler c` | As above, with a handler that runs outside the transaction, in a queue of yours such as the UI thread. |
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
-| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
-| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
+| `items.OrElseStreams(f)` | `orElseStreamsC f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `mergeStreamsC f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 | `c.SwitchC(f)` | `switchWithC f c` | `c.Map(f).SwitchC()`: follow the cell that `f` selects from the current value. |
 | `c.SwitchS(f)` | `switchWithS f c` | `c.Map(f).SwitchS()`: fire what the stream that `f` selects fires. |
@@ -143,9 +154,11 @@ that and needs none of the ceremony.
 | C# | F# alias | Meaning |
 | --- | --- | --- |
 | `b.Sample()` | `sampleB b` | Read the current value. |
+| `b.SampleLazy()` | `sampleLazyB b` | A `LazySample<T>` of the committed value, as for a cell. |
 | `b.Map(f)` | `mapB f b` | Transform the value. |
 | `b.Widen<TBase>()` | — | The covariant upcast: the same value as a base type, for values of a reference type. The compiler checks the type. F# uses `mapB (fun x -> x :> TBase) b`. |
-| `b.Lift(b2, f)` | `lift2B f (b, b2)` | Combine behaviors. |
+| `b.Lift(b2, f)` | `lift2B f (b, b2)` | Combine behaviors. Overloads up to 8 behaviors in both languages. |
+| `behaviors.Lift()` | `liftAllB id behaviors` | Combine a collection into `Behavior<IReadOnlyList<T>>`. F#'s `liftAllB` always takes a combining function; C# also has `behaviors.Lift(f)`. |
 | `b.Apply(bf)` | `applyB bf b` | Apply a function held in a behavior. |
 | `bb.SwitchB()` | `switchBB bb` | Flatten `Behavior<Behavior<T>>`. |
 | `b.SwitchB(f)` | `switchWithBB f b` | `b.Map(f).SwitchB()`. `SwitchC(f)` and `SwitchS(f)` do the same for a cell and a stream. |
@@ -170,18 +183,28 @@ so a cast cannot recover steps that its type says are invisible.
 | `Transaction.RunVoid(a)` | `runT` | Run an action in one transaction. |
 | `Transaction.IsActive()` | `isActiveT ()` | Whether a transaction is currently running. |
 | `Transaction.Post(a)` | `postT a` | Run after the current transaction closes. |
+| `Transaction.Post(a, onFailure)` | `Transaction.postWithFailureHandler onFailure a` | As above, with a release that runs when the action does not run or throws. |
 | `Transaction.OnStart(a)` | `onStartT a` | Run whenever any transaction starts. |
 
 See [Transactions](transactions.md) for what this buys you and when you need to reach for it.
 
+## Listeners
+
+| C# | F# | Meaning |
+| --- | --- | --- |
+| `l.Dispose()` | `unlistenL l` | Stop a listener. See [Listener lifetimes](lifetimes.md). |
+| `Listener.CreateComposite(listeners)` | `Listener.fromList listeners`, `Listener.fromSeq listeners` | One listener that stops all of those in a list. |
+| `Listener.Append(l1, l2)` | `Listener.append l1 l2` | One listener that stops both. |
+| `Listener.Empty` | `Listener.empty` | A listener with nothing to stop. |
+
 ## Operational primitives
 
-| C# | Meaning |
-| --- | --- |
-| `Operational.Updates(b)` | The stream of steps of a behavior. |
-| `Operational.Value(b)` | Fires once on listening with the current value, then on each step. |
-| `Operational.Defer(s)` | Push firings into a subsequent transaction. |
-| `Operational.Split<T, TCollection>(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
+| C# | F# | Meaning |
+| --- | --- | --- |
+| `Operational.Updates(b)` | `Operational.updates b` | The stream of steps of a behavior. |
+| `Operational.Value(b)` | `Operational.value b` | Fires once on listening with the current value, then on each step. |
+| `Operational.Defer(s)` | `Operational.defer s` | Push firings into a subsequent transaction. |
+| `Operational.Split<T, TCollection>(s)` | `Operational.split s` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
 
 The first two are not part of the main SodaFlow API: they let you detect the steps of a behavior,
 which the model keeps invisible. Use them only inside a function that does not let its caller

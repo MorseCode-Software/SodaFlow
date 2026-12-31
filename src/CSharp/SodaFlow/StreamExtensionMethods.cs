@@ -237,24 +237,58 @@ public static class StreamExtensionMethods
 
         if (token.CanBeCanceled)
         {
-            // The registration holds the listener, and the listener holds the stream. Thus, remove
-            // the registration when the task completes. Otherwise, a token that lives longer than
-            // the stream keeps the stream alive.
-            CancellationTokenRegistration registration =
-                token.Register(() =>
-                {
-                    listener.Dispose();
-                    tcs.TrySetCanceled();
-                });
+            ListenOnceCancellation<T>.Register(listener: listener, tcs: tcs, token: token);
+        }
+
+        return tcs.Task;
+    }
+
+    // The cancellation of a ListenOnceAsync task. The canceled task carries the token of the
+    // caller. Thus, a caller can find its own cancellation with the token of the exception. One
+    // object holds each part, and the two callbacks are static. Thus, the delegates come from a
+    // cache, and only a token that can cancel makes this object.
+    private sealed class ListenOnceCancellation<T>
+    {
+        private readonly IRootableListener listener;
+        private readonly TaskCompletionSource<T> tcs;
+        private readonly CancellationToken token;
+
+        // The registration holds this object, this object holds the listener, and the listener
+        // holds the stream. Thus, the continuation removes the registration when the task
+        // completes. Otherwise, a token that lives longer than the stream keeps the stream alive.
+        // Register writes this field before the continuation starts, and only the continuation
+        // reads it.
+        private CancellationTokenRegistration registration;
+
+        private ListenOnceCancellation(IRootableListener listener, TaskCompletionSource<T> tcs, CancellationToken token)
+        {
+            this.listener = listener;
+            this.tcs = tcs;
+            this.token = token;
+        }
+
+        public static void Register(IRootableListener listener, TaskCompletionSource<T> tcs, CancellationToken token)
+        {
+            ListenOnceCancellation<T> cancellation = new(listener: listener, tcs: tcs, token: token);
+
+            cancellation.registration =
+                token.Register(
+                    callback: static state => ((ListenOnceCancellation<T>?)state)?.Cancel(),
+                    state: cancellation);
 
             tcs.Task.ContinueWith(
-                continuationAction: _ => registration.Dispose(),
+                continuationAction: static (_, state) => ((ListenOnceCancellation<T>?)state)?.registration.Dispose(),
+                state: cancellation,
                 cancellationToken: CancellationToken.None,
                 continuationOptions: TaskContinuationOptions.ExecuteSynchronously,
                 scheduler: TaskScheduler.Default);
         }
 
-        return tcs.Task;
+        private void Cancel()
+        {
+            this.listener.Dispose();
+            this.tcs.TrySetCanceled(this.token);
+        }
     }
 
     /// <summary>
@@ -3093,6 +3127,39 @@ public static class StreamExtensionMethods
     }
 
     /// <summary>
+    ///     Merges a collection of streams of the same type, and keeps the value
+    ///     of each stream that fires.
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the streams.</typeparam>
+    /// <param name="streams">The collection of streams to merge.</param>
+    /// <returns>
+    ///     A stream that fires one time in each transaction in which one or
+    ///     more of the streams fire. The value is the list of their values, in
+    ///     the order of <paramref name="streams" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="streams" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="streams" /> contains null.
+    /// </exception>
+    /// <remarks>
+    ///     To give each value a transaction of its own, give the result to
+    ///     <see cref="Operational.Split{T, TCollection}(Stream{TCollection})" />.
+    ///     For the streams of a collection that a cell holds, use
+    ///     <see cref="CellExtensionMethods.MergeStreams{TItem, TEvent}" />. If you
+    ///     must know which stream fired, or the types differ, use
+    ///     <see cref="Merge{T, T2}(Stream{T}, Stream{T2})" />, which gives a
+    ///     tuple for two to eight streams.
+    /// </remarks>
+    public static Stream<IReadOnlyList<T>> MergeToList<T>(this IEnumerable<Stream<T>> streams)
+    {
+        ThrowHelper.ThrowIfNull(argument: streams, paramName: nameof(streams));
+
+        return streams.MergeToListImpl<T, Stream<T>>(paramName: nameof(streams));
+    }
+
+    /// <summary>
     ///     Return a stream that only outputs events that have values, removing the
     ///     <see cref="Maybe{T}" /> wrapper, and discarding <see cref="Maybe.None" />
     ///     values.
@@ -3145,6 +3212,263 @@ public static class StreamExtensionMethods
         ThrowHelper.ThrowIfNull(argument: f, paramName: nameof(f));
 
         return stream.ChooseInternal<T, TResult>(value => ToMaybeInternal(f(value)));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <param name="stream">The stream of values with two cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (Stream<T1> First, Stream<T2> Second) Partition<T1, T2>(
+        this Stream<Either<T1, T2>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <param name="stream">The stream of values with three cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (Stream<T1> First, Stream<T2> Second, Stream<T3> Third) Partition<T1, T2, T3>(
+        this Stream<Either<T1, T2, T3>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3, T4}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <typeparam name="T4">The type of the fourth case.</typeparam>
+    /// <param name="stream">The stream of values with four cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (Stream<T1> First, Stream<T2> Second, Stream<T3> Third, Stream<T4> Fourth) Partition<T1, T2, T3, T4>(
+        this Stream<Either<T1, T2, T3, T4>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()),
+            Fourth: stream.Choose(static either => either.TryGetFourth()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3, T4, T5}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <typeparam name="T4">The type of the fourth case.</typeparam>
+    /// <typeparam name="T5">The type of the fifth case.</typeparam>
+    /// <param name="stream">The stream of values with five cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (
+        Stream<T1> First,
+        Stream<T2> Second,
+        Stream<T3> Third,
+        Stream<T4> Fourth,
+        Stream<T5> Fifth) Partition<T1, T2, T3, T4, T5>(
+        this Stream<Either<T1, T2, T3, T4, T5>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()),
+            Fourth: stream.Choose(static either => either.TryGetFourth()),
+            Fifth: stream.Choose(static either => either.TryGetFifth()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3, T4, T5, T6}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <typeparam name="T4">The type of the fourth case.</typeparam>
+    /// <typeparam name="T5">The type of the fifth case.</typeparam>
+    /// <typeparam name="T6">The type of the sixth case.</typeparam>
+    /// <param name="stream">The stream of values with six cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (
+        Stream<T1> First,
+        Stream<T2> Second,
+        Stream<T3> Third,
+        Stream<T4> Fourth,
+        Stream<T5> Fifth,
+        Stream<T6> Sixth) Partition<T1, T2, T3, T4, T5, T6>(
+        this Stream<Either<T1, T2, T3, T4, T5, T6>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()),
+            Fourth: stream.Choose(static either => either.TryGetFourth()),
+            Fifth: stream.Choose(static either => either.TryGetFifth()),
+            Sixth: stream.Choose(static either => either.TryGetSixth()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3, T4, T5, T6, T7}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <typeparam name="T4">The type of the fourth case.</typeparam>
+    /// <typeparam name="T5">The type of the fifth case.</typeparam>
+    /// <typeparam name="T6">The type of the sixth case.</typeparam>
+    /// <typeparam name="T7">The type of the seventh case.</typeparam>
+    /// <param name="stream">The stream of values with seven cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (
+        Stream<T1> First,
+        Stream<T2> Second,
+        Stream<T3> Third,
+        Stream<T4> Fourth,
+        Stream<T5> Fifth,
+        Stream<T6> Sixth,
+        Stream<T7> Seventh) Partition<T1, T2, T3, T4, T5, T6, T7>(
+        this Stream<Either<T1, T2, T3, T4, T5, T6, T7>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()),
+            Fourth: stream.Choose(static either => either.TryGetFourth()),
+            Fifth: stream.Choose(static either => either.TryGetFifth()),
+            Sixth: stream.Choose(static either => either.TryGetSixth()),
+            Seventh: stream.Choose(static either => either.TryGetSeventh()));
+    }
+
+    /// <summary>
+    ///     Gives one stream for each case of a stream of
+    ///     <see cref="Either{T1, T2, T3, T4, T5, T6, T7, T8}" />.
+    /// </summary>
+    /// <typeparam name="T1">The type of the first case.</typeparam>
+    /// <typeparam name="T2">The type of the second case.</typeparam>
+    /// <typeparam name="T3">The type of the third case.</typeparam>
+    /// <typeparam name="T4">The type of the fourth case.</typeparam>
+    /// <typeparam name="T5">The type of the fifth case.</typeparam>
+    /// <typeparam name="T6">The type of the sixth case.</typeparam>
+    /// <typeparam name="T7">The type of the seventh case.</typeparam>
+    /// <typeparam name="T8">The type of the eighth case.</typeparam>
+    /// <param name="stream">The stream of values with eight cases.</param>
+    /// <returns>The streams of the values of each case, in the order of the cases.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="stream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is one
+    ///     <see cref="Choose{T, TResult}(Stream{T}, Func{T, Maybe{TResult}})" />
+    ///     for each case. Exactly one of the streams fires for each firing of
+    ///     <paramref name="stream" />.
+    /// </remarks>
+    public static (
+        Stream<T1> First,
+        Stream<T2> Second,
+        Stream<T3> Third,
+        Stream<T4> Fourth,
+        Stream<T5> Fifth,
+        Stream<T6> Sixth,
+        Stream<T7> Seventh,
+        Stream<T8> Eighth) Partition<T1, T2, T3, T4, T5, T6, T7, T8>(
+        this Stream<Either<T1, T2, T3, T4, T5, T6, T7, T8>> stream)
+    {
+        ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
+
+        return (
+            First: stream.Choose(static either => either.TryGetFirst()),
+            Second: stream.Choose(static either => either.TryGetSecond()),
+            Third: stream.Choose(static either => either.TryGetThird()),
+            Fourth: stream.Choose(static either => either.TryGetFourth()),
+            Fifth: stream.Choose(static either => either.TryGetFifth()),
+            Sixth: stream.Choose(static either => either.TryGetSixth()),
+            Seventh: stream.Choose(static either => either.TryGetSeventh()),
+            Eighth: stream.Choose(static either => either.TryGetEighth()));
     }
 
     /// <summary>

@@ -181,6 +181,7 @@ internal sealed partial class LoopStateEvaluator
                 locals: new Dictionary<ISymbol, LoopState>(
                     dictionary: this.locals,
                     comparer: SymbolEqualityComparer.Default),
+                // ReSharper disable once UseCollectionExpression - The constructor copies a set with this comparer as a whole, and a spread adds each symbol on its own.
                 assigned: new HashSet<ISymbol>(collection: this.assigned, comparer: SymbolEqualityComparer.Default),
                 thisMembers: this.ACopyOfTheRecordOfThis(),
                 setOnThis: new Dictionary<ISymbol, MadeObject?>(
@@ -2841,13 +2842,15 @@ internal sealed partial class LoopStateEvaluator
                         argumentTypes: argumentTypes),
                     contentPending: false,
                     contentLinked: false).WithContent(
-                    inputs.Content.Join(
-                        this.MergedContent(
-                            invocation: invocation,
-                            method: method,
-                            receiverType: receiverType,
-                            receiverState: receiverState,
-                            argumentStates: argumentStates))),
+                    ListedByTheMerge(
+                        method: method,
+                        content: inputs.Content.Join(
+                            this.MergedContent(
+                                invocation: invocation,
+                                method: method,
+                                receiverType: receiverType,
+                                receiverState: receiverState,
+                                argumentStates: argumentStates)))),
                 OperatorRule.MergeItemStreams => this.MergedItemStreams(
                     invocation: invocation,
                     method: method,

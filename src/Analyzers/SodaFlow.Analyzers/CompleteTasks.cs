@@ -236,7 +236,7 @@ internal static class CompleteTasks
             return (false, false);
         }
 
-        HashSet<ISymbol> visiting = new(SymbolEqualityComparer.Default) { definition };
+        HashSet<ISymbol> visiting = [with(SymbolEqualityComparer.Default), definition];
 
         if (NeverWaits(region: region, body: body, visiting: visiting))
         {

@@ -237,9 +237,7 @@ list that the build gives the compiler:
 the analyzer to the compiler.
 
 The analyzer needs the C# compiler of the .NET 8 SDK or of Visual Studio 2022 17.8, or a later
-one. An older compiler does not run it and gives warning `CS9057` instead, which fails a build that
-treats warnings as errors. If you build with an older compiler, remove the analyzer with the target
-above.
+one. With an older compiler, the build leaves the analyzer out and says nothing, so no rule runs.
 
 The same analyzer also has `SF2001`, for a listener or an async status that nothing holds.
 [Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.

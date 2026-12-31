@@ -150,8 +150,8 @@ common reason to switch: the screen wants one stream of all of them. Two operato
 
 | You want | C# | F# |
 | --- | --- | --- |
-| The first firing of each transaction, from the earliest item | `items.OrElseStreams(selector)` | `Cell.orElseStreams selector items` |
-| Every firing of each transaction, in one collection | `items.MergeStreams(selector)` | `Cell.mergeStreams selector items` |
+| The first firing of each transaction, from the earliest item | `items.OrElseStreams(selector)` | `orElseStreamsC selector items` |
+| Every firing of each transaction, in one collection | `items.MergeStreams(selector)` | `mergeStreamsC selector items` |
 
 ```csharp
 // Cell<IReadOnlyList<Row>> rows

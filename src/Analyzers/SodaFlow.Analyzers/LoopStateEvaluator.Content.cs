@@ -371,6 +371,10 @@ internal sealed partial class LoopStateEvaluator
             .ReadingBack(selected.ReadBack);
     }
 
+    // MergeToList fires a list of the values. Each other merge fires one value.
+    private static LoopState ListedByTheMerge(ISymbol method, LoopState content) =>
+        method.Name == "MergeToList" ? content.AsContainer : content;
+
     /// <summary>
     ///     The state of a reactive collection that its factory makes. A pending
     ///     cell of initial items makes the collection pending, and a linked stream

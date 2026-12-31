@@ -853,6 +853,61 @@ public sealed class BehaviorTests
         await Assert.That(@out).IsEquivalentTo(expected: [2, 4, 2, 4, 2], ordering: CollectionOrdering.Matching);
     }
 
+    // The comparer decides which values are equal. Thus, a value that differs only in its case
+    // gives no update, and the default equality gives one.
+    [Test]
+    public async Task TestCalmWithAComparer()
+    {
+        CellSink<string> textCellSink = Cell.CreateSink("a");
+        List<string> @out = [];
+
+        IListener listener =
+            Transaction.Run(() => textCellSink.Calm(StringComparer.OrdinalIgnoreCase).Listen(@out.Add));
+
+        textCellSink.Send("A");
+        textCellSink.Send("b");
+        textCellSink.Send("B");
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: ["a", "b"], ordering: CollectionOrdering.Matching);
+    }
+
+    // The function decides which values are equal. Here, two values are equal when their last
+    // digits are equal.
+    [Test]
+    public async Task TestCalmWithAnEqualityFunction()
+    {
+        CellSink<int> cellSink = Cell.CreateSink(1);
+        List<int> @out = [];
+
+        IListener listener =
+            Transaction.Run(() => cellSink.Calm(static (x, y) => x % 10 == y % 10).Listen(@out.Add));
+
+        cellSink.Send(11);
+        cellSink.Send(2);
+        cellSink.Send(12);
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // The coalesce puts the sends of one transaction together into one value.
+    [Test]
+    public async Task ABehaviorSinkWithACoalescePutsTheSendsOfOneTransactionTogether()
+    {
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(initialValue: 0, coalesce: static (x, y) => x + y);
+        List<int> @out = [];
+        IListener listener = Operational.Updates(behaviorSink).Listen(@out.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            behaviorSink.Send(2);
+            behaviorSink.Send(5);
+        });
+
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
+        await Assert.That(behaviorSink.Sample()).IsEqualTo(7);
+    }
+
     [Test]
     public async Task TestApply()
     {
