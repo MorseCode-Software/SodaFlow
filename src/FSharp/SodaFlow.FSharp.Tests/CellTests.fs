@@ -307,7 +307,7 @@ type ``Cell Tests``() =
             let fromResizeArray = ResizeArray<string>()
             let fromImmutableArray = ResizeArray<string>()
             let selector (thirdStreamSink: StreamSink<string>) : Stream<string> = thirdStreamSink
-            use _ = ofListCellSink |> Cell.orElseStreams selector |> listenS fromList.Add
+            use _ = ofListCellSink |> orElseStreamsC selector |> listenS fromList.Add
 
             use _ =
                 ofResizeArrayCellSink
@@ -345,7 +345,7 @@ type ``Cell Tests``() =
 
             use _ =
                 ofListCellSink
-                |> Cell.mergeStreams (fun streamSink -> streamSink :> Stream<string>)
+                |> mergeStreamsC (fun streamSink -> streamSink :> Stream<string>)
                 |> listenS (List.ofSeq >> fromList.Add)
 
             use _ =
