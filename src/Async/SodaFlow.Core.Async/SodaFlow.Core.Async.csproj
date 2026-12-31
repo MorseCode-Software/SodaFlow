@@ -33,6 +33,7 @@
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
         <Compile Include="AsyncCellUtility.cs"/>
+        <Compile Include="AsyncConcurrencyStrategy.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactory.DropWhileRunning.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactory.ParallelWithLimit.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactory.QueueLatest.cs"/>
