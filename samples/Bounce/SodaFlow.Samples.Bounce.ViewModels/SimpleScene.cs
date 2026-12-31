@@ -25,11 +25,11 @@ internal sealed class SimpleScene : IScene
     private const double Size = 320.0;
 
     /// <param name="timers">The clock for the position of each ball.</param>
-    /// <param name="restarts">
+    /// <param name="restartsStream">
     ///     Fires when the tab of this scene becomes the selected
     ///     tab.
     /// </param>
-    internal static IScene Create(ITimerSystem<double> timers, Stream<Unit> restarts) =>
+    internal static IScene Create(ITimerSystem<double> timers, Stream<Unit> restartsStream) =>
         Transaction.Run(() =>
         {
             double now = timers.Time.Sample();
@@ -39,17 +39,19 @@ internal sealed class SimpleScene : IScene
                 [
                     new Ball(
                         // No force moves the ball horizontally, and a constant is a correct behavior.
-                        x: Behavior.Constant(Size / 2.0),
-                        y: BouncingAxis.Create(
+                        xBehavior: Behavior.Constant(Size / 2.0),
+                        yBehavior: BouncingAxis.Create(
                             timers: timers,
                             initial: Initial(now),
                             min: BallRadius,
                             max: Size - BallRadius,
-                            restarts: restarts.Snapshot(behavior: timers.Time, f: static (_, time) => Initial(time)),
+                            restartsStream: restartsStream.Snapshot(
+                                behavior: timers.Time,
+                                f: static (_, time) => Initial(time)),
 
                             // This is elastic and there is no control for it, because this scene is
                             // the smallest scene that shows the idea.
-                            restitution: Cell.Constant(1.0)),
+                            restitutionCell: Cell.Constant(1.0)),
                         radius: BallRadius,
                         color: "#E2574C")
                 ]);

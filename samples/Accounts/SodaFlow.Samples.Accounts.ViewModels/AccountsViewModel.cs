@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using SodaFlow.Bindable.ObjectModel;
 using SodaFlow.Collections;
 using SodaFlow.Functional;
@@ -159,7 +158,7 @@ internal static class SortSelectionExtensions
 // ReSharper disable once InheritdocConsiderUsage
 internal sealed class AccountRowViewModel : IAccountRowViewModel
 {
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     internal AccountRowViewModel(
         IOneWayBindableValue<string> number,
@@ -169,13 +168,12 @@ internal sealed class AccountRowViewModel : IAccountRowViewModel
         IBindableAction deposit,
         Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsStream)
     {
-        this.Number = number;
-        this.Holder = holder;
-        this.Balance = balance;
-        this.IsFrozen = isFrozen;
-        this.Deposit = deposit;
+        this.Number = this.disposables.Add(number);
+        this.Holder = this.disposables.Add(holder);
+        this.Balance = this.disposables.Add(balance);
+        this.IsFrozen = this.disposables.Add(isFrozen);
+        this.Deposit = this.disposables.Add(deposit);
         this.DepositsStream = depositsStream;
-        this.disposables = [number, holder, balance, isFrozen, deposit];
     }
 
     /// <summary>
@@ -199,13 +197,7 @@ internal sealed class AccountRowViewModel : IAccountRowViewModel
     public IBindableAction Deposit { get; }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 }
 
 /// <summary>
@@ -242,10 +234,10 @@ public sealed class AccountsViewModel : IAccountsViewModel
     /// <summary>The format for each value on the screen.</summary>
     private static readonly NumberFormatInfo UsDollars = CultureInfo.GetCultureInfo("en-US").NumberFormat;
 
-    private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits;
+    private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsStream;
 
-    private readonly IReadOnlyList<IDisposable> disposables;
-    private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains;
+    private readonly DisposableGroup disposables = new();
+    private readonly Stream<CollectionEdit<int, AccountIdentity, AccountState>> drainsStream;
 
     private AccountsViewModel(
         IOneWayBindableValue<IReadOnlyList<IAccountRowViewModel>> rows,
@@ -262,48 +254,31 @@ public sealed class AccountsViewModel : IAccountsViewModel
         IBindableAction sortByNumber,
         IBindableAction sortByHolder,
         IBindableAction sortByBalance,
-        Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits,
-        Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains,
+        Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsStream,
+        Stream<CollectionEdit<int, AccountIdentity, AccountState>> drainsStream,
         IDisposable projectedRows)
     {
-        this.Rows = rows;
-        this.Total = total;
-        this.Page = page;
-        this.FilterDescription = filterDescription;
-        this.NumberHeader = numberHeader;
-        this.HolderHeader = holderHeader;
-        this.BalanceHeader = balanceHeader;
-        this.NextPage = nextPage;
-        this.PreviousPage = previousPage;
-        this.ShowFrozen = showFrozen;
-        this.DrainFrozenAccounts = drainFrozenAccounts;
-        this.SortByNumber = sortByNumber;
-        this.SortByHolder = sortByHolder;
-        this.SortByBalance = sortByBalance;
-        this.deposits = deposits;
-        this.drains = drains;
+        this.Rows = this.disposables.Add(rows);
+        this.Total = this.disposables.Add(total);
+        this.Page = this.disposables.Add(page);
+        this.FilterDescription = this.disposables.Add(filterDescription);
+        this.NumberHeader = this.disposables.Add(numberHeader);
+        this.HolderHeader = this.disposables.Add(holderHeader);
+        this.BalanceHeader = this.disposables.Add(balanceHeader);
+        this.NextPage = this.disposables.Add(nextPage);
+        this.PreviousPage = this.disposables.Add(previousPage);
+        this.ShowFrozen = this.disposables.Add(showFrozen);
+        this.DrainFrozenAccounts = this.disposables.Add(drainFrozenAccounts);
+        this.SortByNumber = this.disposables.Add(sortByNumber);
+        this.SortByHolder = this.disposables.Add(sortByHolder);
+        this.SortByBalance = this.disposables.Add(sortByBalance);
+        this.depositsStream = depositsStream;
+        this.drainsStream = drainsStream;
 
-        // The projection is also in here. Disposal of the projection releases each row that it
+        // The group also takes the projection. Disposal of the projection releases each row that it
         // holds. Those are the rows that stayed in the view and thus did not cause the eviction
         // callback.
-        this.disposables =
-        [
-            rows,
-            total,
-            page,
-            filterDescription,
-            numberHeader,
-            holderHeader,
-            balanceHeader,
-            nextPage,
-            previousPage,
-            showFrozen,
-            drainFrozenAccounts,
-            sortByNumber,
-            sortByHolder,
-            sortByBalance,
-            projectedRows
-        ];
+        this.disposables.Add(projectedRows);
     }
 
     /// <inheritdoc />
@@ -351,41 +326,35 @@ public sealed class AccountsViewModel : IAccountsViewModel
     /// <inheritdoc />
     /// <remarks>
     ///     This code does not name each row. The rows belong to the projection, which
-    ///     is in the list and releases all of them at its disposal. This applies to a
+    ///     is in the group and releases all of them at its disposal. This applies to a
     ///     row that left the view before now and to a row that stayed until now.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     public static IAccountsViewModel Create(IBindableFactory bindableFactory) =>
         Transaction.Run(() =>
             ForwardReference<AccountsViewModel>.WithoutCaptures(viewModelLoop =>
             {
-                StreamSink<Unit> nextPage = Stream.CreateSink<Unit>();
-                StreamSink<Unit> previousPage = Stream.CreateSink<Unit>();
-                StreamSink<Unit> drainFrozenAccounts = Stream.CreateSink<Unit>();
-                StreamSink<Unit> sortByNumber = Stream.CreateSink<Unit>();
-                StreamSink<Unit> sortByHolder = Stream.CreateSink<Unit>();
-                StreamSink<Unit> sortByBalance = Stream.CreateSink<Unit>();
+                StreamSink<Unit> nextPageStreamSink = Stream.CreateSink<Unit>();
+                StreamSink<Unit> previousPageStreamSink = Stream.CreateSink<Unit>();
+                StreamSink<Unit> drainFrozenAccountsStreamSink = Stream.CreateSink<Unit>();
+                StreamSink<Unit> sortByNumberStreamSink = Stream.CreateSink<Unit>();
+                StreamSink<Unit> sortByHolderStreamSink = Stream.CreateSink<Unit>();
+                StreamSink<Unit> sortByBalanceStreamSink = Stream.CreateSink<Unit>();
 
                 // A switch keeps its own position, thus this is a value that the view writes,
                 // and not a command that counts clicks.
-                CellSink<bool> showFrozen = Cell.CreateSink(false);
+                CellSink<bool> showFrozenCellSink = Cell.CreateSink(false);
 
                 // One item of state for the full header row: the column and the direction. Three
                 // buttons become one stream of columns, and the selection folds across that
                 // stream.
-                Cell<Maybe<SortSelection>> sort =
+                Cell<Maybe<SortSelection>> sortCell =
                     new[]
                         {
-                            sortByNumber.MapTo(AccountColumn.Number),
-                            sortByHolder.MapTo(AccountColumn.Holder),
-                            sortByBalance.MapTo(AccountColumn.Balance)
+                            sortByNumberStreamSink.MapTo(AccountColumn.Number),
+                            sortByHolderStreamSink.MapTo(AccountColumn.Holder),
+                            sortByBalanceStreamSink.MapTo(AccountColumn.Balance)
                         }
                         .OrElse()
                         .Accum(
@@ -398,12 +367,12 @@ public sealed class AccountsViewModel : IAccountsViewModel
                 // loop closes it. This code declares the loop here and completes it after the rows
                 // are available.
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsLoop =
-                    viewModelLoop.Map(static viewModel => viewModel.deposits).SwitchS();
+                    viewModelLoop.Map(static viewModel => viewModel.depositsStream).SwitchS();
 
                 // The drain is a cycle of the same shape. It reads the accounts to empty from
                 // the collection that contains them.
                 Stream<CollectionEdit<int, AccountIdentity, AccountState>> drainsLoop =
-                    viewModelLoop.Map(static viewModel => viewModel.drains).SwitchS();
+                    viewModelLoop.Map(static viewModel => viewModel.drainsStream).SwitchS();
 
                 // No key selector is necessary, because AccountIdentity is an IIdentity<int>.
                 ReactiveCollection<int, AccountIdentity, AccountState> accounts =
@@ -417,13 +386,13 @@ public sealed class AccountsViewModel : IAccountsViewModel
                 ReactiveCollection<int, AccountIdentity, AccountState> drainable =
                     accounts.Filter(static (_, state) => state.IsDrainable);
 
-                Cell<bool> canDrain = drainable.KeysCell.Map(static keys => keys.Count > 0);
+                Cell<bool> canDrainCell = drainable.KeysCell.Map(static keys => keys.Count > 0);
 
-                // The command reads canDrain in the transaction of the send, and sends nothing
+                // The command reads canDrainCell in the transaction of the send, and sends nothing
                 // when it is false. This code reads the keys in that transaction also. Thus, the
                 // drain empties only the frozen accounts that had money at the time of the click.
-                Stream<CollectionEdit<int, AccountIdentity, AccountState>> drains =
-                    drainFrozenAccounts
+                Stream<CollectionEdit<int, AccountIdentity, AccountState>> drainsStream =
+                    drainFrozenAccountsStreamSink
                         .Snapshot(cell: drainable.KeysCell, f: static (_, keys) => Drain(keys));
 
                 // The sort reads its order from a cell, thus a click on a header sorts this stage
@@ -433,27 +402,27 @@ public sealed class AccountsViewModel : IAccountsViewModel
                 ReactiveCollection<int, AccountIdentity, AccountState> filtered =
                     accounts
                         .Filter(
-                            criteriaCell: showFrozen,
+                            criteriaCell: showFrozenCellSink,
                             predicate: static (showing, _, state) => showing || !state.IsFrozen)
-                        .SortBy(sort.Map(static selection => selection.Order()));
+                        .SortBy(sortCell.Map(static selection => selection.Order()));
 
                 // A change of page moves an offset. A change of the filter sends the offset back
                 // to the first page, because an offset that stays after the removal of its rows
                 // shows an empty list. A change of the sort does not do this. The sort puts the
                 // same members in a different sequence and does not select different members, thus
                 // each offset that was correct before the sort is correct after it.
-                Cell<int> offset =
+                Cell<int> offsetCell =
                     new[]
                         {
-                            nextPage.MapTo(static (int at) => at + PageSize),
-                            previousPage.MapTo(static (int at) => at - PageSize),
-                            showFrozen.Updates().MapTo(static (int _) => 0)
+                            nextPageStreamSink.MapTo(static (int at) => at + PageSize),
+                            previousPageStreamSink.MapTo(static (int at) => at - PageSize),
+                            showFrozenCellSink.Updates().MapTo(static (int _) => 0)
                         }
                         .OrElse()
                         .Accum(initialState: 0, f: static (move, at) => Math.Max(val1: 0, val2: move(at)));
 
                 ReactiveCollection<int, AccountIdentity, AccountState> page =
-                    filtered.Slice(offsetCell: offset, limitCell: Cell.Constant(PageSize));
+                    filtered.Slice(offsetCell: offsetCell, limitCell: Cell.Constant(PageSize));
 
                 // There is one row object for each account, in the sequence of the page. Map
                 // keeps the rows, thus a deposit that changes one balance does not change this
@@ -469,41 +438,34 @@ public sealed class AccountsViewModel : IAccountsViewModel
                         onEvicted: static row => row.Dispose());
 
                 // The deposits are the edits that the rows on the page send. The set of those
-                // rows changes with the page, thus this code builds the merge again from each
-                // version of the list and switches to it. A row that left the page sends nothing
-                // more, before or after its eviction. A page holds six rows, thus each build is
-                // six streams.
-                Stream<CollectionEdit<int, AccountIdentity, AccountState>> deposits =
-                    rows.Items
-                        .Map(static items => items.Select(static row => row.DepositsStream).OrElse())
-                        .SwitchS();
+                // rows changes with the page, and this merge follows the list. A row that left the
+                // page sends nothing more, before or after its eviction.
+                Stream<CollectionEdit<int, AccountIdentity, AccountState>> depositsStream =
+                    rows.Items.OrElseStreams(static row => row.DepositsStream);
 
                 // The total folds the change and does not calculate the total again from the
                 // store. The change contains the two sides of it, thus a delta needs no other
                 // data.
-                Cell<long> total =
+                Cell<long> totalCell =
                     accounts.Fold(
                         select: static (_, state) => state.Balance,
                         zero: 0L,
                         add: static (x, y) => x + y,
                         subtract: static (x, y) => x - y);
 
-                Cell<int> pageCount =
+                Cell<int> pageCountCell =
                     filtered.KeysCell.Map(static keys =>
                         Math.Max(val1: 1, val2: (keys.Count + PageSize - 1) / PageSize));
 
                 return new AccountsViewModel(
                     // A list of rows is a list of the interface of those rows, but a cell is a
-                    // class and cannot be covariant. Thus, this code gives the conversion as the
-                    // return type of the lambda.
-                    rows: bindableFactory.CreateOneWay(
-                        rows.Items
-                            .Map(static IReadOnlyList<IAccountRowViewModel> (items) => items)),
+                    // class and cannot be covariant. Widen gives the cell of the base type.
+                    rows: bindableFactory.CreateOneWay(rows.Items.Widen<IReadOnlyList<IAccountRowViewModel>>()),
                     total: bindableFactory.CreateOneWay(
-                        total.Map(static cents => "Total across all accounts: " + Money(cents))),
+                        totalCell.Map(static cents => "Total across all accounts: " + Money(cents))),
                     page: bindableFactory.CreateOneWay(
-                        offset.Lift(
-                            cell2: pageCount,
+                        offsetCell.Lift(
+                            cell2: pageCountCell,
                             f: static (at, count) =>
                                 string.Format(
                                     provider: CultureInfo.CurrentCulture,
@@ -511,36 +473,36 @@ public sealed class AccountsViewModel : IAccountsViewModel
                                     arg0: at / PageSize + 1,
                                     arg1: count))),
                     filterDescription: bindableFactory.CreateOneWay(
-                        showFrozen.Map(static showing =>
+                        showFrozenCellSink.Map(static showing =>
                             showing ? "Showing all accounts" : "Showing active accounts only")),
                     numberHeader: bindableFactory.CreateOneWay(
-                        sort
+                        sortCell
                             .Map(static selection => selection.Caption(column: AccountColumn.Number, name: "Number"))),
                     holderHeader: bindableFactory.CreateOneWay(
-                        sort
+                        sortCell
                             .Map(static selection => selection.Caption(column: AccountColumn.Holder, name: "Holder"))),
                     balanceHeader: bindableFactory.CreateOneWay(
-                        sort
+                        sortCell
                             .Map(static selection =>
                                 selection.Caption(column: AccountColumn.Balance, name: "Balance"))),
                     nextPage: bindableFactory.CreateBindableAction(
-                        firingsStreamSink: nextPage,
-                        isEnabledCell: offset.Lift(
+                        firingsStreamSink: nextPageStreamSink,
+                        isEnabledCell: offsetCell.Lift(
                             cell2: filtered.KeysCell,
                             f: static (at, keys) => at + PageSize < keys.Count)),
                     previousPage: bindableFactory.CreateBindableAction(
-                        firingsStreamSink: previousPage,
-                        isEnabledCell: offset.Map(static at => at > 0)),
-                    showFrozen: bindableFactory.CreateTwoWay(showFrozen),
+                        firingsStreamSink: previousPageStreamSink,
+                        isEnabledCell: offsetCell.Map(static at => at > 0)),
+                    showFrozen: bindableFactory.CreateTwoWay(showFrozenCellSink),
                     drainFrozenAccounts: bindableFactory.CreateBindableAction(
-                        firingsStreamSink: drainFrozenAccounts,
-                        isEnabledCell: canDrain),
-                    sortByNumber: bindableFactory.CreateBindableAction(sortByNumber),
-                    sortByHolder: bindableFactory.CreateBindableAction(sortByHolder),
-                    sortByBalance: bindableFactory.CreateBindableAction(sortByBalance),
+                        firingsStreamSink: drainFrozenAccountsStreamSink,
+                        isEnabledCell: canDrainCell),
+                    sortByNumber: bindableFactory.CreateBindableAction(sortByNumberStreamSink),
+                    sortByHolder: bindableFactory.CreateBindableAction(sortByHolderStreamSink),
+                    sortByBalance: bindableFactory.CreateBindableAction(sortByBalanceStreamSink),
                     projectedRows: rows,
-                    deposits: deposits,
-                    drains: drains);
+                    depositsStream: depositsStream,
+                    drainsStream: drainsStream);
             }));
 
     /// <summary>One edit that empties all of these accounts.</summary>
@@ -592,42 +554,44 @@ public sealed class AccountsViewModel : IAccountsViewModel
         ReactiveCollection<int, AccountIdentity, AccountState> page,
         int key)
     {
-        Cell<Maybe<AccountIdentity>> identity = page.IdentityCell(key);
-        Cell<Maybe<AccountState>> state = page.StateCell(key);
+        Cell<Maybe<AccountIdentity>> identityCell = page.IdentityCell(key);
+        Cell<Maybe<AccountState>> stateCell = page.StateCell(key);
 
-        Cell<bool> isFrozen =
-            state.Map(static current =>
+        Cell<bool> isFrozenCell =
+            stateCell.Map(static current =>
                 current.Match(onSome: static value => value.IsFrozen, onNone: static () => false));
 
-        Cell<bool> canDeposit =
-            state.Map(static current =>
+        Cell<bool> canDepositCell =
+            stateCell.Map(static current =>
                 current.Match(onSome: static value => !value.IsFrozen, onNone: static () => false));
 
-        StreamSink<Unit> deposit = Stream.CreateSink<Unit>();
+        StreamSink<Unit> depositStreamSink = Stream.CreateSink<Unit>();
 
         return new AccountRowViewModel(
             number: bindableFactory.CreateOneWay(
-                identity
+                identityCell
                     .Map(static current =>
                         current.Match(
                             onSome: static value => value.Number.ToString(CultureInfo.CurrentCulture),
                             onNone: static () => string.Empty))),
             holder: bindableFactory.CreateOneWay(
-                identity
+                identityCell
                     .Map(static current =>
                         current.Match(onSome: static value => value.Holder, onNone: static () => string.Empty))),
             balance: bindableFactory.CreateOneWay(
-                state
+                stateCell
                     .Map(static current => current.Match(onSome: Money, onNone: static () => string.Empty))),
-            isFrozen: bindableFactory.CreateOneWay(isFrozen),
+            isFrozen: bindableFactory.CreateOneWay(isFrozenCell),
 
-            // A frozen account disables this. The view reads a copy of canDeposit, and that copy
+            // A frozen account disables this. The view reads a copy of canDepositCell, and that copy
             // can be older than the cell. The command reads the cell again in the transaction of
             // the send, thus no call to Execute adds to a frozen account.
-            deposit: bindableFactory.CreateBindableAction(firingsStreamSink: deposit, isEnabledCell: canDeposit),
+            deposit: bindableFactory.CreateBindableAction(
+                firingsStreamSink: depositStreamSink,
+                isEnabledCell: canDepositCell),
             depositsStream: CollectionEdit<int, AccountIdentity, AccountState>.FromUpdates(
                 key: key,
-                transformsStream: deposit
+                transformsStream: depositStreamSink
                     .MapTo(static (AccountState current) =>
                         current with { Balance = current.Balance + DepositAmount })));
     }

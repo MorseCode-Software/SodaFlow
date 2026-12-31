@@ -246,6 +246,7 @@ internal static class OperatorTable
             "CollectLazy",
             "ConstantLazy",
             "Constant",
+            "Now",
             "CreateSink",
             "CreateStreamSink",
             "Accum",
@@ -261,6 +262,7 @@ internal static class OperatorTable
             "FilterSome",
             "Once",
             "Merge",
+            "MergeToList",
             "OrElse",
             "MergeStreams",
             "OrElseStreams",
@@ -277,6 +279,10 @@ internal static class OperatorTable
             "Loop",
             "Fold",
             "FoldByIdentity",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
+            "OrderedFold",
+            "OrderedFoldByIdentity",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -301,6 +307,9 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // One stream for each case of a stream, in a tuple. No stream is pending. The walk gives the
+            // tuple no state, thus a loop that closes through one of the streams gets no report.
+            "Partition",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -432,7 +441,6 @@ internal static class OperatorTable
             // which no loop gives a state. RunTimersTo of a clock of the library base runs each
             // callback that is due, and the walk follows that callback.
             "Cancel",
-            "Now",
             "RunTimersTo",
             "SetTimer",
             "Start",
@@ -452,6 +460,7 @@ internal static class OperatorTable
             // members of the status of MapAsync, and its Execute gives no result.
             "ListenAsync",
             "Construct",
+            "DropWhileRunning",
             "FromValue",
             "IsRunning",
             "IsRunningCell",
@@ -459,6 +468,7 @@ internal static class OperatorTable
             "ItemsCell",
             "Parallel",
             "Queue",
+            "QueueLatest",
             "QueuePerGroup",
             "Report",
             "Status",
@@ -613,6 +623,8 @@ internal static class OperatorTable
             "MergeStreams",
             "OnStart",
             "OrElseStreams",
+            "OrderedFold",
+            "OrderedFoldByIdentity",
             "Post",
             "SetTimer",
             "Snapshot",
@@ -626,6 +638,8 @@ internal static class OperatorTable
             "ThenByDescending",
             "ThenByIdentity",
             "ThenByIdentityDescending",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "Update");
 
     /// <summary>
@@ -637,14 +651,16 @@ internal static class OperatorTable
     ///     and a lazy sample. <c>Apply</c> runs the function that its cell holds.
     ///     The filters and the sorts are the views of a collection. A fold of a
     ///     collection runs <c>select</c> and <c>add</c> over its items in a lazy
-    ///     sample, for its first value. It keeps <c>subtract</c> for a change. The
-    ///     <c>By</c> and <c>ThenBy</c> operators make a sort order. A view that
-    ///     sorts by that order runs the function of the order, and the pending
-    ///     state of the order tells the view so. A comparer and the key selector
-    ///     of a collection are functions also, which the collection calls at its
-    ///     first read. A function parameter that is not in this table is in
-    ///     <see cref="KeptBesideTheValue" />. The completeness test in the
-    ///     analyzer's tests holds the two tables to the public methods.
+    ///     sample, for its first value. It keeps <c>subtract</c> for a change. An
+    ///     ordered fold runs <c>select</c> and <c>combine</c> there, and keeps no
+    ///     other function. The <c>By</c> and <c>ThenBy</c> operators make a sort
+    ///     order. A view that sorts by that order runs the function of the order,
+    ///     and the pending state of the order tells the view so. A comparer and
+    ///     the key selector of a collection are functions also, which the
+    ///     collection calls at its first read. A function parameter that is not
+    ///     in this table is in <see cref="KeptBesideTheValue" />. The completeness
+    ///     test in the analyzer's tests holds the two tables to the public
+    ///     methods.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> ValueFromFunction =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
@@ -656,6 +672,10 @@ internal static class OperatorTable
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "OrderedFold", value: ImmutableHashSet.Create("select", "combine"))
+            .Add(key: "OrderedFoldByIdentity", value: ImmutableHashSet.Create("select", "combine"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -690,6 +710,8 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
 
     /// <summary>
@@ -846,6 +868,8 @@ internal static class OperatorTable
             "HoldLazy" or "AccumLazy" or "CollectLazy" when ofStreams => OperatorRule.HoldLazy,
             "ConstantLazy" => OperatorRule.ConstantLazy,
             "Constant" or "CreateSink" or "CreateStreamSink" => OperatorRule.Content,
+            // The clock of a timer system has a member Now also, which holds no value of the graph.
+            "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,
             "Updates" or "Values" => OperatorRule.Updates,
             "MapTo" when ofStreams => OperatorRule.MapTo,
@@ -855,13 +879,14 @@ internal static class OperatorTable
             "Snapshot" when ofStreams => OperatorRule.Snapshot,
             "Gate" or "Filter" or "FilterSome" or "Once" when ofStreams =>
                 OperatorRule.StreamFromReceiver,
-            "Merge" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
+            "Merge" or "MergeToList" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
             // The selector runs after the block: at rank zero of the transaction of the call, and at
             // each new collection of the cell. Thus, the two are in FunctionsAfterTheCall also.
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" or "OrderedFold"
+                or "OrderedFoldByIdentity" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>

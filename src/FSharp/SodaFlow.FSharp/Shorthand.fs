@@ -74,6 +74,18 @@ let inline onStartT a = Transaction.onStart a
 let inline postT a = Transaction.post a
 
 /// <summary>
+/// Runs an action after the current transaction closes, with a release for the condition where the action
+/// does not complete.
+/// </summary>
+/// <param name="onFailure">Runs with the exception when the action does not complete.</param>
+/// <param name="a">The action to run.</param>
+/// <remarks>
+/// Shorthand for <c>Transaction.postWithFailureHandler</c>. See it for the full contract.
+/// </remarks>
+let inline postWithFailureHandlerT onFailure a =
+    Transaction.postWithFailureHandler onFailure a
+
+/// <summary>
 /// Stops listening.
 /// </summary>
 /// <param name="listener">The listener to stop.</param>
@@ -109,6 +121,18 @@ let inline lazySample f = LazySample.defer f
 /// The identity for <c>orElse</c>, and what to return from a branch which has nothing to fire.
 /// </remarks>
 let inline neverS<'a> () = Stream.never<'a>()
+
+/// <summary>
+/// Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <remarks>
+/// Shorthand for <c>Stream.now</c>. See it for the full contract.
+///
+/// It throws when no transaction is open. Call it in <c>runT</c>.
+/// </remarks>
+let inline nowS value = Stream.now value
 
 /// <summary>
 /// Creates a stream sink. A second <c>send</c> in one transaction throws an exception.
@@ -1551,6 +1575,18 @@ let inline onceS stream = Stream.once stream
 let inline mergeAllS f streams = Stream.mergeAll f streams
 
 /// <summary>
+/// Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+/// A stream that fires the list of the values of each transaction, in the order of the streams.
+/// </returns>
+/// <remarks>
+/// Shorthand for <c>Stream.mergeToList</c>. See it for the full contract.
+/// </remarks>
+let inline mergeToListS streams = Stream.mergeToList streams
+
+/// <summary>
 /// Merges any number of streams, preferring the earliest where some fire in one transaction.
 /// </summary>
 /// <param name="streams">The streams to merge, in order of preference.</param>
@@ -2402,6 +2438,32 @@ let inline calmC cell = Cell.calm cell
 /// updates one time.
 /// </remarks>
 let inline liftAllC f cells = Cell.liftAll f cells
+
+/// <summary>
+/// Merges one stream from each object of the list that a cell holds. The stream of the object
+/// earlier in the list wins.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">The cell that holds the list. Each type that implements IReadOnlyList binds.</param>
+/// <returns>The first firing of each transaction, from the earliest object that fires.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.orElseStreams</c>. See it for the full contract.
+/// </remarks>
+let inline orElseStreamsC selector items = Cell.orElseStreams selector items
+
+/// <summary>
+/// Merges one stream from each object of the collection that a cell holds, and gives each firing of
+/// a transaction in one collection.
+/// </summary>
+/// <param name="selector">Gives the stream of one object.</param>
+/// <param name="items">
+/// The cell that holds the collection. Each type that implements IReadOnlyCollection binds.
+/// </param>
+/// <returns>The firings of each transaction in which one or more streams fire.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.mergeStreams</c>. See it for the full contract.
+/// </remarks>
+let inline mergeStreamsC selector items = Cell.mergeStreams selector items
 
 /// <summary>
 /// Unwraps a cell of behaviors into a behavior which follows whichever one is current.

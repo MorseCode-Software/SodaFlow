@@ -606,6 +606,104 @@ public sealed class MapAsyncToStreamsTests
         await Assert.That(failures[0].Exception).IsSameReferenceAs(thrown);
     }
 
+    // The strategies of #575 work with this form as with the form with sinks: a limit of two runs two items at a
+    // time, a drop and a replacement cancel the Task of Execute, and neither one starts the operation or gives a
+    // failure.
+    [Test]
+    public async Task ParallelWithALimitOfTwoStartsTheThirdValueAfterAnEnd()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        ControlledTask<string, string> op = new();
+
+        using AsyncPipeline<string, string> pipeline = sourceStreamSink.MapAsync(
+            handleException: TestUtil.Unexpected,
+            operation: op.Run,
+            strategy: AsyncConcurrencyStrategy.Parallel(maxConcurrency: 2));
+
+        ConcurrentQueue<string> results = [];
+        using IListener listener = pipeline.ResultsStream.Listen(results.Enqueue);
+
+        sourceStreamSink.Send("a");
+        sourceStreamSink.Send("b");
+        sourceStreamSink.Send("c");
+        TestUtil.WaitUntil(() => op.HasStarted("a") && op.HasStarted("b"));
+
+        await Assert.That(op.HasStarted("c")).IsFalse();
+
+        op.Release(input: "b", result: "B");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => results.Count == 3);
+
+        await Assert.That(results).IsEquivalentTo(expected: ["B", "C", "A"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task DropWhileRunningCancelsAValueThatComesWhileOneRuns()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        ControlledTask<string, string> op = new();
+
+        using AsyncPipeline<string, string> pipeline = sourceStreamSink.MapAsync(
+            handleException: TestUtil.Unexpected,
+            operation: op.Run,
+            strategy: AsyncConcurrencyStrategy.DropWhileRunning());
+
+        ConcurrentQueue<string> results = [];
+        ConcurrentQueue<AsyncFailure<string>> failures = [];
+        using IListener resultsListener = pipeline.ResultsStream.Listen(results.Enqueue);
+        using IListener failuresListener = pipeline.ErrorsStream.Listen(failures.Enqueue);
+
+        sourceStreamSink.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> dropped = pipeline.Execute("b");
+
+        await Assert.That(dropped.IsCanceled).IsTrue();
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => results.Count == 1);
+
+        await Assert.That(op.HasStarted("b")).IsFalse();
+        await Assert.That(results).IsEquivalentTo(expected: ["A"], ordering: CollectionOrdering.Matching);
+        await Assert.That(failures).IsEmpty();
+    }
+
+    [Test]
+    public async Task QueueLatestReplacesTheValueThatWaits()
+    {
+        StreamSink<string> sourceStreamSink = Stream.CreateSink<string>();
+        ControlledTask<string, string> op = new();
+
+        using AsyncPipeline<string, string> pipeline = sourceStreamSink.MapAsync(
+            handleException: TestUtil.Unexpected,
+            operation: op.Run,
+            strategy: AsyncConcurrencyStrategy.QueueLatest());
+
+        ConcurrentQueue<string> results = [];
+        ConcurrentQueue<AsyncFailure<string>> failures = [];
+        using IListener resultsListener = pipeline.ResultsStream.Listen(results.Enqueue);
+        using IListener failuresListener = pipeline.ErrorsStream.Listen(failures.Enqueue);
+
+        sourceStreamSink.Send("a");
+        TestUtil.WaitUntil(() => op.HasStarted("a"));
+
+        Task<string> replaced = pipeline.Execute("b");
+        sourceStreamSink.Send("c");
+
+        await Assert.That(replaced.IsCanceled).IsTrue();
+
+        op.Release(input: "a", result: "A");
+        TestUtil.WaitUntil(() => op.HasStarted("c"));
+        op.Release(input: "c", result: "C");
+        TestUtil.WaitUntil(() => results.Count == 2);
+
+        await Assert.That(op.HasStarted("b")).IsFalse();
+        await Assert.That(results).IsEquivalentTo(expected: ["A", "C"], ordering: CollectionOrdering.Matching);
+        await Assert.That(failures).IsEmpty();
+    }
+
     // Each result that is above zero goes back to the source.
     [Test]
     [Arguments(true)]

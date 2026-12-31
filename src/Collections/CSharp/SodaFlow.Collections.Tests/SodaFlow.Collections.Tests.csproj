@@ -58,6 +58,7 @@
         <Compile Include="..\..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
         <Compile Include="CollectionFoldShapeTests.cs"/>
         <Compile Include="CollectionFoldTests.cs"/>
+        <Compile Include="CollectionOrderedFoldTests.cs"/>
         <Compile Include="CollectionViewTests.cs"/>
         <Compile Include="ArrivalTieBreakTests.cs"/>
         <Compile Include="DefaultComparerTests.cs"/>
