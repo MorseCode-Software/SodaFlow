@@ -42,6 +42,18 @@ let private executeThenDisable (command: ICommand) (parameter: obj) (enabledCell
 let private fromAGenericFunction<'T> (streamSink: StreamSink<'T>) : IBindableAction<'T> =
     immediate.CreateBindableAction streamSink
 
+/// Counts its calls, and compares as the default comparer of int.
+type private CountingComparer() =
+    let mutable calls = 0
+    member _.Calls = calls
+
+    interface IEqualityComparer<int> with
+        member _.Equals(x: int, y: int) =
+            calls <- calls + 1
+            x = y
+
+        member _.GetHashCode(value: int) = value
+
 /// Makes the cell true, and then calls the command.
 let private enableThenExecute (command: ICommand) (parameter: obj) (enabledCellSink: CellSink<bool>) =
     enabledCellSink |> sendC true
@@ -66,6 +78,45 @@ type ``Object Model Tests``() =
             b.Value <- 5
             do! Expect.Equal(5, cellSink |> sampleC)
             do! Expect.Equal(5, b.Value)
+        }
+
+    // Each member that takes an optional comparer uses the default comparer without it. The three
+    // tests below show that each member gives a comparer to the bindable.
+    [<Test>]
+    member _.``one way uses the supplied comparer``() =
+        task {
+            let comparer = CountingComparer()
+            let cellSink = sinkC 0
+            use b = immediate.CreateOneWay(cell = cellSink, comparer = comparer)
+            cellSink |> sendC 1
+            do! Expect.Equal(1, b.Value)
+            do! Expect.True(comparer.Calls > 0)
+        }
+
+    [<Test>]
+    member _.``two way on a cell and a stream sink uses the supplied comparer``() =
+        task {
+            let comparer = CountingComparer()
+            let cellSink = sinkC 0
+            let editsStreamSink = sinkS<int>()
+
+            use b =
+                immediate.CreateTwoWay(cell = cellSink, editsStreamSink = editsStreamSink, comparer = comparer)
+
+            cellSink |> sendC 1
+            do! Expect.Equal(1, b.Value)
+            do! Expect.True(comparer.Calls > 0)
+        }
+
+    [<Test>]
+    member _.``two way on a cell sink uses the supplied comparer``() =
+        task {
+            let comparer = CountingComparer()
+            let cellSink = sinkC 0
+            use b = immediate.CreateTwoWay(sink = cellSink, comparer = comparer)
+            cellSink |> sendC 1
+            do! Expect.Equal(1, b.Value)
+            do! Expect.True(comparer.Calls > 0)
         }
 
     [<Test>]

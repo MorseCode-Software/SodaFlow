@@ -69,6 +69,7 @@
         <Compile Include="NullArgumentTests.cs"/>
         <Compile Include="PublishedWrapperOverloadTests.cs"/>
         <Compile Include="SequenceTreeTests.cs"/>
+        <Compile Include="StrategyModelTests.cs"/>
         <Compile Include="StatusPropertyNameTests.cs"/>
         <Compile Include="MapAsyncStrategyFailureTests.cs"/>
         <Compile Include="TestDeliveryException.cs"/>

@@ -172,6 +172,25 @@ type TimerSystem<'T when 'T: comparison>(implementation: 'T ITimerSystemImplemen
             Action<exn> handleException
         )
 
+    // F# implements an interface explicitly. Thus, without these two members, a caller must convert the
+    // timer system to the interface to use it. They go through the interface, because a member that uses
+    // the internal timer system needs NoInlining, and F# does not permit that attribute on a property.
+    /// <summary>
+    ///     A behavior giving the current clock time.
+    /// </summary>
+    member this.Time: Behavior<'T> = (this :> 'T ITimerSystem).Time
+
+    /// <summary>
+    ///     A timer that fires at the time that a cell gives, or no timer while the cell holds
+    ///     <c>None</c>.
+    /// </summary>
+    /// <param name="t">The cell of the time for the alarm.</param>
+    /// <returns>A stream that fires at that time, with the time as its value.</returns>
+    /// <remarks>
+    ///     This is the <c>At</c> of <c>ITimerSystem</c>. See it for the full contract.
+    /// </remarks>
+    member this.At(t: Cell<'T option>) : Stream<'T> = (this :> 'T ITimerSystem).At t
+
     interface IDisposable with
         member _.Dispose() = timerSystem.Dispose()
 

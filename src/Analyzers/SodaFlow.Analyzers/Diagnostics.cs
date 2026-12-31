@@ -12,6 +12,12 @@ internal static class Diagnostics
 
     private const string ListenersCategory = "SodaFlow.Listeners";
 
+    // The sections of the published pages that describe the rules. An IDE opens the page from the id of a report.
+    private const string LoopRulesPage = "https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-rules";
+
+    private const string ListenersPage =
+        "https://morsecode-software.github.io/SodaFlow/docs/lifetimes.html#the-mistake-that-fails-silently";
+
     public static readonly DiagnosticDescriptor ReadBeforeClose =
         new(
             id: "SF1001",
@@ -21,7 +27,8 @@ internal static class Diagnostics
             + "Use SampleLazy, or move the read into a callback.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor LinkedClose =
         new(
@@ -33,7 +40,8 @@ internal static class Diagnostics
             + "switch selects the loop.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor Escape =
         new(
@@ -44,7 +52,8 @@ internal static class Diagnostics
             + "AsBehavior() at the argument to say that the callee does not read it before the loop closes.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Info,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor UndecidedRun =
         new(
@@ -56,7 +65,8 @@ internal static class Diagnostics
             + "read throws at run time.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Info,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor MemberReadInCallee =
         new(
@@ -66,7 +76,8 @@ internal static class Diagnostics
             "'{0}' reads '{1}', which was built from looped value '{2}', before the loop closes. The read throws at run time.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor PendingClose =
         new(
@@ -77,7 +88,8 @@ internal static class Diagnostics
             + "The close throws at run time.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor ReadInCallee =
         new(
@@ -87,7 +99,8 @@ internal static class Diagnostics
             "'{0}' samples its parameter '{1}'. Looped value '{2}' is passed to it before the loop closes.",
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: LoopRulesPage);
 
     public static readonly DiagnosticDescriptor DroppedListener =
         new(
@@ -98,5 +111,6 @@ internal static class Diagnostics
             + "Keep it in a field, or in a local that later code reads.",
             category: ListenersCategory,
             defaultSeverity: DiagnosticSeverity.Warning,
-            isEnabledByDefault: true);
+            isEnabledByDefault: true,
+            helpLinkUri: ListenersPage);
 }

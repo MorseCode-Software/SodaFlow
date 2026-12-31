@@ -10,6 +10,9 @@ internal interface IAsyncTrackedQueue<TInput> : IReadOnlyList<AsyncTrackedItem<T
     /// <summary>True when an item of the queue has the Running status.</summary>
     bool HasRunning { get; }
 
+    /// <summary>The count of the items of the queue with the Running status.</summary>
+    int RunningCount { get; }
+
     /// <summary>
     ///     The first item of the queue with the Queued status, in the sequence of
     ///     the admissions, or null where there is none.

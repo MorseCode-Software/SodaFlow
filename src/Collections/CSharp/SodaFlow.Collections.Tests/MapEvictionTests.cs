@@ -168,6 +168,47 @@ public sealed class MapEvictionTests
         await Assert.That(ReferenceEquals(objA: mapped.ItemsCell.Sample()[2], objB: builtByTheFailure)).IsEqualTo(keeps);
     }
 
+    // A projection made in a transaction builds a row for each key of its first read. A removal in
+    // the same transaction takes one key out of the view at the commit. The row of that key is in no
+    // list, thus it is a key that left, and the limit of zero releases it after the transaction.
+    [Test]
+    public async Task AProjectionMadeInTheTransactionOfARemovalReleasesTheRowOfThatKey()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection = Create(editsStream: editsStreamSink, count: 3);
+        List<string> evicted = [];
+        List<string> firstRead = [];
+
+        MappedItems<string> mapped =
+            Transaction.Run(() =>
+            {
+                MappedItems<string> made =
+                    collection.Map(
+                        project: static key => "row " + key,
+                        retainedBeyondTheView: 0,
+                        onEvicted: evicted.Add);
+
+                firstRead.AddRange(made.Items.Sample());
+                editsStreamSink.Send(TestUtil.Remove(2));
+
+                return made;
+            });
+
+        List<string> evictedBeforeTheDisposal = [.. evicted];
+        IReadOnlyList<string> items = mapped.Items.Sample();
+        mapped.Dispose();
+
+        await Assert.That(firstRead)
+            .IsEquivalentTo(expected: ["row 1", "row 2", "row 3"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(items).IsEquivalentTo(expected: ["row 1", "row 3"], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(evictedBeforeTheDisposal)
+            .IsEquivalentTo(expected: ["row 2"], ordering: CollectionOrdering.Matching);
+    }
+
     // The callback of an eviction runs after the transaction that evicted the row, with no
     // transaction open. Thus, it can send, and two rows that go out together are two sends into one
     // sink. Before, the send threw and failed the edit.

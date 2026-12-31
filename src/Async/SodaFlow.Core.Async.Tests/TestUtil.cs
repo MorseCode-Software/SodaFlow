@@ -58,6 +58,8 @@ internal sealed class ControlledOperation<TInput, TResult>
 
     public bool HasStarted(TInput input) => this.startedInputs.ContainsKey(input);
 
+    public bool IsCanceled(TInput input) => this.GateFor(input).Task.IsCanceled;
+
     public void Release(TInput input, TResult result) => this.GateFor(input).TrySetResult(result);
 
     public void Fail(TInput input, Exception error) => this.GateFor(input).TrySetException(error);

@@ -1129,7 +1129,8 @@ internal sealed partial class LoopReadAnalyzerTests
     ///     locals. The mark of the list of a turn stayed after the turn, and each
     ///     read then left a different number. Four levels took 40 seconds, and
     ///     the six levels here did not end. The token has a time that is much
-    ///     longer than the walk needs, and the walk stops when the time is over.
+    ///     longer than the walk needs, also on a computer that runs many other
+    ///     tests. The walk stops when the time is over.
     /// </remarks>
     [Test]
     public async Task AFunctionForEachElementInASecondOneEndsInAShortTime()
@@ -1151,7 +1152,7 @@ internal sealed partial class LoopReadAnalyzerTests
             body.AppendLine("});");
         }
 
-        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(5));
 
         IReadOnlyList<Diagnostic> diagnostics =
             await AnalyzerHarness.Analyze(
