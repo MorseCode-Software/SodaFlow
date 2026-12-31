@@ -24,6 +24,7 @@ For full signatures and parameter contracts, follow through to the
 | C# | F# alias | Result |
 | --- | --- | --- |
 | `Stream.Never<T>()` | `neverS ()` | A stream that never fires. |
+| `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
 | `Stream.CreateSink<T>()` | `sinkS ()` | A stream you can `Send` into. |
 | `Stream.CreateSink<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
@@ -51,11 +52,13 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Filter(pred)` | `filterS pred s` | Drop firings failing the predicate. |
 | `s.FilterSome()` | `filterSomeS s` | Unwrap `Maybe<T>` / `option`, dropping empties. |
 | `s.Choose(f)` | `chooseS f s` | Map and filter in one step: fire only the values `f` produced. |
+| `s.Partition()` | — | One stream for each case of a stream of `Either`, as a tuple. Two to eight cases. F# uses `chooseS` with a `function` for each case. |
 | `s.Merge(s2, f)` | `mergeS f (s, s2)` | Combine two streams; `f` resolves simultaneous firings. |
 | `s.OrElse(s2)` | `orElseS (s, s2)` | Combine two streams; on simultaneity the left wins. |
 | `s.Merge(s2)` | `mergeOptions2S (s, s2)` | Combine streams of different types into a tuple of `Maybe<T>` / `option`, one element per stream, set for each stream that fired. Up to eight streams. |
 | `streams.Merge(f)` | `mergeAllS f streams` | Merge a collection of streams. |
 | `streams.OrElse()` | `orElseAllS streams` | Left-biased merge of a collection. |
+| `streams.MergeToList()` | `mergeToListS streams` | Merge a collection of streams and keep every value: one firing per transaction, with the list of the values in the order of the streams. |
 | `s.Hold(initial)` | `holdS initial s` | Turn into a cell remembering the latest value. |
 | `s.HoldLazy(sample)` | `holdLazyS v s` | As above with a `LazySample<T>` initial value. |
 | `s.Snapshot(c)` | `snapshotAndTakeC c s` | On each firing, take the cell's value, discarding the stream's. |
@@ -117,8 +120,8 @@ is already the new one.
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
-| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
-| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
+| `items.OrElseStreams(f)` | `orElseStreamsC f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `mergeStreamsC f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
 The function you give `Map` or `Lift` does not run on every update: where nothing listens, it runs

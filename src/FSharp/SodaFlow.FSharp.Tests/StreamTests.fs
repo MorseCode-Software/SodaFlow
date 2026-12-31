@@ -426,6 +426,42 @@ type ``Stream Tests``() =
         }
 
     [<Test>]
+    member _.``MergeToList Keeps Each Value In List Order``() =
+        task {
+            let firstStreamSink = sinkS ()
+            let secondStreamSink = sinkS ()
+            let thirdStreamSink = sinkS ()
+            let out = List<_>()
+
+            use _listener =
+                [ firstStreamSink; secondStreamSink; thirdStreamSink ]
+                |> mergeToListS
+                |> listenS out.Add
+
+            runT (fun () ->
+                thirdStreamSink |> sendS "c"
+                firstStreamSink |> sendS "a"
+                secondStreamSink |> sendS "b")
+
+            secondStreamSink |> sendS "d"
+            do! Expect.Sequence([ [ "a"; "b"; "c" ]; [ "d" ] ], out)
+        }
+
+    [<Test>]
+    member _.``Now Fires One Time In The Transaction That Makes It``() =
+        task {
+            let streamSink = sinkS ()
+            let out = List<_>()
+            use _listener = runT (fun () -> orElseS (nowS 1, streamSink) |> listenS out.Add)
+            streamSink |> sendS 2
+            do! Expect.Sequence([ 1; 2 ], out)
+        }
+
+    [<Test>]
+    member _.``Now With No Transaction Throws``() =
+        task { do! Expect.Throws<InvalidOperationException>(fun () -> nowS 1 |> ignore) }
+
+    [<Test>]
     member _.``Test Coalesce``() =
         task {
             let streamSink = sinkWithCoalesceS (+)
@@ -624,21 +660,28 @@ type ``Stream Tests``() =
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
-    // Test Gate gates on a behavior. This test gates on a cell, which is a different function.
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
     [<Test>]
-    member _.``Test Gate Of A Cell``() =
+    member _.``A gate of a cell keeps only the firings while the cell holds true``() =
         task {
             let streamSink = sinkS ()
             let gateCellSink = sinkC true
             let out = List<_>()
-            let listener = streamSink |> Stream.gate gateCellSink |> listenS out.Add
+            let listener = streamSink |> gateC gateCellSink |> listenS out.Add
             streamSink |> sendS 'H'
             gateCellSink |> sendC false
             streamSink |> sendS 'O'
             gateCellSink |> sendC true
             streamSink |> sendS 'I'
+
+            runT (fun () ->
+                gateCellSink |> sendC false
+                streamSink |> sendS '!')
+
+            streamSink |> sendS '?'
             listener |> unlistenL
-            do! Expect.Sequence([ 'H'; 'I' ], out)
+            do! Expect.Sequence([ 'H'; 'I'; '!' ], out)
         }
 
     [<Test>]
@@ -1565,15 +1608,15 @@ type ``Stream Tests``() =
     member _.``Test ListenOnceAsync``() =
         task {
             let streamSink = sinkS ()
+            let r' = streamSink |> listenOnceAsyncS
 
             Thread(fun () ->
-                Thread.Sleep 250
                 streamSink |> sendS 'A'
                 streamSink |> sendS 'B'
                 streamSink |> sendS 'C')
                 .Start()
 
-            let! r = streamSink |> listenOnceAsyncS
+            let! r = r'
             do! Expect.Equal('A', r)
         }
 

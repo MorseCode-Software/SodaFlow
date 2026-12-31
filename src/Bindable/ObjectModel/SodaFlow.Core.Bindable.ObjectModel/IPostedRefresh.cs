@@ -7,10 +7,12 @@ namespace SodaFlow.Bindable.ObjectModel;
 /// </summary>
 /// <remarks>
 ///     A bindable posts a refresh only when no refresh is in the queue. Only the
-///     refresh or a discard tells it that the queue is empty again. After a
-///     commit, a batch that the context refuses does not run the refresh, and no
-///     discard runs. Without this call, the bindable then posts nothing at each
-///     update after that.
+///     refresh, a discard, or this call tells it that the queue is empty again.
+///     A bindable of <see cref="SynchronizationContextBindingScheduler" />
+///     registers no discard, because the scheduler sends its batch also after a
+///     failure. A batch that the context refuses does not run the refresh.
+///     Without this call, the bindable then posts nothing at each update after
+///     that.
 /// </remarks>
 internal interface IPostedRefresh
 {

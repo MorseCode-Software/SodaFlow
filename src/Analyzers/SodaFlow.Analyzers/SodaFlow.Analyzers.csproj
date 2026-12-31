@@ -13,8 +13,8 @@
     </PropertyGroup>
 
     <!--
-        Not a package. The dll ships inside the SodaFlow package, under analyzers/dotnet/cs, which
-        SodaFlow.csproj packs from this project's output; Directory.Build.targets says why it is not a
+        Not a package. The dll ships inside the SodaFlow package, under analyzers/dotnet/roslyn4.8/cs,
+        which SodaFlow.csproj packs from this project's output; Directory.Build.targets says why it is not a
         package of its own. The assembly name is what a consumer sees in a diagnostic's source.
     -->
     <PropertyGroup>
@@ -35,6 +35,7 @@
     <!--
         The analyzer runs inside the compiler, which supplies these assemblies. An analyzer must not
         ask for a later version than the compiler that loads it, or that compiler does not run it.
+        A change of this version also changes the folder of the package; see SodaFlow.csproj.
         Roslyn 4.8 is in the .NET 8 SDK and Visual Studio 2022 17.8, and in each later one. It is the
         first with the syntax of a collection expression, which the analyzer walks in the code it
         reads, and that is why it is the floor and not the 4.4 of the Toolkit's analyzer. Its
