@@ -2624,6 +2624,96 @@ public sealed class MapAsyncImplTests
         status.Dispose();
     }
 
+    // The token of the strategy cancels before the operation returns a function of Construct, and
+    // that function then throws a cancellation. The token of the operation joins the token of the
+    // strategy. Thus, the pipeline reads the throw as a cancellation and publishes nothing.
+    [Test]
+    public async Task AConstructThatThrowsACancellationAfterTheTokenOfTheStrategyCanceledPublishesNothing()
+    {
+        using CancellationTokenSource strategySource = new();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
+        List<int> received = [];
+        List<Exception> failed = [];
+        using IListener resultsListener = resultsStreamSink.Listen(received.Add);
+        using IListener errorsListener = errorsStreamSink.Listen(failed.Add);
+
+        AsyncMapStatus<int> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: errorsStreamSink,
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (_, factory, token) =>
+                {
+                    // The operation does not obey its token, thus it returns after the cancel.
+                    // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8,
+                    // and this compiles for net472 as well.
+                    // ReSharper disable once AccessToDisposedClosure - The operation runs before the test disposes the source.
+                    strategySource.Cancel();
+
+                    return Task.FromResult(factory.Construct(() => throw new OperationCanceledException(token)));
+                },
+                strategy: new StrategyTokenStrategy(strategySource.Token),
+                inputConverter: static v => v);
+
+        sourceStreamSink.Send(1);
+        TestUtil.WaitUntil(() => status.Items.Sample().Count == 0);
+
+        await Assert.That(received).IsEmpty();
+        await Assert.That(failed).IsEmpty();
+
+        status.Dispose();
+    }
+
+    // The pipeline joins a token of the strategy and the token of the item in a linked source. It
+    // disposes that source at the end of the operation. Thus, a token of the strategy that lives
+    // longer than the item keeps no registration for that item. A later cancel of that token then
+    // does not get to the token of the operation.
+    [Test]
+    public async Task ALaterCancelOfTheTokenOfTheStrategyDoesNotGetToTheTokenOfAnOperationThatEnded()
+    {
+        using CancellationTokenSource strategySource = new();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> resultsStreamSink = Stream.CreateSink<int>();
+        List<int> received = [];
+        using IListener resultsListener = resultsStreamSink.Listen(received.Add);
+        CancellationToken operationToken = CancellationToken.None;
+
+        AsyncMapStatus<int> status =
+            sourceStreamSink.MapAsyncImpl(
+                results: resultsStreamSink,
+                errors: Stream.CreateSink<Exception>(),
+                handleException: TestUtil.Unexpected,
+                createDeliveryException: TestDeliveryException.Create,
+                createEndNotRecordedException: TestEndNotRecordedException.Create,
+                operation: (v, factory, token) =>
+                {
+                    operationToken = token;
+
+                    return Task.FromResult(factory.FromValue(v));
+                },
+                strategy: new StrategyTokenStrategy(strategySource.Token),
+                inputConverter: static v => v);
+
+        // The operation ends before its first await. Thus, its start and its end ran on this thread
+        // when the send returns, and the linked source is disposed.
+        sourceStreamSink.Send(1);
+
+        await Assert.That(received).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
+        await Assert.That(operationToken.CanBeCanceled).IsTrue().Because("the token comes from the linked source");
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this
+        // compiles for net472 as well.
+        strategySource.Cancel();
+
+        await Assert.That(operationToken.IsCancellationRequested).IsFalse();
+
+        status.Dispose();
+    }
+
     // The pipeline does not wait for the Task of a start. A fault of that Task must reach the
     // report, which also marks the Task as observed. That holds for a Task that faults after the
     // call, and for a Task that faulted before it. A Task that ran to completion gets no
