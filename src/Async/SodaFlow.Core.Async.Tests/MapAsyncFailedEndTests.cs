@@ -202,6 +202,35 @@ public sealed class MapAsyncFailedEndTests
         await Assert.That(pipeline.Unhandled.Count).IsEqualTo(2);
     }
 
+    // The two transactions of the end of 1 fail after the disposal, thus the pipeline drops that
+    // end. The end of 2 commits after the failure stops. A kept end gets a retry after that end, and
+    // the retry removes 1. Thus, 1 must stay in Items.
+    [Test]
+    public async Task AnEndThatFailsAfterADisposalIsDroppedAndGetsNoRetry()
+    {
+        using Pipeline pipeline = new(strategy: AsyncConcurrencyStrategyFactory.Parallel(0), cancelOnDispose: false);
+
+        pipeline.SourceStreamSink.Send(1);
+        pipeline.SourceStreamSink.Send(2);
+        TestUtil.WaitUntil(() => pipeline.Operation.HasStarted(1) && pipeline.Operation.HasStarted(2));
+
+        pipeline.Status.Dispose();
+
+        pipeline.Failing = true;
+        pipeline.Operation.Release(input: 1, result: 10);
+        TestUtil.WaitUntil(() => !pipeline.Unhandled.IsEmpty);
+
+        // The end of 2, and a retry after it, run on this thread in the release.
+        pipeline.Failing = false;
+        pipeline.Operation.Release(input: 2, result: 20);
+        TestUtil.WaitUntil(() => pipeline.Results.Contains(20));
+
+        int[] values = [.. pipeline.Status.Items.Sample().Select(static i => i.Value)];
+
+        await Assert.That(values).IsEquivalentTo([1]);
+        await Assert.That(pipeline.Unhandled.Count).IsEqualTo(1);
+    }
+
     // A start hook of the disposal cancels 1, and the two transactions of that end fail. Then the hook
     // throws, thus the disposal does not start, and the pipeline stays live. Before, the end came to
     // Keep while the disposal was in progress, and Keep read that as a disposal that ran. It dropped
