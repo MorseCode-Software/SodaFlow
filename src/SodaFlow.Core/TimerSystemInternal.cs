@@ -572,7 +572,8 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // eventQueue.
         private bool isCanceled;
 
-        // Code that holds the lock on eventQueue uses this.
+        // The event of the callback, from the arrival until SetAgain. It stays after the event leaves the queue, thus it
+        // also shows that the callback ran. Code that holds the lock on eventQueue uses this.
         private MaybeInternal<Event> queued;
 
         private AlarmTimer(
@@ -661,9 +662,15 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         {
             lock (this.system.eventQueue)
             {
+                // A second call of the callback sends nothing. The callback opens a transaction, and the start hook of
+                // that transaction calls RunTimersTo again. An implementation that goes through a copy of its due
+                // timers then fires the later ones two times.
+                //
                 // No code can listen to a sink that the garbage collector took. Thus, its alarm goes
                 // nowhere, and the timer sends nothing.
-                if (this.isCanceled || this.alarmReference.AlarmStreamSink is not { } alarmStreamSink)
+                if (this.isCanceled
+                    || this.queued.HasValue()
+                    || this.alarmReference.AlarmStreamSink is not { } alarmStreamSink)
                 {
                     return;
                 }

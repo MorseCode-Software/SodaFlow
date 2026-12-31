@@ -552,6 +552,37 @@ public sealed class TimerTests
         await Assert.That(alarms).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
+    // The clock fires a copy of its due timers. The callback of the first timer opens a transaction, whose start hook
+    // calls RunTimersTo again, and that call fires the second timer. The first call then fires it a second time.
+    [Test]
+    [Arguments(3.0, 5.0)]
+    [Arguments(5.0, 3.0)]
+    public async Task ATimerThatItsClockFiresTwoTimesSendsOneAlarm(double first, double second)
+    {
+        CopyClock clock = new();
+        List<Exception> failures = [];
+        TimerSystem<double> timers = this.Keep(clock.CreateTimerSystem(failures.Add));
+        CellSink<Maybe<double>> deadlineCellSink = Cell.CreateSink(Maybe.Some(first));
+        List<double> firstAlarms = [];
+        List<double> secondAlarms = [];
+
+        using IListener firstListener = timers.At(deadlineCellSink).Listen(firstAlarms.Add);
+        using IListener secondListener = timers.At(Cell.Constant(Maybe.Some(second))).Listen(secondAlarms.Add);
+
+        clock.AdvanceTo(10.0);
+
+        await Assert.That(clock.Fires).IsEqualTo(3).Because("the clock fires one of the two timers two times");
+        await Assert.That(firstAlarms).IsEquivalentTo(expected: [first], ordering: CollectionOrdering.Matching);
+        await Assert.That(secondAlarms).IsEquivalentTo(expected: [second], ordering: CollectionOrdering.Matching);
+
+        // A new deadline sets a new timer, whose first call sends its alarm.
+        deadlineCellSink.Send(Maybe.Some(12.0));
+        clock.AdvanceTo(12.0);
+
+        await Assert.That(firstAlarms).IsEquivalentTo(expected: [first, 12.0], ordering: CollectionOrdering.Matching);
+        await Assert.That(failures).IsEmpty();
+    }
+
     // The second cancel of the clock throws, at the commit of the move to 30. The commit gives the
     // exception to the handler, and does not throw. The At then follows each move after it, and a
     // failed move leaves no timer. Before, the send threw, and the At did not register for a commit
@@ -1661,6 +1692,70 @@ public sealed class TimerTests
         public override double Now => this.stopwatch.Elapsed.TotalSeconds;
 
         protected override TimeSpan SubtractTimes(double first, double second) => TimeSpan.FromSeconds(first - second);
+    }
+
+    // The clock that the Time page gave before 6.2.0, for code that copied it. It fires a timer two times where two are
+    // due.
+    private sealed class CopyClock : ITimerSystemImplementation<double>
+    {
+        private readonly List<CopyTimer> timers = [];
+
+        public double Now { get; private set; }
+
+        /// <summary>Gets the number of the calls of a callback.</summary>
+        internal int Fires { get; private set; }
+
+        public void Start(Action<Exception> handleException)
+        {
+        }
+
+        public void Stop()
+        {
+        }
+
+        public ITimerHandle SetTimer(double time, Action callback)
+        {
+            CopyTimer timer = new(time: time, callback: callback);
+            this.timers.Add(timer);
+
+            return timer;
+        }
+
+        public void RunTimersTo(double now)
+        {
+            CopyTimer[] due = [.. this.timers.Where(timer => !timer.IsCanceled && timer.Time <= now)];
+
+            foreach (CopyTimer timer in due)
+            {
+                this.timers.Remove(timer);
+                this.Fires++;
+                timer.Fire();
+            }
+        }
+
+        internal TimerSystem<double> CreateTimerSystem(Action<Exception> handleException) =>
+            new(implementation: this, handleException: handleException);
+
+        internal void AdvanceTo(double now)
+        {
+            this.Now = now;
+            this.RunTimersTo(now);
+        }
+
+        private sealed class CopyTimer(in double time, in Action callback) : ITimerHandle
+        {
+            private readonly Action callback = callback;
+
+            public double Time { get; } = time;
+
+            public bool IsCanceled { get; private set; }
+
+            public void Cancel() => this.IsCanceled = true;
+
+            public void Dispose() => this.Cancel();
+
+            internal void Fire() => this.callback();
+        }
     }
 
     // A clock that a test moves, which fires its timers in a sequence that the test selects.
