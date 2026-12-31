@@ -624,21 +624,28 @@ type ``Stream Tests``() =
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
-    // Test Gate gates on a behavior. This test gates on a cell, which is a different function.
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
     [<Test>]
-    member _.``Test Gate Of A Cell``() =
+    member _.``A gate of a cell keeps only the firings while the cell holds true``() =
         task {
             let streamSink = sinkS ()
             let gateCellSink = sinkC true
             let out = List<_>()
-            let listener = streamSink |> Stream.gate gateCellSink |> listenS out.Add
+            let listener = streamSink |> gateC gateCellSink |> listenS out.Add
             streamSink |> sendS 'H'
             gateCellSink |> sendC false
             streamSink |> sendS 'O'
             gateCellSink |> sendC true
             streamSink |> sendS 'I'
+
+            runT (fun () ->
+                gateCellSink |> sendC false
+                streamSink |> sendS '!')
+
+            streamSink |> sendS '?'
             listener |> unlistenL
-            do! Expect.Sequence([ 'H'; 'I' ], out)
+            do! Expect.Sequence([ 'H'; 'I'; '!' ], out)
         }
 
     [<Test>]

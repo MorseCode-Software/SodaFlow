@@ -670,9 +670,10 @@ public sealed class StreamTests
             .IsEquivalentTo(expected: new char?[] { 'H', 'I' }, ordering: CollectionOrdering.Matching);
     }
 
-    // TestGate gates on a behavior. This test gates on a cell, which is a different overload.
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
     [Test]
-    public async Task TestGateOfACell()
+    public async Task AGateOfACellKeepsOnlyTheFiringsWhileTheCellHoldsTrue()
     {
         StreamSink<char> streamSink = Stream.CreateSink<char>();
         CellSink<bool> gateCellSink = Cell.CreateSink(true);
@@ -683,8 +684,17 @@ public sealed class StreamTests
         streamSink.Send('O');
         gateCellSink.Send(true);
         streamSink.Send('I');
+
+        Transaction.RunVoid(() =>
+        {
+            gateCellSink.Send(false);
+            streamSink.Send('!');
+        });
+
+        streamSink.Send('?');
         listener.Dispose();
-        await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I'], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(@out).IsEquivalentTo(expected: ['H', 'I', '!'], ordering: CollectionOrdering.Matching);
     }
 
     [Test]
