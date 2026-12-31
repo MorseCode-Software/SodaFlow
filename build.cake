@@ -340,6 +340,8 @@ Task("Pack")
             MSBuildSettings = new DotNetMSBuildSettings { TreatAllWarningsAs = MSBuildTreatAllWarningsAs.Error },
         });
 
+    VerifyAnalyzerFolder(PackageFileOf("SodaFlow"));
+
     // A tag build publishes only the package that its tag names. Thus, the check of a stable package
     // that needs a prerelease applies to that package only. Each other package of a tag build has a
     // stable version. Without this limit, a prerelease tag of a package that they use stops the build.
@@ -2447,18 +2449,57 @@ string NewestNotesVersionOf(FilePath project)
     return newest;
 }
 
+byte[] ImageOf(ZipArchiveEntry entry)
+{
+    using var stream = entry.Open();
+    using var memory = new System.IO.MemoryStream();
+    stream.CopyTo(memory);
+    return memory.ToArray();
+}
+
+// Checks that the analyzer and its code fixes are in the folder of the Roslyn version that they reference, as in
+// analyzers/dotnet/roslyn4.8/cs. The SDK gives an analyzer of that folder only to a compiler of that version or a later
+// one. When the folder has an older version, an older compiler gets the analyzer and gives CS9057. When it has a later
+// version, a compiler that can run the analyzer does not get it, with no message.
+void VerifyAnalyzerFolder(FilePath package)
+{
+    using var archive = ZipFile.OpenRead(package.FullPath);
+    var found = archive.Entries
+        .Where(entry =>
+            entry.FullName.StartsWith("analyzers/", StringComparison.OrdinalIgnoreCase) &&
+            entry.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+        .Select(entry => entry.FullName)
+        .OrderBy(name => name, StringComparer.Ordinal)
+        .ToList();
+    var expected = new[] { "SodaFlow.Analyzers.CodeFixes.dll", "SodaFlow.Analyzers.dll" }
+        .Select(name =>
+        {
+            var entry = archive.Entries.SingleOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new Exception($"{package.GetFilename()} has no {name}.");
+            using var module = ModuleDefinition.ReadModule(new System.IO.MemoryStream(ImageOf(entry)));
+            var roslyn = module.AssemblyReferences
+                .Where(reference => reference.Name.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
+                .Max(reference => reference.Version)
+                ?? throw new Exception($"{name} references no Roslyn.");
+            return $"analyzers/dotnet/roslyn{roslyn.Major}.{roslyn.Minor}/cs/{name}";
+        })
+        .OrderBy(name => name, StringComparer.Ordinal)
+        .ToList();
+
+    if (!found.SequenceEqual(expected, StringComparer.Ordinal))
+    {
+        throw new Exception(
+            $"{package.GetFilename()} has its analyzers in {string.Join(", ", found)}. The Roslyn version that they " +
+            $"reference gives {string.Join(", ", expected)}. Change AnalyzerPackagePath in SodaFlow.csproj.");
+    }
+
+    Information("The analyzers of {0} are in the folder of their Roslyn: {1}", package.GetFilename(), string.Join(", ", found));
+}
+
 // Each assembly under lib/<framework>/ of a package, in the order of the framework and the name. A package names each
 // entry with forward slashes.
 List<PackageAssembly> LibraryAssembliesOf(ZipArchive archive)
 {
-    static byte[] ImageOf(ZipArchiveEntry entry)
-    {
-        using var stream = entry.Open();
-        using var memory = new System.IO.MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
-    }
-
     return archive.Entries
         .Select(entry => (Entry: entry, Parts: entry.FullName.Split('/')))
         .Where(pair =>
