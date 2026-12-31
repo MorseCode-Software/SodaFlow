@@ -32,6 +32,9 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.DropWhileRunning.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.ParallelWithLimit.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.QueueLatest.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>

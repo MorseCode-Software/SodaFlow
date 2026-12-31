@@ -65593,6 +65593,25 @@ public static class Shapes
     public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
 
+    // S15867. G89. OrderedFold runs select over its items in a lazy sample, for its first value, as UnorderedFold does. The fold closes the loop, thus that sample reads the fold itself.
+    public static Cell<int> G89OrderedFoldSelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFold(select: (_, state) => state + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15868. G89. OrderedFold also runs combine in that sample for two items or more, thus a read in combine reads the fold itself.
+    public static Cell<int> G89OrderedFoldCombineReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            TwoItems().OrderedFold(select: (_, state) => state, empty: 0, combine: (a, b) => Math.Max(val1: a, val2: b) + l.Sample()));
+
+    // S15869. G89. OrderedFoldByIdentity runs its select in the same sample.
+    public static Cell<int> G89OrderedFoldByIdentitySelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFoldByIdentity(select: id => id.Number + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15870. G89. OrderedFold samples the keys of its view lazily, at the close of the transaction. Thus, a view with a pending limit gives its keys after the loop closes.
+    public static Cell<int> G89OrderedFoldOfAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> best = Items().Take(limitCell: l).OrderedFold(select: (_, state) => state, empty: 0, combine: Math.Max); return S.Snapshot(best, (a, b) => a + b).Hold(0); });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

@@ -577,7 +577,21 @@ an item was still running.
 Neither `Queue` nor `QueuePerGroup` keeps a queue in its own state, because the pipeline already has one in the right
 order. `Queue` starts an item when nothing is `Running` and, when items end, starts the first item still `Queued`, but
 only if nothing is `Running`, since a cancellation can end queued items while another is still going. `QueuePerGroup`
-does the same test per group, once for each group that an end leaves free.
+does the same test per group, once for each group that an end leaves free. `Parallel(maxConcurrency)` keeps no queue
+either: it compares the count of `Running` items with its limit, and the pipeline's queue keeps that count, so a long
+queue costs no walk. An end frees one slot, which takes the queue's first `Queued` item without a walk; only a call that
+frees more than one slot while items wait walks the queue from its start, and the pipeline does not make such a call
+today, because each `Running` item that a cancellation ends comes to `OnCanceled` on its own.
+
+`DropWhileRunning` refuses a value the way that the remarks of `Execute` document: `Admit` calls `Cancel()` on the
+incoming item and starts nothing. The item is admitted as `Queued`, the cancel commits with the transaction, and the
+pipeline then ends it as canceled, so it appears in `Items` for that one transaction, and its `Execute` task is
+canceled. A strategy cannot refuse a value before its admission, because `Admit` has no such answer.
+
+`QueueLatest` replaces the waiting value the same way: `Admit` cancels each `Queued` item. That cancel commits with the
+transaction, but the item leaves the queue in a transaction of its own, so an end on another thread can see it in
+between. The start after an end therefore takes the newest `Queued` item whose `IsCancelRequested` is false, rather than
+the first `Queued` item as `Queue` does.
 
 When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
@@ -967,6 +981,32 @@ at every size.
 
 On the root, the `Before` of a change is the same object as the `After` of the change before it, so following a
 sequence of changes retains no more than following their `After` alone would.
+
+### OrderedFold
+
+`OrderedFold` takes one associative `combine` and no inverse, so it cannot subtract an old value. It keeps an immutable
+AVL tree over the positions of the view instead, in `CollectionOrderedFoldUtility.cs`. Each node holds the value of one
+item and the combined value of its branch, left branch first. The value of the cell is the combined value of the root,
+or `empty` for a tree with no nodes. Thus, `combine` never gets `empty`, and `empty` need not be its identity.
+
+The tree has no keys. `KeyChangesStream` gives each insert, removal, move, and update with its position, in sequence,
+and the fold applies them in that sequence: an insert and a removal at an index, a move as a removal and an insert, an
+update as a new value on one path. Each costs a new node and up to two `combine` calls at each level, about 2·log₂ n.
+`OrderedFoldByIdentity` reads only the changes with `MovesKeys`, skips updates, and moves the old value of a moved key
+without calling `select`.
+
+A reset has no operations, so it builds the tree again from `change.Keys` and `change.After`: one `select` for each
+item and a balanced build. A change whose operations times the height of the tree is more than the size of the view
+builds again also, because those paths cost more than a build. A filter or a window that moves many keys sends such a
+change.
+
+The first value is a lazy sample of `KeysCell`, which reads the store of the root, as the cells for one item of a view
+do. On the root, that makes the root build its ordered key set, which nothing else may need: a maximum over a large
+collection that no code lists pays that memory once.
+
+The tree is immutable, so a failed transaction leaves the committed tree, and a later transaction starts from it. The
+tree holds one node for each item of the view. At 10,000 items under a sort, an edit that moves one item allocated
+about 9.8 KB with a maximum, 8.8 KB with an `UnorderedFold` sum, and 7.9 KB with no fold.
 
 ### Map
 
