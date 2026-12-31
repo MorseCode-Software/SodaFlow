@@ -256,6 +256,59 @@ public sealed class ViewChangeIndexTests
     }
 
     /// <summary>
+    ///     An edit that adds and removes more keys than the root lists as operations
+    ///     makes the root report a reset. The two sides of a root admit each key.
+    ///     Thus, the edit alone tells which keys it wrote, and a removal is a write.
+    /// </summary>
+    [Test]
+    public async Task AResetOfTheRootHoldsAnEditThatNamesOnlyTheKeysThatItWrote()
+    {
+        const int removedKey = 5;
+        const int updatedKey = 6;
+        const int untouchedKey = 7;
+        const int missingKey = 5000;
+
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: InitialItems,
+                editsStreamSink);
+
+        List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
+
+        using (collection.KeyChangesStream.Listen(changes.Add))
+        {
+            editsStreamSink.Send(
+                new CollectionEdit<int, ItemIdentity, ItemState>(
+                    updates: new Dictionary<int, Func<ItemState, ItemState>>
+                    {
+                        [updatedKey] = static state => state with { Score = 1000 }
+                    },
+                    adds:
+                    [
+                        .. Enumerable.Range(start: ItemCount, count: 1000)
+                            .Select(static number => TestUtil.Item(number: number, name: "new", score: number))
+                    ],
+                    removes: [removedKey]));
+        }
+
+        CollectionViewChange<int, ItemIdentity, ItemState> change = changes.Single();
+
+        await Assert.That(change.IsReset).IsTrue();
+
+        int[] keys = [removedKey, updatedKey, untouchedKey, missingKey, ItemCount];
+
+        await Assert.That(keys.Where(key => change.Edit?.Rewrote(key: key, identity: false, state: true) == true))
+            .IsEquivalentTo(expected: [removedKey, updatedKey, ItemCount], ordering: CollectionOrdering.Any);
+
+        await Assert.That(keys.Where(key => change.Edit?.Rewrote(key: key, identity: true, state: false) == true))
+            .IsEquivalentTo(expected: [removedKey, ItemCount], ordering: CollectionOrdering.Any);
+    }
+
+    /// <summary>
     ///     Sends the wide edit through a view with the given number of state cells, and
     ///     reads if the change built its index.
     /// </summary>

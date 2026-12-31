@@ -70,6 +70,32 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(order).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
+    // CheckAccess answers yes on the thread that made the scheduler. As its XMLDoc says, it also
+    // answers yes on each thread whose current context is the captured context. Thus, on a different
+    // thread, the answer is no only in a different context.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task CheckAccessOnADifferentThreadAnswersYesOnlyInTheCapturedContext(bool inTheCapturedContext)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        SynchronizationContext threadContext = inTheCapturedContext ? context : new QueueingContext();
+        bool? answer = null;
+
+        Thread thread =
+            new(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(threadContext);
+                answer = scheduler.CheckAccess();
+            }) { IsBackground = true, Name = "a different thread" };
+
+        thread.Start();
+        thread.Join();
+
+        await Assert.That(answer).IsEqualTo(inTheCapturedContext);
+    }
+
     [Test]
     public async Task CaptureOnAThreadWithNoContextThrows()
     {
@@ -117,6 +143,28 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(afterTheFirstItem)
             .IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+    }
+
+    // The scheduler uses the list of a batch that ran again for the next transaction. The next batch
+    // must hold only the posts of its own transaction.
+    [Test]
+    public async Task ABatchAfterABatchThatRanHoldsOnlyItsOwnActions()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        List<int> order = [];
+
+        Transaction.RunVoid(() =>
+        {
+            scheduler.Post(() => order.Add(1));
+            scheduler.Post(() => order.Add(2));
+        });
+
+        context.RunAll();
+        Transaction.RunVoid(() => scheduler.Post(() => order.Add(3)));
+        context.RunAll();
 
         await Assert.That(order).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
     }
@@ -203,6 +251,50 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(oneWay.Value).IsEqualTo(7);
         await Assert.That(notifications).IsEqualTo(1);
         oneWay.Dispose();
+    }
+
+    // The same for a two-way value. With this scheduler, the refresh registers no discard. The batch
+    // of the failed transaction clears the flag when it runs, thus the next update posts again.
+    [Test]
+    public async Task ATwoWayValueShowsTheCommittedValueAfterATransactionThatFails()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+
+        using ITwoWayBindableValue<int> twoWay = sourceCellSink.ToTwoWayImpl(scheduler: scheduler);
+
+        int initial = twoWay.Value;
+        int notifications = 0;
+        twoWay.PropertyChanged += (_, _) => notifications++;
+
+        // A listener added after the listener of the value, thus it runs after that listener and
+        // after the post.
+        using (sourceCellSink.Updates().Listen(static _ => throw new InvalidOperationException("from the graph")))
+        {
+            try
+            {
+                sourceCellSink.Send(5);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        int items = context.Count;
+        context.RunAll();
+        int shownAfterTheFailure = twoWay.Value;
+        int notificationsAfterTheFailure = notifications;
+
+        sourceCellSink.Send(7);
+        context.RunAll();
+
+        await Assert.That(initial).IsEqualTo(1);
+        await Assert.That(items).IsEqualTo(1).Because("the batch still goes to the context on a failure");
+        await Assert.That(shownAfterTheFailure).IsEqualTo(1);
+        await Assert.That(notificationsAfterTheFailure).IsEqualTo(0);
+        await Assert.That(twoWay.Value).IsEqualTo(7);
+        await Assert.That(notifications).IsEqualTo(1);
     }
 
     // The same for the copy of the enablement that CanExecute answers from.
@@ -480,6 +572,86 @@ public sealed class SynchronizationContextBindingSchedulerTests
 
         await Assert.That(thrown?.Message).IsEqualTo("post");
         await Assert.That(twoWay.Value).IsEqualTo(6);
+    }
+
+    // The graph throws on a write, and then the context refuses the refresh that the write posts.
+    // With no handler of failed writes, the setter throws the two, the throw of the graph first.
+    // Before, it threw only the refusal of the post, and the throw of the graph was lost.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnThrowsBothWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(editsStreamSink: editsStreamSink, scheduler: scheduler);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        AggregateException? aggregate = thrown as AggregateException;
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(aggregate).IsNotNull().Because($"the setter threw {thrown?.GetType().Name}: {thrown?.Message}");
+            await Assert.That(aggregate?.InnerExceptions.Count).IsEqualTo(2);
+            await Assert.That(aggregate?.InnerExceptions[0]).IsSameReferenceAs(defectException);
+            await Assert.That(aggregate?.InnerExceptions[1].Message).IsEqualTo("post");
+        }
+    }
+
+    // As above, with a handler of failed writes. The setter is on the binding thread, thus the
+    // handler gets the throw of the graph at once, and the setter throws only the refusal.
+    [Test]
+    public async Task AWriteThatTheGraphThrowsOnReachesTheHandlerWhenTheContextRefusesThePost()
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        InvalidOperationException defectException = new("The graph refused the value.");
+        StreamSink<int> editsStreamSink = Stream.CreateSink<int>();
+        Cell<int> acceptedCell = editsStreamSink.Map(value => value == 13 ? throw defectException : value).Hold(0);
+        List<BindableWriteFailure> failures = [];
+
+        using ITwoWayBindableValue<int> twoWay = acceptedCell.ToTwoWayImpl(
+            editsStreamSink: editsStreamSink,
+            scheduler: scheduler,
+            handleWriteFailure: failures.Add);
+
+        _ = twoWay.Value;
+
+        context.RefuseNextPosts(1);
+        Exception? thrown = null;
+
+        try
+        {
+            twoWay.Value = 13;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(thrown?.Message).IsEqualTo("post");
+            await Assert.That(failures.Count).IsEqualTo(1).Because("the handler gets the throw of the graph before the setter returns");
+            await Assert.That(failures.Count == 1 ? failures[0].Exception : null).IsSameReferenceAs(defectException);
+            await Assert.That(failures.Count == 1 ? failures[0].Value : -1).IsEqualTo(13);
+            await Assert.That(context.Count).IsEqualTo(0).Because("the handler does not wait for a post");
+        }
     }
 
     // A nested message loop runs a batch in the transaction of a newer update. Each refresh then

@@ -779,6 +779,38 @@ public sealed class LastPhaseTests
         await Assert.That(@out).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
     }
 
+    // A link action throws in the last phase, and the discard is not part of that phase. Thus, a
+    // discard after the throw can read the first value of a cell. The caller gets only the throw of
+    // the link.
+    [Test]
+    public async Task ADiscardAfterALinkActionThrowsCanReadAFirstValue()
+    {
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int> mappedCell = sourceCellSink.Map(static value => value * 10);
+        bool discarded = false;
+
+        await Assert.That(() =>
+                TransactionInternal.Apply<UnitInternal>((transaction, _) =>
+                {
+                    transaction.LastLink(new ThrowingLink());
+
+                    transaction.Last(
+                        commit: static () => { },
+                        discard: () =>
+                        {
+                            mappedCell.ForceValue();
+                            discarded = true;
+                        });
+
+                    return UnitInternal.Value;
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("abort");
+
+        await Assert.That(discarded).IsTrue();
+        await Assert.That(mappedCell.Sample()).IsEqualTo(10);
+    }
+
     // A link action whose link throws.
     private sealed class ThrowingLink : ILinkAction
     {

@@ -87,8 +87,8 @@ those fields and flattening with `SwitchS` — which is the shape to reach for w
 being looped is an object under construction, rather than one stream or cell on its own.
 
 Which rows are on the page moves as the page does, so the deposits are themselves a merge of the
-current rows' deposits, rebuilt from each version of the list and switched to with `SwitchS` as
-well.
+current rows' deposits. `OrElseStreams` is that merge: given the cell that holds the rows, it
+follows whichever rows are in it.
 
 The deposit's rule is its command's enablement cell, and nothing else enforces it. The view
 disables the button from a copy of that cell on the binding thread, and the copy can trail the
@@ -103,7 +103,17 @@ buttons merge into one stream of columns, and a fold over that stream is the who
 
 `Map` hands back a `MappedItems`, which holds the rows and is disposable. Rows are released when
 their key leaves and the bound is exceeded, and the ones that never leave are released when the
-projection is — so the view model puts it in the same list as everything else it owns.
+projection is — so the view model adds it to the same `DisposableGroup` as everything else it owns.
+
+## Testing it
+
+[`SodaFlow.Samples.Accounts.ViewModels.Tests`](SodaFlow.Samples.Accounts.ViewModels.Tests) runs each
+test on both view models, with `BindingScheduler.Immediate` in place of a UI thread, so it also checks
+that the two behave the same:
+
+```bash
+dotnet run --project samples/Accounts/SodaFlow.Samples.Accounts.ViewModels.Tests
+```
 
 ## A note on how this sample is built
 

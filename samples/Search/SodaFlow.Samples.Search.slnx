@@ -6,5 +6,6 @@
     </Configurations>
     <Project Path="SodaFlow.Samples.Search.Avalonia/SodaFlow.Samples.Search.Avalonia.csproj"/>
     <Project Path="SodaFlow.Samples.Search.ViewModels/SodaFlow.Samples.Search.ViewModels.csproj"/>
+    <Project Path="SodaFlow.Samples.Search.ViewModels.Tests/SodaFlow.Samples.Search.ViewModels.Tests.csproj"/>
     <Project Path="SodaFlow.Samples.Search.Wpf/SodaFlow.Samples.Search.Wpf.csproj"/>
 </Solution>

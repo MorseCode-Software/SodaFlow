@@ -462,6 +462,46 @@ public sealed class KeyEqualityComparerTests
     }
 
     /// <summary>
+    ///     The removed keys of an item change from a view, and its
+    ///     <see cref="ItemChange{TKey,TIdentity,TState}.WasChanged" />, compare keys
+    ///     with the comparer of the collection, as its new states do. Thus, a
+    ///     different spelling of a key finds the key.
+    /// </summary>
+    [Test]
+    public async Task AViewsRemovedKeysMatchKeysWithTheGivenComparer()
+    {
+        StreamSink<CollectionEdit<string, NamedIdentity, NamedState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<string, NamedIdentity, NamedState>>();
+
+        ReactiveCollection<string, NamedIdentity, NamedState> collection =
+            Create(editsStream: editsStreamSink, Item(name: "ABC", score: 1), Item(name: "DEF", score: 2));
+
+        ReactiveCollection<string, NamedIdentity, NamedState> view =
+            collection.SortBy(static (_, state) => state.Score);
+
+        List<bool> removedHasOtherSpelling = [];
+        List<bool> wasChangedInOtherSpelling = [];
+
+        IListener listener =
+            view.ItemChangesStream.Listen(change =>
+            {
+                removedHasOtherSpelling.Add(change.Removed.Contains("abc"));
+                wasChangedInOtherSpelling.Add(change.WasChanged("abc"));
+            });
+
+        editsStreamSink.Send(Score(key: "ABC", score: 3));
+        editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Remove("ABC"));
+
+        listener.Dispose();
+
+        await Assert.That(removedHasOtherSpelling)
+            .IsEquivalentTo(expected: [false, true], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(wasChangedInOtherSpelling)
+            .IsEquivalentTo(expected: [true, true], ordering: CollectionOrdering.Matching);
+    }
+
+    /// <summary>
     ///     A projection keeps one object for each key, and it does the same with a
     ///     comparer of the collection. The key of each cache is a key from the view.
     ///     The collection gives the spelling in the store to each key that an edit
@@ -488,13 +528,13 @@ public sealed class KeyEqualityComparerTests
                 return key;
             });
 
-        await Assert.That(rows.Items.Sample().Count).IsEqualTo(1);
+        await Assert.That(rows.ItemsCell.Sample().Count).IsEqualTo(1);
 
         // This is a structural edit, thus the view changes and the projection runs again for each
         // key.
         editsStreamSink.Send(CollectionEdit<string, NamedIdentity, NamedState>.Add(Item(name: "DEF", score: 3)));
 
-        await Assert.That(rows.Items.Sample().Count).IsEqualTo(2);
+        await Assert.That(rows.ItemsCell.Sample().Count).IsEqualTo(2);
 
         // The projection made "ABC" one time and kept it, and only "DEF" is new.
         await Assert.That(projected).IsEquivalentTo(expected: ["ABC", "DEF"], ordering: CollectionOrdering.Matching);

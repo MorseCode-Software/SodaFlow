@@ -241,8 +241,12 @@ internal static partial class BindableCoreExtensionMethods
             }
 
             // See OneWayBindableValue.PostRefresh: a transaction that fails can drop the post, and
-            // its discard clears the flag.
-            transaction.Last(this);
+            // its discard clears the flag. SynchronizationContextBindingScheduler needs no discard.
+            if (this.scheduler is not SynchronizationContextBindingScheduler)
+            {
+                transaction.Last(this);
+            }
+
             this.scheduler.Post(this.refresh);
         }
 
