@@ -3199,8 +3199,6 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static (Stream<T1> First, Stream<T2> Second) Partition<T1, T2>(
         this Stream<Either<T1, T2>> stream)
-        where T1 : notnull
-        where T2 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3229,9 +3227,6 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static (Stream<T1> First, Stream<T2> Second, Stream<T3> Third) Partition<T1, T2, T3>(
         this Stream<Either<T1, T2, T3>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3262,10 +3257,6 @@ public static class StreamExtensionMethods
     /// </remarks>
     public static (Stream<T1> First, Stream<T2> Second, Stream<T3> Third, Stream<T4> Fourth) Partition<T1, T2, T3, T4>(
         this Stream<Either<T1, T2, T3, T4>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
-        where T4 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3303,11 +3294,6 @@ public static class StreamExtensionMethods
         Stream<T4> Fourth,
         Stream<T5> Fifth) Partition<T1, T2, T3, T4, T5>(
         this Stream<Either<T1, T2, T3, T4, T5>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
-        where T4 : notnull
-        where T5 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3348,12 +3334,6 @@ public static class StreamExtensionMethods
         Stream<T5> Fifth,
         Stream<T6> Sixth) Partition<T1, T2, T3, T4, T5, T6>(
         this Stream<Either<T1, T2, T3, T4, T5, T6>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
-        where T4 : notnull
-        where T5 : notnull
-        where T6 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3397,13 +3377,6 @@ public static class StreamExtensionMethods
         Stream<T6> Sixth,
         Stream<T7> Seventh) Partition<T1, T2, T3, T4, T5, T6, T7>(
         this Stream<Either<T1, T2, T3, T4, T5, T6, T7>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
-        where T4 : notnull
-        where T5 : notnull
-        where T6 : notnull
-        where T7 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
@@ -3450,14 +3423,6 @@ public static class StreamExtensionMethods
         Stream<T7> Seventh,
         Stream<T8> Eighth) Partition<T1, T2, T3, T4, T5, T6, T7, T8>(
         this Stream<Either<T1, T2, T3, T4, T5, T6, T7, T8>> stream)
-        where T1 : notnull
-        where T2 : notnull
-        where T3 : notnull
-        where T4 : notnull
-        where T5 : notnull
-        where T6 : notnull
-        where T7 : notnull
-        where T8 : notnull
     {
         ThrowHelper.ThrowIfNull(argument: stream, paramName: nameof(stream));
 
