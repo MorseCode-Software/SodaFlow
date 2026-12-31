@@ -72,7 +72,7 @@ public sealed class MapAsyncDepthTests
             .Because("each level of the chain must end");
 
         await Assert.That(await result).IsEqualTo(depth);
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
         await Assert.That(unhandled).IsEmpty();
 
         status.Dispose();
@@ -249,7 +249,7 @@ public sealed class MapAsyncDepthTests
 
             IListener throwerListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == failing))
                         .Listen(_ => throw failure));
 
@@ -272,7 +272,7 @@ public sealed class MapAsyncDepthTests
             }
 
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             throwerListener.Dispose();
             status.Dispose();
@@ -335,7 +335,7 @@ public sealed class MapAsyncDepthTests
             // admission. Only that transaction posts the action.
             IListener posterListener =
                 Transaction.Run(() =>
-                    status.Items.Updates()
+                    status.ItemsCell.Updates()
                         .Filter(items => items.Any(item => item.Value == throwing))
                         .Listen(_ =>
                         {
@@ -354,7 +354,7 @@ public sealed class MapAsyncDepthTests
             await Assert.That(result.Status).IsEqualTo(TaskStatus.RanToCompletion);
             await Assert.That(await result).IsEqualTo(depth);
             await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-            await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+            await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
             posterListener.Dispose();
             status.Dispose();
@@ -1126,7 +1126,7 @@ public sealed class MapAsyncDepthTests
 
         using IListener throwerListener =
             Transaction.Run(() =>
-                status.Items.Updates()
+                status.ItemsCell.Updates()
                     .Filter(static items => items.Any(static item => item.Value == 7))
                     .Listen(_ => throw failure));
 
@@ -1140,7 +1140,7 @@ public sealed class MapAsyncDepthTests
         await Assert.That(await EndsInTime(admitted)).IsTrue();
         await Assert.That(admitted.IsCanceled).IsTrue();
         await Assert.That(unhandled).IsEquivalentTo(expected: new Exception[] { failure });
-        await Assert.That(Transaction.Run(status.Items.Sample).Count).IsEqualTo(0);
+        await Assert.That(Transaction.Run(status.ItemsCell.Sample).Count).IsEqualTo(0);
 
         status.Dispose();
     }
@@ -1297,6 +1297,16 @@ public sealed class MapAsyncDepthTests
 
     // True when the task ends before the wait of a test runs out. Where the end of an item does not
     // come, its task does not end.
-    private static async Task<bool> EndsInTime(Task task) =>
-        await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait)]) == task;
+    private static async Task<bool> EndsInTime(Task task)
+    {
+        using CancellationTokenSource stopSource = new();
+
+        bool ended =
+            await Task.WhenAny(tasks: [task, Task.Delay(delay: Wait, cancellationToken: stopSource.Token)]) == task;
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        stopSource.Cancel();
+
+        return ended;
+    }
 }

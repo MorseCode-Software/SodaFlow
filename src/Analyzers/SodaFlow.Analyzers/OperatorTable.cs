@@ -246,6 +246,7 @@ internal static class OperatorTable
             "CollectLazy",
             "ConstantLazy",
             "Constant",
+            "Now",
             "CreateSink",
             "CreateStreamSink",
             "Accum",
@@ -261,6 +262,7 @@ internal static class OperatorTable
             "FilterSome",
             "Once",
             "Merge",
+            "MergeToList",
             "OrElse",
             "MergeStreams",
             "OrElseStreams",
@@ -277,6 +279,8 @@ internal static class OperatorTable
             "Loop",
             "Fold",
             "FoldByIdentity",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -298,6 +302,9 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // One stream for each case of a stream, in a tuple. No stream is pending. The walk gives the
+            // tuple no state, thus a loop that closes through one of the streams gets no report.
+            "Partition",
             // The cells and streams of a reactive collection. Their input is the collection, which is
             // not a placeholder.
             "FromAdds",
@@ -429,7 +436,6 @@ internal static class OperatorTable
             // which no loop gives a state. RunTimersTo of a clock of the library base runs each
             // callback that is due, and the walk follows that callback.
             "Cancel",
-            "Now",
             "RunTimersTo",
             "SetTimer",
             "Start",
@@ -451,7 +457,9 @@ internal static class OperatorTable
             "Construct",
             "FromValue",
             "IsRunning",
+            "IsRunningCell",
             "Items",
+            "ItemsCell",
             "Parallel",
             "Queue",
             "QueuePerGroup",
@@ -607,6 +615,8 @@ internal static class OperatorTable
             "ThenByDescending",
             "ThenByIdentity",
             "ThenByIdentityDescending",
+            "UnorderedFold",
+            "UnorderedFoldByIdentity",
             "Update");
 
     /// <summary>
@@ -637,6 +647,8 @@ internal static class OperatorTable
             .Add(key: "FilterByIdentity", value: ImmutableHashSet.Create("predicate", "predicateCell"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("select", "add"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("select", "add"))
             .Add(key: "SortBy", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
             .Add(key: "SortByDescending", value: ImmutableHashSet.Create("selector"))
             .Add(key: "SortByIdentity", value: ImmutableHashSet.Create("selector", "sortComparer", "keyComparer"))
@@ -671,6 +683,8 @@ internal static class OperatorTable
             .Add(key: "Map", value: ImmutableHashSet.Create("onEvicted"))
             .Add(key: "Fold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
+            .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
 
     /// <summary>
@@ -817,6 +831,8 @@ internal static class OperatorTable
             "HoldLazy" or "AccumLazy" or "CollectLazy" when ofStreams => OperatorRule.HoldLazy,
             "ConstantLazy" => OperatorRule.ConstantLazy,
             "Constant" or "CreateSink" or "CreateStreamSink" => OperatorRule.Content,
+            // The clock of a timer system has a member Now also, which holds no value of the graph.
+            "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,
             "Updates" or "Values" => OperatorRule.Updates,
             "MapTo" when ofStreams => OperatorRule.MapTo,
@@ -826,13 +842,13 @@ internal static class OperatorTable
             "Snapshot" when ofStreams => OperatorRule.Snapshot,
             "Gate" or "Filter" or "FilterSome" or "Once" when ofStreams =>
                 OperatorRule.StreamFromReceiver,
-            "Merge" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
+            "Merge" or "MergeToList" or "OrElse" when ofStreams => OperatorRule.MergeStreams,
             // The selector runs after the block: at rank zero of the transaction of the call, and at
             // each new collection of the cell. Thus, the two are in FunctionsAfterTheCall also.
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "UnorderedFold" or "UnorderedFoldByIdentity" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>
