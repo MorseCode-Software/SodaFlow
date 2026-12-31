@@ -106,6 +106,54 @@ public sealed class GarbageCollectionTests
             .Because("the source node should be disconnected once the whole chain is gone");
     }
 
+    // The merge links each of its streams to one node. When the caller drops the merge and its
+    // listener, the merge goes, and each stream has no link.
+    [Test]
+    public async Task AMergeToListIsCollectedOnceDroppedAndUnlistened()
+    {
+        StreamSink<int>[] streamSinks = [Stream.CreateSink<int>(), Stream.CreateSink<int>(), Stream.CreateSink<int>()];
+        List<string> @out = [];
+
+        WeakReference merged = CreateMergeToListAndUnlisten(streamSinks: streamSinks, @out: @out);
+
+        await Assert.That(@out)
+            .IsEquivalentTo(expected: ["1,2,3"], ordering: CollectionOrdering.Matching)
+            .Because("the merge should have fired while it was listening");
+
+        Collect();
+
+        await Assert.That(merged.IsAlive).IsFalse().Because("nothing should still root a merge that the caller drops");
+
+        foreach (StreamSink<int> streamSink in streamSinks)
+        {
+            streamSink.Send(4);
+
+            await Assert.That(streamSink.Node.GetListenersCopy().Count)
+                .IsEqualTo(0)
+                .Because("each stream should no longer be linked to a collected merge");
+        }
+    }
+
+    // The merge keeps the values of a transaction until it sends them, and no value after that
+    // transaction. A merge that kept the value after its transaction keeps it alive.
+    [Test]
+    public async Task AMergeToListKeepsNoValueAfterItsTransaction()
+    {
+        StreamSink<object> firstStreamSink = Stream.CreateSink<object>();
+        StreamSink<object> secondStreamSink = Stream.CreateSink<object>();
+        int sent = 0;
+
+        using IListener listener =
+            new[] { firstStreamSink, secondStreamSink }.MergeToList().Listen(list => sent += list.Count);
+
+        WeakReference value = SendAnObjectInOneTransaction(firstStreamSink: firstStreamSink, secondStreamSink: secondStreamSink);
+
+        Collect();
+
+        await Assert.That(sent).IsEqualTo(2);
+        await Assert.That(value.IsAlive).IsFalse().Because("the merge should keep no value after its transaction");
+    }
+
     [Test]
     public async Task ListenIsCollectedOnceDropped()
     {
@@ -1196,6 +1244,39 @@ public sealed class GarbageCollectionTests
 
             listener.Dispose();
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateMergeToListAndUnlisten(StreamSink<int>[] streamSinks, ICollection<string> @out)
+    {
+        Stream<IReadOnlyList<int>> mergedStream = streamSinks.MergeToList();
+        IListener listener = mergedStream.Listen(list => @out.Add(string.Join(separator: ",", values: list)));
+
+        Transaction.RunVoid(() =>
+        {
+            for (int i = 0; i < streamSinks.Length; i++)
+            {
+                streamSinks[i].Send(i + 1);
+            }
+        });
+
+        listener.Dispose();
+
+        return new WeakReference(mergedStream);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SendAnObjectInOneTransaction(StreamSink<object> firstStreamSink, StreamSink<object> secondStreamSink)
+    {
+        object value = new();
+
+        Transaction.RunVoid(() =>
+        {
+            firstStreamSink.Send(value);
+            secondStreamSink.Send(new object());
+        });
+
+        return new WeakReference(value);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

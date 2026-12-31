@@ -60,6 +60,7 @@
         <Compile Include="LazySampleTests.cs"/>
         <Compile Include="ListenOnceTests.cs"/>
         <Compile Include="MergeStreamsTwoFiringsTests.cs"/>
+        <Compile Include="MergeToListInternalTests.cs"/>
         <Compile Include="MutableListenerTests.cs"/>
         <Compile Include="NodeTests.cs"/>
         <Compile Include="OnceTests.cs"/>
