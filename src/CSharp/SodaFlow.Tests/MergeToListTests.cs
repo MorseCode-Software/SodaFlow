@@ -217,6 +217,34 @@ public sealed class MergeToListTests
         }
     }
 
+    // Each listener gets the same list. Thus, it is read-only: not an array, and not a list or a
+    // collection that a cast can change.
+    [Test]
+    [Arguments(1)]
+    [Arguments(3)]
+    public async Task TheListCannotBeCastToATypeThatChangesIt(int count)
+    {
+        List<StreamSink<string>> streamSinks = [];
+
+        for (int i = 0; i < count; i++)
+        {
+            streamSinks.Add(Stream.CreateSink<string>());
+        }
+
+        List<IReadOnlyList<string>> lists = [];
+
+        using IListener listener = streamSinks.MergeToList().Listen(lists.Add);
+
+        streamSinks[0].Send("a");
+
+        await Assert.That(lists.Count).IsEqualTo(1);
+        await Assert.That(lists[0] is string[]).IsFalse();
+        await Assert.That(lists[0] is ICollection<string>).IsFalse();
+        await Assert.That(lists[0] is IList<string>).IsFalse();
+        await Assert.That(lists[0].Count).IsEqualTo(1);
+        await Assert.That(lists[0][0]).IsEqualTo("a");
+    }
+
     private static IEnumerable<int> Numbers(int count)
     {
         for (int i = 0; i < count; i++)

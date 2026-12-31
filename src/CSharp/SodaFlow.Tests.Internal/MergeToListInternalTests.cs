@@ -33,6 +33,22 @@ public sealed class MergeToListInternalTests
         await Assert.That(values).IsEquivalentTo(expected: ["t1|s1|s2", "s3|s4"], ordering: CollectionOrdering.Matching);
     }
 
+    // With one stream, the merge also fires one time in each transaction.
+    [Test]
+    public async Task OneStreamThatFiresTwoTimesGivesOneList()
+    {
+        Stream<string> firstStream = new();
+        Stream<string> secondStream = new();
+        List<string> values = [];
+
+        using IListener listener =
+            new[] { firstStream }.MergeToList().Listen(list => values.Add(string.Join(separator: "|", values: list)));
+
+        FireTwoTimes(firstStream: firstStream, secondStream: secondStream);
+
+        await Assert.That(values).IsEquivalentTo(expected: ["s1|s2", "s3|s4"], ordering: CollectionOrdering.Matching);
+    }
+
     // The check of the elements comes before the merge links a stream. Thus, a collection with a
     // null element leaves no link on the other streams.
     [Test]
