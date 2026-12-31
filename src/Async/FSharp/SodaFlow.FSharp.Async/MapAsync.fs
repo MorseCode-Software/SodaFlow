@@ -1079,6 +1079,119 @@ let mapAsyncByInputS
     : AsyncPipeline<'TInput, 'TResult> =
     mapAsyncByInputWithOptionsS AsyncPipelineOptions.defaults handleException operation strategy sourceStream
 
+/// <summary>
+///     The state of an asynchronous function of a cell. <c>ValueCell</c> of an <c>AsyncCell</c> holds
+///     one.
+/// </summary>
+// The attribute keeps the names of the cases out of code that opens this module.
+[<RequireQualifiedAccess; NoComparison>]
+type AsyncValue<'T> =
+    /// <summary>
+    ///     An operation runs for the current input. <c>lastValue</c> is the value of the last operation
+    ///     that succeeded, or <c>None</c>. That operation was for a different input.
+    /// </summary>
+    | Loading of lastValue: 'T option
+    /// <summary>The value for the current input.</summary>
+    | Loaded of value: 'T
+    /// <summary>The operation for the current input failed.</summary>
+    | Failed of error: exn
+
+/// <summary>
+///     An asynchronous function of a cell, which <c>mapAsyncC</c> makes. Keep it, or a part of the
+///     graph that comes from <c>ValueCell</c>. When no code holds one of them, the next garbage
+///     collection stops it.
+/// </summary>
+/// <typeparam name="TResult">The type that the operation gives.</typeparam>
+[<Sealed>]
+type AsyncCell<'TResult> internal (valueCell: Cell<AsyncValue<'TResult>>, pipeline: IDisposable) =
+
+    /// <summary>
+    ///     The state for the current value of the input cell. It becomes <c>Loading</c> in the
+    ///     transaction that changes the input. Thus, no reader finds an input together with the value
+    ///     or the failure of a different input.
+    /// </summary>
+    member _.ValueCell = valueCell
+
+    /// <summary>
+    ///     Stops this function. It cancels the operation that runs, and starts no more operations.
+    ///     <c>ValueCell</c> keeps its state. A second call does nothing.
+    /// </summary>
+    member _.Dispose() = pipeline.Dispose()
+
+    interface IDisposable with
+        member this.Dispose() = this.Dispose()
+
+/// <summary>
+///     This is <c>mapAsyncC</c> with the comparer that tells if two inputs are equal.
+/// </summary>
+/// <param name="equalityComparer">The comparer. An equal input starts no operation.</param>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that the state cannot show, such as one from a
+///     listener of the state. A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for one input. Its token is canceled when the input changes. The
+///     operation can start on a thread other than the thread of the send. Thus, it must not depend on
+///     a synchronization context that it captured.
+/// </param>
+/// <param name="cell">The cell of the input.</param>
+/// <returns>The function, with the cell of its state. See <c>mapAsyncC</c>.</returns>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapAsyncWithEqualityComparerC
+    (equalityComparer: IEqualityComparer<'T>)
+    (handleException: exn -> unit)
+    (operation: 'T -> CancellationToken -> Task<'TResult>)
+    (cell: Cell<'T>)
+    : AsyncCell<'TResult> =
+    let struct (stateCell, status) =
+        AsyncCellUtility.MapAsyncToAStateImpl<'T, 'TResult, AsyncValue<'TResult>>(
+            cell,
+            Action<exn> handleException,
+            deliveryExceptionFactory,
+            endNotRecordedExceptionFactory,
+            Func<_, _, _> operation,
+            Func<_, _, _>(fun x y -> equalityComparer.Equals(x, y)),
+            Func<_, _>(fun (last: MaybeInternal<'TResult>) ->
+                AsyncValue.Loading(last.Match((fun v -> Some v), (fun () -> None)))),
+            Func<_, _> AsyncValue.Loaded,
+            Func<_, _> AsyncValue.Failed
+        )
+
+    new AsyncCell<'TResult>(stateCell, status)
+
+/// <summary>
+///     Runs <paramref name="operation" /> for the value of <paramref name="cell" />, and again for each
+///     different value after it. It gives the state for the current value: <c>Loading</c>,
+///     <c>Loaded</c>, or <c>Failed</c>.
+/// </summary>
+/// <remarks>
+///     The state becomes <c>Loading</c> in the transaction that changes the input, and the operation
+///     for the earlier input gets a cancellation. That operation publishes nothing, also where it
+///     ignores the cancellation. The first operation starts after the transaction of this call. An
+///     input that is equal to the one before it starts no operation, and a transaction that fails
+///     starts none.
+/// </remarks>
+/// <param name="handleException">
+///     Gets each exception that has no caller and that the state cannot show, such as one from a
+///     listener of the state. A throw from it ends the process.
+/// </param>
+/// <param name="operation">
+///     The asynchronous work for one input. Its token is canceled when the input changes. The
+///     operation can start on a thread other than the thread of the send. Thus, it must not depend on
+///     a synchronization context that it captured.
+/// </param>
+/// <param name="cell">The cell of the input.</param>
+/// <returns>
+///     The function, with the cell of its state. A disposal of it stops it. Keep it. When no code holds
+///     it, or a part of the graph that comes from it, the next garbage collection stops it.
+/// </returns>
+let mapAsyncC
+    (handleException: exn -> unit)
+    (operation: 'T -> CancellationToken -> Task<'TResult>)
+    (cell: Cell<'T>)
+    : AsyncCell<'TResult> =
+    mapAsyncWithEqualityComparerC EqualityComparer<'T>.Default handleException operation cell
+
 // The C# wrapper adds the same overload for Maybe<'T>, in AsyncMapStatusExtensions. This assembly
 // adds it as an optional type extension, thus it is in scope where this module is open. An
 // intrinsic Execute that applies wins over this member. Thus, where 'TInput is itself an option, a

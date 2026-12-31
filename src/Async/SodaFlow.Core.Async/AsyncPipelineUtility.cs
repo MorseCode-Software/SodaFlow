@@ -36,11 +36,15 @@ internal static class AsyncPipelineUtility
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
-            operation: new PlainOperation<TInput, TResult>(operation).Run,
+            operation: OperationOf(operation),
             cancelAllStream: cancelAllStream,
             cancelWhereStream: cancelWhereStream,
             cancelOnDispose: cancelOnDispose).Attach(sourceStream);
     }
+
+    internal static MapAsyncOperation<TInput, TResult> OperationOf<TInput, TResult>(
+        Func<TInput, CancellationToken, Task<TResult>> operation) =>
+        new PlainOperation<TInput, TResult>(operation).Run;
 
     // Gives the operation of the caller, which returns its result, the shape that the pipeline calls.
     private sealed class PlainOperation<TInput, TResult>(in Func<TInput, CancellationToken, Task<TResult>> operation)

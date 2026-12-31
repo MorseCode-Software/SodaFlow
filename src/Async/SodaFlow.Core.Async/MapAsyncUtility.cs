@@ -2267,6 +2267,12 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // Listens to each cancellation stream that only this form has.
     private protected abstract void ListenToTheCancellations();
 
+    // Gets the stream of the queue after each admission, in the attach. It fires for each value that
+    // the pipeline admits, and for no value after a disposal.
+    private protected virtual void KeepTheAdmissions(Stream<TrackedQueue> admissionsStream)
+    {
+    }
+
     // Ends the listeners of the cancellation streams for a disposal with cancelOnDispose false. It
     // runs in the transaction of the disposal.
     private protected abstract void EndTheListenersOfADisposalThatDoesNotCancel();
@@ -2485,6 +2491,8 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                             // `incoming` finds the entry that the add put there.
                             return MaybeInternal.Some(admitted.Promote(promote));
                         });
+
+                this.KeepTheAdmissions(startsStream);
 
                 // Hold and not Accum. This class makes the queue itself, with Apply, and
                 // the cell carries the value that it made. One sequence of edits makes the value
