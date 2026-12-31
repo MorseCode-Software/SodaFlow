@@ -44,12 +44,12 @@ let isActive () =
 ///     where it needs one. It is for making some operations atomic together.
 ///
 ///     Build the graph in one of these, and the graph then keeps the first firing. That is most
-///     important with <c>Cell.values</c>, which always fires immediately. It is also necessary for
-///     <c>Stream.loop</c>, <c>Cell.loop</c> and <c>Behavior.loop</c>. The code must make and close
-///     each of these in one transaction.
+///     important with <c>Cell.values</c>, which always fires immediately.
 ///
 ///     If <paramref name="f" /> throws, no send made before the throw reaches the graph, and the
-///     throw continues to the caller.
+///     throw continues to the caller. That is true when no transaction was open. In an open
+///     transaction, this call is part of that transaction. Thus, if the caller catches the throw, the
+///     sends made before it stay in the open transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let run f = TransactionInternal.RunImpl(Func<_> f)
@@ -65,6 +65,9 @@ let run f = TransactionInternal.RunImpl(Func<_> f)
 /// <remarks>
 ///     The action can start its own transactions, and the hooks do not then run again. The primary
 ///     use of this is for the implementation of a timer system. Other code rarely needs it.
+///
+///     The action must not throw. An action that throws fails the transaction that starts. Thus, each
+///     transaction of the process fails until a disposal removes the action.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let onStart a : IDisposable =

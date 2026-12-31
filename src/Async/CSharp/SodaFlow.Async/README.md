@@ -1,7 +1,8 @@
 # SodaFlow.Async
 
-Runs `Task`-based work from a SodaFlow stream in C#, with `MapAsync`. Install it with SodaFlow only
-if you need that. It pulls in SodaFlow.Async.Core.
+Runs `Task`-based work from a SodaFlow stream in C#, with `MapAsync` for work that gives a result and
+`ListenAsync` for work that gives none. Install it with SodaFlow only if you need that. It pulls in
+SodaFlow.Async.Core.
 
 ```bash
 dotnet add package SodaFlow.Async

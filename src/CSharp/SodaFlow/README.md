@@ -8,10 +8,24 @@ order.
 This is the package to install from C#. It holds the extension methods and static factories
 of the C# API, over the types of SodaFlow.Core, and it pulls in SodaFlow.Core and
 SodaFlow.Functional. It also carries an analyzer that reports the shapes of a loop that throw at run
-time.
+time, and a listener or an async status that nothing holds.
 
 ```bash
 dotnet add package SodaFlow
+```
+
+```csharp
+using System;
+using SodaFlow;
+using Stream = SodaFlow.Stream;
+
+StreamSink<int> amountsStreamSink = Stream.CreateSink<int>();
+Cell<int> totalCell = amountsStreamSink.Accum(0, static (amount, total) => total + amount);
+
+using IListener listener = totalCell.Listen(Console.WriteLine);   // prints 0
+
+amountsStreamSink.Send(2);   // prints 2
+amountsStreamSink.Send(9);   // prints 11
 ```
 
 With the implicit usings of a new project, `System.IO.Stream` clashes with `SodaFlow.Stream` (error

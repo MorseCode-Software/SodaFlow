@@ -312,7 +312,7 @@ public static class MaybeAsyncExtensionMethods
 
     /// <summary>
     ///     Runs one function on the value that the task gives when there is a value,
-    ///     and a different one, and returns its result.
+    ///     and a different one when there is none, and returns its result.
     /// </summary>
     /// <typeparam name="T">The type of the value, when there is one.</typeparam>
     /// <typeparam name="TResult">The type each of the two functions returns.</typeparam>

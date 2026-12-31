@@ -270,7 +270,7 @@ let mapTo value (stream: Stream<_>) = stream.MapToImpl value
 let hold initialValue (stream: Stream<_>) = stream.HoldImpl initialValue
 
 /// <summary>
-///     Holds the most recently fired value in a cell, with an initial value computed on first use.
+///     Holds the most recently fired value in a cell, with an initial value from a lazy sample.
 /// </summary>
 /// <param name="initialValue">The lazy sample the cell holds until the stream first fires.</param>
 /// <param name="stream">The stream to hold.</param>
@@ -1629,7 +1629,7 @@ let gate (cell: Cell<_>) (stream: Stream<_>) = stream.GateImpl cell
 
 /// <summary>
 ///     Folds state across firings, firing a value derived from each step, with an initial state
-///     computed on first use.
+///     from a lazy sample.
 /// </summary>
 /// <param name="initialState">The lazy state to start from.</param>
 /// <param name="f">
@@ -1717,7 +1717,7 @@ let inline calm (stream: Stream<'a>) =
     calmWithCompare (fun (x: 'a) y -> x = y) stream
 
 /// <summary>
-///     Folds state across firings into a cell, with an initial state computed on first use.
+///     Folds state across firings into a cell, with an initial state from a lazy sample.
 /// </summary>
 /// <param name="initialState">The lazy state to start from.</param>
 /// <param name="f">Given the fired value and the current state, returns the new state.</param>

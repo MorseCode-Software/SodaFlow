@@ -51,6 +51,10 @@ public interface ITimerSystemImplementation<T>
     /// <param name="time">The time to run the callback at.</param>
     /// <param name="callback">The callback to run.</param>
     /// <returns>A handle to cancel the timer.</returns>
+    /// <remarks>
+    ///     Run the callback one time only. A time before now fires at the next
+    ///     opportunity, and the implementation does not drop it.
+    /// </remarks>
     ITimerHandle SetTimer(T time, Action callback);
 
     /// <summary>
@@ -58,5 +62,11 @@ public interface ITimerSystemImplementation<T>
     ///     calling thread.
     /// </summary>
     /// <param name="now">The point in time to run timers up to.</param>
+    /// <remarks>
+    ///     <see cref="TimerSystem{T}" /> calls this at the start of each transaction.
+    ///     The callback of a timer opens a transaction. Thus, this method gets a
+    ///     second call before that callback returns. Remove each timer before its
+    ///     callback runs, thus no timer fires two times.
+    /// </remarks>
     void RunTimersTo(T now);
 }

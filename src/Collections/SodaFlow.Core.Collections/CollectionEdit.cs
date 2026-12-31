@@ -51,7 +51,9 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <summary>The items to add.</summary>
     public IReadOnlyCollection<Item<TIdentity, TState>> Adds { get; }
 
-    /// <summary>The keys to remove.</summary>
+    /// <summary>
+    ///     The keys to remove. A key that is not in the collection changes nothing.
+    /// </summary>
     public IReadOnlyCollection<TKey> Removes { get; }
 
     /// <summary>An edit applying one transform to one key.</summary>
@@ -88,7 +90,9 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>An edit removing one or more keys.</summary>
-    /// <param name="keys">The keys to remove.</param>
+    /// <param name="keys">
+    ///     The keys to remove. A key that is not in the collection changes nothing.
+    /// </param>
     /// <returns>The edit.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="keys" /> is null.
@@ -170,7 +174,10 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>Lifts a stream of keys into edits which remove them.</summary>
-    /// <param name="removesStream">The stream of keys to remove.</param>
+    /// <param name="removesStream">
+    ///     The stream of keys to remove. A key that is not in the collection changes
+    ///     nothing.
+    /// </param>
     /// <returns>The stream of edits.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="removesStream" /> is null.

@@ -14,6 +14,20 @@ F#, so it does not need SodaFlow.Functional.
 dotnet add package SodaFlow.FSharp
 ```
 
+```fsharp
+open SodaFlow.FSharp
+
+let amountsStreamSink = sinkS<int> ()
+let totalCell = amountsStreamSink |> accumS 0 (fun amount total -> total + amount)
+
+let listener = totalCell |> listenC (printfn "%d") // prints 0
+
+amountsStreamSink |> sendS 2 // prints 2
+amountsStreamSink |> sendS 9 // prints 11
+
+listener |> unlistenL
+```
+
 ## Documentation
 
 - [Getting started](https://morsecode-software.github.io/SodaFlow/docs/getting-started.html)

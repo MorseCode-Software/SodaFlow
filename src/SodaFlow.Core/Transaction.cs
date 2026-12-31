@@ -1902,7 +1902,6 @@ internal sealed class TransactionInternal
     }
 
     // Takes a spare list, or makes a list when a different transaction holds the spare.
-    // Takes a spare list, or makes a list when a different transaction holds the spare.
     private static SpillList<T> TakeSpare<T>(ref SpillList<T>? spare)
     {
         SpillList<T>? list = spare;
@@ -2324,8 +2323,9 @@ internal sealed class TransactionInternal
         TargetsActivated,
 
         // From the end of the drain through the after-last loop. The last phase reads no value. It
-        // only commits and publishes the values that the drain computed. User code does not run in
-        // it, thus this rule applies to the code of SodaFlow. A send, a sample action, and the force
+        // only commits and publishes the values that the drain computed. This rule applies to the
+        // code of SodaFlow, and to the post function of ListenOn, which is the one piece of user
+        // code that runs in it. A send, a sample action, and the force
         // of a first value throw in it. See ThrowIfInLastPhase. A prioritized action is not guarded
         // here, because it is on the path of each firing. The late-work check at the end of Close
         // fails a transaction that queues one in this phase.

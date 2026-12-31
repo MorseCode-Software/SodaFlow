@@ -783,6 +783,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid([InstantHandle] Action<T1> onFirst, [InstantHandle] Action<T2> onSecond)
     {
         ThrowHelper.ThrowIfNull(argument: onFirst, paramName: nameof(onFirst));
@@ -869,6 +872,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -891,6 +897,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <returns>A task that completes at the end of the selected action.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -918,6 +927,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" /> or <paramref name="onSecond" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -941,6 +953,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -977,6 +992,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -1010,6 +1028,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -1046,6 +1067,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -1074,6 +1098,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     An either of the two types in the opposite order, holding the same value in
     ///     the other position.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Use this to give an either to code that names the same two types in the
     ///     opposite sequence.
@@ -1094,6 +1121,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() => this.Match(onFirst: Maybe.Some, onSecond: static _ => Maybe.None);
 
@@ -1104,6 +1134,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() => this.Match(onFirst: static _ => Maybe.None, onSecond: Maybe.Some);
 
@@ -1114,6 +1147,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -1128,6 +1164,9 @@ public readonly struct Either<T1, T2> : IEitherOfTwo, IEquatable<Either<T1, T2>>
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -1522,6 +1561,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />, or
     ///     <paramref name="onThird" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -1630,6 +1672,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />, or
     ///     <paramref name="onThird" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -1656,6 +1701,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />, or
     ///     <paramref name="onThird" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -1688,6 +1736,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />, or
     ///     <paramref name="onThird" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -1712,6 +1763,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -1749,6 +1803,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -1783,6 +1840,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -1820,6 +1880,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -1854,6 +1917,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -1891,6 +1957,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -1919,6 +1988,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(onFirst: Maybe.Some, onSecond: static _ => Maybe.None, onThird: static _ => Maybe.None);
@@ -1930,6 +2002,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(onFirst: static _ => Maybe.None, onSecond: Maybe.Some, onThird: static _ => Maybe.None);
@@ -1941,6 +2016,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(onFirst: static _ => Maybe.None, onSecond: static _ => Maybe.None, onThird: Maybe.Some);
@@ -1952,6 +2030,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -1967,6 +2048,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -1982,6 +2066,9 @@ public readonly struct Either<T1, T2, T3> : IEitherOfThree, IEquatable<Either<T1
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -2452,6 +2539,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -2578,6 +2668,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -2607,6 +2700,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -2643,6 +2739,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, or <paramref name="onFourth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -2668,6 +2767,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -2706,6 +2808,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -2741,6 +2846,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -2779,6 +2887,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -2814,6 +2925,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -2852,6 +2966,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -2887,6 +3004,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
@@ -2925,6 +3045,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -2954,6 +3077,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(
@@ -2969,6 +3095,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(
@@ -2984,6 +3113,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(
@@ -2999,6 +3131,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fourth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T4> TryGetFourth() =>
         this.Match(
@@ -3014,6 +3149,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -3033,6 +3171,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -3052,6 +3193,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -3071,6 +3215,9 @@ public readonly struct Either<T1, T2, T3, T4> : IEitherOfFour, IEquatable<Either
     ///     <see langword="true" /> if the fourth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFourth" />, or <c>Match</c> to
     ///     handle each case.
@@ -3647,6 +3794,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onThird" />, <paramref name="onFourth" />, or
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -3793,6 +3943,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onThird" />, <paramref name="onFourth" />, or
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -3826,6 +3979,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, <paramref name="onFourth" />, or
     ///     <paramref name="onFifth" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -3867,6 +4023,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <paramref name="onThird" />, <paramref name="onFourth" />, or
     ///     <paramref name="onFifth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -3893,6 +4052,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -3932,6 +4094,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -3968,6 +4133,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -4007,6 +4175,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -4043,6 +4214,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -4082,6 +4256,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -4118,6 +4295,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
@@ -4157,6 +4337,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -4193,6 +4376,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
@@ -4232,6 +4418,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -4262,6 +4451,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(
@@ -4278,6 +4470,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(
@@ -4294,6 +4489,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(
@@ -4310,6 +4508,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fourth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T4> TryGetFourth() =>
         this.Match(
@@ -4326,6 +4527,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fifth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T5> TryGetFifth() =>
         this.Match(
@@ -4342,6 +4546,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -4362,6 +4569,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -4382,6 +4592,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -4402,6 +4615,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <see langword="true" /> if the fourth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFourth" />, or <c>Match</c> to
     ///     handle each case.
@@ -4422,6 +4638,9 @@ public readonly struct Either<T1, T2, T3, T4, T5> : IEitherOfFive, IEquatable<Ei
     ///     <see langword="true" /> if the fifth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFifth" />, or <c>Match</c> to
     ///     handle each case.
@@ -5076,6 +5295,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -5240,6 +5462,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -5282,6 +5507,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onFirst" />, <paramref name="onSecond" />,
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -5327,6 +5555,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, or <paramref name="onSixth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -5354,6 +5585,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -5394,6 +5628,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5431,6 +5668,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -5471,6 +5711,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5508,6 +5751,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -5548,6 +5794,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5585,6 +5834,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
@@ -5625,6 +5877,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5662,6 +5917,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
@@ -5702,6 +5960,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5739,6 +6000,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
@@ -5779,6 +6043,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -5810,6 +6077,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(
@@ -5827,6 +6097,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(
@@ -5844,6 +6117,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(
@@ -5861,6 +6137,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fourth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T4> TryGetFourth() =>
         this.Match(
@@ -5878,6 +6157,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fifth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T5> TryGetFifth() =>
         this.Match(
@@ -5895,6 +6177,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the sixth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T6> TryGetSixth() =>
         this.Match(
@@ -5912,6 +6197,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -5933,6 +6221,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -5954,6 +6245,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -5975,6 +6269,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the fourth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFourth" />, or <c>Match</c> to
     ///     handle each case.
@@ -5996,6 +6293,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the fifth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFifth" />, or <c>Match</c> to
     ///     handle each case.
@@ -6017,6 +6317,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6> : IEitherOfSix, IEquatable
     ///     <see langword="true" /> if the sixth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSixth" />, or <c>Match</c> to
     ///     handle each case.
@@ -6763,6 +7066,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />, or
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -6947,6 +7253,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />, or
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -6994,6 +7303,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />, or
     ///     <paramref name="onSeventh" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -7044,6 +7356,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />, or
     ///     <paramref name="onSeventh" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -7072,6 +7387,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -7113,6 +7431,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7151,6 +7472,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -7192,6 +7516,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7230,6 +7557,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -7271,6 +7601,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7309,6 +7642,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
@@ -7350,6 +7686,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7388,6 +7727,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
@@ -7429,6 +7771,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7467,6 +7812,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
@@ -7508,6 +7856,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7546,6 +7897,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
@@ -7587,6 +7941,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -7619,6 +7976,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(
@@ -7637,6 +7997,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(
@@ -7655,6 +8018,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(
@@ -7673,6 +8039,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fourth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T4> TryGetFourth() =>
         this.Match(
@@ -7691,6 +8060,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fifth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T5> TryGetFifth() =>
         this.Match(
@@ -7709,6 +8081,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the sixth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T6> TryGetSixth() =>
         this.Match(
@@ -7727,6 +8102,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the seventh
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T7> TryGetSeventh() =>
         this.Match(
@@ -7745,6 +8123,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -7767,6 +8148,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -7789,6 +8173,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -7811,6 +8198,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the fourth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFourth" />, or <c>Match</c> to
     ///     handle each case.
@@ -7833,6 +8223,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the fifth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFifth" />, or <c>Match</c> to
     ///     handle each case.
@@ -7855,6 +8248,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the sixth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSixth" />, or <c>Match</c> to
     ///     handle each case.
@@ -7877,6 +8273,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7>
     ///     <see langword="true" /> if the seventh case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSeventh" />, or <c>Match</c>
     ///     to handle each case.
@@ -8722,6 +9121,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />,
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     public void MatchVoid(
         [InstantHandle] Action<T1> onFirst,
         [InstantHandle] Action<T2> onSecond,
@@ -8924,6 +9326,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />,
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     Only the selected function runs. The task from this call is its task, and
     ///     not a wrapper.
@@ -8975,6 +9380,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onThird" />, <paramref name="onFourth" />,
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />,
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     public Task MatchVoidAsync(
         [InstantHandle] Func<T1, Task> onFirst,
@@ -9029,6 +9437,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <paramref name="onFifth" />, <paramref name="onSixth" />,
     ///     <paramref name="onSeventh" />, or <paramref name="onEighth" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This is an obsolete name for <see cref="MatchVoidAsync" />, and it calls
     ///     that method. The next major version removes it.
@@ -9058,6 +9469,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
@@ -9100,6 +9514,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the first case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9139,6 +9556,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
@@ -9181,6 +9601,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the second case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9220,6 +9643,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
@@ -9262,6 +9688,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the third case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9301,6 +9730,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
@@ -9343,6 +9775,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fourth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9382,6 +9817,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
@@ -9424,6 +9862,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the fifth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9463,6 +9904,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
@@ -9505,6 +9949,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the sixth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9544,6 +9991,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
@@ -9586,6 +10036,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the seventh case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9625,6 +10078,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
     /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the eighth case.
@@ -9667,6 +10123,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="f" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     This calls <paramref name="f" /> only when this holds the eighth case.
     ///     See <see cref="Match{TState,T}" /> for the purpose of the state.
@@ -9700,6 +10159,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the first
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T1> TryGetFirst() =>
         this.Match(
@@ -9719,6 +10181,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the second
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T2> TryGetSecond() =>
         this.Match(
@@ -9738,6 +10203,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the third
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T3> TryGetThird() =>
         this.Match(
@@ -9757,6 +10225,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fourth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T4> TryGetFourth() =>
         this.Match(
@@ -9776,6 +10247,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the fifth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T5> TryGetFifth() =>
         this.Match(
@@ -9795,6 +10269,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the sixth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T6> TryGetSixth() =>
         this.Match(
@@ -9814,6 +10291,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the seventh
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T7> TryGetSeventh() =>
         this.Match(
@@ -9833,6 +10313,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     A <see cref="Maybe{T}" /> containing the value if this holds the eighth
     ///     case, and containing nothing otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     [Pure]
     public Maybe<T8> TryGetEighth() =>
         this.Match(
@@ -9852,6 +10335,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the first case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFirst" />, or <c>Match</c> to
     ///     handle each case.
@@ -9875,6 +10361,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the second case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSecond" />, or <c>Match</c> to
     ///     handle each case.
@@ -9898,6 +10387,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the third case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetThird" />, or <c>Match</c> to
     ///     handle each case.
@@ -9921,6 +10413,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the fourth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFourth" />, or <c>Match</c> to
     ///     handle each case.
@@ -9944,6 +10439,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the fifth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetFifth" />, or <c>Match</c> to
     ///     handle each case.
@@ -9967,6 +10465,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the sixth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSixth" />, or <c>Match</c> to
     ///     handle each case.
@@ -9990,6 +10491,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the seventh case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetSeventh" />, or <c>Match</c>
     ///     to handle each case.
@@ -10013,6 +10517,9 @@ public readonly struct Either<T1, T2, T3, T4, T5, T6, T7, T8>
     ///     <see langword="true" /> if the eighth case is held, and
     ///     <see langword="false" /> otherwise.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     This instance is a default instance, which holds no case.
+    /// </exception>
     /// <remarks>
     ///     To also read the value, use <see cref="TryGetEighth" />, or <c>Match</c> to
     ///     handle each case.

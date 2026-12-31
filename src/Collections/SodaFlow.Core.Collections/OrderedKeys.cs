@@ -70,8 +70,8 @@ public abstract class OrderedKeys<TKey, TIdentity, TState> : IReadOnlyList<TKey>
 
     /// <summary>
     ///     Puts the key at the sort value that this order makes from
-    ///     <paramref name="snapshot" />. This code does not add a key that the
-    ///     snapshot does not hold.
+    ///     <paramref name="snapshot" />. A key that the snapshot does not hold causes
+    ///     a throw.
     /// </summary>
     /// <param name="key">The key to add.</param>
     /// <param name="snapshot">The collection that gives the sort value.</param>

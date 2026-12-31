@@ -57,8 +57,9 @@ type ITimerSystem<'T when 'T: comparison> =
     ///     A behavior giving the current clock time.
     /// </summary>
     /// <remarks>
-    ///     This changes as the timer system sends alarms, and not continuously. Thus, it moves in the
-    ///     steps of the timers, and not with each count of the clock below it.
+    ///     This changes in the first transaction after the clock moves, and in each transaction that
+    ///     sends an alarm. Thus, it moves in the steps of the transactions, and not with each count of
+    ///     the clock below it.
     /// </remarks>
     abstract member Time: Behavior<'T>
     /// <summary>
@@ -73,6 +74,11 @@ type ITimerSystem<'T when 'T: comparison> =
     ///     the alarm that was set and schedules the new alarm. Thus, this is how code sets a timer
     ///     again, and how it cancels a timer. A time before now fires at the next opportunity, and the
     ///     timer system does not drop it.
+    ///
+    ///     A time that is not in order with any other time, such as NaN, throws
+    ///     <c>ArgumentOutOfRangeException</c>. A time after the disposal of the timer system throws
+    ///     <c>ObjectDisposedException</c>. A time that comes in a later transaction fails that
+    ///     transaction.
     /// </remarks>
     abstract member At: Cell<'T option> -> Stream<'T>
 
@@ -115,14 +121,17 @@ type ITimerSystemImplementation<'T> =
     /// </summary>
     /// <returns>A handle to cancel the timer before it fires.</returns>
     /// <remarks>
-    ///     A time before now fires at the next opportunity, and the timer system does not drop it.
+    ///     Run the callback one time only. A time before now fires at the next opportunity, and the
+    ///     timer system does not drop it.
     /// </remarks>
     abstract member SetTimer: 'T -> (unit -> unit) -> ITimerHandle
     /// <summary>
     ///     Fires each timer scheduled at or before the given time, on the calling thread.
     /// </summary>
     /// <remarks>
-    ///     <c>TimerSystem</c> calls this at the start of each transaction.
+    ///     <c>TimerSystem</c> calls this at the start of each transaction. The callback of a timer
+    ///     opens a transaction. Thus, this method gets a second call before that callback returns.
+    ///     Remove each timer before its callback runs, thus no timer fires two times.
     /// </remarks>
     abstract member RunTimersTo: 'T -> unit
     abstract member Now: 'T

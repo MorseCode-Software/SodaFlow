@@ -41,5 +41,17 @@ public interface ITimerSystem<T> : IDisposable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="deadline" /> is null.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="deadline" /> holds a time that is not in order with any
+    ///     other time, such as NaN.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    ///     <paramref name="deadline" /> holds a time, and the timer system is
+    ///     disposed.
+    /// </exception>
+    /// <remarks>
+    ///     A later time in the cell that has one of these faults fails the
+    ///     transaction that gives it.
+    /// </remarks>
     Stream<T> At(Cell<Maybe<T>> deadline);
 }

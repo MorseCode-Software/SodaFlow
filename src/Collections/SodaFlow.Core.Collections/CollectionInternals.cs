@@ -15,8 +15,7 @@ internal static class CollectionInternals
     ///     the cause again.
     /// </summary>
     /// <remarks>
-    ///     This is the one position in the assembly with a suppression of a nullable
-    ///     warning, and it is here and not at the six calls that each one requires.
+    ///     The nullable contract of the lookup is here, and not at each call.
     ///     <see cref="IReadOnlyDictionary{TKey,TValue}.TryGetValue" /> gives the
     ///     default value as its output when it answers false, and an
     ///     <see langword="out" /> parameter of a type with no constraint can give no

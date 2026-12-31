@@ -108,10 +108,10 @@ internal static partial class BindableCoreExtensionMethods
         ///     This is different from <see cref="cachedValue" />, and the difference is
         ///     necessary. The setter writes the cached value optimistically. Thus, after
         ///     the graph accepts a write, the cache agrees with the cell, but each binding
-        ///     on this property shows the previous value. When this code compares the cell
-        ///     against the cache alone cannot find that condition, and reads it as no
-        ///     change. Only the binding thread touches this field, for the cause that
-        ///     applies to the cached value.
+        ///     on this property shows the previous value. A compare of the cell with the
+        ///     cache alone cannot find that condition, and reads it as no change. Only
+        ///     the binding thread touches this field, for the cause that applies to the
+        ///     cached value.
         /// </remarks>
         private T lastNotifiedValue;
 

@@ -69,10 +69,9 @@ public class Stream<T> : ILastAction, IStream<T>
     internal readonly StreamNode<T> Node;
 
     // SodaFlow allocates the fields below on first use. It creates streams in large
-    // numbers. One two-cell Lift builds approximately twenty streams. A stream that is only a
-    // middle step in a chain does not send, does not receive a listener, and does not
-    // receive a call to AttachListenerInternal. Thus, eager allocation of all three fields was
-    // most of the cost to construct a stream.
+    // numbers. A stream that is only a middle step in a chain does not send, does not receive a
+    // listener, and does not receive a call to AttachListenerInternal. Thus, eager allocation of
+    // all three fields was most of the cost to construct a stream.
 
     // The first attached listener sits in a field, because a stream in a chain has exactly one.
     // The list is for the second and later.
@@ -82,9 +81,6 @@ public class Stream<T> : ILastAction, IStream<T>
     // ReSharper disable once CollectionNeverQueried.Local
     private List<IListenerInternal>? attachedListeners;
 
-    // SodaFlow caches this delegate with the firings. A method group conversion allocates a
-    // new delegate each time, and Send gives this delegate to transaction.Last on the first firing of
-    // each transaction.
     private List<T>? firings;
 
     internal Stream()
@@ -1389,7 +1385,7 @@ public class Stream<T> : ILastAction, IStream<T>
         CarriedState<T, TState, TReturn> state = new(outStream: outStream, initialState: initialState, f: f);
 
         // SodaFlow forces the initial state in the sample phase, and a firing reads it until the
-        // first commit. A sample that a failed transaction forced forgets its value by itself.
+        // first commit. A sample that a failed transaction forced keeps its value.
         transaction1.Sample(state);
 
         return outStream.UnsafeAttachListener(

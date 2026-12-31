@@ -758,6 +758,8 @@ internal class Node<T> : Node
 // not hold the output, and other code keeps the action, the links of a dead stream stay. Each
 // action in StreamAction.cs and beside the operators holds its output, and an attach makes the
 // output hold the action. The memory test AliveOperatorStreamsSurviveTheSweep holds each shape.
+// The action of an At stream is the exception. It holds its output weakly, thus a timer that is
+// set does not keep the stream. See AlarmReference.
 // A first listener that is not a target, such as the composite listener of a lift of a list, keeps
 // the handle.
 internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedListeners

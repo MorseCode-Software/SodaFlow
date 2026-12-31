@@ -48,8 +48,9 @@ public static class CollectionExtensionMethods
     ///         Code can make one for each bound view.
     ///     </para>
     ///     <para>
-    ///         The key can be missing now. A removal sends no value, and a subsequent
-    ///         add with the same key sends a value again. Thus, a view that binds to a
+    ///         The key can be missing now. A removal sends a <see cref="Maybe{T}" />
+    ///         that holds no value, and a subsequent add with the same key sends one that
+    ///         holds a value again. Thus, a view that binds to a
     ///         key can continue after the item.
     ///     </para>
     ///     <para>
@@ -89,7 +90,11 @@ public static class CollectionExtensionMethods
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="collection" /> is null.
     /// </exception>
-    /// <remarks>It fires only on a structural change.</remarks>
+    /// <remarks>
+    ///     It fires only when the key enters or leaves the collection that it reads. A
+    ///     state edit can move a key into a view or out of it, and the cell of that view
+    ///     then fires.
+    /// </remarks>
     public static Cell<Maybe<TIdentity>> IdentityCell<TKey, TIdentity, TState>(
         this ReactiveCollection<TKey, TIdentity, TState> collection,
         TKey key)

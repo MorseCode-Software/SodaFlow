@@ -40,19 +40,21 @@ public static class Stream
 
     /// <summary>
     ///     Creates a StreamSink that throws an exception if
-    ///     <see cref="Stream{T}.Send" /> gets more than one time per transaction.
+    ///     <see cref="StreamSinkExtensionMethods.Send{T}" /> gets more than one call
+    ///     per transaction.
     /// </summary>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
     public static StreamSink<T> CreateSink<T>() => StreamInternal.CreateSinkImpl<T>();
 
     /// <summary>
     ///     Makes a StreamSink that uses <paramref name="coalesce" /> to put values
-    ///     together when <see cref="Stream{T}.Send" /> gets more than one call in one
-    ///     transaction.
+    ///     together when <see cref="StreamSinkExtensionMethods.Send{T}" /> gets more
+    ///     than one call in one transaction.
     /// </summary>
     /// <param name="coalesce">
-    ///     Function to put values together when <see cref="Stream{T}.Send" /> gets
-    ///     more than one call per transaction.
+    ///     Function to put values together when
+    ///     <see cref="StreamSinkExtensionMethods.Send{T}" /> gets more than one call
+    ///     per transaction.
     /// </param>
     /// <typeparam name="T">The type of values fired by the stream sink.</typeparam>
     /// <exception cref="ArgumentNullException">

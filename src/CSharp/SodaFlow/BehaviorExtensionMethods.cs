@@ -214,7 +214,7 @@ public static class BehaviorExtensionMethods
     /// <param name="behavior">The behavior.</param>
     /// <param name="behavior2">The second behavior.</param>
     /// <param name="behavior3">The third behavior.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the ternary function applied to
     ///     the input behaviors' values.
@@ -256,7 +256,7 @@ public static class BehaviorExtensionMethods
     /// <param name="behavior2">The second behavior.</param>
     /// <param name="behavior3">The third behavior.</param>
     /// <param name="behavior4">The fourth behavior.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the quaternary function applied
     ///     to the input behaviors' values.
@@ -303,7 +303,7 @@ public static class BehaviorExtensionMethods
     /// <param name="behavior3">The third behavior.</param>
     /// <param name="behavior4">The fourth behavior.</param>
     /// <param name="behavior5">The fifth behavior.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the 5-argument function applied
     ///     to the input behaviors' values.
@@ -359,7 +359,7 @@ public static class BehaviorExtensionMethods
     /// <param name="behavior4">The fourth behavior.</param>
     /// <param name="behavior5">The fifth behavior.</param>
     /// <param name="behavior6">The sixth behavior.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the 6-argument function applied
     ///     to the input behaviors' values.
@@ -615,7 +615,7 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.
@@ -650,7 +650,7 @@ public static class BehaviorExtensionMethods
     /// <typeparam name="T">The type of the behaviors.</typeparam>
     /// <typeparam name="TResult">The type of the result.</typeparam>
     /// <param name="behaviors">The collection of behaviors.</param>
-    /// <param name="f">The binary function to lift into the behaviors.</param>
+    /// <param name="f">The function to lift into the behaviors.</param>
     /// <returns>
     ///     A behavior containing values resulting from the function applied to the
     ///     input behaviors' values.

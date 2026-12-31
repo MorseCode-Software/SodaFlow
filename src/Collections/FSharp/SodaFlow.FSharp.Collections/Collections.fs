@@ -194,7 +194,7 @@ let addEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TId
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Add(Array.ofSeq items)
 
 /// <summary>An edit removing keys.</summary>
-/// <param name="keys">The keys to remove.</param>
+/// <param name="keys">The keys to remove. A key that is not in the collection changes nothing.</param>
 /// <returns>The edit.</returns>
 let removeEdit (keys: seq<'TKey>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Remove(Array.ofSeq keys)
@@ -235,7 +235,9 @@ let fromAdds (addsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<Collection
     |> mapS (fun e -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Add [| e |])
 
 /// <summary>Lifts a stream of keys into edits which remove them.</summary>
-/// <param name="removesStream">The stream of keys to remove.</param>
+/// <param name="removesStream">
+///     The stream of keys to remove. A key that is not in the collection changes nothing.
+/// </param>
 /// <returns>The stream of edits.</returns>
 let fromRemoves (removesStream: Stream<'TKey>) : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     removesStream
@@ -267,7 +269,10 @@ let stateCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity, 'T
 /// <param name="key">The key to monitor.</param>
 /// <param name="collection">The collection or view to read.</param>
 /// <returns>A cell tracking that key's identity.</returns>
-/// <remarks>It sends a value only at a structural change.</remarks>
+/// <remarks>
+///     It sends a value only when the key enters or leaves the collection that it reads. A state edit
+///     can move a key into a view or out of it, and the cell of that view then sends a value.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let identityCell (key: 'TKey) (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     // This cell costs almost nothing to hold.
@@ -412,6 +417,9 @@ let itemChangesStream (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
 ///     value.
 /// </remarks>
@@ -425,6 +433,9 @@ let sortByKey (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
 ///     value.
 /// </remarks>
@@ -464,7 +475,7 @@ let filter (predicate: 'TIdentity -> 'TState -> bool) (upstream: ReactiveCollect
 /// <summary>
 ///     Narrows the view with a predicate that can change. Each change to the predicate tests each
 ///     item of the upstream again. The view reports the keys that entered and left as inserts and
-///     removals, not as a reset. For performance, put a Calm stage above a criteria from a
+///     removals, not as a reset. For performance, put a Debounce above a criteria from a
 ///     keystroke.
 /// </summary>
 /// <param name="predicateCell">The predicate in force.</param>
@@ -486,7 +497,7 @@ let filterC
 ///     Narrows the view with a predicate that reads criteria from a cell, such as the text of a
 ///     search box or a toggle. Each change to the criteria tests each item of the upstream again.
 ///     The view reports the keys that entered and left as inserts and removals, not as a reset.
-///     For performance, put a Calm stage above a criteria from a keystroke.
+///     For performance, put a Debounce above a criteria from a keystroke.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and the item.</param>
@@ -517,6 +528,9 @@ let filterCriteriaC
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -537,6 +551,9 @@ let sortBy (selector: 'TIdentity -> 'TState -> 'TSortKey) (upstream: ReactiveCol
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -576,8 +593,8 @@ let filterByIdentity (predicate: 'TIdentity -> bool) (upstream: ReactiveCollecti
 /// <summary>
 ///     Narrows the view with a predicate on the identity of each item that can change. Each change
 ///     to the predicate tests each item of the upstream again. The view reports the keys that
-///     entered and left as inserts and removals, not as a reset. For performance, put a Calm
-///     stage above a criteria from a keystroke.
+///     entered and left as inserts and removals, not as a reset. For performance, put a
+///     Debounce above a criteria from a keystroke.
 /// </summary>
 /// <param name="predicateCell">The predicate in force.</param>
 /// <param name="upstream">The collection or view to narrow.</param>
@@ -599,7 +616,7 @@ let filterByIdentityC
 ///     Narrows the view with a predicate on the identity of each item that reads criteria from a
 ///     cell. Each change to the criteria tests each item of the upstream again. The view reports
 ///     the keys that entered and left as inserts and removals, not as a reset. For performance,
-///     put a Calm stage above a criteria from a keystroke.
+///     put a Debounce above a criteria from a keystroke.
 /// </summary>
 /// <param name="criteriaCell">The criteria in force.</param>
 /// <param name="predicate">True when an item is in the view, from the criteria and its identity.</param>
@@ -636,6 +653,9 @@ let filterByIdentityCriteriaC
 ///     where the selector reads only the identity.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -662,6 +682,9 @@ let sortByIdentity (selector: 'TIdentity -> 'TSortKey) (upstream: ReactiveCollec
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -808,7 +831,8 @@ let sortByOrder
 ///     A new order is a change of criteria, as each other criteria is. It reports a reset. A stage
 ///     below follows the new order, and no code must tell it to. It is always a reset, also when
 ///     the new order is the previous order in the opposite direction. A change of order is never a
-///     set of moves, because a move is for a key that a change of value moved.
+///     set of moves, because a move is for a key that a change of value moved. An order equivalent to
+///     the previous order is not a change, and reports nothing.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sortByOrderC
@@ -826,6 +850,9 @@ let sortByOrderC
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -838,6 +865,9 @@ let orderBy (selector: 'TIdentity -> 'TState -> 'TSortKey) : KeyOrder<'TKey, 'TI
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -893,6 +923,9 @@ let orderByComparer
 ///     where the selector reads only the identity.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -911,6 +944,9 @@ let orderByIdentity (selector: 'TIdentity -> 'TSortKey) : KeyOrder<'TKey, 'TIden
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     Two keys with equal sort values stay in the sequence of their arrival. Thus, the type of
 ///     the keys needs no order.
 /// </remarks>
@@ -961,6 +997,9 @@ let orderByIdentityComparer
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
 ///     value.
 /// </remarks>
@@ -972,6 +1011,9 @@ let orderByKey () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 ///     A key type with no order makes this call throw. Give such keys a comparer, or sort by a
 ///     value.
 /// </remarks>
@@ -1006,6 +1048,9 @@ let orderByArrival () : KeyOrder<'TKey, 'TIdentity, 'TState> =
 ///     order.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 /// </remarks>
 let thenBy
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
@@ -1025,6 +1070,9 @@ let thenBy
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 /// </remarks>
 let thenByDescending
     (selector: 'TIdentity -> 'TState -> 'TSortKey)
@@ -1066,6 +1114,9 @@ let thenByWith
 ///     key.
 ///     With no comparer, a string compares by ordinal, and not by the culture of
 ///     the thread. Each other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 /// </remarks>
 let thenByIdentity
     (selector: 'TIdentity -> 'TSortKey)
@@ -1083,6 +1134,9 @@ let thenByIdentity
 /// <remarks>
 ///     With no comparer, a string compares by ordinal, and not by the culture of the thread. Each
 ///     other type compares with its default comparer.
+///     A tuple compares a string in it by the culture of the thread, and not as <c>compare</c> does.
+///     For the order of <c>compare</c>, give <c>LanguagePrimitives.FastGenericComparer</c> to the
+///     function that takes a comparer.
 /// </remarks>
 let thenByIdentityDescending
     (selector: 'TIdentity -> 'TSortKey)
