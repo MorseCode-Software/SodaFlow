@@ -3989,7 +3989,8 @@ internal sealed class AsyncMapExecutionManager<TInput, TResult, TStrategyInput>
                 if (!self.cancelOnDispose)
                 {
                     // No send waits for these listeners, thus they go now. A send here also throws
-                    // in a callback, and this disposal is legal there.
+                    // in a callback, and this disposal is legal there. Where cancelOnDispose is true,
+                    // the listener of DisposeCancelTrigger removes them. See AttachInTransaction.
                     self.RemoveListeners();
                 }
 
