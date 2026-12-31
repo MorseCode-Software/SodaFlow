@@ -223,11 +223,12 @@ public sealed class BehaviorTests
             this.Number2Cell = this.changeNumber2StreamSink.Hold(n2);
 
             this.BothNumbersCell =
-                this.Number1Cell.Lift(
-                        cell2: this.Number2Cell,
-                        f: static (number1, number2) => (Number1: number1, Number2: number2))
-                    .Values()
-                    .Hold((Number1: 99, Number2: 99));
+                Transaction.Run(() =>
+                    this.Number1Cell.Lift(
+                            cell2: this.Number2Cell,
+                            f: static (number1, number2) => (Number1: number1, Number2: number2))
+                        .Values()
+                        .Hold((Number1: 99, Number2: 99)));
         }
 
         public Stream<Unit> RemoveStream { get; }
@@ -629,12 +630,22 @@ public sealed class BehaviorTests
     public async Task TestCellValuesNoTransaction()
     {
         CellSink<int> cellSink = Cell.CreateSink(9);
-        List<int> @out = [];
-        IListener listener = cellSink.Values().Listen(@out.Add);
-        cellSink.Send(2);
-        cellSink.Send(7);
-        listener.Dispose();
-        await Assert.That(@out).IsEquivalentTo(expected: [2, 7], ordering: CollectionOrdering.Matching);
+
+        InvalidOperationException? e =
+            await Assert.That(() => cellSink.Values().Listen(static _ => { })).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(e?.Message).Contains("Transaction.Run");
+    }
+
+    [Test]
+    public async Task TestValueNoTransaction()
+    {
+        BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
+
+        InvalidOperationException? e =
+            await Assert.That(() => Operational.Value(behaviorSink)).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(e?.Message).Contains("Transaction.Run");
     }
 
     [Test]
@@ -767,12 +778,14 @@ public sealed class BehaviorTests
         await Assert.That(@out).IsEquivalentTo(expected: [9], ordering: CollectionOrdering.Matching);
     }
 
+    // The first firing occurs in the transaction that makes the stream. A listener that comes after it
+    // gets only the changes.
     [Test]
     public async Task TestValueThenLateListen()
     {
         BehaviorSink<int> behaviorSink = Behavior.CreateSink(9);
         List<int> @out = [];
-        Stream<int> valueStream = Operational.Value(behaviorSink);
+        Stream<int> valueStream = Transaction.Run(() => Operational.Value(behaviorSink));
         behaviorSink.Send(8);
         IListener listener = valueStream.Listen(@out.Add);
         behaviorSink.Send(2);
@@ -786,7 +799,7 @@ public sealed class BehaviorTests
     {
         CellSink<int> cellSink = Cell.CreateSink(9);
         List<int> @out = [];
-        Stream<int> valueStream = cellSink.Values();
+        Stream<int> valueStream = Transaction.Run(cellSink.Values);
         cellSink.Send(8);
         IListener listener = valueStream.Listen(@out.Add);
         cellSink.Send(2);

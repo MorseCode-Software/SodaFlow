@@ -191,12 +191,11 @@ public sealed class PerItemCellTests
         List<string> fromPair = [];
 
         IListener itemListener =
-            itemCell.Values()
-                .Listen(item =>
-                    fromItem.Add(
-                        item.Match(
-                            onSome: static value => value.Identity.Code + ":" + value.State.Name,
-                            onNone: static () => "gone")));
+            itemCell.Listen(item =>
+                fromItem.Add(
+                    item.Match(
+                        onSome: static value => value.Identity.Code + ":" + value.State.Name,
+                        onNone: static () => "gone")));
 
         // The shape a caller writes today: two optional values, and two of their four
         // combinations that the store cannot give.
@@ -214,7 +213,6 @@ public sealed class PerItemCellTests
                                 state.Match(
                                     onSome: static _ => "state with no identity",
                                     onNone: static () => "gone")))
-                .Values()
                 .Listen(fromPair.Add);
 
         editsStreamSink.Send(TestUtil.Add(TestUtil.Item(number: 3, name: "three", score: 30)));

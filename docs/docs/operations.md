@@ -107,7 +107,7 @@ is already the new one.
 | `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. |
 | `c.Calm()` | `calmC c` | Suppress updates equal to the last value the cell sent, which it keeps through a suppressed update. C# compares with `EqualityComparer<T>.Default`, where `NaN` equals `NaN`, and F# with `=`, where it never does. |
 | `c.Updates()` | `updatesC c` | The stream of changes. Does **not** fire on subscribe. |
-| `c.Values()` | `valuesC c` | Changes, **plus** one firing in the transaction it was obtained in. |
+| `c.Values()` | `valuesC c` | Changes, **plus** one firing of the current value in the transaction it was obtained in. It throws outside a transaction. |
 | `c.Listen(handler)` | `listenC handler c` | Subscribe. Fires immediately with the current value. The handler runs only while you hold the `IListener`. |
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
@@ -122,14 +122,14 @@ when the cell is read instead. Keep those functions free of side effects.
 
 ### `Updates` versus `Values`
 
-These differ in exactly one way, and it catches people out.
+These differ in exactly one way.
 
-`Updates` gives you changes only. `Values` gives you changes *plus* an initial firing — but
-only if you obtain and use it inside the same explicit transaction. Outside a transaction that
-initial firing has nowhere to happen, and you silently get `Updates` behavior instead.
+`Updates` gives you changes only. `Values` gives you changes *plus* an initial firing of the current
+value, in the transaction that obtains it. Outside a transaction that firing has nowhere to happen,
+so `Values` throws an `InvalidOperationException`. Obtain it and use it inside one transaction:
 
 ```csharp
-// Correct: the initial firing has a transaction to happen in.
+// The initial firing has a transaction to happen in.
 IListener l = Transaction.Run(() => c.Values().Listen(Console.WriteLine));
 ```
 
@@ -178,7 +178,7 @@ See [Transactions](transactions.md) for what this buys you and when you need to 
 | C# | Meaning |
 | --- | --- |
 | `Operational.Updates(b)` | The stream of steps of a behavior. |
-| `Operational.Value(b)` | Fires once on listening with the current value, then on each step. |
+| `Operational.Value(b)` | Fires the current value in the transaction of this call, then on each step. It throws outside a transaction. |
 | `Operational.Defer(s)` | Push firings into a subsequent transaction. |
 | `Operational.Split<T, TCollection>(s)` | Turn a stream of collections into a stream firing once per element, each in its own transaction. C# cannot infer the two type arguments, so write both. |
 

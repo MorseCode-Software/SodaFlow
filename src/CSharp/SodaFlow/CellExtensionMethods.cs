@@ -110,26 +110,30 @@ public static class CellExtensionMethods
     }
 
     /// <summary>
-    ///     Gets the stream of values of this cell.
+    ///     Gets the stream of the current value and of each update of this cell.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
     /// <param name="cell">The cell.</param>
     /// <returns>
-    ///     The stream of values of this cell.
+    ///     A stream which fires the current value in the transaction of this call, and
+    ///     then the updated value on each change.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="cell" /> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     No transaction is open. The first firing then has no transaction to occur
+    ///     in.
+    /// </exception>
     /// <remarks>
-    ///     This stream is the same as the stream from
-    ///     <see cref="Updates{T}(Cell{T})" />, but it also fires during the
-    ///     transaction that gave it.
-    ///     To see the first value, call this method and listen to its stream in the
-    ///     same explicit transaction.
+    ///     Call this in <see cref="Transaction.Run{T}(Func{T})" />, and listen to the
+    ///     stream or connect it to the graph in that transaction. For the changes
+    ///     only, use <see cref="Updates{T}(Cell{T})" />.
     /// </remarks>
     public static Stream<T> Values<T>(this Cell<T> cell)
     {
         ThrowHelper.ThrowIfNull(argument: cell, paramName: nameof(cell));
+        FirstFiring.ThrowIfNoTransaction();
 
         return cell.ValuesImpl;
     }

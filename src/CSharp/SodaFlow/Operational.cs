@@ -37,9 +37,8 @@ public static class Operational
     }
 
     /// <summary>
-    ///     A stream that always fires one time at the start of the listener. That
-    ///     firing gives the current value of a behavior, and each firing after it
-    ///     gives an update or step.
+    ///     A stream that gives the current value of a behavior, and then each update or
+    ///     step.
     /// </summary>
     /// <typeparam name="T">The type of the values in the behavior.</typeparam>
     /// <param name="behavior">The behavior to monitor.</param>
@@ -49,6 +48,10 @@ public static class Operational
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     No transaction is open. The first firing then has no transaction to occur
+    ///     in.
     /// </exception>
     /// <remarks>
     ///     This is an OPERATIONAL primitive, which is not part of the primary SodaFlow
@@ -60,6 +63,7 @@ public static class Operational
     public static Stream<T> Value<T>(Behavior<T> behavior)
     {
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        FirstFiring.ThrowIfNoTransaction();
 
         return OperationalInternal.ValueImpl(behavior);
     }

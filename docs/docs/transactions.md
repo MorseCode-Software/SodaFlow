@@ -80,26 +80,23 @@ Build the graph **and attach its listeners inside one `Transaction.Run`**. A gra
 outside a transaction is assembled across a series of implicit ones — every operation opening
 and closing its own — and any firing that happens between two of them has nowhere to land.
 
-`Values` is where this bites hardest, because a `Values` stream fires during the transaction in
-which it was **obtained**, not when it is listened to. Getting the stream is itself enough to
-spend that firing:
+`Values` needs this, because a `Values` stream fires the current value during the transaction in
+which it was **obtained**, not when it is listened to. So it throws an `InvalidOperationException`
+when no transaction is open:
 
 ```csharp
-// Wrong: obtaining Values opened an implicit transaction and the initial
-// firing happened inside it, before anything was listening.
+// Throws: no transaction is open, so the initial firing has nowhere to happen.
 Stream<int> v = c.Values();
-IListener l = v.Listen(Console.WriteLine);   // current value already missed
 ```
 
 Obtain it and subscribe in the same transaction, and the firing has somewhere to go:
 
 ```csharp
-// Right.
 IListener l = Transaction.Run(() => c.Values().Listen(Console.WriteLine));
 ```
 
-The failure is silent — you still receive every later change, so the stream looks like it works
-and merely skipped its first value.
+A listener that you attach in a later transaction still misses that first firing, and receives every
+later change.
 
 The same reasoning applies to a graph built in pieces. Wrap the whole construction, including
 any `Hold` whose initial value comes from a `Values`, and any listeners you want attached from
