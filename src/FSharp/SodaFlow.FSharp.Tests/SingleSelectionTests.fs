@@ -1,5 +1,6 @@
 module SodaFlow.FSharp.Tests.SingleSelection
 
+open System
 open System.Collections.Generic
 open SodaFlow
 open SodaFlow.FSharp
@@ -67,4 +68,19 @@ type ``Single Selection Tests``() =
             let selection = SingleSelection.Create(itemsCellSink, Some 2)
             itemsCellSink |> sendC (List<int>([ 1; 3 ]) :> IReadOnlyList<_>)
             do! Expect.Equal(None, selection.SelectedCell |> sampleC)
+        }
+
+    [<Test>]
+    member _.``Create rejects a null cell of the list by its name``() =
+        task {
+            let paramName =
+                try
+                    SingleSelection.Create(Unchecked.defaultof<Cell<IReadOnlyList<string>>>, None)
+                    |> ignore
+
+                    None
+                with :? ArgumentNullException as e ->
+                    Some e.ParamName
+
+            do! Expect.Equal(Some "itemsCell", paramName)
         }

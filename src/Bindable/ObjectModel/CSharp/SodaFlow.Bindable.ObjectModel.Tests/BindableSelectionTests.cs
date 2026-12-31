@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using SodaFlow.Functional;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
@@ -196,5 +197,57 @@ public sealed class BindableSelectionTests
         await Assert.That(firstGraph.Sample()).IsEqualTo("b");
         await Assert.That(secondGraph.Sample()).IsEqualTo("a");
         await Assert.That(second.Selected.Value).IsEqualTo("a");
+    }
+
+    // Each view gives the cell of the pair that it shows: the list, and the selection in each of its two forms.
+    [Test]
+    public async Task EachViewGivesTheCellOfWhatItShows()
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        GraphSelection graph = new("b");
+
+        using IBindableSelection<string> pair = Pair(itemsCell: itemsCellSink, graph: graph);
+
+        itemsCellSink.Send(["c", "d"]);
+        graph.Send("d");
+
+        string[] expected = ["c", "d"];
+
+        await Assert.That(pair.Items.Cell.Sample()).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
+        await Assert.That(pair.SelectedMaybe.Cell.Sample()).IsEqualTo(Maybe.Some("d"));
+        await Assert.That(pair.Selected.Cell.Sample()).IsEqualTo("d");
+    }
+
+    // A view that a binding disposes disposes the pair, as the pair itself does: a later list or selection raises
+    // nothing on any view.
+    [Test]
+    [Arguments(0)]
+    [Arguments(1)]
+    [Arguments(2)]
+    public async Task ADisposeOfAViewDisposesThePair(int view)
+    {
+        CellSink<IReadOnlyList<string>> itemsCellSink = Cell.CreateSink<IReadOnlyList<string>>(["a", "b"]);
+        GraphSelection graph = new("b");
+
+        IBindableSelection<string> pair = Pair(itemsCell: itemsCellSink, graph: graph);
+
+        int raises = 0;
+        pair.Items.PropertyChanged += (_, _) => raises++;
+        pair.Selected.PropertyChanged += (_, _) => raises++;
+        pair.SelectedMaybe.PropertyChanged += (_, _) => raises++;
+
+        IDisposable disposed = view switch
+        {
+            0 => pair.Items,
+            1 => pair.Selected,
+            _ => pair.SelectedMaybe
+        };
+
+        disposed.Dispose();
+
+        itemsCellSink.Send(["c", "d"]);
+        graph.Send("d");
+
+        await Assert.That(raises).IsEqualTo(0);
     }
 }

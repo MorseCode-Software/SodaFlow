@@ -311,6 +311,28 @@ public sealed class SingleSelectionTests
         await Assert.That(updates).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
     }
 
+    // The form with a callback and a comparer uses both. The comparer finds the item of the list that is equal to
+    // the initial selection, and the selection takes the object of the list. The callback chooses the item where
+    // a new list does not hold the selection.
+    [Test]
+    public async Task TheFormWithACallbackAndAComparerUsesTheComparer()
+    {
+        CellSink<IReadOnlyList<Score>> itemsCellSink =
+            Cell.CreateSink<IReadOnlyList<Score>>([new Score(Id: 1, Value: 0), new Score(Id: 2, Value: 0)]);
+
+        SingleSelection<Score> selection = SingleSelection.Create(
+            itemsCell: itemsCellSink,
+            initialSelection: Maybe.Some(new Score(Id: 2, Value: 9)),
+            chooseSelection: static fallback => fallback.Items[0],
+            comparer: new ScoreIdComparer());
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some(new Score(Id: 2, Value: 0)));
+
+        itemsCellSink.Send([new Score(Id: 3, Value: 0)]);
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some(new Score(Id: 3, Value: 0)));
+    }
+
     /// <summary>A value of the tests of a struct.</summary>
     // ReSharper disable once InheritdocConsiderUsage
     private readonly record struct Score(int Id, int Value);

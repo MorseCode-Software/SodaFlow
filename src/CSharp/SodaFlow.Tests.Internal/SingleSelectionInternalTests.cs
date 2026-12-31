@@ -40,6 +40,25 @@ public sealed class SingleSelectionInternalTests
         await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe<string>.None);
     }
 
+    // Two requests of the user in one transaction: the later request wins.
+    [Test]
+    public async Task TheLaterOfTwoRequestsOfTheUserInOneTransactionWins()
+    {
+        SingleSelection<string> selection = SingleSelection.Create(
+            itemsCell: Cell.Constant<IReadOnlyList<string>>(["a", "b", "c"]),
+            initialSelection: Maybe.Some("a"));
+
+        ISingleSelectionCore<string, Maybe<string>> core = selection;
+
+        Transaction.RunVoid(() =>
+        {
+            core.Select(Maybe.Some("b"));
+            core.Select(Maybe.Some("c"));
+        });
+
+        await Assert.That(selection.SelectedCell.Sample()).IsEqualTo(Maybe.Some("c"));
+    }
+
     // The members of the interface give what the selection was made with.
     [Test]
     public async Task TheInterfaceGivesTheCellsAndTheFallback()
