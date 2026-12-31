@@ -252,7 +252,7 @@ public sealed class MapAsyncExtensionsTests
 
         cancelAllStreamSink.Send(Unit.Value);
         TestUtil.WaitUntil(() => op.IsCanceled("a") && op.IsCanceled("b"));
-        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(status.ItemsCell.Sample).Count == 0);
 
         await Assert.That(received.Count).IsEqualTo(0).Because("A canceled outcome must never be published.");
 
@@ -357,7 +357,7 @@ public sealed class MapAsyncExtensionsTests
         TestUtil.WaitUntil(() => op.IsCanceled("a"));
 
         op.Release(input: "b", result: "B");
-        TestUtil.WaitUntil(() => Transaction.Run(status.Items.Sample).Count == 0);
+        TestUtil.WaitUntil(() => Transaction.Run(status.ItemsCell.Sample).Count == 0);
 
         await Assert.That(received).IsEquivalentTo(expected: ["B"], ordering: CollectionOrdering.Matching);
 
@@ -1284,10 +1284,19 @@ public sealed class MapAsyncExtensionsTests
 
         Cell<AsyncItemsSnapshot<string>> trackedCell = status.ItemsCell;
         InvalidOperationException failure = new("The start hook throws.");
+        int thread = Environment.CurrentManagedThreadId;
 
         sourceStreamSink.Send("a");
 
-        using (Transaction.OnStart(() => throw failure))
+        // The hook runs for each transaction of the process, and an end of an earlier test can run on the
+        // thread pool. Thus, the hook fails only the transactions of this thread.
+        using (Transaction.OnStart(() =>
+               {
+                   if (Environment.CurrentManagedThreadId == thread)
+                   {
+                       throw failure;
+                   }
+               }))
         {
             await Assert.That(status.Dispose).ThrowsExactly<InvalidOperationException>();
         }

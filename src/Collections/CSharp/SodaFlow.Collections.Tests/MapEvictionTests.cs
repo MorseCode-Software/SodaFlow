@@ -372,7 +372,7 @@ public sealed class MapEvictionTests
             Create(editsStream: editsStreamSink, count: 2)
                 .Map(project: static key => "row " + key, onEvicted: releasedStreamSink.Send);
 
-        _ = mapped.Items.Sample();
+        _ = mapped.ItemsCell.Sample();
 
         Cell<int> disposerCell = triggerCellSink.Lift(
             cell2: Cell.Constant(0),
@@ -392,7 +392,7 @@ public sealed class MapEvictionTests
         await Assert.That(received.OrderBy(keySelector: static row => row, comparer: StringComparer.Ordinal))
             .IsEquivalentTo(expected: ["row 1", "row 2"], ordering: CollectionOrdering.Matching);
 
-        await Assert.That(mapped.Items.Sample()).IsEmpty();
+        await Assert.That(mapped.ItemsCell.Sample()).IsEmpty();
         await Assert.That(triggerCellSink.Sample()).IsEqualTo(1);
     }
 }

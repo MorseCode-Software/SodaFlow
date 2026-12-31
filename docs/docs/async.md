@@ -22,16 +22,16 @@ dotnet add package SodaFlow.Async
 using SodaFlow;
 using SodaFlow.Async;
 
-StreamSink<string> queries = Stream.CreateSink<string>();
-StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
-StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+StreamSink<string> queriesStreamSink = Stream.CreateSink<string>();
 
-AsyncMapStatus<string> status = queries.MapAsync(
-    results: results,
-    errors: errors,
+AsyncPipeline<string, SearchResult> searches = queriesStreamSink.MapAsync(
     handleException: ReportUnhandled,
-    operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
+    operation: (query, token) => SearchAsync(query, token),
     strategy: AsyncConcurrencyStrategy.SwitchLatest());
+
+Stream<SearchResult> foundStream = searches.ResultsStream;
+Stream<string> messagesStream =
+    searches.ErrorsStream.Map(failure => $"The search for {failure.Input} failed: {failure.Exception.Message}");
 ```
 
 # [F#](#tab/fsharp)
@@ -40,88 +40,71 @@ AsyncMapStatus<string> status = queries.MapAsync(
 open SodaFlow.FSharp
 open SodaFlow.FSharp.Async
 
-let queries = sinkS<string> ()
-let results = sinkS<SearchResult> ()
-let errors = sinkS<exn> ()
+let queriesStreamSink = sinkS<string> ()
 
-let status =
-    queries
-    |> mapAsync
-        results
-        errors
-        reportUnhandled
-        (fun query factory token ->
-            task {
-                let! found = searchAsync query token
-                return factory.FromValue found
-            })
-        (switchLatestStrategy ())
-        None
-        None
-        true
+let searches =
+    queriesStreamSink
+    |> mapAsyncS reportUnhandled (fun query token -> searchAsync query token) (switchLatestStrategy ())
+
+let foundStream = searches.ResultsStream
+
+let messagesStream =
+    searches.ErrorsStream
+    |> mapS (fun failure -> $"The search for {failure.Input} failed: {failure.Exception.Message}")
 ```
-
-The three arguments after the strategy are `cancelAll`, `cancelMatching`, and `cancelOnDispose`;
-see [Cancellation and status](#cancellation-and-status).
 
 ---
 
-You supply the source stream, two sinks (one for successes, one for failures), a handler for the
-rare exception that cannot go to `errors`, the operation itself, and a concurrency strategy.
-Successful values arrive on `results` in completion order; every exception arrives on `errors`.
-Nothing throws into the transaction.
+You supply the source stream, a handler for the rare exception that `ErrorsStream` cannot give, the
+operation itself, and a concurrency strategy. The operation gets the input and a cancellation token,
+and returns a `Task`. The pipeline gives you two streams: `ResultsStream` has each successful value,
+in completion order, and `ErrorsStream` has each failure, with the `Input` that failed and its
+`Exception`. Nothing throws into the transaction.
+
+A second form of `MapAsync` sends to two sinks that you make. Use it for a result that contains part
+of a SodaFlow graph; see [Building a result in the
+transaction](#building-a-result-in-the-transaction).
 
 ### Keep the status
 
-The status that `MapAsync` returns is what keeps the pipeline alive. The pipeline runs while you
-hold the status, or a cell from it such as `IsRunningCell` or `ItemsCell`, and while an operation is
-in flight. When nothing holds it, the next garbage collection stops it, as it stops a listener that
-you dropped. So keep the status in a field of the object that owns the pipeline, and dispose it with
-that object:
+`MapAsync` returns the pipeline, which is also its status and the handle that stops it. The pipeline
+runs while you hold it, or anything you made from its streams and cells, such as a
+listener or a cell, and while an operation is in flight. When nothing holds it, the next garbage
+collection stops it, as it stops a listener that you dropped. So keep it in a field of the object
+that owns it, and dispose it with that object:
 
 ```csharp
 public sealed class SearchViewModel : IDisposable
 {
-    private readonly AsyncMapStatus<string> searchStatus;
+    private readonly AsyncPipeline<string, SearchResult> searches;
 
-    public SearchViewModel(
-        Stream<string> queries,
-        StreamSink<SearchResult> results,
-        StreamSink<Exception> errors) =>
-        this.searchStatus = queries.MapAsync(
-            results: results,
-            errors: errors,
+    public SearchViewModel(Stream<string> queriesStream) =>
+        this.searches = queriesStream.MapAsync(
             handleException: ReportUnhandled,
-            operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
+            operation: SearchAsync,
             strategy: AsyncConcurrencyStrategy.SwitchLatest());
 
-    public void Dispose() => this.searchStatus.Dispose();
+    public void Dispose() => this.searches.Dispose();
 }
 ```
 
-In C#, the analyzer in the `SodaFlow` package reports a status that nothing holds as `SF2001`, the
+In C#, the analyzer in the `SodaFlow` package reports a pipeline that nothing holds as `SF2001`, the
 rule for a dropped listener, and the IDE offers the same two fixes. [Listener
-lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only
-`IsRunningCell` or `ItemsCell` still holds the pipeline, so the rule does not report that.
+lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only a
+stream or a cell of the pipeline still holds the pipeline, so the rule does not report that.
 
-A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
-on `ItemsCell`. The pipeline then sends a `MapAsyncDeliveryException` on `errors`, with the
-listener's exception as its `InnerException`, and goes on with the next item. When the outcome that
-did not get through was itself an exception, from the operation or from a `factory.Construct`
-function, the report also carries it as `UndeliveredError`, which is a `Maybe<Exception>` in C# and
-an `exn option` in F#. A custom strategy that throws while it ends an item is reported in the same
-way. An operation's own failure never arrives wrapped, so a handler can tell the two apart.
+A listener can still throw while the pipeline delivers an outcome: one on `ResultsStream`, on
+`ErrorsStream`, or on `ItemsCell`. `ErrorsStream` then gives a `MapAsyncDeliveryException`, with the
+input of that item and with the listener's exception as its `InnerException`, and the pipeline goes on
+with the next item. When the outcome that did not get through was itself an exception, the report also
+carries it as `UndeliveredError`, which is a `Maybe<Exception>` in C# and an `exn option` in F#. A
+custom strategy that throws while it ends an item is reported in the same way. An operation's own
+failure never arrives wrapped, so a handler can tell the two apart.
 
-`handleException` is for exceptions that have no caller to go to and that `errors` cannot take, such
-as one from a listener on `errors` that throws on that report. Log it, or fail fast if that is your
+`handleException` is for exceptions that have no caller to go to and that `ErrorsStream` cannot give,
+such as one from a listener on `ErrorsStream` that throws on that report. Log it, or fail fast if that is your
 policy, but do not throw from it: a throw there ends the process, the same as a throw from the
 handler you give a timer system.
-
-The operation gets three arguments, not two: the input, a factory for its answer, and a
-cancellation token. `factory.FromValue(value)` is the answer when you have a plain value, which
-is most of the time. The other answer, `factory.Construct(() => ...)`, is for a result that
-contains part of a SodaFlow graph — see [Building a result in the
-transaction](#building-a-result-in-the-transaction).
 
 ## Work with no result
 
@@ -129,9 +112,8 @@ Some work in response to a firing produces nothing for the graph: saving a docum
 message, writing a log. Do not start that work from a `Listen` handler: the handler runs inside
 the transaction, under its lock, and nothing observes a failure of the task that it starts.
 
-`ListenAsync` is `MapAsync` with no results. It takes the same strategies and the same cancellation
-arguments, but it needs no sinks, and it returns an `AsyncListenStatus<TInput>`. The handler gets the input
-and a cancellation token, and returns a `Task`:
+`ListenAsync` is `MapAsync` with no results. It takes the same strategies, and it returns an
+`AsyncListenStatus<TInput>`. The handler gets the input and a cancellation token, and returns a `Task`:
 
 # [C#](#tab/csharp)
 
@@ -156,8 +138,11 @@ let saving =
         true
 ```
 
-The F# functions follow the `mapAsync` family: `listenAsyncWithInputConverter` for a strategy that
-reads the input, and a `WithCancelMatchingComparer` form of each.
+`ListenAsync` takes the cancellation arguments of [the form with two
+sinks](#building-a-result-in-the-transaction): `cancelAll`, `cancelMatching`, and `cancelOnDispose`,
+which are the last three arguments in F#. The F# functions follow the `mapAsync` family:
+`listenAsyncWithInputConverter` for a strategy that reads the input, and a
+`WithCancelMatchingComparer` form of each.
 
 ---
 
@@ -168,12 +153,12 @@ A cancellation from the token is not a failure. `handleException` also gets the 
 no caller, as it does for `MapAsync`, and the same rule holds: do not throw from it.
 
 Everything else is `MapAsync`. Keep the status, as [Keep the status](#keep-the-status) describes:
-when nothing holds it, the pipeline stops. `IsRunningCell` and `ItemsCell` report the work in
-flight, and `Execute` starts one call and gives you a `Task` that ends with it. If the call fails,
-that task fails, and `handleException` gets the failure as well. The `Execute` that reads a
-`Cell<Maybe<T>>` (a `Cell<'T option>` in F#) gives a `Task<bool>`: `true` once the call ends, and
-`false` at once if the cell held nothing, in which case no call starts. Code that only reads
-`IsRunningCell` or stops the pipeline can keep the status as the non-generic `AsyncListenStatus`.
+when nothing holds it, the pipeline stops. `IsRunningCell` and `ItemsCell` report the work in flight,
+and `Execute` starts one call and gives you a `Task` that ends with it. If the call fails, that task
+fails, and `handleException` gets the failure as well. The `Execute` that reads a `Cell<Maybe<T>>`
+(a `Cell<'T option>` in F#) gives a `Task<bool>`: `true` once the call ends, and `false` at once if
+the cell held nothing, in which case no call starts. Code that only reads `IsRunningCell` or stops the
+pipeline can keep the status as the non-generic `AsyncListenStatus`.
 
 ## Concurrency strategies
 
@@ -189,7 +174,7 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 
 In F# they are `parallelStrategy ()`, `queueStrategy ()`, `switchLatestStrategy ()`, and
 `queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
-`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
+`mapAsyncByInputS` in place of `mapAsyncS`.
 
 `SwitchLatest` is what you almost always want for search-as-you-type. `QueuePerGroup` is the
 one to reach for when operations are only mutually exclusive per entity — per user, per
@@ -198,12 +183,9 @@ document, per connection. You supply the function that says which group a firing
 ```csharp
 // Saves to the same document run one at a time and in order. Saves to different
 // documents run concurrently, because they cannot conflict.
-AsyncMapStatus<SaveRequest> status = saves.MapAsync(
-    results: saved,
-    errors: saveErrors,
+AsyncPipeline<SaveRequest, SaveReceipt> saves = requestsStream.MapAsync(
     handleException: ReportUnhandled,
-    operation: static async (request, factory, token) =>
-        factory.FromValue(await SaveAsync(request, token)),
+    operation: SaveAsync,
     strategy: AsyncConcurrencyStrategy
         .QueuePerGroup<SaveRequest>()
         .Create(static request => request.DocumentId));
@@ -238,8 +220,8 @@ failure, so build the state from immutable types: a record, a tuple, an immutabl
 **`OnCompleted` gets one item.** It takes the `AsyncQueuedItem` that ended, an `AsyncCompletion`
 saying which of the two ends it was, and the queue; it returns
 `new AsyncStrategyResult<TInput, TState>(state, publish: bool, next: ...)`. The queue edit for that
-end happens in the same transaction as its send, so a graph that reads `ItemsCell` and `results`
-together sees both change at one instant. `publish: false` means nobody wants this result; the
+end happens in the same transaction as its send, so a graph that reads `ItemsCell` and
+`ResultsStream` together sees both change at one instant. `publish: false` means nobody wants this result; the
 pipeline sends nothing and builds nothing, which is how `SwitchLatest` drops a run that a newer
 send replaced.
 
@@ -247,17 +229,17 @@ If you want a result per batch of inputs, say so in the types: one `MapAsync` fr
 list, and a second from that list to a list of results. `MapAsync` is `TInput -> TResult` and does
 not model two results at one instant.
 
-**`OnCanceled` gets a list, and makes no publish decision.** `cancelAll` and `cancelMatching` can
+**`OnCanceled` gets a list, and makes no publish decision.** A firing of a cancellation stream can
 end several queued items and a running one at the same instant, and those items arrive in one call,
-with one `ItemsCell` edit. A canceled item sends nothing to `results` or `errors`, so the return
-type has no publish decision: an `AsyncStrategyStep<TInput, TState>`, the same as `Admit` returns,
-with `AsyncToStart<TInput>.None` when nothing starts. This is where a queueing strategy starts the
-next item after a cancellation frees its slot, and where a strategy that holds its current run in
-its state returns a state without it.
+with one edit of the queue. A canceled item sends no result and no error, so the return type
+has no publish decision: an `AsyncStrategyStep<TInput, TState>`, the same as `Admit` returns, with
+`AsyncToStart<TInput>.None` when nothing starts. This is where a queueing strategy starts the next
+item after a cancellation frees its slot, and where a strategy that holds its current run in its
+state returns a state without it.
 
 `AsyncCompletion` says only that the operation returned or that it threw (with the exception), never
 the result itself. If you want to decide what to publish by looking at a value, filter the
-`results` stream downstream instead.
+`ResultsStream` downstream instead.
 
 Every hook is also handed the pipeline's queue: every item it tracks, `Queued` or `Running`,
 in admission order, as `IReadOnlyList<AsyncTrackedItem<TInput>>`. Each entry carries the
@@ -508,16 +490,74 @@ The helpers open no transaction, so outside one, `Cancel()` on one of these item
 once: `IsCancelRequested` reads true right after the call, and nothing else happens, because no
 pipeline holds the item. A strategy that cancels an item it replaces, as `SwitchLatest` does, can be checked
 that way. What the helpers cannot show is how a strategy behaves with the rest of a pipeline: when
-a listener throws, when a cancellation lands between two calls, or what reaches `results`. Test
+a listener throws, when a cancellation lands between two calls, or what reaches
+`ResultsStream`. Test
 those with a pipeline.
 
 ## Cancellation and status
 
-`MapAsync` takes two optional cancellation streams: `cancelAll`, where any firing cancels
-everything tracked, and `cancelMatching`, where a firing cancels tracked operations by input
-value. By default (`cancelOnDispose: true`) disposing the returned status also cancels
-whatever is in flight. With `cancelOnDispose: false`, the work goes on after the disposal, queued
-items included, and neither stream can cancel it any more.
+`AsyncPipelineOptions<TInput>` holds the optional parts of a pipeline. Each has a default, so give
+only the ones you change:
+
+- **`CancelAllStream`**: any firing cancels everything that the pipeline tracks.
+- **`CancelWhereStream`**: a firing gives a function, and cancels each tracked item for which the
+  function returns true. The function gets an `AsyncItem<TInput>`, with its `Value`, its `Status`, and
+  its `Id`.
+- **`CancelOnDispose`**: whether disposing the pipeline also cancels whatever is in flight. It is
+  true by default.
+
+This pipeline saves documents one at a time for each document. Closing a document cancels its saves,
+and closing the application lets the saves in flight finish:
+
+# [C#](#tab/csharp)
+
+```csharp
+AsyncPipeline<SaveRequest, SaveReceipt> saves = requestsStream.MapAsync(
+    handleException: ReportUnhandled,
+    operation: SaveAsync,
+    strategy: AsyncConcurrencyStrategy
+        .QueuePerGroup<SaveRequest>()
+        .Create(static request => request.DocumentId),
+    options: new AsyncPipelineOptions<SaveRequest>
+    {
+        // A Stream<int> with the id of each document that closes.
+        CancelWhereStream = closesStream.Map<int, Func<AsyncItem<SaveRequest>, bool>>(
+            static documentId => item => item.Value.DocumentId == documentId),
+        CancelOnDispose = false,
+    });
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let saves =
+    requestsStream
+    |> mapAsyncByInputWithOptionsS
+        { AsyncPipelineOptions.defaults with
+            // A Stream<int> with the id of each document that closes.
+            CancelWhereStream =
+                closesStream
+                |> mapS (fun documentId (item: AsyncItem<SaveRequest>) -> item.Value.DocumentId = documentId)
+                |> Some
+            CancelOnDispose = false }
+        reportUnhandled
+        saveAsync
+        (queuePerGroupStrategy (fun request -> request.DocumentId))
+```
+
+`mapAsyncWithOptionsS` is the same for a strategy that does not read the input. Always write the
+options as a copy, `{ AsyncPipelineOptions.defaults with ... }`, so your code still compiles when a
+later version adds an option.
+
+---
+
+To cancel one item, compare `Id` with the id of an item you read from `ItemsCell`. Two items with
+equal values have different ids.
+
+With `CancelOnDispose = false`, the items that the pipeline tracks go on to their ends after a
+disposal, the queued ones too, and their results still arrive. The two streams still work for those
+items, so "let the saves finish, but give up after ten seconds" is a disposal, and then a firing of
+`CancelAllStream`.
 
 A cancellation from either stream takes effect once the transaction that fired the stream has
 committed. If a callback you registered on an operation's token throws while the pipeline cancels
@@ -537,37 +577,20 @@ synchronous with your input: an item enters `ItemsCell` in the same transaction 
 admitted it. A canceled item leaves in a later transaction. A queued item leaves right after the
 transaction that fired the cancellation stream. A running item leaves when its operation ends,
 which is when it honors its token, or when it finishes if it ignores the token. So a graph that
-reads a cancellation stream together with `ItemsCell` or `IsRunningCell` sees the request first,
-with the queue as it was, and the change after it.
+reads a cancellation stream together with `ItemsCell` or `IsRunningCell` sees the request first, with
+the queue as it was, and the change after it.
 
-The returned status is itself reactive, which makes progress reporting straightforward:
-`IsRunningCell` is a `Cell<bool>`, and `ItemsCell` is a `Cell<AsyncItemsSnapshot<TInput>>`
-describing what is queued and running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever
-you need one; for performance, `foreach` over the snapshot type itself. Bind them directly to your
-UI. Disposing the status stops the pipeline, so a later send of the source starts nothing and leaves
-`ItemsCell` and `IsRunningCell` as they are. With `cancelOnDispose`, disposing also cancels what is
-in flight. Disposing from a listener callback is fine too; the cancel then happens straight after
-the transaction, before any other thread gets a turn, so another thread that finishes a running item
-cannot start a queued one after the disposal. The tokens follow the same two steps as above, so the
-code that a disposal's cancellation runs is never inside your listener callback, and an exception
-from it goes to `handleException`.
-
-How much of the status you hold is your choice, and you make it by how many type parameters you
-keep. The declared return type is `AsyncMapStatus<TInput, TResult>`, which carries everything;
-assigning it to `AsyncMapStatus<TInput>` keeps `ItemsCell` and drops `Execute`; assigning it to the
-non-generic `AsyncMapStatus` keeps `IsRunningCell` and disposal and names no types at all. So a view
-model that shows a busy indicator and owns the pipeline's lifetime can hold the narrowest one:
-
-```csharp
-AsyncMapStatus status = queries.MapAsync(
-    results: results,
-    errors: errors,
-    handleException: ReportUnhandled,
-    operation: async (query, factory, token) => factory.FromValue(await SearchAsync(query, token)),
-    strategy: AsyncConcurrencyStrategy.SwitchLatest());
-
-Cell<bool> busy = status.IsRunningCell;
-```
+The pipeline is itself reactive, which makes progress reporting straightforward: `IsRunningCell` is a
+`Cell<bool>` that fires only when the pipeline becomes busy or idle, and `ItemsCell` is a
+`Cell<AsyncItemsSnapshot<TInput>>` describing what is queued and running. A snapshot is an `IReadOnlyList<AsyncItem<TInput>>` wherever you need one; for performance,
+`foreach` over the snapshot type itself. Bind them directly to your UI. Disposing the pipeline stops
+it, so a later send of the source starts nothing and leaves `ItemsCell` and `IsRunningCell` as they
+are. With `CancelOnDispose`, disposing also cancels what is in flight. Disposing from a
+listener callback is fine too; the cancel then happens straight after the transaction, before any
+other thread gets a turn, so another thread that finishes a running item cannot start a queued one
+after the disposal. The tokens follow the same two steps as above, so the code that a disposal's
+cancellation runs is never inside your listener callback, and an exception from it goes to
+`handleException`.
 
 ## Calling a pipeline from inside an operation
 
@@ -582,22 +605,17 @@ calls the inner one, and the inner strategy decides when each save actually runs
 
 ```csharp
 // The inner pipeline: saves to the same document run one at a time.
-AsyncMapStatus<SaveRequest, SaveReceipt> saver = saveRequests.MapAsync(
-    results: saved,
-    errors: saveErrors,
+AsyncPipeline<SaveRequest, SaveReceipt> saver = requestsStream.MapAsync(
     handleException: ReportUnhandled,
-    operation: static async (request, factory, token) =>
-        factory.FromValue(await SaveAsync(request, token)),
+    operation: SaveAsync,
     strategy: AsyncConcurrencyStrategy
         .QueuePerGroup<SaveRequest>()
         .Create(static request => request.DocumentId));
 
 // The outer pipeline: its operation drives the inner one and awaits each save.
-AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
-    results: batchesDone,
-    errors: batchErrors,
+AsyncPipeline<Batch, BatchReceipt> batcher = batchesStream.MapAsync(
     handleException: ReportUnhandled,
-    operation: async (batch, factory, _) =>
+    operation: async (batch, _) =>
     {
         List<SaveReceipt> receipts = [];
 
@@ -607,15 +625,15 @@ AsyncMapStatus<Batch, BatchReceipt> batcher = batches.MapAsync(
             receipts.Add(await saver.Execute(request));
         }
 
-        return factory.FromValue(new BatchReceipt(receipts));
+        return new BatchReceipt(receipts);
     },
     strategy: AsyncConcurrencyStrategy.Parallel());
 ```
 
 Note the discarded token in that outer operation. `Execute` takes no `CancellationToken`, so an
 outer item's token cannot reach the inner pipeline: canceling the outer item does not cancel the
-inner work it started. If you need that, cancel the inner pipeline through its own `cancelAll` or
-`cancelMatching`.
+inner work it started. If you need that, cancel the inner pipeline through the streams of its own
+options.
 
 An operation is an `async` method, so it can await the task — and it does not have to worry about
 transactions. An operation starts only after the transaction that started it has finished and
@@ -642,7 +660,7 @@ would work for the first queued item and fail for the ones after it.
 Don't rely on a captured context in an operation. If the work needs a particular thread, the
 operation moves it there itself, with a scheduler or a dispatcher it was given. Most often the
 better shape is to keep that work out of the operation: return a value, and let the code that
-listens to `results` do the rest, for example a bindable value that the binding scheduler delivers
+listens to `ResultsStream` do the rest, for example a bindable value that the binding scheduler delivers
 on the UI thread.
 
 **Everywhere else, do not use it.** Code that has a value for a pipeline sends that value on the
@@ -652,12 +670,12 @@ from a view model or a command handler is a sign the graph should be wired up in
 
 The value goes through `Admit` and `OnCompleted` like any other, so the inner strategy sees no
 difference between it and a value that arrived on the source stream. The result reaches the inner
-`results` stream as well — `Execute` gives you the same object, it does not divert it.
+`ResultsStream` as well — `Execute` gives you the same object, it does not divert it.
 
 **The task finishes**, with one exception below. It carries the result when the operation returns
 one and the strategy publishes it; it carries the operation's exception when it throws and the
-strategy publishes that, and `errors` gets the same exception; it carries the
-`MapAsyncDeliveryException` that `errors` gets when a listener or the strategy stops the delivery of
+strategy publishes that, and `ErrorsStream` gives the same exception; it carries the
+`MapAsyncDeliveryException` that `ErrorsStream` gives when a listener or the strategy stops the delivery of
 the outcome; and it is canceled when a cancellation stops the value, when the strategy refuses it,
 when the strategy declines to publish the outcome, or when the pipeline was already disposed.
 Declining to publish means nobody wants the result anymore, which is a cancellation that arrived
@@ -703,9 +721,9 @@ above: a cancellation still cancels the task, and an operation's exception still
 `TInput` is itself a `Maybe<T>`, a `Cell<TInput>` goes to the plain cell overload instead, which
 admits `None` as an ordinary value, and this overload takes a `Cell<Maybe<Maybe<T>>>`.
 
-In F#, the value and cell overloads are members on the returned status, the same as in C#. The
-option overload is a type extension in the `SodaFlow.FSharp.Async` module, so it is in scope
-wherever you have opened that module to call `mapAsync`. The same rule about where to call any of
+In F#, the value and cell overloads are members on the pipeline, the same as in C#. The option
+overload is a type extension in the `SodaFlow.FSharp.Async` module, so it is in scope wherever you
+have opened that module to call `mapAsyncS`. The same rule about where to call any of
 them applies:
 
 ```fsharp
@@ -722,15 +740,16 @@ the result *contains* part of a graph: a cell, a stream, or a view model built o
 come into existence inside the transaction that sends it, or the first listener can see it before
 it is connected.
 
-That is what the second answer is for:
+That is what the second form of `MapAsync` is for. You make two sinks, and the pipeline sends the
+results and the exceptions to them. Its operation gets a third argument, a factory for its answer:
 
 ```csharp
-StreamSink<DocumentViewModel> documents = Stream.CreateSink<DocumentViewModel>();
-StreamSink<Exception> documentErrors = Stream.CreateSink<Exception>();
+StreamSink<DocumentViewModel> documentsStreamSink = Stream.CreateSink<DocumentViewModel>();
+StreamSink<Exception> errorsStreamSink = Stream.CreateSink<Exception>();
 
-AsyncMapStatus status = requests.MapAsync(
-    results: documents,
-    errors: documentErrors,
+AsyncMapStatus<DocumentRequest> status = requestsStream.MapAsync(
+    results: documentsStreamSink,
+    errors: errorsStreamSink,
     handleException: ReportUnhandled,
     operation: async (request, factory, token) =>
     {
@@ -753,10 +772,45 @@ so anything it builds is part of that same instant. Two things follow from that:
 
 If the function throws, the pipeline publishes that exception on `errors` instead of a result —
 even though the strategy was told the operation succeeded, because it did. Construction is part
-of publishing, not part of the operation.
+of publishing, not part of the operation. `factory.FromValue(value)` is the answer when you have a
+plain value.
+
+This form returns an `AsyncMapStatus<TInput, TResult>`. Keep it and dispose it in the same way. To
+name fewer types, hold it as an `AsyncMapStatus<TInput>`, which has no `Execute`, or as an
+`AsyncMapStatus`, which has no `ItemsCell` either. Its cells and its `Execute` are those of a pipeline.
+It differs in three ways:
+
+- **Errors.** `errors` gets the exception alone, without the input.
+- **Cancellation.** It takes `cancelAll`, `cancelMatching`, and `cancelOnDispose` as arguments.
+  `cancelMatching` cancels tracked operations by input value: a firing holds the inputs to cancel, and
+  `cancelMatchingComparer` compares them.
+- **Disposal.** Disposing the status stops the two cancellation streams at once, also with
+  `cancelOnDispose: false`.
+
+In F#, the functions are `mapAsync`, and `mapAsyncWithInputConverter` for a strategy that reads the
+input, with `id` as the converter. The three arguments after the strategy are `cancelAll`,
+`cancelMatching`, and `cancelOnDispose`, and `None None true` is the usual end of a call:
+
+```fsharp
+let status =
+    requestsStream
+    |> mapAsync
+        documentsStreamSink
+        errorsStreamSink
+        reportUnhandled
+        (fun request factory token ->
+            task {
+                let! document = loadAsync request token
+                return factory.Construct(fun () -> DocumentViewModel document)
+            })
+        (switchLatestStrategy ())
+        None
+        None
+        true
+```
 
 > [!NOTE]
-> `MapAsync` has one overload for each way the strategy can read the input: as it stands,
-> through a converter, or not at all. The generated
+> `MapAsync` with two sinks has one overload for each way the strategy can read the input: as it
+> stands, through a converter, or not at all. The generated
 > [API reference](../api/index.md) carries the full parameter contract for each; the canonical
 > one is the overload that takes an `inputConverter`.

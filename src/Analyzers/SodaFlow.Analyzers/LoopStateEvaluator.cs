@@ -2330,6 +2330,11 @@ internal sealed partial class LoopStateEvaluator
                                 ?? this.Eval(owner).Content)
                             .Join(this.TypeState(expression));
                     }
+
+                    if (this.region.Symbols.IsSodaFlow(property) && OperatorTable.FiresLater(property))
+                    {
+                        return LoopState.None;
+                    }
                 }
 
                 // A field that the code set while the loop is open, on an object that the walk does

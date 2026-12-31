@@ -50,8 +50,8 @@ A view model with bindables as well as listeners can keep them all in a
 
 The library keeps its own wiring alive. A combinator such as [`Switch`](switch.md) holds the
 subscriptions it makes for as long as the stream it returns lives, so the only listener you hold
-is your own. A `MapAsync` or `ListenAsync` pipeline returns no stream: what you hold is its status,
-and the pipeline stops when nothing holds that. See [Keep the status](async.md#keep-the-status).
+is your own. `MapAsync` and `ListenAsync` return a status that you hold in the same way: the pipeline
+stops when nothing holds the status, or a stream or a cell that comes from it. See [Keep the status](async.md#keep-the-status).
 
 Wiring that nothing listens to stops running. A map, a lift, a filter, a merge, a snapshot, or a
 switch whose result has no listener disconnects from its inputs after the next time one of them

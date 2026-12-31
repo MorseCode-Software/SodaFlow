@@ -59,7 +59,11 @@ public sealed class MappedItems<TResult> : IDisposable
     /// <summary>One object per key, in the collection's order.</summary>
     public Cell<IReadOnlyList<TResult>> ItemsCell { get; }
 
-    /// <summary>The same cell as <see cref="ItemsCell" />.</summary>
+    /// <summary>
+    ///     Obsolete: use <see cref="ItemsCell" />, which gives the same cell. The
+    ///     next major version removes Items.
+    /// </summary>
+    [Obsolete("Use ItemsCell.")]
     public Cell<IReadOnlyList<TResult>> Items => this.ItemsCell;
 
     /// <inheritdoc />

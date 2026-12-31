@@ -642,7 +642,7 @@ type ``MapAsync Tests``() =
 
             cancelAllStreamSink |> sendS ()
             waitUntil (fun () -> op.IsCanceled "a" && op.IsCanceled "b")
-            waitUntil (fun () -> status.Items |> sampleC |> Seq.isEmpty)
+            waitUntil (fun () -> status.ItemsCell |> sampleC |> Seq.isEmpty)
 
             do! Expect.Equal(0, received.Count, "A canceled outcome must never be published.")
 

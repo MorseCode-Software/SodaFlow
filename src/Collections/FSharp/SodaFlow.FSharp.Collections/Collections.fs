@@ -1352,6 +1352,7 @@ let unorderedFoldByIdentity
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+[<Obsolete("Use unorderedFold, which gives the same cell. The new name says that this fold does not follow the order of a view.")>]
 let fold
     (select: 'TIdentity -> 'TState -> 'TAccumulate)
     (zero: 'TAccumulate)
@@ -1369,6 +1370,7 @@ let fold
 /// <param name="collection">The collection or view to fold.</param>
 /// <returns>A cell with the folded value of the items that the collection holds.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+[<Obsolete("Use unorderedFoldByIdentity, which gives the same cell. The new name says that this fold does not follow the order of a view.")>]
 let foldByIdentity
     (select: 'TIdentity -> 'TAccumulate)
     (zero: 'TAccumulate)
