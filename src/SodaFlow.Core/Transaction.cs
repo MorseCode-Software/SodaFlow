@@ -1124,6 +1124,9 @@ internal sealed class TransactionInternal
 
     private void Close()
     {
+        // The entry of the drain that runs now. The catch reads it. See CanContinueAfter.
+        Entry? running = null;
+
     // The catch goes back to this point after a last action throws. The try then goes to the
     // drain of the last queue. The phases before the drain ran already. A second run executes the
     // work that a last action queued, where the check below must fail the transaction.
@@ -1174,14 +1177,14 @@ internal sealed class TransactionInternal
 
                     // ReSharper disable once NullableWarningSuppressionIsUsed - PrioritizedQueue.Dequeue() will not
                     // return null if PrioritizedQueue.IsEmpty() is false.
-                    Entry e = PrioritizedQueue.Dequeue()!;
+                    running = PrioritizedQueue.Dequeue()!;
 
                     // Remove the entry from its node before it runs. An action can increase the rank
                     // of its own node, and a change of rank puts each entry of the node in the queue
                     // again. An action can also throw. The node then holds an entry that did not
                     // complete, and the next change of rank runs it in a subsequent transaction.
-                    e.Dispose();
-                    e.Execute(this);
+                    running.Dispose();
+                    running.Execute(this);
                 }
 
                 SpillList<SampleEntry>? sq = this.sampleQueue;
@@ -1191,19 +1194,10 @@ internal sealed class TransactionInternal
                 {
                     // A sample that throws fails the transaction, and the samples after it in the list
                     // do not run. The discard reads the full list here, also the samples that ran. See
-                    // Discard.
+                    // Discard. A sample that reads a loop with no definition does not throw. See
+                    // RunSamples.
                     samplesInRun = sq;
-
-                    foreach (SampleEntry s in sq)
-                    {
-                        s.Run(this);
-                    }
-
-                    if (sq.More != null)
-                    {
-                        this.RunOverflow(sq.More);
-                    }
-
+                    this.RunSamples(sq);
                     samplesInRun = null;
 
                     // A sample that this list ran can queue a sample. That sample goes to a
@@ -1536,6 +1530,11 @@ internal sealed class TransactionInternal
 
             if (this.CanContinueAfter(transactionException))
             {
+                // The entry that threw reads the same loop at each later firing. It stops here, as a
+                // link of one input stops in SendEntry (O82). Only the drain continues, thus the
+                // entry is the one that threw.
+                running?.StopAfterALoopNotDefined();
+
                 goto Start;
             }
 
@@ -2077,12 +2076,62 @@ internal sealed class TransactionInternal
         }
     }
 
-    // Runs the samples of an overflow, in sequence, after the samples of its list.
+    // Runs the samples of a list, and then of its overflow, in sequence. A sample that reads a loop
+    // with no definition gives no value, as an entry of the drain does, and the next sample runs
+    // (B189). Each later read of that value throws the same exception. Each other throw stops the
+    // run and fails the transaction. The catch is around the loop and not in each sample, as in the
+    // drain. A sample that does not throw runs as before.
+    private void RunSamples(SpillList<SampleEntry> samples)
+    {
+        int next = 0;
+
+        while (true)
+        {
+            try
+            {
+                // ReSharper disable once ForCanBeConvertedToForeach - The catch reads the position.
+                for (; next < samples.Count; next++)
+                {
+                    samples[next].Run(this);
+                }
+
+                break;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                next++;
+            }
+        }
+
+        if (samples.More != null)
+        {
+            this.RunOverflow(samples.More);
+        }
+    }
+
+    // Runs the samples of an overflow, in sequence, after the samples of its list. A loop with no
+    // definition gives no value here too. The enumerator is out of the try, thus it keeps its
+    // position, and the run continues at the next sample after such a throw. Only a list above
+    // LargestQueue has an overflow.
     private void RunOverflow(BlockQueue<SampleEntry> samples)
     {
-        foreach (SampleEntry s in samples)
+        BlockQueue<SampleEntry>.Enumerator entries = samples.GetEnumerator();
+
+        while (true)
         {
-            s.Run(this);
+            try
+            {
+                while (entries.MoveNext())
+                {
+                    entries.Current.Run(this);
+                }
+
+                return;
+            }
+            catch (Exception failure) when (SwitchFailure.IsLoopNotDefined(failure))
+            {
+                // The sample gives no value. Each later read of that value throws the same exception.
+            }
         }
     }
 
@@ -2458,6 +2507,13 @@ internal sealed class TransactionInternal
         // A transaction that fails calls this, and not Execute, for each entry that did not run. The
         // cause is the exception that failed the transaction.
         public virtual void Discard(Exception cause)
+        {
+        }
+
+        // Execute read a loop with no definition, and the drain continues. No code can define that
+        // loop, thus each later run throws the same exception. An entry whose operator has more
+        // than one input stops that operator here. See OnceGate.
+        public virtual void StopAfterALoopNotDefined()
         {
         }
     }
