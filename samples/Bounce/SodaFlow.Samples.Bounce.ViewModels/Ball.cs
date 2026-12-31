@@ -11,19 +11,19 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 /// </remarks>
 public sealed class Ball
 {
-    internal Ball(Behavior<double> x, Behavior<double> y, double radius, string color)
+    internal Ball(Behavior<double> xBehavior, Behavior<double> yBehavior, double radius, string color)
     {
-        this.X = x;
-        this.Y = y;
+        this.XBehavior = xBehavior;
+        this.YBehavior = yBehavior;
         this.Radius = radius;
         this.Color = color;
     }
 
     /// <summary>The distance from the center to the left edge, at each instant.</summary>
-    private Behavior<double> X { get; }
+    private Behavior<double> XBehavior { get; }
 
     /// <summary>The distance from the center to the top edge, at each instant.</summary>
-    private Behavior<double> Y { get; }
+    private Behavior<double> YBehavior { get; }
 
     public double Radius { get; }
 
@@ -37,5 +37,5 @@ public sealed class Ball
     ///     <c>Listen</c> and no <c>Updates</c>, because it has no discrete sequence of
     ///     moments. A view samples at each draw.
     /// </remarks>
-    internal (double X, double Y) SampleAt() => (this.X.Sample(), this.Y.Sample());
+    internal (double X, double Y) SampleAt() => (this.XBehavior.Sample(), this.YBehavior.Sample());
 }

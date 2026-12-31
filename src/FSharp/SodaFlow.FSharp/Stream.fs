@@ -1782,7 +1782,9 @@ let mergeAll f (streams: seq<_>) =
 /// </exception>
 /// <remarks>
 ///     To give each value a transaction of its own, give the result to <c>Operational.split</c>. For the
-///     streams of a collection that a cell holds, use <c>Cell.mergeStreams</c>.
+///     streams of a collection that a cell holds, use <c>Cell.mergeStreams</c>. If you must know which
+///     stream fired, or the types differ, use <c>Stream.mergeOptions2</c> to <c>Stream.mergeOptions8</c>,
+///     which give a tuple.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mergeToList (streams: seq<'stream>) : Stream<'a list> when 'stream :> Stream<'a> =

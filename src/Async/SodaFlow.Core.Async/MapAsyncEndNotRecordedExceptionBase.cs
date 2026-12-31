@@ -10,12 +10,12 @@ namespace SodaFlow.Async;
 /// <remarks>
 ///     <para>
 ///         A throw stopped the send of the outcome, and a throw also stopped the
-///         end of the item. The item stays in Items, and IsRunning stays true,
+///         end of the item. The item stays in ItemsCell, and IsRunningCell stays true,
 ///         until the pipeline can end the item.
 ///     </para>
 ///     <para>
 ///         The Task does not wait for that end. Thus, code that waits for the Task
-///         can see that the item stays in Items.
+///         can see that the item stays in ItemsCell.
 ///     </para>
 ///     <para>
 ///         <see cref="Exception.InnerException" /> is the report that the errors

@@ -121,7 +121,7 @@ public sealed class PerformanceTests
 
                     Cell<bool?> allSelectedCell =
                         objectsAndIsSelectedLocalCell.Map(oo =>
-                            !oo.Any()
+                            oo.Count == 0
                                 ? defaultValue
                                 : oo.All(static o => o.IsSelected)
                                     ? true

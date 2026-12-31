@@ -177,10 +177,10 @@ public sealed class LoopTests
     // The caller catches the throw of the block in the transaction, and the transaction continues.
     // A send in that transaction reaches the operator that the block linked.
     //
-    // Gate, AccumLazy, and the operators that give a cell, such as Lift, are not here. Each makes a
-    // first value that reads the loop in the sample phase of this transaction, before a firing.
-    // That read fails the transaction. Tracker item B152 holds that case, because it needs a
-    // decision about the first value of such a cell.
+    // Gate, AccumLazy, and the operators that give a cell, such as Lift, make a first value that
+    // reads the loop in the sample phase of this transaction, before a firing. The sample phase
+    // takes that read as no value, as the drain does (B189). Before, the read failed the
+    // transaction.
     [Test]
     [Arguments(DeadLoopOperator.Snapshot)]
     [Arguments(DeadLoopOperator.BehaviorSnapshot)]
@@ -189,6 +189,12 @@ public sealed class LoopTests
     [Arguments(DeadLoopOperator.MergeList)]
     [Arguments(DeadLoopOperator.SnapshotLatest)]
     [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
+    [Arguments(DeadLoopOperator.Gate)]
+    [Arguments(DeadLoopOperator.AccumLazy)]
+    [Arguments(DeadLoopOperator.Lift)]
+    [Arguments(DeadLoopOperator.LiftList)]
+    [Arguments(DeadLoopOperator.Apply)]
+    [Arguments(DeadLoopOperator.SwitchC)]
     public async Task AnOperatorFromALoopBlockThatThrewInTheSameTransactionDoesNotFailItsSend(DeadLoopOperator kind)
     {
         StreamSink<int> streamSink = Stream.CreateSink<int>();
@@ -798,6 +804,219 @@ public sealed class LoopTests
             _ => updatesStream.Map(BuildObject).Listen(@out.Add)
         };
     }
+
+    // The selector of a switch that a loop block left builds a new cell from the dead loop at each
+    // later send. That cell makes its first value in the sample phase, and the read throws. The
+    // sample phase takes that throw as no value, as the drain does. Thus, the send commits. A read
+    // of the switch still throws, because the selected cell has no value (B189).
+    [Test]
+    public async Task ASwitchWhoseSelectorBuildsACellFromADeadLoopDoesNotFailALaterSend()
+    {
+        CellSink<int> outerCellSink = Cell.CreateSink(0);
+        StreamSink<int> otherStreamSink = Stream.CreateSink<int>();
+        List<int> others = [];
+        Cell<int>? switchCell = null;
+
+        using IListener otherListener = otherStreamSink.Listen(others.Add);
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    switchCell = outerCellSink.Map(v => loopCell.Map(c => c + v)).SwitchC();
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        for (int i = 1; i <= 3; i++)
+        {
+            int value = i;
+
+            Transaction.RunVoid(() =>
+            {
+                outerCellSink.Send(value);
+                otherStreamSink.Send(value);
+            });
+        }
+
+        await Assert.That(outerCellSink.Sample()).IsEqualTo(3);
+        await Assert.That(others).IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(() => switchCell?.Sample()).ThrowsExactly<InvalidOperationException>();
+    }
+
+    // The sample phase keeps up to 2,048 samples in a list, and puts each later sample in an
+    // overflow (TransactionInternal.LargestQueue). A cell from a dead loop that a transaction
+    // builds after that many new cells makes its first value in the overflow. The overflow also
+    // takes the read as no value. Thus, the transaction commits, and each cell after it gets its
+    // value (B189).
+    [Test]
+    public async Task ACellFromADeadLoopInTheOverflowOfTheSamplesDoesNotFailItsTransaction()
+    {
+        const int cellCount = 2_100;
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int>? deadLoopCell = null;
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    deadLoopCell = loopCell;
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        List<Cell<int>> cellsBefore = [];
+        Cell<int>? fromTheLoopCell = null;
+        Cell<int>? afterCell = null;
+
+        Transaction.RunVoid(() =>
+        {
+            for (int i = 0; i < cellCount; i++)
+            {
+                cellsBefore.Add(sourceCellSink.Map(static v => v + 1));
+            }
+
+            fromTheLoopCell = deadLoopCell?.Map(static v => v + 1);
+            afterCell = sourceCellSink.Map(static v => v + 2);
+        });
+
+        await Assert.That(cellsBefore.All(static cell => cell.Sample() == 2)).IsTrue();
+        await Assert.That(afterCell?.Sample()).IsEqualTo(3);
+        await Assert.That(() => fromTheLoopCell?.Sample()).ThrowsExactly<InvalidOperationException>();
+    }
+
+    // After each read of a dead loop, the run of the overflow continues at the next sample. Each
+    // cell from the dead loop is between two usual cells here, in more than one array of the
+    // overflow (BlockQueue.BlockSize). The functions of the usual cells record their sequence in the
+    // transaction, because a later read of a cell calculates a value that the run did not.
+    [Test]
+    public async Task EachCellBetweenCellsFromADeadLoopInTheOverflowGetsItsValueInTheTransaction()
+    {
+        const int cellCount = 2_100;
+        const int deadCount = 1_100;
+        CellSink<int> sourceCellSink = Cell.CreateSink(1);
+        Cell<int>? deadLoopCell = null;
+
+        await Assert.That(() => _ = Cell.Loop<int>()
+                .WithoutCaptures(loopCell =>
+                {
+                    deadLoopCell = loopCell;
+                    throw new InvalidOperationException(BlockFailure);
+                }))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        List<int> calculated = [];
+        List<Cell<int>?> keep = [];
+
+        Transaction.RunVoid(() =>
+        {
+            for (int i = 0; i < cellCount + deadCount; i++)
+            {
+                int position = i;
+
+                if (i >= cellCount)
+                {
+                    keep.Add(deadLoopCell?.Map(static v => v + 1));
+                }
+
+                keep.Add(
+                    sourceCellSink.Map(v =>
+                    {
+                        calculated.Add(position);
+
+                        return v + position;
+                    }));
+            }
+        });
+
+        await Assert.That(calculated)
+            .IsEquivalentTo(
+                expected: Enumerable.Range(start: 0, count: cellCount + deadCount),
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(keep.Count).IsEqualTo(cellCount + 2 * deadCount);
+    }
+
+    // An operator with more than one input reads the dead loop at its first firing, and gives no
+    // value. It then stops, as an operator with one input does. Thus, the loop throws at the first
+    // firing only, and not at each later firing (O82). The count is of the throws on the thread of
+    // this test. A read in the function of a merge throws two times in one firing.
+    [Test]
+    [Arguments(DeadLoopOperator.Lift)]
+    [Arguments(DeadLoopOperator.LiftList)]
+    [Arguments(DeadLoopOperator.Merge)]
+    [Arguments(DeadLoopOperator.MergeList)]
+    [Arguments(DeadLoopOperator.SnapshotLatest)]
+    [Arguments(DeadLoopOperator.SnapshotLatestTwo)]
+    [Arguments(DeadLoopOperator.Apply)]
+    public async Task AnOperatorOfADeadLoopThrowsOneTimeAndNotAtEachFiring(DeadLoopOperator kind)
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<object> keep = [];
+        int thread = Environment.CurrentManagedThreadId;
+        int throws = 0;
+
+        await Assert.That(() => BuildALoopBlockThatThrows(stream: streamSink, kind: kind, keep: keep))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage(BlockFailure);
+
+        AppDomain.CurrentDomain.FirstChanceException += Count;
+
+        int atTheFirstSend;
+
+        try
+        {
+            streamSink.Send(1);
+            atTheFirstSend = throws;
+            streamSink.Send(2);
+            streamSink.Send(3);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= Count;
+        }
+
+        await Assert.That(atTheFirstSend).IsGreaterThan(0);
+        await Assert.That(throws).IsEqualTo(atTheFirstSend);
+        await Assert.That(keep.Count).IsEqualTo(1);
+
+        return;
+
+        void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Environment.CurrentManagedThreadId == thread
+                && e.Exception is InvalidOperationException { Message: var message }
+                && message.StartsWith(
+                    value: "LoopedCell was sampled before it was looped.",
+                    comparisonType: StringComparison.Ordinal))
+            {
+                throws++;
+            }
+        }
+    }
+
+    // A loop block that returns null makes a mistake that the exception names (G118).
+    [Test]
+    public async Task ACellLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Cell.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the cell that defines the loop.");
+
+    [Test]
+    public async Task AStreamLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Stream.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the stream that defines the loop.");
+
+    [Test]
+    public async Task ABehaviorLoopBlockThatReturnsNullThrowsAnExceptionThatSaysSo() =>
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The null is the subject of this test.
+        await Assert.That(() => _ = Behavior.Loop<int>().WithoutCaptures(static _ => null!))
+            .ThrowsExactly<InvalidOperationException>()
+            .WithMessage("The block of the loop returned null. It must return the behavior that defines the loop.");
 
     private sealed class Holder(in Cell<int> valueCell)
     {

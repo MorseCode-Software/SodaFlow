@@ -26,6 +26,27 @@ public sealed class CellTests
         await Assert.That(heldCell.Sample()).IsEqualTo(4);
     }
 
+    // The coalesce puts the sends of one transaction together into one firing. Without it, the
+    // sink keeps the last value.
+    [Test]
+    public async Task ACellStreamSinkWithACoalescePutsTheSendsOfOneTransactionTogether()
+    {
+        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>(static (x, y) => x + y);
+        Cell<int> heldCell = cellStreamSink.Hold(0);
+        List<int> @out = [];
+        IListener listener = cellStreamSink.Listen(@out.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            cellStreamSink.Send(2);
+            cellStreamSink.Send(5);
+        });
+
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
+        await Assert.That(heldCell.Sample()).IsEqualTo(7);
+    }
+
     [Test]
     public async Task CreateStreamSinkKeepsTheLastValueOfATransaction()
     {

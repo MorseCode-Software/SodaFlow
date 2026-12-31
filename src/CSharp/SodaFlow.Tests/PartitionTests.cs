@@ -39,6 +39,36 @@ public sealed class PartitionTests
                 ordering: CollectionOrdering.Matching);
     }
 
+    // An either can hold null in each case. The stream of the case then fires null, and does not drop it.
+    [Test]
+    public async Task PartitionFiresANullValueOnTheStreamOfItsCase()
+    {
+        StreamSink<Either<string?, int?>> streamSink = Stream.CreateSink<Either<string?, int?>>();
+
+        (
+            Stream<string?> firstStream,
+            Stream<int?> secondStream) = streamSink.Partition();
+
+        List<string> values = [];
+
+        using IListener listener =
+            Named(name: "First", stream: firstStream.Map(static value => value ?? "null"))
+                .Merge(
+                    stream2: Named(name: "Second", stream: secondStream.Map(static value => value ?? -1)),
+                    f: Together)
+                .Listen(values.Add);
+
+        streamSink.Send(Either<string?, int?>.First("a"));
+        streamSink.Send(Either<string?, int?>.First(null));
+        streamSink.Send(Either<string?, int?>.Second(5));
+        streamSink.Send(Either<string?, int?>.Second(null));
+
+        await Assert.That(values)
+            .IsEquivalentTo(
+                expected: ["First a", "First null", "Second 5", "Second -1"],
+                ordering: CollectionOrdering.Matching);
+    }
+
     [Test]
     public async Task PartitionOfThreeCasesFiresTheStreamOfTheCase()
     {

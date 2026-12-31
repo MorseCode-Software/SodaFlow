@@ -63,11 +63,11 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # 10.0 is what global.json pins, what runs the build, and what every .NET head targets.
-          # Nothing needs a second SDK: Counter's view model is netstandard2.0, and its .NET
+          # 11.0 is what global.json pins, and what runs the build. Every .NET head targets net10.0,
+          # which SDK 11.0 builds with a reference pack from NuGet. Nothing needs a second SDK: Counter's view model is netstandard2.0, and its .NET
           # Framework head takes its reference assemblies from a package rather than an installed
           # targeting pack - see samples/Directory.Build.props.
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # Warnings are errors here because these are teaching code. Every solution builds clean
       # today, so anything new is a regression rather than a backlog. Nothing under src/ is built:
@@ -75,12 +75,11 @@ jobs:
       - name: Build
         run: dotnet build samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.slnx --configuration Release -warnaserror
 
-      # FSharpCounter is the sample with a test project. The build above built it, so this only
-      # runs it. A sample that builds and inspects clean can still have a command that stops
-      # gating after a package bump, and only the tests say so.
+      # Each sample has a test project for its view model. The build above built it, so this only
+      # runs it. A sample that builds and inspects clean can still have a command that stops gating
+      # after a package bump, and only the tests say so.
       - name: Test
-        if: matrix.sample == 'FSharpCounter'
-        run: dotnet run --project samples/FSharpCounter/SodaFlow.Samples.FSharpCounter.ViewModels.Tests --configuration Release --no-build
+        run: dotnet run --project samples/${{ matrix.sample }}/SodaFlow.Samples.${{ matrix.sample }}.ViewModels.Tests --configuration Release --no-build
 
       # The step lives in build.cake rather than here, so it can be run locally the same way:
       #

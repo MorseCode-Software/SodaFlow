@@ -660,6 +660,30 @@ type ``Stream Tests``() =
             do! Expect.Sequence([ 'H'; 'I' ], out)
         }
 
+    // The gate reads the value that the cell holds at the start of the transaction of the firing.
+    // Thus, a send to the cell in that transaction does not change what the gate keeps.
+    [<Test>]
+    member _.``A gate of a cell keeps only the firings while the cell holds true``() =
+        task {
+            let streamSink = sinkS ()
+            let gateCellSink = sinkC true
+            let out = List<_>()
+            let listener = streamSink |> gateC gateCellSink |> listenS out.Add
+            streamSink |> sendS 'H'
+            gateCellSink |> sendC false
+            streamSink |> sendS 'O'
+            gateCellSink |> sendC true
+            streamSink |> sendS 'I'
+
+            runT (fun () ->
+                gateCellSink |> sendC false
+                streamSink |> sendS '!')
+
+            streamSink |> sendS '?'
+            listener |> unlistenL
+            do! Expect.Sequence([ 'H'; 'I'; '!' ], out)
+        }
+
     [<Test>]
     member _.``Test Calm``() =
         task {
@@ -1539,6 +1563,23 @@ type ``Stream Tests``() =
             do! Expect.Equal(1, out.Count)
         }
 
+    // The listener from append stops the two listeners that it puts together.
+    [<Test>]
+    member _.``Test Listener Append Stops The Two Listeners``() =
+        task {
+            let streamSink = sinkS ()
+            let firstOut = List<_>()
+            let secondOut = List<_>()
+            let firstListener = streamSink |> listenS firstOut.Add
+            let secondListener = streamSink |> listenS secondOut.Add
+            let appendedListener = Listener.append firstListener secondListener
+            streamSink |> sendS 1
+            appendedListener |> unlistenL
+            streamSink |> sendS 2
+            do! Expect.Sequence([ 1 ], firstOut)
+            do! Expect.Sequence([ 1 ], secondOut)
+        }
+
     [<Test>]
     member _.``Test ListenOnce``() =
         task {
@@ -1567,15 +1608,15 @@ type ``Stream Tests``() =
     member _.``Test ListenOnceAsync``() =
         task {
             let streamSink = sinkS ()
+            let r' = streamSink |> listenOnceAsyncS
 
             Thread(fun () ->
-                Thread.Sleep 250
                 streamSink |> sendS 'A'
                 streamSink |> sendS 'B'
                 streamSink |> sendS 'C')
                 .Start()
 
-            let! r = streamSink |> listenOnceAsyncS
+            let! r = r'
             do! Expect.Equal('A', r)
         }
 

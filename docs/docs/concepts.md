@@ -92,6 +92,12 @@ pressed.
 # [C#](#tab/csharp)
 
 ```csharp
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+using SodaFlow;
+using SodaFlow.Functional;
+
 StreamSink<Item> added = StreamSink.Create<Item>();
 StreamSink<Unit> checkedOut = StreamSink.Create<Unit>();
 
@@ -107,6 +113,11 @@ Cell<decimal> total = basket.Map(static items => items.Sum(static i => i.Price))
 Stream<decimal> orders = checkedOut.Snapshot(total, static (_, t) => t);
 
 using IListener l = orders.Listen(t => Console.WriteLine($"charging {t:C}"));
+
+added.Send(new Item("tea", 4.50m));
+checkedOut.Send(Unit.Value);
+
+internal sealed record Item(string Name, decimal Price);
 ```
 
 # [F#](#tab/fsharp)
