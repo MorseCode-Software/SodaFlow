@@ -4,9 +4,6 @@ Measures the Accounts sample's ways of knowing which frozen accounts still hold 
 allocation for a Pay (before and after a drain) and a Drain, plus retained memory, and for two clicks that reshape the
 view - Show frozen and reversing a sort.
 
-This branch starts from `origin/collections-next` at c890caa, which `main` has since taken in, with
-`samples/Accounts` brought over from `samples/next` at b1398a3 and changed here since.
-
 ## The view models compared
 
 | Name             | Where                             | How drainable accounts are tracked                                |
@@ -54,9 +51,10 @@ non-zero exit code.
 ## Results
 
 Intel Core i7-9700, Windows 11, .NET 10.0.12, BenchmarkDotNet 0.15.8, out of process. Drain and Pay measured at d2ee700,
-the rest at dc3eadf; nothing between the two touches the toggles, the tracker or what is retained. 100,000 accounts in
-the default state (arrival order, frozen accounts hidden). Pay pays into the first row; Drain and the toggles run on a
-fresh view model each iteration.
+the rest at dc3eadf; nothing between the two touches the toggles, the tracker or what is retained. Both commits are
+older than the packages that the project references now, so take the figures again before you compare with them. 100,000
+accounts in the default state (arrival order, frozen accounts hidden). Pay pays into the first row; Drain and the
+toggles run on a fresh view model each iteration.
 
 |                          | Original           | OptimizedDrain       |
 |--------------------------|--------------------|----------------------|
@@ -99,9 +97,9 @@ In context the step is small: about 0.1% of a Pay and about 6% of a Drain.
    `IReadOnlyCollection<int>`, whose foreach boxed the set's enumerator and made every step an interface call. It saves
    144-200 B of a drain's 8.71 MB and no measurable time, so it is a correction rather than an optimization: the
    parameter now is the concrete type its comment and ReSharper suppression already described.
-4. **`Calm()` on `canDrain` - applied** in `AccountsViewModelOptimizedDrain`. The drainable set is folded over every
+4. **`Calm()` on `canDrainCell` - applied** in `AccountsViewModelOptimizedDrain`. The drainable set is folded over every
    item change, so a Pay into an active account hands back the same set and
-   `canDrain` recomputes `true`, which woke the Drain command's enablement on every Pay. `--growth`, run before and
+   `canDrainCell` recomputes `true`, which woke the Drain command's enablement on every Pay. `--growth`, run before and
    after in one session, puts a Pay once warm at 21,376 B without it and 20,872 B with it - 504 B less - and time within
    noise.
 5. **The row list was rebuilt on every Pay - fixed in the library.** `--growth` showed `Rows`

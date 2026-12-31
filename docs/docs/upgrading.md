@@ -26,8 +26,9 @@ do not have, and it can fail at run time. Update the package that NU1608 names, 
 goes away. See [Which package do I install?](packages.md#versioning) for the rule.
 
 SodaFlow 6.0 has an analyzer in its package. It needs the C# compiler of the .NET 8 SDK or of
-Visual Studio 2022 17.8, or a later one; an earlier compiler gives warning CS9057. It also warns,
-as SF2001, where your code calls `Listen` and keeps nothing of the result. Read
+Visual Studio 2022 17.8, or a later one. With an earlier compiler, SodaFlow 6.0 and 6.1 give
+warning CS9057, and from 6.2 on the build leaves the analyzer out. The analyzer also warns, as
+SF2001, where your code calls `Listen` and keeps nothing of the result. Read
 [Listeners](#listeners) before you fix those warnings.
 
 ## Changes that stop your code from compiling
@@ -162,8 +163,8 @@ let doubled = deposits |> holdLazyS (start |> LazySample.map (fun v -> v * 2))
 
 ---
 
-The functions that you give to `Defer`, `Map`, and `Lift` can run again after a transaction
-fails, so keep them free of side effects, and do not send from them.
+The library runs a function that you give to `Defer`, `Map`, or `Lift` when it reads the sample, and
+again at the next read if the function throws. Keep it free of side effects, and do not send from it.
 
 ### MapAsync
 

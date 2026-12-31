@@ -69,7 +69,7 @@ internal sealed record EntryResult(Maybe<OrderRequest> Request, string Error)
         static EntryResult Invalid(string error) => new(Request: Maybe<OrderRequest>.None, Error: error);
     }
 
-    private static readonly HashSet<string> KnownSymbols = new(collection: Orders.Symbols, comparer: StringComparer.Ordinal);
+    private static readonly HashSet<string> KnownSymbols = [with(comparer: StringComparer.Ordinal), .. Orders.Symbols];
 }
 
 /// <summary>
@@ -340,12 +340,12 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                         onEvicted: static row => row.Dispose());
 
                 Stream<OrderEdit> rowEdits =
-                    rows.Items
+                    rows.ItemsCell
                         .Map(static items => items.Select(static row => row.EditsStream).OrElse())
                         .SwitchS();
 
                 Stream<int> rowSelections =
-                    rows.Items
+                    rows.ItemsCell
                         .Map(static items => items.Select(static row => row.SelectionsStream).OrElse())
                         .SwitchS();
 
@@ -408,14 +408,14 @@ internal sealed class BlotterViewModel : IBlotterViewModel
                     clearInactive.Snapshot(cell: inactive.KeysCell, f: static (_, keys) => OrderEdit.Remove([.. keys]));
 
                 Cell<int> working =
-                    orders.Fold(
+                    orders.UnorderedFold(
                         select: static (_, state) => state.IsWorking ? 1 : 0,
                         zero: 0,
                         add: static (x, y) => x + y,
                         subtract: static (x, y) => x - y);
 
                 Cell<Exposure> exposure =
-                    orders.Fold(
+                    orders.UnorderedFold(
                         select: Exposure.Of,
                         zero: default,
                         add: Exposure.Add,
@@ -426,7 +426,7 @@ internal sealed class BlotterViewModel : IBlotterViewModel
 
                 return new BlotterViewModel(
                     rows: bindableFactory.CreateOneWay(
-                        rows.Items.Map(static IReadOnlyList<IOrderRowViewModel> (items) => items)),
+                        rows.ItemsCell.Map(static IReadOnlyList<IOrderRowViewModel> (items) => items)),
                     idHeader: bindableFactory.CreateOneWay(
                         sort.Map(static selection => selection.Caption(column: OrderColumn.Id, name: "Order"))),
                     symbolHeader: bindableFactory.CreateOneWay(
