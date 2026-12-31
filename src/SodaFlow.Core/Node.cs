@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -294,7 +295,7 @@ internal abstract class Node
 
     // The walk found a cycle. Before the throw, this keeps the link that each frame follows. These
     // links go from the node of the walk back to that node. Not inlined, thus the walk stays small.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the walk gives.
     private static void ThrowCycle(ref Frame root, Frame[] frames, int depth)
     {
@@ -317,7 +318,7 @@ internal abstract class Node
     // outer value can still change. Such a link stops. See ICycleBreak. The walk then runs again.
     // Each break stops a different link, thus this ends. With no link to stop, the cycle is real.
     // The walk put back each rank before each throw.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private protected static bool LinkAfterTheCycleBreaks(TransactionInternal transaction, Node source, Node node)
     {
         while (BreakTheCycle(transaction))
@@ -586,7 +587,7 @@ internal class Node<T> : Node
 
     // This is apart from GetListenersCopy, thus a read of a current snapshot sets up no scope of a lock.
     // Each firing does that read.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private TargetSnapshot<Target> GetListenersCopyInTheLock()
     {
         using (InnerLock.Enter(ListenersLock))
