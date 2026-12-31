@@ -683,6 +683,10 @@ The exception of a write can still reach a caller:
   holds its write until that transaction ends and releases its lock. The write then runs in a transaction of its own,
   also when the open one failed. Its exception comes out of the code that opened the transaction, together with the
   exception of that transaction, if it had one. `Execute` of a command waits in the same way.
+- The context can refuse the post of the refresh, as a WinForms control does after its handle is gone. The setter then
+  throws. With no handler of failed writes, it throws an `AggregateException` that holds the exception of the graph
+  first and the refusal second. With a handler, the setter is on the binding thread, thus the handler gets the
+  exception of the graph at once, and the setter throws only the refusal.
 
 One throw does not stop the rest. The schedulers run every action of a job or a chain, and `DisposableGroup` disposes
 every object. The exception comes out after the last one, and two or more come out in one `AggregateException`, in
