@@ -30,6 +30,7 @@ Each sample has a view model project and one or more heads. Counter has a head f
 ```
 Counter/
   SodaFlow.Samples.Counter.ViewModels/         netstandard2.0  - the FRP graph. No UI reference.
+  SodaFlow.Samples.Counter.ViewModels.Tests/   net11.0         - tests of the graph, with no UI thread
   SodaFlow.Samples.Counter.Wpf/                net10.0-windows - XAML and about ten lines of C#
   SodaFlow.Samples.Counter.Wpf.NetFramework/   net481          - the same, on .NET Framework
   SodaFlow.Samples.Counter.Avalonia/           net10.0         - the same, in Avalonia
@@ -44,8 +45,12 @@ Search, Bounce, and Accounts share one shape: a `net10.0` view model, a `net10.0
 and a `net10.0` Avalonia head, all at C# 15. Accounts adds a `net10.0` benchmarks project beside
 them, which measures the drain of its collection.
 
-FSharpCounter has an F# view model on `netstandard2.0`, an F# test project on `net11.0` that tests
-the graph with no UI thread, and a C# Avalonia head on `net10.0` that binds to the F# interface.
+FSharpCounter has an F# view model on `netstandard2.0` and a C# Avalonia head on `net10.0` that binds
+to the F# interface.
+
+Every sample also has a test project on `net11.0` beside its view model, which tests the graph with no
+UI thread. A view model takes its scheduler, its clock, and its slow service from whoever builds it,
+so a test gives it ones that it controls.
 
 The split is the point. A SodaFlow view model is built from cells, streams, and bindables, none of
 which come from a UI framework, so the view model project targets a framework with no platform in

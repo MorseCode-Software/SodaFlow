@@ -7,7 +7,7 @@ using SodaFlow.Time;
 namespace SodaFlow.Samples.Bounce.ViewModels;
 
 /// <summary>
-///     The three scenes, the scene that shows now, and the clock of all of them.
+///     The scenes, the scene that shows now, and the clock of all of them.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,9 +24,9 @@ namespace SodaFlow.Samples.Bounce.ViewModels;
 ///     <para>
 ///         The heads give a <see cref="SecondsTimerSystem" />. It measures the
 ///         time in seconds from its construction, and that is necessary for a
-///         simulation. <see cref="SystemClockTimerSystem" /> is the second timer
-///         system in the library, and it gives a <see cref="DateTime" /> for a
-///         schedule on true calendar times.
+///         simulation. <see cref="UtcClockTimerSystem" /> and
+///         <see cref="SystemClockTimerSystem" /> give a <see cref="DateTime" />, for
+///         a schedule on true calendar times.
 ///     </para>
 ///     <para>
 ///         See which parts of this are bindable and which parts are not. The balls
@@ -50,7 +50,7 @@ public sealed class BounceViewModel : IBounceViewModel
     /// </summary>
     private const double InitialDamping = 0.7;
 
-    private readonly IReadOnlyList<IDisposable> disposables;
+    private readonly DisposableGroup disposables = new();
 
     private BounceViewModel(
         IReadOnlyList<IScene> scenes,
@@ -61,13 +61,11 @@ public sealed class BounceViewModel : IBounceViewModel
         ITwoWayBindableValue<double> damping)
     {
         this.Scenes = scenes;
-        this.SelectedScene = selectedScene;
-        this.SelectedSummary = selectedSummary;
-        this.IsDampingAvailable = isDampingAvailable;
-        this.DampingEnabled = dampingEnabled;
-        this.Damping = damping;
-
-        this.disposables = [selectedScene, selectedSummary, isDampingAvailable, dampingEnabled, damping];
+        this.SelectedScene = this.disposables.Add(selectedScene);
+        this.SelectedSummary = this.disposables.Add(selectedSummary);
+        this.IsDampingAvailable = this.disposables.Add(isDampingAvailable);
+        this.DampingEnabled = this.disposables.Add(dampingEnabled);
+        this.Damping = this.disposables.Add(damping);
     }
 
     /// <inheritdoc />
@@ -114,13 +112,7 @@ public sealed class BounceViewModel : IBounceViewModel
     ///     Only the bindables use this. The scenes do not use it, because their balls
     ///     are behaviors and no code subscribes to a behavior.
     /// </remarks>
-    public void Dispose()
-    {
-        foreach (IDisposable disposable in this.disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => this.disposables.Dispose();
 
     /// <param name="bindableFactory">The bindable factory.</param>
     /// <param name="timers">
@@ -161,10 +153,8 @@ public sealed class BounceViewModel : IBounceViewModel
                     IScene grab =
                         GrabScene.Create(timers: timers, restitution: restitution, restarts: ActivatedAt(2));
 
-                    // This scene damps at the walls, as the other two scenes do, but it does not
-                    // damp at the impacts between balls. Those impacts stay elastic at each
-                    // position of the slider, because the conservation is the purpose of the
-                    // scene. See CollisionScene.Reflected.
+                    // This scene damps at the walls, and also at the impacts between balls. See
+                    // CollisionScene.Collide.
                     IScene ricochets =
                         CollisionScene.Create(timers: timers, restitution: restitution, restarts: ActivatedAt(3));
 

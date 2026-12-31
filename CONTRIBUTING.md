@@ -25,9 +25,20 @@ Give `-f` with a project and not with the solution. Not every test project targe
 target .NET 11 only, so `dotnet test --solution src/SodaFlow.slnx -f net6.0` stops with a build error before any test
 runs.
 
-The full CI build — restore, build, test, test again with coverage, pack, check the packages against the published ones,
-inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`. GitHub Actions runs the
-same targets; see `.github/workflows/build.yml`.
+The full CI build — restore, build, test, test the Debug checks, test again with coverage, pack, check the packages
+against the published ones, inspect — lives in `build.cake` and runs locally with `dotnet tool restore && dotnet cake`.
+GitHub Actions runs the same targets; see `.github/workflows/build.yml`.
+
+Some checks of the priority queue in `SodaFlow.Core` and of the view changes in `SodaFlow.Collections.Core` are compiled
+into a Debug build only. A wrong change of that code fails more tests in Debug, and closer to its cause. To run the test
+projects that use this code the most in Debug:
+
+```bash
+dotnet cake --target=Test-Debug-Checks
+```
+
+Do not run the whole solution in Debug: a few tests that count allocations or look for dead objects need optimized code,
+and fail there.
 
 Fantomas formats the F#, at the version that `.config/dotnet-tools.json` pins and with the settings in the F# section of
 `.editorconfig`. The build fails on a tracked F# file that Fantomas would change, so format the F# before a commit:
@@ -397,17 +408,20 @@ A read of a loop with no definition always throws the same exception, and there 
 - **The block ended.** The loop is dead. `SwitchFailure.LoopNotDefined` records the exception, and
   `SwitchFailure.IsLoopNotDefined` recognizes it. `SendEntry.Execute` and `ReplayEntry.Execute` in `Stream.cs` catch
   only that exception, and the link stops listening. For each other entry of the drain, such as the function of a
-  `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry. A switch whose outer cell
-  reads such a loop does the same (see `SwitchFailure.SampleOuter`).
+  `Lift` or a `Merge`, the catch in `TransactionInternal.Close` goes on with the next entry, and tells the entry that
+  threw to stop (`Entry.StopAfterALoopNotDefined`). An operator with more than one input then stops the links of its
+  inputs, so it does not throw again at each firing. The sample phase takes such a read as no value too (see
+  `TransactionInternal.RunSamples`). A switch whose outer cell reads such a loop does the same (see
+  `SwitchFailure.SampleOuter`).
 
 The block forms of a cell and a behavior call `EndBlock` in a `finally`, so a block that returns null, whose close then
 throws, also ends. The block forms of a stream do not need it, because only a cell and a behavior read `BlockCanRun`. A
 wrapper published before 6.1.2 does not call it. `LoopedStream.BlockCanRun` therefore also compares the transaction:
 once the transaction that made the loop is over, its block is too.
 
-A read in the sample phase is the exception: a cell that a failed block built makes its first value there, in the
-transaction that built it, and that read fails the transaction. A function that the block left, such as the selector of
-a switch, can build such a cell again in each later transaction, and each of those transactions fails too.
+A cell that reads a dead loop makes its first value in the sample phase, which gives it no value, and each later read of
+that cell throws the same exception. Such a cell comes from a failed block in the transaction that built it, or from a
+function that the block left, such as the selector of a switch, in a later transaction.
 
 ## Listener lifetimes inside the library
 
@@ -543,10 +557,10 @@ why the pipeline is shaped as it is.
 ### Strategies
 
 `OnCompleted` gets one item and not a list because a stream carries one value per transaction, and the queue edit for
-that end happens in the same transaction as its send. Thus, a graph that reads `Items` and `results` together never
+that end happens in the same transaction as its send. Thus, a graph that reads `ItemsCell` and `results` together never
 sees two instants where the pipeline made one. `cancelAll` and `cancelMatching` can end several items at one instant,
-so those items arrive in one `OnCanceled` call and one `Items` edit, rather than a sequence of decisions each of which
-still sees the others.
+so those items arrive in one `OnCanceled` call and one `ItemsCell` edit, rather than a sequence of decisions each of
+which still sees the others.
 
 `AsyncCompletion` carries no result, which is what lets the pipeline build a result, with the `factory.Construct`
 function, only for an item that it is going to publish.
@@ -566,9 +580,9 @@ outcome: a throw leaves no decision about it, and a refused list stops the trans
 
 ### When an outcome cannot be delivered
 
-The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `Items`. When
-a listener on `results`, `errors`, or `Items` throws, it fails as a whole. A listener that ran before the throw has seen
-the outcome, but no cell keeps it. The pipeline then does this:
+The delivery of an outcome is one transaction: it sends the result or the error, and removes the item from `ItemsCell`.
+When a listener on `results`, `errors`, or `ItemsCell` throws, it fails as a whole. A listener that ran before the throw
+has seen the outcome, but no cell keeps it. The pipeline then does this:
 
 - It ends the item again in a second transaction that publishes nothing, which lets the next item start. That
   transaction calls the hook of the strategy again, with the state from before the first call, because the state that
@@ -578,14 +592,14 @@ the outcome, but no cell keeps it. The pipeline then does this:
 - When a listener on `errors` throws on that report too, the pipeline carries on, and both exceptions go to
   `handleException` in one `AggregateException`.
 
-The second transaction can fail as well. `errors` still gets the report. The item stays in `Items`, `IsRunning` stays
-true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a cancellation,
-the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that committed. The
-`Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose `Report` is
-the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes nothing, so when
-the failure clears, the next one only frees the item. `handleException` gets at most three exceptions for one such item,
-the first failure and the first two failed retries, so an item that never ends does not flood it. `Dispose` makes one
-last attempt and then drops the item.
+The second transaction can fail as well. `errors` still gets the report. The item stays in `ItemsCell`, `IsRunningCell`
+stays true, and the pipeline tries the end again after each later transaction of the pipeline: an admission, a
+cancellation, the end of another item, or `Dispose`. Each try gives the hook the state of the last transaction that
+committed. The `Execute` task does not wait for a retry: it fails at once with a `MapAsyncEndNotRecordedException` whose
+`Report` is the report that `errors` gets, also where the strategy did not publish the outcome. A retry publishes
+nothing, so when the failure clears, the next one only frees the item. `handleException` gets at most three exceptions
+for one such item, the first failure and the first two failed retries, so an item that never ends does not flood it.
+`Dispose` makes one last attempt and then drops the item.
 
 `Admit` runs in the transaction of the input. When that transaction fails after the call, the value is not admitted: the
 queue goes back, no operation starts, no hook runs for that value again, and the state that `Admit` returned is
@@ -615,9 +629,9 @@ task ends as canceled.
 
 It makes no difference how that transaction fails: a throw from its body, a throw while it propagates, and the failure
 of a posted action that called `Execute` all end in the same way. With no transaction open, `Execute` opens one to admit
-the value. When it fails, for example because a listener on `Items` throws, `handleException` gets the exception first,
-and then the task is canceled. When it commits and something after the commit throws, such as a posted action, the value
-is admitted: `handleException` gets the exception, and the task finishes with the item.
+the value. When it fails, for example because a listener on `ItemsCell` throws, `handleException` gets the exception
+first, and then the task is canceled. When it commits and something after the commit throws, such as a posted action,
+the value is admitted: `handleException` gets the exception, and the task finishes with the item.
 
 ### Cancellation and status
 
@@ -719,8 +733,9 @@ one key, and an update and a removal of one key, in one transaction.
 ### What a stage holds
 
 Each stage of a view keeps its own snapshot current with one graph node, and each change makes one small object, which
-holds the two maps behind the visible keys of that stage. The items themselves are never copied by a stage. The order
-of the root is built lazily: a collection that nobody lists never builds its ordered key set.
+holds the two maps behind the visible keys of that stage, and the edit of the transaction. The items themselves are
+never copied by a stage. The order of the root is built lazily: a collection that nobody lists never builds its ordered
+key set.
 
 Each collection and each view keeps one index from key to cell, and a change looks its keys up there. That is what makes
 an edit of one row cost the same whether a hundred rows are bound or ten thousand. The index holds each cell weakly. A
@@ -854,6 +869,14 @@ The per-key cells of a window do not pay for those removes and inserts. A key th
 change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with the same item,
 fires no cell.
 
+That test asks the edit, and not the `Equals` of the state or the identity. Each change of a view carries the
+`ItemChange` of the root, which every stage hands to the stage below it. When the two sides of a change do not share
+their maps, that edit is the whole difference between them, and a debug build checks it at each change. So a key the
+edit does not name is unchanged, at the cost of one lookup. A key it does name is unchanged only when the edit wrote
+the same instance, or, on .NET 6 and later, a value type with no references and the same bytes. `Equals` cannot decide,
+because a type whose `Equals` compares only an id tells that an updated state is equal, and the cell then keeps the old
+one.
+
 There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
 collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
 exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the argument
@@ -907,23 +930,23 @@ that instance**. SodaFlow reads the pre-transaction value of a cell during a tra
 storage you have since mutated will silently report the future. An in-place strategy therefore has to version its
 storage and serve older instances from a log, rather than handing back the live map.
 
-### Fold
+### UnorderedFold
 
 A total depends on every item, which makes it the real test of whether a collection is good for anything but windows.
-`Fold` takes a group rather than one combining function, and that is the whole design: an edit replaces the value of a
-key, so the fold subtracts what the key contributed before and adds what it contributes now. The cost of an edit is the
-number of keys in that edit, whatever the size of the collection. What `Fold` avoids is a cell over the store, a `Map`
-of `SnapshotCell` that reads the whole collection on every edit.
+`UnorderedFold` takes a group rather than one combining function, and that is the whole design: an edit replaces the
+value of a key, so the fold subtracts what the key contributed before and adds what it contributes now. The cost of an
+edit is the number of keys in that edit, whatever the size of the collection. What `UnorderedFold` avoids is a cell over
+the store, a `Map` of `SnapshotCell` that reads the whole collection on every edit.
 
-A balance edit costs `FoldByIdentity` one check and sends nothing, where `Fold` with the same `select` would subtract
-and re-add every key in the edit and send the unchanged count again. For the same reason as `FilterByIdentity` and
-`SortByIdentity`, its `select` cannot read the state that it says it does not read.
+A balance edit costs `UnorderedFoldByIdentity` one check and sends nothing, where `UnorderedFold` with the same `select`
+would subtract and re-add every key in the edit and send the unchanged count again. For the same reason as
+`FilterByIdentity` and `SortByIdentity`, its `select` cannot read the state that it says it does not read.
 
 A reset is the one change that costs a fold more. A filter resets when its predicate moved more keys than listing them
-would be worth. `Fold` stays correct across a reset, at Θ(view) for that one change rather than Θ(keys edited).
+would be worth. `UnorderedFold` stays correct across a reset, at Θ(view) for that one change rather than Θ(keys edited).
 
-`Fold` reads `Pairs` for its first value, not `Keys` with a lookup for each, which measured three times slower at every
-size.
+`UnorderedFold` reads `Pairs` for its first value, not `Keys` with a lookup for each, which measured three times slower
+at every size.
 
 On the root, the `Before` of a change is the same object as the `After` of the change before it, so following a
 sequence of changes retains no more than following their `After` alone would.
@@ -934,15 +957,15 @@ What `Map` keeps is bounded, or a projection over a hundred thousand items would
 shown. The bound counts keys that have left, so a bound smaller than the view cannot evict rows that it is about to be
 asked for again. Departed keys go oldest first, which makes paging back and forth over the same rows free.
 
-A dispose of a `MappedItems` from inside a callback, such as a listener or the function of a `Lift`, empties `Items` in
-the transaction just after. SodaFlow does not let a callback send into the transaction it runs in. That transaction
+A dispose of a `MappedItems` from inside a callback, such as a listener or the function of a `Lift`, empties `ItemsCell`
+in the transaction just after. SodaFlow does not let a callback send into the transaction it runs in. That transaction
 runs before the lock is let go, so no other thread sees the released rows.
 
-A transaction that fails evicts no row that `Items` still shows. An `onEvicted` that throws runs after the commit, so
-the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call that
-made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`, and
-two or more come out in one `AggregateException`. A dispose whose transaction fails empties `Items` in a transaction
-after the failure, and a transaction on another thread can run before that one.
+A transaction that fails evicts no row that `ItemsCell` still shows. An `onEvicted` that throws runs after the commit,
+so the edit that evicted the row stands, and the rows after it are still released. The exception comes out of the call
+that made the edit. A dispose follows the same rule: every row is released, then the exception comes out of `Dispose`,
+and two or more come out in one `AggregateException`. A dispose whose transaction fails empties `ItemsCell` in a
+transaction after the failure, and a transaction on another thread can run before that one.
 
 ## SodaFlow.Functional inside the library
 
@@ -1020,6 +1043,11 @@ framework, and the member. CI runs it on every build, after the Pack step, so a 
 package fails before it merges. Locally, `dotnet cake --target=Verify-Binary-Compatibility` packs first; add
 `--exclusive` to check the packages already in `artifacts`. It sees signatures only, not a change of behavior.
 
+- Published packages also have types that implement an internal interface of another package, such as `ILastAction`, or
+  that derive from one of its classes, such as `ScheduledTimer<T>`. When such an interface or class gets a new abstract
+  member, no reference shows it, and the published type fails to load. So the check also fails for each abstract member
+  that a published type does not implement, and for a base class that is now sealed. Inside a major, put a new member
+  on a new interface, and look for that interface where the member is needed.
 - It checks every stable version of the major, not only the newest, because each one can be paired with the next
   release. A prerelease on nuget.org is not checked.
 - The major is that of the next release, not of the packed version. A build without a tag packs each package at the
@@ -1073,6 +1101,33 @@ makes itself. `NullElementTests` covers each such C# member, and the F# tests co
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
 at the call and not in the returned task. `FunctionalNullArgumentTests`, in `SodaFlow.Tests`, runs the check for it.
 
+### Breaks of the public API
+
+A minor or a patch version breaks no caller, and a major version explains each break in
+[Upgrading](docs/docs/upgrading.md). After Pack, `Verify-Public-Api` compares each packed package with its last release
+on nuget.org, which is the highest stable version that is not later than the next release of the package. The comparison
+is the package validation of the .NET SDK, run by its tool, `apicompat`. The check fails for each break that
+`src/ApiBreaks.txt` does not record, and for each line of that file whose break is gone. CI runs it on every build, after
+the check of the binary compatibility. Locally, `dotnet cake --target=Verify-Public-Api` packs first; add `--exclusive`
+to check the packages already in `artifacts`.
+
+- To make a break on purpose, start the section for the next version in the package's `PackageReleaseNotes.md`, pack,
+  and run `dotnet cake --target=Record-Api-Breaks --exclusive`. It writes `src/ApiBreaks.txt`, and the pull request
+  commits it. The file has a section for each package and version, so a reviewer sees each break as a line of the diff.
+  It does not exist while no package has a break.
+- A section has no effect after its version is on nuget.org, and the next run of `Record-Api-Breaks` removes it.
+- For a new major version, the upgrade guide must have the row that gives the version of the package, and the name of
+  each type or member in the file. Where the guide covers a break under another name, write that text at the end of the
+  line, as in `CP0001 T:SodaFlow.CellStreamSinkExtensionMethods -> CellStreamSink`. `Record-Api-Breaks` keeps that text.
+  What the guide leaves out is a warning in each build, and it fails the tag build of the stable version. The guide
+  covers renamed parameters (CP0017) as one group, so the check does not look for each one.
+- When one target framework of a package lacks a member that another one has, and a consumer can compile against the one
+  and run on the other, the check fails, and the file cannot accept it.
+
+The check reads the names of parameters, because a C# call can name an argument. It does not see a new overload that
+makes a call ambiguous, a changed default value of a parameter, an attribute such as `[Obsolete]`, a nullable annotation,
+an F# type abbreviation, or a change of behavior. Those need a reviewer.
+
 ### Versions and tags
 
 Each package versions independently from its own git tag prefix, via [MinVer](https://github.com/adamralph/minver).
@@ -1097,7 +1152,9 @@ and leaves every other package exactly where its own last tag put it.
 
 The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
 `sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
-of the analyzer as a different assembly.
+of the analyzer as a different assembly. The fourth number of that version is 0 for a stable release, and comes from the
+label for a prerelease: 1000 plus the number of an `alpha.N`, 2000 for a `beta.N`, and 3000 for an `rc.N`. The build
+fails for a `sodaflow-` tag with any other label.
 
 A package with no tag on the commit being built keeps the version its last tag gave it, so a release only publishes
 what actually moved.
@@ -1115,6 +1172,11 @@ The native AOT compiler builds the code of every generic type before the app run
 with no limit that the compiler can prove, it stops at a fixed depth and reports IL3054, and code that needed an
 expansion past that depth throws at run time. That is why an order of a reactive collection holds its sort values as
 objects from the third level on; see [Orders](#orders).
+
+The target `Verify-Native-Aot` of `build.cake` publishes the app in `src/CSharp/SodaFlow.NativeAotCheck` with native
+AOT, and then runs it. The Build workflow runs this target. The compiler makes only the code that the app reaches.
+Thus, when you add an operation with generic types of its own, add a check that uses it to the app. On Linux, publish
+the app with `-r linux-x64`, and do not commit the changes that this restore makes to the lock files of the libraries.
 
 The two typed levels of an order have a cost of their own under native AOT, and only there. The compiler cannot tell
 which level will meet which at run time, so it builds a pair for every combination: each sort value type that the app

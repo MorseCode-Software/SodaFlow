@@ -97,7 +97,9 @@ public interface IAccountsViewModel : IDisposable
     /// <summary>The current page, and the number of pages.</summary>
     IOneWayBindableValue<string> Page { get; }
 
-    /// <summary>True when the list shows the frozen accounts and the active accounts.</summary>
+    /// <summary>
+    ///     The text that says whether the list shows the frozen accounts.
+    /// </summary>
     IOneWayBindableValue<string> FilterDescription { get; }
 
     /// <summary>The account number header, with a mark when the list sorts on it.</summary>

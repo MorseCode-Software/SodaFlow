@@ -25,6 +25,14 @@ Cell<int> count = edits.Accum(0, (edit, n) => edit(n));
 Everything else is a function of `count`: the label, and whether Reset is enabled. Because they
 are derived rather than assigned, they cannot disagree with each other.
 
+[`SodaFlow.Samples.Counter.ViewModels.Tests`](SodaFlow.Samples.Counter.ViewModels.Tests) clicks the
+commands and reads the bindables with no window. It builds the view model with
+`BindingScheduler.Immediate`, so each value is there when the click returns:
+
+```
+dotnet run --project SodaFlow.Samples.Counter.ViewModels.Tests
+```
+
 Run any of the three heads, which all bind the same view model:
 
 - `SodaFlow.Samples.Counter.Wpf` — WPF on .NET 10

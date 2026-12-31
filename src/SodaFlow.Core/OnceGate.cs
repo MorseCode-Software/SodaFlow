@@ -67,5 +67,15 @@ internal abstract class OnceGate
             this.gate.queued = false;
             this.gate.Discard();
         }
+
+        // The step read a loop with no definition, and each later step reads it again. Thus, the
+        // operator stops its inputs here, and gives no value after this, as a link of one input
+        // stops in SendEntry. The gate also stays closed. Before, an input could fold a value that
+        // the step left, and call the function of the operator again.
+        public override void StopAfterALoopNotDefined()
+        {
+            this.gate.queued = true;
+            (this.gate.Node as IAttachedListeners)?.UnlistenAttached();
+        }
     }
 }
