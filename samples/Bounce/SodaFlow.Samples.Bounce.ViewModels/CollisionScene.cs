@@ -160,40 +160,43 @@ internal sealed class CollisionScene : IScene
     private const double MaximumSpeed = 2000.0;
 
     /// <param name="timers">The clock that gives the position of each ball.</param>
-    /// <param name="restitution">
+    /// <param name="restitutionCell">
     ///     The value that a bounce multiplies the speed by. The other two damped
     ///     scenes read the same cell. Here it applies to the two types of impact: a
     ///     wall, and one ball against a second ball.
     /// </param>
-    /// <param name="restarts">Fires when a user selects the tab of this scene.</param>
-    internal static IScene Create(ITimerSystem<double> timers, Cell<double> restitution, Stream<Unit> restarts) =>
+    /// <param name="restartsStream">Fires when a user selects the tab of this scene.</param>
+    internal static IScene Create(
+        ITimerSystem<double> timers,
+        Cell<double> restitutionCell,
+        Stream<Unit> restartsStream) =>
         Transaction.Run(() =>
         {
             double now = timers.Time.Sample();
 
-            Cell<IReadOnlyList<Body>> world =
+            Cell<IReadOnlyList<Body>> worldCell =
                 Cell.Loop<IReadOnlyList<Body>>()
-                    .WithoutCaptures(bodies =>
+                    .WithoutCaptures(bodiesLoop =>
                     {
                         // This alarm is set for the next event, and it is not set when no event
                         // occurs. No code reschedules it. The world gives the target, thus a new
                         // world gives a new target.
-                        Cell<Maybe<double>> nextEvent = bodies.Map(NextEventTime);
+                        Cell<Maybe<double>> nextEventCell = bodiesLoop.Map(NextEventTime);
 
                         // The two lambdas give the list as their return type. Step and Initial
                         // give arrays, and a stream of arrays is not a stream of lists.
-                        Stream<IReadOnlyList<Body>> stepped =
+                        Stream<IReadOnlyList<Body>> steppedStream =
                             timers
-                                .At(nextEvent)
+                                .At(nextEventCell)
                                 .Snapshot(
-                                    cell1: bodies,
-                                    cell2: restitution,
+                                    cell1: bodiesLoop,
+                                    cell2: restitutionCell,
                                     f: static IReadOnlyList<Body> (time, w, e) =>
                                         Step(world: w, time: time, restitution: e));
 
-                        return restarts
+                        return restartsStream
                             .Snapshot(behavior: timers.Time, f: static IReadOnlyList<Body> (_, time) => Initial(time))
-                            .OrElse(stepped)
+                            .OrElse(steppedStream)
                             .Hold(Initial(now));
                     });
 
@@ -203,8 +206,8 @@ internal sealed class CollisionScene : IScene
             {
                 balls[i] =
                     new Ball(
-                        x: Position(timers: timers, world: world, index: i, horizontal: true),
-                        y: Position(timers: timers, world: world, index: i, horizontal: false),
+                        xBehavior: Position(timers: timers, worldCell: worldCell, index: i, horizontal: true),
+                        yBehavior: Position(timers: timers, worldCell: worldCell, index: i, horizontal: false),
                         radius: Arrangement.Starts[i].Radius,
                         color: Arrangement.Starts[i].Color);
             }
@@ -261,10 +264,10 @@ internal sealed class CollisionScene : IScene
     /// <summary>The position of one ball on one axis, from the current equation.</summary>
     private static Behavior<double> Position(
         ITimerSystem<double> timers,
-        Cell<IReadOnlyList<Body>> world,
+        Cell<IReadOnlyList<Body>> worldCell,
         int index,
         bool horizontal) =>
-        world
+        worldCell
             .Map(w =>
             {
                 Flight flight = horizontal ? w[index].X : w[index].Y;

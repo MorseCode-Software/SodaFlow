@@ -30,6 +30,7 @@ and UI heads that are almost entirely XAML.
 ```
 Counter/
   SodaFlow.Samples.Counter.ViewModels/         netstandard2.0  - the graph. No UI reference.
+  SodaFlow.Samples.Counter.ViewModels.Tests/   net10.0         - tests of the graph, with no UI thread
   SodaFlow.Samples.Counter.Wpf/                net10.0-windows - XAML and about ten lines of C#
   SodaFlow.Samples.Counter.Wpf.NetFramework/   net481          - the same, on .NET Framework
   SodaFlow.Samples.Counter.Avalonia/           net10.0         - the same, in Avalonia
@@ -38,8 +39,8 @@ Counter/
 Counter's view model targets `netstandard2.0`, so a .NET Framework 4.8.1 copy of its WPF head
 references it unchanged. Search, Bounce, and Accounts have one head per framework on .NET 10: a
 `net10.0` view model, a `net10.0-windows` WPF head, and a `net10.0` Avalonia head. FSharpCounter
-has an F# view model on `netstandard2.0`, F# tests of its graph, and a C# Avalonia head that binds
-to the F# interface.
+has an F# view model on `netstandard2.0` and a C# Avalonia head that binds to the F# interface. Every
+sample has a test project beside its view model, which tests the graph with no UI thread.
 
 A SodaFlow view model is built from cells, streams, and bindables, none of which come from a UI
 framework, so the view model project references no UI package at all. Read the view model first;
