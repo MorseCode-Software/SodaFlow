@@ -979,6 +979,12 @@ internal sealed class AsyncItemCancellationSource : CancellationTokenSource
     /// </summary>
     internal bool IsCancelCommitted => this.cancelCommitted;
 
+    /// <summary>
+    ///     Tells you if the item ended. A transaction that ends the item sets this at
+    ///     its commit, while it holds the lock.
+    /// </summary>
+    internal bool HasEnded => Volatile.Read(ref this.state) is DisposalWaits or Disposed;
+
     /// <summary>Records that a cancel of this item committed.</summary>
     internal void CommitCancel() => this.cancelCommitted = true;
 
@@ -2133,8 +2139,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
 
     private readonly Func<TInput, TStrategyInput> inputConverter;
 
-    private readonly MapAsyncOperation<TInput, TResult> operation;
-
     // This carries the queue of tracked items after the edits that Flush makes. One sequence of
     // edits makes the value a strategy reads. It makes the value of the cell also. Thus, the two
     // cannot disagree.
@@ -2234,7 +2238,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
-        MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAllStream,
         bool cancelOnDispose)
     {
@@ -2244,7 +2247,6 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
         this.handleException = handleException;
         this.createDeliveryException = createDeliveryException;
         this.createEndNotRecordedException = createEndNotRecordedException;
-        this.operation = operation;
         this.cancelAllStream = cancelAllStream;
         this.CancelsOnDispose = cancelOnDispose;
         this.reportCancelFailure = this.Report;
@@ -2255,6 +2257,13 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
     // it only where cancelOnDispose is true, and a cancelAll stream from the caller does not change
     // that. It is internal because a test reads its listeners.
     internal StreamSink<UnitInternal> DisposeCancelTrigger { get; } = StreamInternal.CreateSinkImpl<UnitInternal>();
+
+    // Calls the operation of the caller for one item. `cancellation` has the record of a cancel, and it
+    // shows the end of the item also.
+    private protected abstract Task<MapAsyncResult<TResult>> CallOperation(
+        AsyncItemCancellationSource cancellation,
+        TInput input,
+        CancellationToken token);
 
     // Sends the error of an item. A flush calls it in its transaction.
     private protected abstract void SendError(TInput input, Exception error);
@@ -3095,11 +3104,11 @@ internal abstract class AsyncMapExecutionManager<TInput, TResult, TStrategyInput
                 MapAsyncResult<TResult> operationResult =
                     await AsyncMapTrampoline.RunUserCode(
                             code: static state =>
-                                state.Operation(
+                                state.Self.CallOperation(
+                                    cancellation: state.Cancellation,
                                     input: state.Value,
-                                    resultFactory: ResultFactory<TResult>.Instance,
                                     token: state.Token),
-                            state: (Operation: this.operation, Value: value, Token: token))
+                            state: (Self: this, toStart.Item.Cancellation, Value: value, Token: token))
                         .ConfigureAwait(false);
 
                 pending = AsyncOutcome<MapAsyncResult<TResult>>.Succeeded(operationResult);

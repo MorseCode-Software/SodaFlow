@@ -30,37 +30,65 @@ internal static class AsyncPipelineUtility
         ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
         ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
-        return new AsyncPipelineExecutionManager<TInput, TResult, TStrategyInput>(
+        return new AsyncPlainPipelineExecutionManager<TInput, TResult, TStrategyInput>(
             strategy: strategy,
             inputConverter: inputConverter,
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
-            operation: OperationOf(operation),
+            operation: operation,
             cancelAllStream: cancelAllStream,
             cancelWhereStream: cancelWhereStream,
             cancelOnDispose: cancelOnDispose).Attach(sourceStream);
     }
 
-    internal static MapAsyncOperation<TInput, TResult> OperationOf<TInput, TResult>(
-        Func<TInput, CancellationToken, Task<TResult>> operation) =>
-        new PlainOperation<TInput, TResult>(operation).Run;
-
-    // Gives the operation of the caller, which returns its result, the shape that the pipeline calls.
-    private sealed class PlainOperation<TInput, TResult>(in Func<TInput, CancellationToken, Task<TResult>> operation)
+    /// <summary>
+    ///     This is
+    ///     <see cref="MapAsyncToStreamsImpl{TInput,TResult,TStrategyInput}" /> for an
+    ///     operation that reports its progress.
+    /// </summary>
+    internal static AsyncPipeline<TInput, TProgress, TResult>
+        MapAsyncWithProgressImpl<TInput, TProgress, TResult, TStrategyInput>(
+        this Stream<TInput> sourceStream,
+        Action<Exception> handleException,
+        MapAsyncDeliveryExceptionFactory createDeliveryException,
+        MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
+        Func<TInput, IProgress<TProgress>, CancellationToken, Task<TResult>> operation,
+        AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
+        Func<TInput, TStrategyInput> inputConverter,
+        Stream<UnitInternal>? cancelAllStream,
+        Stream<Func<AsyncItem<TInput>, bool>>? cancelWhereStream,
+        bool cancelOnDispose)
     {
-        private readonly Func<TInput, CancellationToken, Task<TResult>> operation = operation;
+        ThrowHelper.ThrowIfNull(argument: sourceStream, paramName: nameof(sourceStream));
+        ThrowHelper.ThrowIfNull(argument: handleException, paramName: nameof(handleException));
+        ThrowHelper.ThrowIfNull(argument: operation, paramName: nameof(operation));
+        ThrowHelper.ThrowIfNull(argument: strategy, paramName: nameof(strategy));
+        ThrowHelper.ThrowIfNull(argument: inputConverter, paramName: nameof(inputConverter));
 
-        internal async Task<MapAsyncResult<TResult>> Run(
-            TInput input,
-            ResultFactory<TResult> resultFactory,
-            CancellationToken token)
-        {
-            Task<TResult> task =
-                this.operation(arg1: input, arg2: token)
-                ?? throw new InvalidOperationException("The operation of MapAsync gave null and not a Task.");
+        AsyncProgressPipelineExecutionManager<TInput, TProgress, TResult, TStrategyInput> manager =
+            new(
+                strategy: strategy,
+                inputConverter: inputConverter,
+                handleException: handleException,
+                createDeliveryException: createDeliveryException,
+                createEndNotRecordedException: createEndNotRecordedException,
+                operation: operation,
+                cancelAllStream: cancelAllStream,
+                cancelWhereStream: cancelWhereStream,
+                cancelOnDispose: cancelOnDispose);
 
-            return resultFactory.FromValue(await task.ConfigureAwait(false));
-        }
+        return new AsyncPipeline<TInput, TProgress, TResult>(
+            pipeline: manager.Attach(sourceStream),
+            progressStream: manager.ProgressStream);
     }
+
+    /// <summary>
+    ///     Gives the result of an operation the shape that the pipeline reads. A null
+    ///     Task is a defect of the operation, and it fails the item.
+    /// </summary>
+    internal static async Task<MapAsyncResult<TResult>> ResultOf<TResult>(Task<TResult>? task) =>
+        ResultFactory<TResult>.Instance.FromValue(
+            await (task ?? throw new InvalidOperationException("The operation of MapAsync gave null and not a Task."))
+                .ConfigureAwait(false));
 }

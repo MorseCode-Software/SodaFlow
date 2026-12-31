@@ -40,14 +40,14 @@ internal static class AsyncCellUtility
         {
             Cell<T> inputCell = cell.CalmImpl(areEqual);
 
-            AsyncPipelineExecutionManager<T, TResult, UnitInternal> manager =
+            AsyncPlainPipelineExecutionManager<T, TResult, UnitInternal> manager =
                 new(
                     strategy: AsyncConcurrencyStrategyFactory.SwitchLatest<UnitInternal>(),
                     inputConverter: static _ => UnitInternal.Value,
                     handleException: handleException,
                     createDeliveryException: createDeliveryException,
                     createEndNotRecordedException: createEndNotRecordedException,
-                    operation: AsyncPipelineUtility.OperationOf(operation),
+                    operation: operation,
                     cancelAllStream: null,
                     cancelWhereStream: null,
                     cancelOnDispose: true);

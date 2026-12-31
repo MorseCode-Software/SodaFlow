@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace SodaFlow.Async;
 
@@ -16,6 +18,7 @@ internal sealed class AsyncMapSinkExecutionManager<TInput, TResult, TStrategyInp
     private readonly IEqualityComparer<TInput> cancelMatchingComparer;
     private readonly Stream<IReadOnlyCollection<TInput>>? cancelMatchingStream;
     private readonly StreamSink<Exception> errorsStreamSink;
+    private readonly MapAsyncOperation<TInput, TResult> operation;
 
     private IListener? cancelMatchingListener;
 
@@ -39,11 +42,11 @@ internal sealed class AsyncMapSinkExecutionManager<TInput, TResult, TStrategyInp
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
-            operation: operation,
             cancelAllStream: cancelAllStream,
             cancelOnDispose: cancelOnDispose)
     {
         this.errorsStreamSink = errorsStreamSink;
+        this.operation = operation;
         this.cancelMatchingStream = cancelMatchingStream;
         this.cancelMatchingComparer = cancelMatchingComparer;
     }
@@ -65,6 +68,12 @@ internal sealed class AsyncMapSinkExecutionManager<TInput, TResult, TStrategyInp
                     executeIfSome: state.Self.ExecuteIfSome);
             },
             state: (Self: this, Source: sourceStream));
+
+    private protected override Task<MapAsyncResult<TResult>> CallOperation(
+        AsyncItemCancellationSource cancellation,
+        TInput input,
+        CancellationToken token) =>
+        this.operation(input: input, resultFactory: ResultFactory<TResult>.Instance, token: token);
 
     private protected override void SendError(TInput input, Exception error) =>
         this.errorsStreamSink.SendImpl(error);

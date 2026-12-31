@@ -38,6 +38,7 @@
         <Compile Include="MapAsyncToStreamsTests.fs"/>
         <Compile Include="ExecuteWithATokenTests.fs"/>
         <Compile Include="MapAsyncOfACellTests.fs"/>
+        <Compile Include="MapAsyncWithProgressTests.fs"/>
         <Compile Include="ListenAsyncTests.fs"/>
         <Compile Include="CancellationArgumentTests.fs"/>
         <Compile Include="AsyncStrategyTestingTests.fs"/>

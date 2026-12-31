@@ -8,10 +8,11 @@ namespace SodaFlow.Async;
 ///     The form of the pipeline that gives streams. It makes the two sinks, and
 ///     an error carries the input of its item. A disposal that does not cancel
 ///     keeps the listeners of the cancellation streams until the last item ends.
-///     See <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" />.
+///     A subclass holds the operation. See
+///     <see cref="AsyncMapExecutionManager{TInput,TResult,TStrategyInput}" />.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage
-internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyInput>
+internal abstract class AsyncPipelineExecutionManager<TInput, TResult, TStrategyInput>
     : AsyncMapExecutionManager<TInput, TResult, TStrategyInput>, IAsyncPipelineEngine<TInput, TResult>
 {
     private readonly Stream<Func<AsyncItem<TInput>, bool>>? cancelWhereStream;
@@ -25,13 +26,12 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
     // EndTheListenersOfADisposalThatDoesNotCancel.
     private IListener? lastEndListener;
 
-    internal AsyncPipelineExecutionManager(
+    private protected AsyncPipelineExecutionManager(
         AsyncConcurrencyStrategyBase<TStrategyInput> strategy,
         Func<TInput, TStrategyInput> inputConverter,
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
-        MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAllStream,
         Stream<Func<AsyncItem<TInput>, bool>>? cancelWhereStream,
         bool cancelOnDispose)
@@ -42,7 +42,6 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
-            operation: operation,
             cancelAllStream: cancelAllStream,
             cancelWhereStream: cancelWhereStream,
             cancelOnDispose: cancelOnDispose)
@@ -57,7 +56,6 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
         Action<Exception> handleException,
         MapAsyncDeliveryExceptionFactory createDeliveryException,
         MapAsyncEndNotRecordedExceptionFactory createEndNotRecordedException,
-        MapAsyncOperation<TInput, TResult> operation,
         Stream<UnitInternal>? cancelAllStream,
         Stream<Func<AsyncItem<TInput>, bool>>? cancelWhereStream,
         bool cancelOnDispose)
@@ -68,7 +66,6 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
             handleException: handleException,
             createDeliveryException: createDeliveryException,
             createEndNotRecordedException: createEndNotRecordedException,
-            operation: operation,
             cancelAllStream: cancelAllStream,
             cancelOnDispose: cancelOnDispose)
     {
@@ -215,9 +212,9 @@ internal sealed class AsyncPipelineExecutionManager<TInput, TResult, TStrategyIn
     // A sink that holds its pipeline. A listener holds the stream that it listens to, and a cell holds
     // the streams that it comes from. Thus, code that holds only a part of the graph below the results
     // or the errors keeps the pipeline, as the cells of the status do.
-    private sealed class PipelineStreamSink<T> : StreamSink<T>
+    private protected sealed class PipelineStreamSink<T> : StreamSink<T>
     {
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local - This only keeps the pipeline.
+        // ReSharper disable once UnusedAutoPropertyAccessor.Global - This only keeps the pipeline.
         internal object? Pipeline { get; set; }
     }
 }
