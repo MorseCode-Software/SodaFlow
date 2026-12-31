@@ -38,8 +38,8 @@ public sealed class EqualStateTests
 
         // These readers exist before the updates.
         Cell<Maybe<Account>> oldStateCell = graph.Root.StateCell(1);
-        Cell<int> oldFoldCell = graph.Root.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
-        Cell<int> oldFilteredFoldCell = graph.Filtered.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFoldCell = graph.Root.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFilteredFoldCell = graph.Filtered.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
         graph.Keep(oldStateCell);
         graph.Keep(oldFoldCell, oldFilteredFoldCell);
 
@@ -48,7 +48,7 @@ public sealed class EqualStateTests
 
         // These readers come after the updates.
         Cell<Maybe<Account>> newStateCell = graph.Root.StateCell(1);
-        Cell<int> newFoldCell = graph.Root.Fold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> newFoldCell = graph.Root.UnorderedFold(select: static (_, account) => account.Credit, zero: 0, add: Add, subtract: Subtract);
 
         ReactiveCollection<int, Customer, Account> newFiltered =
             graph.Root.Filter(static (_, account) => account.Credit >= 50);
@@ -86,7 +86,7 @@ public sealed class EqualStateTests
         Cell<Maybe<Account>> sortedStateCell = graph.Sorted.StateCell(1);
         using MappedItems<Cell<Maybe<Account>>> mappedItems = graph.Filtered.Map(project: graph.Filtered.StateCell);
         graph.Keep(filteredStateCell, sortedStateCell);
-        graph.Keep(mappedItems.Items);
+        graph.Keep(mappedItems.ItemsCell);
 
         graph.AddCredit(withReset: withReset, credit: 100);
         graph.AddCredit(withReset: withReset, credit: 100);
@@ -96,7 +96,7 @@ public sealed class EqualStateTests
             await Assert.That(CreditOf(filteredStateCell)).IsEqualTo(210);
             await Assert.That(CreditOf(sortedStateCell)).IsEqualTo(210);
 
-            await Assert.That(mappedItems.Items.Sample().Select(CreditOf))
+            await Assert.That(mappedItems.ItemsCell.Sample().Select(CreditOf))
                 .IsEquivalentTo(expected: [SecondCredit, 210], ordering: CollectionOrdering.Any);
         }
     }
@@ -153,7 +153,7 @@ public sealed class EqualStateTests
                 editsStreamSink);
 
         Cell<Maybe<Balance>> oldStateCell = root.StateCell(1);
-        Cell<int> oldFoldCell = root.Fold(select: static (_, balance) => balance.Credit, zero: 0, add: Add, subtract: Subtract);
+        Cell<int> oldFoldCell = root.UnorderedFold(select: static (_, balance) => balance.Credit, zero: 0, add: Add, subtract: Subtract);
         using IListener stateListener = oldStateCell.Updates().Listen(static _ => { });
         using IListener foldListener = oldFoldCell.Updates().Listen(static _ => { });
 

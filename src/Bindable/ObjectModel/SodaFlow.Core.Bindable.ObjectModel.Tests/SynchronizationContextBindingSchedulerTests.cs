@@ -70,6 +70,32 @@ public sealed class SynchronizationContextBindingSchedulerTests
         await Assert.That(order).IsEquivalentTo(expected: [1], ordering: CollectionOrdering.Matching);
     }
 
+    // CheckAccess answers yes on the thread that made the scheduler. As its XMLDoc says, it also
+    // answers yes on each thread whose current context is the captured context. Thus, on a different
+    // thread, the answer is no only in a different context.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task CheckAccessOnADifferentThreadAnswersYesOnlyInTheCapturedContext(bool inTheCapturedContext)
+    {
+        QueueingContext context = new();
+        SynchronizationContextBindingScheduler scheduler = new(context);
+        SynchronizationContext threadContext = inTheCapturedContext ? context : new QueueingContext();
+        bool? answer = null;
+
+        Thread thread =
+            new(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(threadContext);
+                answer = scheduler.CheckAccess();
+            }) { IsBackground = true, Name = "a different thread" };
+
+        thread.Start();
+        thread.Join();
+
+        await Assert.That(answer).IsEqualTo(inTheCapturedContext);
+    }
+
     [Test]
     public async Task CaptureOnAThreadWithNoContextThrows()
     {

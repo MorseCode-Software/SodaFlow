@@ -127,11 +127,12 @@ internal static class CodeFixHarness
             operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)
             ?? throw new InvalidOperationException($"{check.What} removes the document.");
 
-        Compilation compilation =
-            await result.Project.GetCompilationAsync().ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"{check.What} has no compilation.");
-
         SourceText text = await result.GetTextAsync().ConfigureAwait(false);
+
+        // The compiler of the user reads the text. A syntax tree can hold a name that its text does not give back.
+        Compilation compilation =
+            await result.WithText(SourceText.From(text.ToString())).Project.GetCompilationAsync().ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"{check.What} has no compilation.");
 
         ThrowOnErrors(compilation: compilation, what: check.What);
 
