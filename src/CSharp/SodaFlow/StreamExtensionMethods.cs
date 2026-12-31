@@ -3113,7 +3113,10 @@ public static class StreamExtensionMethods
     ///     To give each value a transaction of its own, give the result to
     ///     <see cref="Operational.Split{T, TCollection}(Stream{TCollection})" />.
     ///     For the streams of a collection that a cell holds, use
-    ///     <see cref="CellExtensionMethods.MergeStreams{TItem, TEvent}" />.
+    ///     <see cref="CellExtensionMethods.MergeStreams{TItem, TEvent}" />. If you
+    ///     must know which stream fired, or the types differ, use
+    ///     <see cref="Merge{T, T2}(Stream{T}, Stream{T2})" />, which gives a
+    ///     tuple for two to eight streams.
     /// </remarks>
     public static Stream<IReadOnlyList<T>> MergeToList<T>(this IEnumerable<Stream<T>> streams)
     {
