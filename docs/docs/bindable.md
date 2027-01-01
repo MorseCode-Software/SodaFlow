@@ -171,6 +171,12 @@ non-generic `IBindableAction`, whose command ignores its `CommandParameter`. A
 be empty. For a `StreamSink<int>`, or any other value type that can't be null, the command stays
 enabled while its parameter is null, and `Execute` then throws an `InvalidOperationException`.
 
+Any other command cannot take a null `CommandParameter`. On .NET, it is not available while its
+parameter is null, so a button whose parameter binds to an empty selection is disabled. On .NET
+Framework, WPF does not ask again when only the parameter changes, so the command stays available,
+and a click with a null parameter throws. There, give a parameter that can be null a
+`StreamSink<Maybe<T>>`.
+
 The compiler makes both choices from the type of the sink. A method that is generic in `T`, or a
 call that writes the type argument, as in `CreateBindableAction<Unit>(sink)`, reaches the generic
 overload instead. For `Unit` the factory still builds a command that ignores its

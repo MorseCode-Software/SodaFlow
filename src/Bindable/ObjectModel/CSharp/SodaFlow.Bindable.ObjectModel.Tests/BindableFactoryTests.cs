@@ -63,7 +63,7 @@ public sealed class BindableFactoryTests
 
         enabledCellSink.Send(true);
 
-        await Assert.That(a.CanExecute(null)).IsTrue();
+        await Assert.That(a.CanExecute(0)).IsTrue();
 
         await Assert.That(scheduler.Posts)
             .IsEqualTo(1)
@@ -83,7 +83,7 @@ public sealed class BindableFactoryTests
 
         enabledCellSink.Send(true);
 
-        await Assert.That(a.CanExecute(null)).IsTrue();
+        await Assert.That(a.CanExecute(0)).IsTrue();
 
         await Assert.That(scheduler.Posts)
             .IsEqualTo(1)
