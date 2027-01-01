@@ -4,6 +4,9 @@ Added: MultipleSelection has the values that a user selected in a list or in a c
 request to change it. A request selects, deselects, or toggles values, replaces the selection, clears it, or selects
 all. (#641)
 
+Added: StreamSink<T>.KeepLatest, a function for StreamSink.Create that keeps the last value where one transaction has
+more than one send: StreamSink.Create(StreamSink<int>.KeepLatest). (#560)
+
 Changed: a loop block that returns null throws InvalidOperationException that says so, and not NullReferenceException.
 (#531)
 
@@ -70,7 +73,7 @@ test clock that the documentation showed before did this where two alarms were d
 ignores each call of a callback after the first. (#607)
 
 Obsolete: CellStreamSink<T>. It does what it did, and the compiler gives warning CS0618. Use a StreamSink<T>:
-StreamSink.Create<T>((_, last) => last) keeps the last value of a transaction, as Cell.CreateStreamSink<T>() does. A
+StreamSink.Create(StreamSink<T>.KeepLatest) keeps the last value of a transaction, as Cell.CreateStreamSink<T>() does. A
 build with warnings as errors must change. The next major version removes it. (#560)
 
 6.1.2

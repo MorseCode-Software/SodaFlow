@@ -16,10 +16,12 @@ source that sends a batch. (#570)
 Added: Between of OrderedKeys gives the keys from one key to a different one in the order of the set. A list that a user
 extends with a Shift click selects these keys. (#641)
 
-Changed: for the types and in the two cases that the fix of the per-key cells of a view below names, such a cell now
-fires for each edit that writes the key, also when the edit writes a value equal to the old one. An ordinary update
-already did that. A key that no edit writes makes no cell fire, as before. Use Calm on the cell to skip equal values.
-(#521)
+Changed: on a view, the StateCell, IdentityCell, and ItemCell of a key fire for each edit that writes the key, as those
+cells of the collection do. A cell of a view no longer compares the old value and the new value. Before, a replacement
+of an item that kept the same state object did not fire StateCell of a view, and one that kept the same identity object
+did not fire IdentityCell. An update that gave the same object did not fire the cells of a view where a new order,
+predicate, or page came in the same transaction. A key that no edit writes, or that only moves in a view, fires nothing,
+as before. Use Calm on the cell to skip a value that is equal to the last one. (#521, #652)
 
 Changed: a CollectionViewChange that your code keeps now also keeps the edit of its transaction in memory. (#521)
 

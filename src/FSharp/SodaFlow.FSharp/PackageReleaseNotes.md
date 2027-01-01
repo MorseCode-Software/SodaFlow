@@ -34,15 +34,18 @@ SelectionFallback<'T> is the record that the callback gets. See the page "Lists 
 
 Added: MultipleSelection.Create does the same as MultipleSelection.Create of SodaFlow. (#645)
 
+Added: StreamSink.keepLatest, a function for StreamSink.createWithCoalesce and sinkWithCoalesceS that keeps the last
+value where one transaction has more than one send. (#560)
+
 Fixed: snapshot and its forms, snapshotLatest and its forms, gate, gateB, calmWithEqualityComparer, holdLazy,
 constantLazy, lift2 to lift8, and the lifts of LazySample throw ArgumentNullException at the call for a null cell,
 behavior, lazy sample, or comparer that they keep. Before, the call returned, and a NullReferenceException with no name
 came later. A null listener in Listener.fromList, fromSeq, or append throws ArgumentException. Before, the new listener
 skipped it. (#547)
 
-Obsolete: CellStreamSink.create, CellStreamSink.createWithCoalesce, sinkCS, and sinkWithCoalesceCS. Use
-sinkWithCoalesceS (fun _ last -> last) for sinkCS (), and sinkWithCoalesceS f for sinkWithCoalesceCS f. The compiler
-gives warning FS0044. The next major version removes them. (#560)
+Obsolete: the module CellStreamSink, sinkCS, and sinkWithCoalesceCS. Use sinkWithCoalesceS StreamSink.keepLatest for
+sinkCS (), and sinkWithCoalesceS f for sinkWithCoalesceCS f. The compiler gives warning FS0044. The next major version
+removes them. (#560)
 
 Obsolete: the two constructors of SystemClockTimerSystem that take no clock. They read DateTime.Now, which moves by an
 hour at a change of daylight saving time, thus a wait across that change is an hour wrong. Use UtcClockTimerSystem for a

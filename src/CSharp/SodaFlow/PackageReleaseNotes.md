@@ -73,6 +73,9 @@ Added: MultipleSelection.Create makes a selection of several items of a list, su
 of check boxes. An item that leaves the list leaves the selection in the same transaction. A comparer tells which items
 are the same item. (#645)
 
+Added: StreamSink<T>.KeepLatest, a function for StreamSink.Create that keeps the last value where one transaction has
+more than one send: StreamSink.Create(StreamSink<int>.KeepLatest). (#560)
+
 Changed: the analyzers know UnorderedFold and UnorderedFoldByIdentity as they know Fold and FoldByIdentity. (#519)
 
 Changed: the analyzers know OrderedFold and OrderedFoldByIdentity. (#549)
@@ -97,6 +100,8 @@ Changed: the analyzers know IsRunningCell and ItemsCell as they know IsRunning a
 Changed: the loop analyzer does not report SF1002 for a loop that goes through ResultsStream, ErrorsStream, or
 ProgressStream of a MapAsync pipeline. (#622, #625)
 
+Changed: the loop analyzer knows that a sink with StreamSink<T>.KeepLatest fires the last of two sends. (#560)
+
 Fixed: when the token given to ListenOnceAsync(token) canceled the wait, the task ended as canceled, but its
 OperationCanceledException did not carry that token. A caller that recognizes its own cancellation with catch
 (OperationCanceledException e) when (e.CancellationToken == token) did not match. The exception now carries the caller's
@@ -112,8 +117,8 @@ ForwardReference, as a view model that is composed by hand does. Before, a block
 to a build. (#566)
 
 Obsolete: CellStreamSink<T>, Cell.CreateStreamSink, and AsStreamSink. They do what they did, and the compiler gives
-warning CS0618. Use a StreamSink<T>: StreamSink.Create<T>((_, last) => last) keeps the last value of a transaction, as
-Cell.CreateStreamSink<T>() does. A build with warnings as errors must change. The next major version removes them.
+warning CS0618. Use a StreamSink<T>: StreamSink.Create(StreamSink<T>.KeepLatest) keeps the last value of a transaction,
+as Cell.CreateStreamSink<T>() does. A build with warnings as errors must change. The next major version removes them.
 (#560)
 
 Obsolete: the two constructors of SystemClockTimerSystem that take no clock. They read DateTime.Now, which moves by an
