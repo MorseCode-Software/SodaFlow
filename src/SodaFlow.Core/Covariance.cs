@@ -70,6 +70,23 @@ public interface IStream<out T>
 {
     // Gives this stream as a stream of TBase. See IBehavior<T>.
     internal Stream<TBase> WidenStream<TBase>();
+
+    // Gives this stream to the visitor as a stream of its own type. See ICell<T>.
+    internal TResult Accept<TResult>(IStreamVisitor<T, TResult> visitor);
+}
+
+/// <summary>
+///     An operation on a stream, generic over the type of the values of that
+///     stream. <see cref="IStream{T}" /> gives the stream as a
+///     <see cref="Stream{T}" /> of its own type. Thus, the operation needs no
+///     map to <typeparamref name="T" />.
+/// </summary>
+/// <typeparam name="T">The type that the values of the stream have.</typeparam>
+/// <typeparam name="TResult">The type of the result of the operation.</typeparam>
+internal interface IStreamVisitor<in T, out TResult>
+{
+    TResult Visit<TActual>(Stream<TActual> stream)
+        where TActual : T;
 }
 
 internal static class WidenInternal

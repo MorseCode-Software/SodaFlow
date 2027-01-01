@@ -34,6 +34,19 @@ internal static class OperationalInternal
             action: new SplitAction<T, TCollection>(outStream));
     }
 
+    // The stream is an IStream, thus a stream of each class of collection binds. The visitor gives
+    // the stream as a stream of its own type, thus the split needs no map.
+    internal static Stream<T> SplitImpl<T>(IStream<IEnumerable<T>> stream) => stream.Accept(SplitVisitor<T>.Instance);
+
+    private sealed class SplitVisitor<T> : IStreamVisitor<IEnumerable<T>, Stream<T>>
+    {
+        internal static readonly SplitVisitor<T> Instance = new();
+
+        // The implementation is explicit, thus it takes the constraint of the interface as it is.
+        Stream<T> IStreamVisitor<IEnumerable<T>, Stream<T>>.Visit<TActual>(Stream<TActual> stream) =>
+            SplitImpl<T, TActual>(stream);
+    }
+
     private sealed class SplitAction<T, TCollection>(in Stream<T> outStream) : StreamAction<TCollection>
         where TCollection : IEnumerable<T>
     {
