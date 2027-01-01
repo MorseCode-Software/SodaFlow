@@ -285,7 +285,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     {
         ahead = null;
 
-        lock (this.eventQueue)
+        using (InnerLock.Enter(this.eventQueue))
         {
             if (this.eventQueue.Count == 0)
             {
@@ -593,7 +593,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // does not stop the timer, also stops its alarm.
         internal void Revoke()
         {
-            lock (this.system.eventQueue)
+            using (InnerLock.Enter(this.system.eventQueue))
             {
                 this.isCanceled = true;
 
@@ -615,7 +615,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // of the flag and the new handle.
         internal void SetAgain()
         {
-            lock (this.system.eventQueue)
+            using (InnerLock.Enter(this.system.eventQueue))
             {
                 this.queued = MaybeInternal<Event>.None;
 
@@ -631,7 +631,7 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
 
         private void Arrive()
         {
-            lock (this.system.eventQueue)
+            using (InnerLock.Enter(this.system.eventQueue))
             {
                 // No code can listen to a sink that the garbage collector took. Thus, its alarm goes
                 // nowhere, and the timer sends nothing.

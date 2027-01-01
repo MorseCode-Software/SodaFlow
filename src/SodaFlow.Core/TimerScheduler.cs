@@ -76,7 +76,7 @@ internal sealed class TimerScheduler<T>
     /// <summary>Gives the number of the next timer.</summary>
     internal long NextSeq()
     {
-        lock (this.lockObject)
+        using (InnerLock.Enter(this.lockObject))
         {
             // The number breaks a tie between two timers of one time. A wrap puts a new timer before
             // each older timer, thus the increment checks for an overflow.
@@ -100,7 +100,7 @@ internal sealed class TimerScheduler<T>
                 message: "The time of a timer cannot be NaN.");
         }
 
-        lock (this.lockObject)
+        using (InnerLock.Enter(this.lockObject))
         {
             // In the lock, because Stop sets the flag in it.
             if (this.stopped)
@@ -128,7 +128,7 @@ internal sealed class TimerScheduler<T>
         // moved forward gains nothing, and with an AutoResetEvent it has a cost. The signal of the
         // TryAdd that replaces this timer latches for the next wait. Thus, one replacement causes
         // the thread to calculate one time, and not two times.
-        lock (this.lockObject)
+        using (InnerLock.Enter(this.lockObject))
         {
             this.timers.Remove(timer);
             this.hasTimers = this.timers.Count > 0;
@@ -154,7 +154,7 @@ internal sealed class TimerScheduler<T>
         {
             ScheduledTimer<T> fired;
 
-            lock (this.lockObject)
+            using (InnerLock.Enter(this.lockObject))
             {
                 // A stopped implementation fires nothing.
                 if (this.stopped || this.timers.Count < 1)
@@ -229,7 +229,7 @@ internal sealed class TimerScheduler<T>
 
                 // The thread ends the event. TryAdd signals it only in the lock and only before
                 // the stop, thus nothing signals it after this.
-                lock (this.lockObject)
+                using (InnerLock.Enter(this.lockObject))
                 {
                     this.timersChanged.Dispose();
                 }
@@ -245,7 +245,7 @@ internal sealed class TimerScheduler<T>
     /// </summary>
     internal void Stop()
     {
-        lock (this.lockObject)
+        using (InnerLock.Enter(this.lockObject))
         {
             if (this.stopped)
             {
@@ -289,7 +289,7 @@ internal sealed class TimerScheduler<T>
             ScheduledTimer<T>? fired = null;
             TimeSpan waitTime;
 
-            lock (this.lockObject)
+            using (InnerLock.Enter(this.lockObject))
             {
                 // A stopped implementation fires nothing.
                 if (this.stopped || this.timers.Count < 1)

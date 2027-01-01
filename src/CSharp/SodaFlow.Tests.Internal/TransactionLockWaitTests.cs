@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -167,6 +168,108 @@ public sealed class TransactionLockWaitTests
         await Assert.That(waitFailure).IsNotNull();
         await Assert.That(workValues).IsEquivalentTo(expected: [11, 21], ordering: CollectionOrdering.Matching);
         await Assert.That(waitingValues).IsEquivalentTo(expected: [2], ordering: CollectionOrdering.Matching);
+    }
+
+    // B186: a thread that holds the transaction lock can wait for the lock of the listeners, which a
+    // dispose on a different thread takes. Before the fix, the wait ran other code on the thread, in
+    // the middle of its transaction.
+    [Test]
+    public async Task NoOtherCodeRunsInTheWaitForAnInnerLockOfATransaction()
+    {
+        bool otherCodeRan = false;
+
+        (Exception? failure, List<int> values) = ListenWhileTheListenersLockIsHeld(
+            whileHeld: static _ => { },
+            code: () => otherCodeRan = true,
+            afterTheListen: static () => { });
+
+        await Assert.That(failure).IsNull();
+        await Assert.That(otherCodeRan).IsFalse();
+        await Assert.That(values).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // An interrupt between two steps of a change to the graph leaves the graph incomplete. Thus, the
+    // wait for an inner lock gives the interrupt to the next wait of the thread.
+    [Test]
+    public async Task AnInterruptOfTheWaitForAnInnerLockComesAtTheNextWaitOfTheThread()
+    {
+        bool isInterruptedLater = false;
+
+        (Exception? failure, List<int> values) = ListenWhileTheListenersLockIsHeld(
+            whileHeld: static thread => thread.Interrupt(),
+            code: static () => { },
+            afterTheListen: () =>
+            {
+                try
+                {
+                    Thread.Sleep(1);
+                }
+                catch (ThreadInterruptedException)
+                {
+                    isInterruptedLater = true;
+                }
+            });
+
+        await Assert.That(failure).IsNull();
+        await Assert.That(isInterruptedLater).IsTrue();
+        await Assert.That(values).IsEquivalentTo(expected: [1, 2], ordering: CollectionOrdering.Matching);
+    }
+
+    // Listens to a cell of 1 in a transaction, and sends 2 after that. While the thread listens, a
+    // different thread holds the lock of the listeners for a time that is long enough for a wait. The
+    // code runs in the first wait that runs other code.
+    private static (Exception? Failure, List<int> Values) ListenWhileTheListenersLockIsHeld(
+        Action<Thread> whileHeld,
+        Action code,
+        Action afterTheListen)
+    {
+        object listenersLock =
+            typeof(Node).GetField(name: "ListenersLock", bindingAttr: BindingFlags.Static | BindingFlags.NonPublic)
+                ?.GetValue(null)
+            ?? throw new InvalidOperationException("The lock of the listeners has a different name.");
+
+        CellSink<int> valueCellSink = Cell.CreateSink(1);
+        List<int> values = [];
+        bool isAtTheListen = false;
+        Exception? failure = null;
+        IListener? valueListener = null;
+
+        Thread uiThread = new(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(
+                new CodeInTheWaitContext(isEnabled: () => Volatile.Read(ref isAtTheListen), code: code));
+
+            try
+            {
+                Transaction.RunVoid(() =>
+                {
+                    Volatile.Write(location: ref isAtTheListen, value: true);
+                    valueListener = valueCellSink.Listen(values.Add);
+                    Volatile.Write(location: ref isAtTheListen, value: false);
+                });
+
+                afterTheListen();
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+        });
+
+        lock (listenersLock)
+        {
+            uiThread.Start();
+            SpinWait.SpinUntil(condition: () => Volatile.Read(ref isAtTheListen), timeout: Limit);
+            Thread.Sleep(100);
+            whileHeld(uiThread);
+            Thread.Sleep(100);
+        }
+
+        uiThread.Join();
+        valueCellSink.Send(2);
+        valueListener?.Dispose();
+
+        return (Failure: failure, Values: values);
     }
 
     // Runs the code one time, in the first wait of the thread after the condition is true.

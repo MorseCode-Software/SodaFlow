@@ -90,7 +90,7 @@ internal static class StreamListenerManager
     {
         get
         {
-            lock (RegistryLock)
+            using (InnerLock.Enter(RegistryLock))
             {
                 return Registry.Count;
             }
@@ -99,7 +99,7 @@ internal static class StreamListenerManager
 
     internal static void Register(IEntry entry)
     {
-        lock (RegistryLock)
+        using (InnerLock.Enter(RegistryLock))
         {
             Registry.Add(entry);
         }
@@ -136,7 +136,7 @@ internal static class StreamListenerManager
     {
         List<IEntry>? collected;
 
-        lock (RegistryLock)
+        using (InnerLock.Enter(RegistryLock))
         {
             collected = Registry.Sweep(collectedGeneration);
         }
