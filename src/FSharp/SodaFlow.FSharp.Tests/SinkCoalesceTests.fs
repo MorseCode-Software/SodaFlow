@@ -39,8 +39,34 @@ type ``Sink Coalesce Tests``() =
             do! Expect.Sequence([ 3 ], out)
         }
 
-    // The next two tests cover the obsolete sink until its removal.
+    // These tests cover the obsolete sink until its removal.
     #nowarn "44"
+
+    [<Test>]
+    member _.``CellStreamSink.create keeps the last value of a transaction``() =
+        task {
+            let cellStreamSink = CellStreamSink.create ()
+            let cell = cellStreamSink |> Stream.hold 0
+
+            Transaction.run (fun () ->
+                cellStreamSink |> StreamSink.send 1
+                cellStreamSink |> StreamSink.send 2)
+
+            do! Expect.Equal(2, cell |> Cell.sample)
+        }
+
+    [<Test>]
+    member _.``sinkCS keeps the last value of a transaction``() =
+        task {
+            let cellStreamSink = sinkCS ()
+            let cell = cellStreamSink |> holdS 0
+
+            runT (fun () ->
+                cellStreamSink |> sendS 1
+                cellStreamSink |> sendS 2)
+
+            do! Expect.Equal(2, cell |> sampleC)
+        }
 
     [<Test>]
     member _.``CellStreamSink.createWithCoalesce takes an F# function``() =
