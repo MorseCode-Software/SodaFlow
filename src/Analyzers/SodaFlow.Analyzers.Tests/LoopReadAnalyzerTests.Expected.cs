@@ -9309,6 +9309,9 @@ internal sealed partial class LoopReadAnalyzerTests
             ["A1StreamCreateSinkThatGetsTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
-            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["G89OrderedFoldSelectReads"] = ["SF1006"],
+            ["G89OrderedFoldCombineReads"] = ["SF1006"],
+            ["G89OrderedFoldByIdentitySelectReads"] = ["SF1006"]
         };
 }

@@ -104,6 +104,10 @@ rule for a dropped listener, and the IDE offers the same two fixes. [Listener
 lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes the rule. Code that keeps only
 `IsRunningCell` or `ItemsCell` still holds the pipeline, so the rule does not report that.
 
+A disposed pipeline is released when its running operations end. An operation that ignores its token
+and never ends can keep the whole pipeline in memory, with its sinks, its input, and what
+`handleException` captures, so honor the token in every operation.
+
 A listener can still throw while the pipeline delivers an outcome: one on `results`, on `errors`, or
 on `ItemsCell`. The pipeline then sends a `MapAsyncDeliveryException` on `errors`, with the
 listener's exception as its `InnerException`, and goes on with the next item. When the outcome that
@@ -183,17 +187,30 @@ flight. `AsyncConcurrencyStrategy` offers these answers:
 | Strategy | Behavior |
 | --- | --- |
 | `Parallel()` | Every firing starts its own operation immediately; results arrive in completion order. |
+| `Parallel(maxConcurrency)` | At most `maxConcurrency` operations run at a time; the rest queue and run in order. |
 | `Queue()` | At most one operation runs at a time; later firings queue and run in order. |
 | `QueuePerGroup<TInput>().Create(getGroup)` | Queued within a group, concurrent across groups. |
 | `SwitchLatest()` | A new firing cancels whatever is in flight and takes its place. |
+| `DropWhileRunning()` | A firing while one runs is dropped: it never runs, and its `Execute` task is canceled. |
+| `QueueLatest()` | At most one operation runs and one firing waits; a newer firing cancels the waiting one. |
 
-In F# they are `parallelStrategy ()`, `queueStrategy ()`, `switchLatestStrategy ()`, and
-`queuePerGroupStrategy getGroup`. A per-group strategy reads the input, so it goes to
-`mapAsyncWithInputConverter`, with `id` as the converter, in place of `mapAsync`.
+In F# they are `parallelStrategy ()`, `parallelWithLimitStrategy maxConcurrency`,
+`queueStrategy ()`, `switchLatestStrategy ()`, `dropWhileRunningStrategy ()`,
+`queueLatestStrategy ()`, and `queuePerGroupStrategy getGroup`. A per-group strategy reads the
+input, so it goes to `mapAsyncWithInputConverter`, with `id` as the converter, in place of
+`mapAsync`.
 
-`SwitchLatest` is what you almost always want for search-as-you-type. `QueuePerGroup` is the
-one to reach for when operations are only mutually exclusive per entity — per user, per
-document, per connection. You supply the function that says which group a firing belongs to:
+`SwitchLatest` is what you almost always want for search-as-you-type. `Parallel(maxConcurrency)`
+is for work that must not all run at once, such as downloads four at a time; a limit of one is the
+same as `Queue()`, and a limit below one throws `ArgumentOutOfRangeException`. `DropWhileRunning`
+suits a submit button or a refresh, where a second click while the first is in flight should do
+nothing; a dropped firing sends nothing to `results` or `errors`. `QueueLatest` suits auto-save:
+the save in progress finishes, and then only the newest text is saved, where `SwitchLatest` would
+cancel the save in progress.
+
+`QueuePerGroup` is the one to reach for when operations are only mutually exclusive per entity —
+per user, per document, per connection. You supply the function that says which group a firing
+belongs to:
 
 ```csharp
 // Saves to the same document run one at a time and in order. Saves to different

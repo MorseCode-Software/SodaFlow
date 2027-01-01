@@ -153,7 +153,7 @@ them has committed.
 An action that a failed transaction drops never runs, which matters when something waits for it:
 a `TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a
 second action, a release: `Transaction.Post(action, onFailure)` in C#, and
-`Transaction.postWithFailureHandler onFailure action` in F#. The release runs once, only if the
+`postWithFailureHandlerT onFailure action` in F#. The release runs once, only if the
 action does not run or throws, with the exception behind the failure. It runs after the
 transaction lock is free, with no transaction open, so a send or a post from it arrives. Nothing
 else about it is fixed: a transaction on another thread can run first, and its place among the other

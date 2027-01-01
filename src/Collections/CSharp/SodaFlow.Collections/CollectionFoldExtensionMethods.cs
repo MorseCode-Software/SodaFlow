@@ -45,16 +45,18 @@ public static class CollectionFoldExtensionMethods
     ///         remove each value that <paramref name="add" /> includes, and
     ///         <paramref name="zero" /> changes no value. A sum and a count are
     ///         groups. A maximum is not one, because no function removes a value from
-    ///         a maximum, and this operation cannot give one. Read the first key of a
-    ///         view with a sort for that. The group must also be commutative: this
-    ///         code adds and subtracts in the sequence of the keys of a change.
+    ///         a maximum, and this operation cannot give one. Use
+    ///         <see
+    ///             cref="OrderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate})" />
+    ///         for that. The group must also be commutative: this code adds and
+    ///         subtracts in the sequence of the keys of a change.
     ///     </para>
     ///     <para>
     ///         The fold does not follow the order of a view. A value can depend on the
     ///         order, such as a comparison of each item with the item before it. For such
-    ///         a value, use a <c>Lift</c> of
-    ///         <see cref="ReactiveCollection{TKey,TIdentity,TState}.KeysCell" /> and
-    ///         <see cref="ReactiveCollection{TKey,TIdentity,TState}.SnapshotCell" />.
+    ///         a value, use
+    ///         <see
+    ///             cref="OrderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate})" />.
     ///     </para>
     ///     <para>
     ///         <typeparamref name="TAccumulate" /> is the type of the caller, thus a
@@ -180,6 +182,152 @@ public static class CollectionFoldExtensionMethods
             zero: zero,
             add: add,
             subtract: subtract);
+    }
+
+    /// <summary>
+    ///     Folds the value of each item into one cell, in the order of the
+    ///     collection, and keeps that cell current as the collection changes.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TAccumulate">The type of the value that the fold gives.</typeparam>
+    /// <param name="collection">The collection or view to fold.</param>
+    /// <param name="select">
+    ///     The value of an item, from its identity and its state, such as a score
+    ///     or a name.
+    /// </param>
+    /// <param name="empty">The value for no items.</param>
+    /// <param name="combine">
+    ///     Combines the value of the items before with the value of the items
+    ///     after. It must be associative.
+    /// </param>
+    /// <returns>
+    ///     A cell with the values of the items that the collection holds, combined
+    ///     in the order of the collection.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" />, <paramref name="select" />, or
+    ///     <paramref name="combine" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         The value is <c>combine(combine(v1, v2), v3)</c> for the items 1, 2,
+    ///         and 3 of the collection, in its order. <paramref name="combine" />
+    ///         must be associative: <c>combine(combine(a, b), c)</c> must be equal
+    ///         to <c>combine(a, combine(b, c))</c>. It need not be commutative, thus
+    ///         the order of the view counts. A maximum, a minimum, the first item
+    ///         that agrees with a condition, and text in the order of the view are
+    ///         examples.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="empty" /> is the value of an empty collection. The fold
+    ///         combines only the values of items. Thus, <paramref name="empty" /> need
+    ///         not be an identity of <paramref name="combine" />. A maximum can use a
+    ///         value that tells that there are no items, such as null.
+    ///     </para>
+    ///     <para>
+    ///         An edit of one item calls <paramref name="combine" /> approximately
+    ///         two times the binary logarithm of the count of the items. A reset of
+    ///         the view, such as a new sort order, calls <paramref name="select" />
+    ///         one time for each item. The fold keeps one node for each item. For a
+    ///         sum or a count, use
+    ///         <see
+    ///             cref="UnorderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate},Func{TAccumulate,TAccumulate,TAccumulate})" />,
+    ///         which keeps one value.
+    ///     </para>
+    ///     <para>
+    ///         Use this fold for a value of a fixed size. Text or a list of each item
+    ///         grows with the view, and each edit then copies it again.
+    ///     </para>
+    ///     <para>
+    ///         A view folds its own items, in its own order. Thus, the value follows
+    ///         a filter, a sort, and a window.
+    ///     </para>
+    /// </remarks>
+    public static Cell<TAccumulate> OrderedFold<TKey, TIdentity, TState, TAccumulate>(
+        this ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TIdentity, TState, TAccumulate> select,
+        TAccumulate empty,
+        Func<TAccumulate, TAccumulate, TAccumulate> combine)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        // The fold keeps a balanced tree over the positions of the view, with the
+        // combined value of each branch. Thus, an edit combines again only the
+        // nodes on one path from the root.
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: combine, paramName: nameof(combine));
+
+        return CollectionOrderedFoldUtility.OrderedFoldImpl(
+            collection: collection,
+            select: select,
+            empty: empty,
+            combine: combine);
+    }
+
+    /// <summary>
+    ///     Folds the value of the identity of each item into one cell, in the order
+    ///     of the collection, and keeps that cell current as the collection adds,
+    ///     removes, and moves items.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <typeparam name="TAccumulate">The type of the value that the fold gives.</typeparam>
+    /// <param name="collection">The collection or view to fold.</param>
+    /// <param name="select">The value of an item, from its identity.</param>
+    /// <param name="empty">The value for no items.</param>
+    /// <param name="combine">
+    ///     Combines the value of the items before with the value of the items
+    ///     after. It must be associative.
+    /// </param>
+    /// <returns>
+    ///     A cell with the values of the items that the collection holds, combined
+    ///     in the order of the collection.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" />, <paramref name="select" />, or
+    ///     <paramref name="combine" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         This gives the same value as
+    ///         <see
+    ///             cref="OrderedFold{TKey,TIdentity,TState,TAccumulate}(ReactiveCollection{TKey,TIdentity,TState},Func{TIdentity,TState,TAccumulate},TAccumulate,Func{TAccumulate,TAccumulate,TAccumulate})" />
+    ///         with a select that reads only the identity. The rules of
+    ///         <paramref name="combine" /> and <paramref name="empty" /> are the
+    ///         rules of OrderedFold.
+    ///     </para>
+    ///     <para>
+    ///         An edit of a state that moves no item sends no value. An edit that
+    ///         moves an item moves its value, and does not call
+    ///         <paramref name="select" />. Thus, the names of the items in the order
+    ///         of a sort by score change only when an item moves.
+    ///     </para>
+    /// </remarks>
+    public static Cell<TAccumulate> OrderedFoldByIdentity<TKey, TIdentity, TState, TAccumulate>(
+        this ReactiveCollection<TKey, TIdentity, TState> collection,
+        Func<TIdentity, TAccumulate> select,
+        TAccumulate empty,
+        Func<TAccumulate, TAccumulate, TAccumulate> combine)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        // This fold reads only the changes that move a key, because an edit of a
+        // state cannot change an identity. The select receives the identity and
+        // not the state, thus it cannot read the state that it says it does not
+        // read.
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+        ThrowHelper.ThrowIfNull(argument: select, paramName: nameof(select));
+        ThrowHelper.ThrowIfNull(argument: combine, paramName: nameof(combine));
+
+        return CollectionOrderedFoldUtility.OrderedFoldByIdentityImpl(
+            collection: collection,
+            select: select,
+            empty: empty,
+            combine: combine);
     }
 
     /// <summary>

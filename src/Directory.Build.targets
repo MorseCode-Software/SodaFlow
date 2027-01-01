@@ -27,8 +27,8 @@
         every project has to remember is one a new project forgets, and a project without the
         analyzer would be the one that reads a loop early without hearing about it.
 
-        The analyzer reaches a consumer inside the SodaFlow package, under analyzers/dotnet/cs, which
-        SodaFlow.csproj packs from the analyzer's build output; see the note there. It is not a
+        The analyzer reaches a consumer inside the SodaFlow package, under
+        analyzers/dotnet/roslyn4.8/cs, which SodaFlow.csproj packs from the analyzer's build output; see the note there. It is not a
         package of its own: NuGet leaves a ReferenceOutputAssembly="false" reference out of the
         restore graph that pack reads its dependencies from, so SodaFlow could not depend on a
         sibling analyzer package, and the spelling that keeps the reference in the graph also makes

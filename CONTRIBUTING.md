@@ -134,6 +134,11 @@ library serves the atomicity of a transaction.
 Atomicity does not come from the order of the listeners. Each node of the dependency graph has a rank, updates
 propagate in rank order within the transaction, and nothing fires until everything it depends on has settled.
 
+A rank only rises. Two streams that take turns as each other's source, through a switch, get higher ranks at each turn,
+and the queue of a transaction keeps some memory for each rank, for the life of the process (O72). That is accepted: it
+is little memory at the speed of a user, and a rank that can also fall changes the order of a drain, which is a large
+change for a rare graph.
+
 There is no `Merge` that fires twice, because two firings in one transaction is what the model forbids. Being made to
 state the resolution is the point rather than an inconvenience: it surfaces a decision that the caller was making
 implicitly anyway. The `coalesce` argument of `Stream.CreateSink` has the same reason. Without it, a second send in one
@@ -303,8 +308,8 @@ Releases, the `onFailure` actions of `Transaction.Post`, may nest 32 levels deep
 transaction or post on the thread throws `DeferredChainLimitException` before it starts. That last post runs neither its
 action nor its release, the exception comes out of the call that started the first transaction, and every release that
 already waits still runs. Nothing real comes close to that depth. `MapAsync` is the one part of SodaFlow that can go
-that deep, when each operation calls `Execute` before its first `await`, and at the limit it moves that work to the
-thread pool rather than throw; see [Where an operation starts](#where-an-operation-starts).
+that deep, when each operation calls `Execute` before its first `await`, and it moves that work to the thread pool
+before the limit rather than throw; see [Where an operation starts](#where-an-operation-starts).
 
 ### Transaction.OnStart
 
@@ -572,7 +577,21 @@ an item was still running.
 Neither `Queue` nor `QueuePerGroup` keeps a queue in its own state, because the pipeline already has one in the right
 order. `Queue` starts an item when nothing is `Running` and, when items end, starts the first item still `Queued`, but
 only if nothing is `Running`, since a cancellation can end queued items while another is still going. `QueuePerGroup`
-does the same test per group, once for each group that an end leaves free.
+does the same test per group, once for each group that an end leaves free. `Parallel(maxConcurrency)` keeps no queue
+either: it compares the count of `Running` items with its limit, and the pipeline's queue keeps that count, so a long
+queue costs no walk. An end frees one slot, which takes the queue's first `Queued` item without a walk; only a call that
+frees more than one slot while items wait walks the queue from its start, and the pipeline does not make such a call
+today, because each `Running` item that a cancellation ends comes to `OnCanceled` on its own.
+
+`DropWhileRunning` refuses a value the way that the remarks of `Execute` document: `Admit` calls `Cancel()` on the
+incoming item and starts nothing. The item is admitted as `Queued`, the cancel commits with the transaction, and the
+pipeline then ends it as canceled, so it appears in `Items` for that one transaction, and its `Execute` task is
+canceled. A strategy cannot refuse a value before its admission, because `Admit` has no such answer.
+
+`QueueLatest` replaces the waiting value the same way: `Admit` cancels each `Queued` item. That cancel commits with the
+transaction, but the item leaves the queue in a transaction of its own, so an end on another thread can see it in
+between. The start after an end therefore takes the newest `Queued` item whose `IsCancelRequested` is false, rather than
+the first `Queued` item as `Queue` does.
 
 When a custom strategy throws in `OnCompleted` or after it, or returns a list of items to start that the pipeline
 refuses, the item's `Execute` task fails with the `MapAsyncDeliveryException`, because the pipeline cannot deliver the
@@ -617,9 +636,10 @@ transaction, so slow work there would stall all of them, and waiting there on an
 would deadlock.
 
 A chain of operations that each call `Execute` before their first `await` goes one level deeper on that thread with
-each call. After 32 levels, the pipeline admits the value on the thread pool instead, so the inner operation starts on
-a pool thread and the chain goes on at any depth. An operation that calls `Execute` with no end never stops on its own:
-it moves to the pool every 32 levels. That is why the Asynchronous work page says that an item which starts as
+each call. After 24 levels, the pipeline starts the inner operation on the thread pool instead, so the chain goes on at
+any depth. The eight levels before the nesting limit are room for the operation itself: its send can release work that
+sends again, one level deeper, as a `PropertyChanged` handler does with `BindingScheduler.Immediate`. An operation that
+calls `Execute` with no end never stops on its own: it moves to the pool every 24 levels. That is why the Asynchronous work page says that an item which starts as
 soon as it is admitted "normally" starts on the thread that sent its value. The limit is the nesting limit of releases
 under [Limits on deferred work](#limits-on-deferred-work).
 
@@ -648,7 +668,9 @@ not stop the others: the other items are still canceled, and the exception goes 
 A disposal is not undone. With `cancelOnDispose`, a disposal inside a transaction cancels what is in flight also when
 that transaction then fails. Only in that case can a transaction on another thread run between the end of the
 transaction and the cancellation. When the transaction that `Dispose` opens fails before the disposal starts, for
-example because a start hook throws, the pipeline is not disposed, and the next call tries again.
+example because a start hook throws, the pipeline is not disposed, and the next call tries again. Until the disposal
+starts, an end whose two transactions fail is kept and tried again, as on a live pipeline, so a `Queue` pipeline does
+not stop behind it.
 
 A `foreach` over `AsyncItemsSnapshot<TInput>` itself allocates nothing, which is why the page says to use the snapshot
 type itself, for performance. Disposing the status unlinks the pipeline from the source stream, so a later send of the
@@ -660,8 +682,13 @@ The [Data binding](docs/docs/bindable.md) page gives what a user binds and how. 
 they do.
 
 A two-way setter updates its cached value at once, because a setter that waited for a round trip through the graph
-would fight the caret of the user. After the graph settles, a reconciliation pass samples the cell and corrects the
+would fight the caret of the user. After the graph settles, a reconciliation pass reads the cell and corrects the
 cached value if the graph changed or rejected the write.
+
+That pass reads the value of the newest update when the transaction of that update committed. Each change of a cell is
+an update, thus that value is the value of the cell. Before the first update, after a failed transaction, and while an
+update of another thread is still open, the pass samples the cell. A sample opens a transaction, because posted work
+runs after the transaction of the send closes. `TwoWayNewestUpdateTests` holds each of these cases.
 
 A two-way setter posts an exception from the graph to the binding scheduler rather than throw it. The caller of the
 setter is the binding engine, and binding engines catch what a setter throws. Avalonia turns it into a validation
@@ -677,6 +704,10 @@ The exception of a write can still reach a caller:
   holds its write until that transaction ends and releases its lock. The write then runs in a transaction of its own,
   also when the open one failed. Its exception comes out of the code that opened the transaction, together with the
   exception of that transaction, if it had one. `Execute` of a command waits in the same way.
+- The context can refuse the post of the refresh, as a WinForms control does after its handle is gone. The setter then
+  throws. With no handler of failed writes, it throws an `AggregateException` that holds the exception of the graph
+  first and the refusal second. With a handler, the setter is on the binding thread, thus the handler gets the
+  exception of the graph at once, and the setter throws only the refusal.
 
 One throw does not stop the rest. The schedulers run every action of a job or a chain, and `DisposableGroup` disposes
 every object. The exception comes out after the last one, and two or more come out in one `AggregateException`, in
@@ -951,6 +982,32 @@ at every size.
 On the root, the `Before` of a change is the same object as the `After` of the change before it, so following a
 sequence of changes retains no more than following their `After` alone would.
 
+### OrderedFold
+
+`OrderedFold` takes one associative `combine` and no inverse, so it cannot subtract an old value. It keeps an immutable
+AVL tree over the positions of the view instead, in `CollectionOrderedFoldUtility.cs`. Each node holds the value of one
+item and the combined value of its branch, left branch first. The value of the cell is the combined value of the root,
+or `empty` for a tree with no nodes. Thus, `combine` never gets `empty`, and `empty` need not be its identity.
+
+The tree has no keys. `KeyChangesStream` gives each insert, removal, move, and update with its position, in sequence,
+and the fold applies them in that sequence: an insert and a removal at an index, a move as a removal and an insert, an
+update as a new value on one path. Each costs a new node and up to two `combine` calls at each level, about 2·log₂ n.
+`OrderedFoldByIdentity` reads only the changes with `MovesKeys`, skips updates, and moves the old value of a moved key
+without calling `select`.
+
+A reset has no operations, so it builds the tree again from `change.Keys` and `change.After`: one `select` for each
+item and a balanced build. A change whose operations times the height of the tree is more than the size of the view
+builds again also, because those paths cost more than a build. A filter or a window that moves many keys sends such a
+change.
+
+The first value is a lazy sample of `KeysCell`, which reads the store of the root, as the cells for one item of a view
+do. On the root, that makes the root build its ordered key set, which nothing else may need: a maximum over a large
+collection that no code lists pays that memory once.
+
+The tree is immutable, so a failed transaction leaves the committed tree, and a later transaction starts from it. The
+tree holds one node for each item of the view. At 10,000 items under a sort, an edit that moves one item allocated
+about 9.8 KB with a maximum, 8.8 KB with an `UnorderedFold` sum, and 7.9 KB with no fold.
+
 ### Map
 
 What `Map` keeps is bounded, or a projection over a hundred thousand items would hold an object for every key ever
@@ -1089,13 +1146,20 @@ argument whose type is a type parameter is not checked, because null can be a co
 in the test project of each of these packages, calls each public member with each such argument null in turn. The test
 projects share that check in `src/TestNullArguments.cs`.
 
+An F# function checks an argument only where a null does not fail at the call: a cell, a behavior, a lazy sample, or a
+comparer that the operator keeps, such as those of `snapshot`, `gate`, `holdLazy`, `calmWithEqualityComparer`, and the
+second and later inputs of `lift2` to `lift8`. It throws the same `ArgumentNullException`, with `ThrowHelper.ThrowIfNull`
+of `SodaFlow.Core`. A null that the function uses in the call fails there with no check, usually with a
+`NullReferenceException`, because F# code gets such a null only from C# or from an uninitialized field.
+`NullArgumentTests`, in `SodaFlow.FSharp.Tests`, holds each function of `SodaFlow.FSharp` to a throw at the call.
+
 A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
 `Elements` in `SodaFlow.Core`. The member then throws an `ArgumentException` that names the argument and the index. The
 operation in Core copies the list at the call and checks the copy, so the member still reads a sequence only once and
 makes no second copy. Each `Impl` method in Core that takes such a list from a public member takes a `paramName` for the
 check. `MergeImpl` also has an overload without one, which does not check. Only SodaFlow calls it, with lists that it
-makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, and
-`orElseAll`.
+makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, `orElseAll`,
+and the functions of `Listener`.
 
 `SodaFlow.Functional` follows the same rule, with a `ThrowHelper` of its own, because it does not use `SodaFlow.Core`.
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes

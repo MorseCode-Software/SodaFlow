@@ -42,7 +42,9 @@ module Listener =
     /// </remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     let fromList (listeners: #IListener list) : IListener =
-        ListenerInternal.CreateCompositeImpl listeners :> IListener
+        let copy = [| for listener in listeners -> listener :> IListener |]
+        Elements.ThrowIfAnyNull(copy, nameof listeners)
+        ListenerInternal.CreateCompositeImpl copy :> IListener
 
     /// <summary>
     ///     Combines a sequence of listeners into one which stops all of them.
