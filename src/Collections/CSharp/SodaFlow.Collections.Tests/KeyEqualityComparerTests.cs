@@ -466,6 +466,10 @@ public sealed class KeyEqualityComparerTests
 
             await Assert.That(snapshot.States.Pairs.Select(static pair => pair.Key).OrderBy(keySelector: static key => key, comparer: StringComparer.Ordinal))
                 .IsEquivalentTo(expected: ["ABC", "DEF"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
+
+            // The replacement is a new arrival, so its key goes after the keys that stay.
+            await Assert.That(collection.KeysCell.Sample())
+                .IsEquivalentTo(expected: ["DEF", "ABC"], comparer: StringComparer.Ordinal, ordering: CollectionOrdering.Matching);
         }
     }
 
