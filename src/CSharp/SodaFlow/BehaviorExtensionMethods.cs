@@ -573,6 +573,52 @@ public static class BehaviorExtensionMethods
     }
 
     /// <summary>
+    ///     Unwrap a behavior in a cell or a behavior. The type of the behavior
+    ///     derives from <see cref="Behavior{T}" />, as <see cref="Cell{T}" />
+    ///     does.
+    /// </summary>
+    /// <typeparam name="T">The type of the behavior.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the behavior.</param>
+    /// <returns>The unwrapped behavior.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Behavior<T> SwitchB<T>(this IBehavior<Behavior<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.WidenImpl().SwitchBImpl<T, Behavior<T>>();
+    }
+
+    /// <summary>
+    ///     Get a behavior from the value of a cell or a behavior, and follow
+    ///     the behavior of the current value.
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the cell or behavior.</typeparam>
+    /// <typeparam name="TResult">The type of the selected behavior.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the value.</param>
+    /// <param name="selector">Gives the behavior of one value. It must be a pure function.</param>
+    /// <returns>A behavior that follows the selected behavior.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> or <paramref name="selector" /> is
+    ///     null.
+    /// </exception>
+    /// <remarks>
+    ///     This gives what <c>behavior.Map(selector).SwitchB()</c> gives. The
+    ///     rules for the function of that map also apply to the selector.
+    /// </remarks>
+    public static Behavior<TResult> SwitchB<T, TResult>(
+        this Behavior<T> behavior,
+        Func<T, Behavior<TResult>> selector)
+    {
+        // A cell is a behavior. Thus, one overload does the work for the two.
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return behavior.MapImpl(selector).SwitchBImpl<TResult, Behavior<TResult>>();
+    }
+
+    /// <summary>
     ///     Unwrap a cell in a behavior to give a time-varying cell implementation.
     /// </summary>
     /// <typeparam name="T">The type of the cell.</typeparam>
@@ -586,6 +632,51 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
 
         return behavior.SwitchCImpl<T, Cell<T>>();
+    }
+
+    /// <summary>
+    ///     Unwrap a cell in a cell or a behavior. The type of the cell derives
+    ///     from <see cref="Cell{T}" />, as <see cref="CellSink{T}" /> does.
+    /// </summary>
+    /// <typeparam name="T">The type of the cell.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the cell.</param>
+    /// <returns>The unwrapped cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Cell<T> SwitchC<T>(this IBehavior<Cell<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.WidenImpl().SwitchCImpl<T, Cell<T>>();
+    }
+
+    /// <summary>
+    ///     Get a cell from the value of a cell or a behavior, and follow the
+    ///     cell of the current value.
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the cell or behavior.</typeparam>
+    /// <typeparam name="TResult">The type of the selected cell.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the value.</param>
+    /// <param name="selector">Gives the cell of one value. It must be a pure function.</param>
+    /// <returns>A cell that follows the selected cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> or <paramref name="selector" /> is
+    ///     null.
+    /// </exception>
+    /// <remarks>
+    ///     This gives what <c>behavior.Map(selector).SwitchC()</c> gives. The
+    ///     rules for the function of that map also apply to the selector.
+    /// </remarks>
+    public static Cell<TResult> SwitchC<T, TResult>(
+        this Behavior<T> behavior,
+        Func<T, Cell<TResult>> selector)
+    {
+        // A cell is a behavior. Thus, one overload does the work for the two.
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return behavior.MapImpl(selector).SwitchCImpl<TResult, Cell<TResult>>();
     }
 
     /// <summary>
@@ -605,6 +696,58 @@ public static class BehaviorExtensionMethods
         ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
 
         return behavior.SwitchSImpl<T, Stream<T>>();
+    }
+
+    /// <summary>
+    ///     Unwrap a stream in a cell or a behavior. The type of the stream
+    ///     derives from <see cref="Stream{T}" />, as
+    ///     <see cref="StreamSink{T}" /> does. At a change of the value, the
+    ///     output stream fires the simultaneous firing, if there is one. That
+    ///     firing comes from the stream that the behavior held at the start of
+    ///     the transaction.
+    /// </summary>
+    /// <typeparam name="T">The type of the stream.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the stream.</param>
+    /// <returns>The unwrapped stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> is null.
+    /// </exception>
+    public static Stream<T> SwitchS<T>(this IBehavior<Stream<T>> behavior)
+    {
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+
+        return behavior.WidenImpl().SwitchSImpl<T, Stream<T>>();
+    }
+
+    /// <summary>
+    ///     Get a stream from the value of a cell or a behavior, and follow the
+    ///     stream of the current value. At a change of the value, the output
+    ///     stream fires the simultaneous firing, if there is one. That firing
+    ///     comes from the stream that the behavior held at the start of the
+    ///     transaction.
+    /// </summary>
+    /// <typeparam name="T">The type of the values of the cell or behavior.</typeparam>
+    /// <typeparam name="TResult">The type of the selected stream.</typeparam>
+    /// <param name="behavior">The cell or behavior that holds the value.</param>
+    /// <param name="selector">Gives the stream of one value. It must be a pure function.</param>
+    /// <returns>A stream that fires the firings of the selected stream.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="behavior" /> or <paramref name="selector" /> is
+    ///     null.
+    /// </exception>
+    /// <remarks>
+    ///     This gives what <c>behavior.Map(selector).SwitchS()</c> gives. The
+    ///     rules for the function of that map also apply to the selector.
+    /// </remarks>
+    public static Stream<TResult> SwitchS<T, TResult>(
+        this Behavior<T> behavior,
+        Func<T, Stream<TResult>> selector)
+    {
+        // A cell is a behavior. Thus, one overload does the work for the two.
+        ThrowHelper.ThrowIfNull(argument: behavior, paramName: nameof(behavior));
+        ThrowHelper.ThrowIfNull(argument: selector, paramName: nameof(selector));
+
+        return behavior.MapImpl(selector).SwitchSImpl<TResult, Stream<TResult>>();
     }
 
     /// <summary>

@@ -9312,6 +9312,14 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
             ["G89OrderedFoldSelectReads"] = ["SF1006"],
             ["G89OrderedFoldCombineReads"] = ["SF1006"],
-            ["G89OrderedFoldByIdentitySelectReads"] = ["SF1006"]
+            ["G89OrderedFoldByIdentitySelectReads"] = ["SF1006"],
+            ["G91SwitchCWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["G91MapAndSwitchCThatGivesTheLoop"] = ["SF1002"],
+            ["G91SwitchSWithASelectorThatGivesTheLoop"] = ["SF1002"],
+            ["G91SwitchSOfTheLoopItself"] = ["SF1002"],
+            ["G91SwitchCInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["G91SampleOfASwitchCWithASelectorThatGivesTheLoop"] = ["SF1001"],
+            ["G91SampleOfASwitchCWithASelectorThatReadsTheLoop"] = ["SF1001"],
+            ["G91SampleOfASwitchBWithASelectorThatReadsTheLoop"] = ["SF1001"]
         };
 }

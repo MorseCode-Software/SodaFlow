@@ -188,7 +188,7 @@ Use this form when a factory builds an object whose own graph feeds it. An examp
 whose buttons edit the collection of its rows. Do not make a loop for each stream. Build the whole
 object in one `ForwardReference<T>`. Keep each looped stream or cell in a private field of the
 object, or use the property that already exposes it. Then read it back from the looped object with
-`SwitchS` or `SwitchC`:
+`SwitchS` or `SwitchC` and a selector for that member:
 
 ```csharp
 public static IAccountsViewModel Create() =>
@@ -197,7 +197,7 @@ public static IAccountsViewModel Create() =>
         {
             // The collection is fed from edits that do not exist until the rows do, and the rows
             // come from the collection. Edit is the collection's edit type, shortened here.
-            Stream<Edit> depositsLoop = viewModelLoop.Map(static vm => vm.deposits).SwitchS();
+            Stream<Edit> depositsLoop = viewModelLoop.SwitchS(static vm => vm.deposits);
 
             ReactiveCollection<int, AccountIdentity, AccountState> accounts =
                 ReactiveCollection.Create(initialItems: AccountSeed.Items, depositsLoop);
@@ -211,7 +211,7 @@ public static IAccountsViewModel Create() =>
 The forward reference holds the finished object, so `SwitchS` on a field of it is the stream that
 the object has at the end. One reference stands for each looped value of the object, however many
 streams and cells feed back. In F#, the same shape is `forwardReferenceWithNoCaptures` with
-`switchS` or `switchC`.
+`switchWithS` or `switchWithC`.
 
 ## The loop analyzer
 

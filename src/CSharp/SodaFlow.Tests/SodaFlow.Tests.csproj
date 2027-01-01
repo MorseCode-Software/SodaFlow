@@ -91,6 +91,7 @@
         <Compile Include="StreamTests.cs"/>
         <Compile Include="StringExtensionMethodsTests.cs"/>
         <Compile Include="SwitchCLeftCellTests.cs"/>
+        <Compile Include="SwitchOverSinksAndSelectorTests.cs"/>
         <Compile Include="SwitchFuzzTests.cs"/>
         <Compile Include="SwitchRelinkTests.cs"/>
         <Compile Include="TimerTests.cs"/>

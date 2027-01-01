@@ -1939,6 +1939,17 @@ let inline liftAllB f behaviors = Behavior.liftAll f behaviors
 let inline switchBB behavior = Behavior.switchB behavior
 
 /// <summary>
+/// Gets a behavior from the value of a behavior, and follows the behavior of the current value.
+/// </summary>
+/// <param name="selector">Gives the behavior of one value. It must be a pure function.</param>
+/// <param name="behavior">The behavior that holds the value.</param>
+/// <returns>A behavior that follows the selected behavior.</returns>
+/// <remarks>
+/// Shorthand for <c>Behavior.switchWithB</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithBB selector behavior = Behavior.switchWithB selector behavior
+
+/// <summary>
 /// Unwraps a behavior of cells into a cell which follows whichever one is current.
 /// </summary>
 /// <param name="behavior">The behavior holding a cell.</param>
@@ -1947,6 +1958,17 @@ let inline switchBB behavior = Behavior.switchB behavior
 /// Shorthand for <c>Behavior.switchC</c>. See it for the full contract.
 /// </remarks>
 let inline switchCB behavior = Behavior.switchC behavior
+
+/// <summary>
+/// Gets a cell from the value of a behavior, and follows the cell of the current value.
+/// </summary>
+/// <param name="selector">Gives the cell of one value. It must be a pure function.</param>
+/// <param name="behavior">The behavior that holds the value.</param>
+/// <returns>A cell that follows the selected cell.</returns>
+/// <remarks>
+/// Shorthand for <c>Behavior.switchWithC</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithCB selector behavior = Behavior.switchWithC selector behavior
 
 /// <summary>
 /// Unwraps a behavior of streams into a stream which fires whatever the current one fires.
@@ -1960,6 +1982,17 @@ let inline switchCB behavior = Behavior.switchC behavior
 /// at the start of that transaction. It does not use the firing from the new stream.
 /// </remarks>
 let inline switchSB behavior = Behavior.switchS behavior
+
+/// <summary>
+/// Gets a stream from the value of a behavior, and follows the stream of the current value.
+/// </summary>
+/// <param name="selector">Gives the stream of one value. It must be a pure function.</param>
+/// <param name="behavior">The behavior that holds the value.</param>
+/// <returns>A stream that fires the firings of the selected stream.</returns>
+/// <remarks>
+/// Shorthand for <c>Behavior.switchWithS</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithSB selector behavior = Behavior.switchWithS selector behavior
 
 /// <summary>
 /// Creates a cell with a value that never changes.
@@ -2476,6 +2509,17 @@ let inline mergeStreamsC selector items = Cell.mergeStreams selector items
 let inline switchB cell = Cell.switchB cell
 
 /// <summary>
+/// Gets a behavior from the value of a cell, and follows the behavior of the current value.
+/// </summary>
+/// <param name="selector">Gives the behavior of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A behavior that follows the selected behavior.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.switchWithB</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithB selector cell = Cell.switchWithB selector cell
+
+/// <summary>
 /// Unwraps a cell of cells into a cell which follows whichever one is current.
 /// </summary>
 /// <param name="cell">The cell that holds a second cell.</param>
@@ -2489,6 +2533,17 @@ let inline switchB cell = Cell.switchB cell
 let inline switchC cell = Cell.switchC cell
 
 /// <summary>
+/// Gets a cell from the value of a cell, and follows the cell of the current value.
+/// </summary>
+/// <param name="selector">Gives the cell of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A cell that follows the selected cell.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.switchWithC</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithC selector cell = Cell.switchWithC selector cell
+
+/// <summary>
 /// Unwraps a cell of streams into a stream which fires whatever the current one fires.
 /// </summary>
 /// <param name="cell">The cell holding a stream.</param>
@@ -2500,3 +2555,14 @@ let inline switchC cell = Cell.switchC cell
 /// the start of that transaction. It does not use the firing from the new stream.
 /// </remarks>
 let inline switchS cell = Cell.switchS cell
+
+/// <summary>
+/// Gets a stream from the value of a cell, and follows the stream of the current value.
+/// </summary>
+/// <param name="selector">Gives the stream of one value. It must be a pure function.</param>
+/// <param name="cell">The cell that holds the value.</param>
+/// <returns>A stream that fires the firings of the selected stream.</returns>
+/// <remarks>
+/// Shorthand for <c>Cell.switchWithS</c>. See it for the full contract.
+/// </remarks>
+let inline switchWithS selector cell = Cell.switchWithS selector cell
