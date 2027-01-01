@@ -37,6 +37,7 @@
         <Compile Include="AsyncConcurrencyStrategyFactory.ParallelWithLimit.cs"/>
         <Compile Include="AsyncConcurrencyStrategyFactory.QueueLatest.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
+        <Compile Include="AsyncMapContext.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>

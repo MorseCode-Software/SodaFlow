@@ -656,7 +656,13 @@ to the caller's context after an operation. So an operation sees the caller's
 `SynchronizationContext` only when it started on the sending thread: code that needs the UI thread
 would work for the first queued item and fail for the ones after it.
 
-Don't rely on a captured context in an operation. If the work needs a particular thread, the
+The ambient data of the sender does come with the item, whichever thread starts it: an operation sees
+the `AsyncLocal` values, the current `Activity`, and the logging scopes of the send that its value
+came from. For a send or an `Execute` call inside a transaction, those are the ones in place when the
+transaction ends, so set them around the transaction and not inside it: what an `async` method sets
+during the transaction is gone when that method returns.
+
+Don't rely on a captured `SynchronizationContext` in an operation. If the work needs a particular thread, the
 operation moves it there itself, with a scheduler or a dispatcher it was given. Most often the
 better shape is to keep that work out of the operation: return a value, and let the code that
 listens to `results` do the rest, for example a bindable value that the binding scheduler delivers
