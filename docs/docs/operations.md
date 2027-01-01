@@ -109,7 +109,7 @@ is already the new one.
 | `LazySample.Defer(f)` | `lazySample f` | A `LazySample<T>` from a function, for a starting value that is not a sample of the graph. |
 | `c.Map(f)` | `mapC f c` | Transform the value. |
 | `c.Widen<TBase>()` | — | The covariant upcast: the same value as a base type, for values of a reference type. The compiler checks the type. F# uses `mapC (fun x -> x :> TBase) c`. |
-| `c.Lift(c2, f)` | `lift2C f (c, c2)` | Combine two cells. Overloads up to 8 cells in both languages. |
+| `c.Lift(c2, f)` | `lift2C f (c, c2)` | Combine two cells. Overloads up to 8 cells in both languages. F# also has the [`cell` expression](fsharp-api.md#combining-cells-with-a-cell-expression). |
 | `cells.Lift()` | `liftAllC id cells` | Combine a collection into `Cell<IReadOnlyList<T>>`. F#'s `liftAllC` always takes a combining function; C# also has `cells.Lift(f)`. |
 | `c.Apply(cf)` | `applyC cf c` | Apply a function held in a cell. |
 | `c.Calm()` | `calmC c` | Suppress updates equal to the last value the cell sent, which it keeps through a suppressed update. C# compares with `EqualityComparer<T>.Default`, where `NaN` equals `NaN`, and F# with `=`, where it never does. |
