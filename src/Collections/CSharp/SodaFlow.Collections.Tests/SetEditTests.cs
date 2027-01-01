@@ -813,19 +813,22 @@ public sealed class SetEditTests
                 [
                     new Item<ItemIdentity, ItemState>(identity: before.Identities[1], state: new ItemState(Name: "uno", Score: 11)),
                     TestUtil.Item(number: 2, name: "dos", score: 20),
-                    TestUtil.Item(number: 4, name: "four", score: 40),
+                    TestUtil.Item(number: 4, name: "four", score: 40)
                 ]));
 
         listener.Dispose();
 
         CollectionSnapshot<int, ItemIdentity, ItemState> after = collection.SnapshotCell.Sample();
 
-        foreach (int key in KeysOf(collection))
-        {
-            Item<ItemIdentity, ItemState> item = ItemOf(snapshot: after, key: key);
-            bool kept = key <= 3 && ReferenceEquals(objA: before.Identities[key], objB: item.Identity);
-            result.Add($"{key}: {item.Identity}, {item.State}, identity kept {kept}");
-        }
+        result.AddRange(
+            KeysOf(collection)
+                .Select(key =>
+                {
+                    Item<ItemIdentity, ItemState> item = ItemOf(snapshot: after, key: key);
+                    bool kept = key <= 3 && ReferenceEquals(objA: before.Identities[key], objB: item.Identity);
+
+                    return $"{key}: {item.Identity}, {item.State}, identity kept {kept}";
+                }));
 
         return result;
     }
@@ -881,7 +884,8 @@ public sealed class SetEditTests
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
 
         CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
-        List<Item<ItemIdentity, ItemState>> empty = [];
+        // Not an array, so the call takes an overload with a collection.
+        IReadOnlyCollection<Item<ItemIdentity, ItemState>> empty = [];
         int changes = 0;
         IListener listener = collection.ItemChangesStream.Listen(_ => changes++);
 
@@ -903,7 +907,8 @@ public sealed class SetEditTests
     [Test]
     public async Task ASetOfACollectionThrowsForANullArgument()
     {
-        List<Item<ItemIdentity, ItemState>> items = [];
+        // Not an array, so the call takes an overload with a collection.
+        IReadOnlyCollection<Item<ItemIdentity, ItemState>> items = [];
 
         ArgumentNullException? noItems =
             // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
