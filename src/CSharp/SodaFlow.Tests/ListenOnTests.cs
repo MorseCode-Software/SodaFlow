@@ -398,6 +398,59 @@ public sealed class ListenOnTests
         }
     }
 
+#if NET
+    // The reference assemblies of net472 do not have the read of the bytes that a thread allocated. Thus,
+    // this test is for the newer target only.
+    //
+    // ListenOn posts each value with one object, which is the after-last action and carries the value.
+    // Thus, a value costs no more than with a Listen whose handler queues a closure by hand. Before,
+    // ListenOn allocated 72 bytes more for each value: two closures and three delegates.
+    [Test]
+    public async Task ListenOnAllocatesNoMoreForEachValueThanAListenThatQueuesByHand()
+    {
+        const int values = 1_000;
+        Queue<Action> queue = new(values);
+        StreamSink<int> listenOnStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> listenStreamSink = Stream.CreateSink<int>();
+
+        // An array, thus the local function captures a reference that does not change.
+        int[] sum = [0];
+
+        using IListener listenOnListener = listenOnStreamSink.ListenOn(post: queue.Enqueue, handler: Add);
+        using IListener listenListener = listenStreamSink.Listen(value => queue.Enqueue(() => Add(value)));
+
+        // The first round runs each path to the full optimization of the JIT.
+        for (int round = 0; round < 3; round++)
+        {
+            SendAndRun(listenOnStreamSink);
+            SendAndRun(listenStreamSink);
+        }
+
+        long listenOn = SendAndRun(listenOnStreamSink) / values;
+        long byHand = SendAndRun(listenStreamSink) / values;
+
+        await Assert.That(listenOn).IsLessThanOrEqualTo(byHand);
+        await Assert.That(sum[0]).IsGreaterThan(0);
+
+        return;
+
+        void Add(int value) => sum[0] += value;
+
+        long SendAndRun(StreamSink<int> streamSink)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            for (int i = 0; i < values; i++)
+            {
+                streamSink.Send(i);
+                RunAll(queue);
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+#endif
+
     private static void RunAll(Queue<Action> queue)
     {
         while (queue.Count > 0)

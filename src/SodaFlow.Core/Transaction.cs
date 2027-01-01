@@ -1010,6 +1010,18 @@ internal sealed class TransactionInternal
             .Enqueue(new LastEntry(commit: commit, discard: discard, lastAction: null));
 
     /// <summary>
+    ///     Adds an object that commits after all last actions, and that resets
+    ///     itself after all discard actions where the transaction fails.
+    /// </summary>
+    /// <remarks>
+    ///     The same rules apply as for the overload with two delegates. An object
+    ///     costs one allocation where two delegates cost two or more.
+    /// </remarks>
+    internal void AfterLast(ILastAction action) =>
+        (this.afterLastQueue ??= TakeQueue(ref spareAfterLastQueue))
+            .Enqueue(new LastEntry(commit: null, discard: null, lastAction: action));
+
+    /// <summary>
     ///     The outcome of this transaction, for code that runs after it on a
     ///     different thread.
     /// </summary>
