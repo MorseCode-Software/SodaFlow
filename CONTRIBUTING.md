@@ -665,6 +665,48 @@ the value. When it fails, for example because a listener on `ItemsCell` throws, 
 first, and then the task is canceled. When it commits and something after the commit throws, such as a posted action,
 the value is admitted: `handleException` gets the exception, and the task finishes with the item.
 
+### Where an end waits for the lock
+
+The end of an operation opens a transaction, on the thread that completed the operation. That is usually a thread of
+the pool. If each end waited for the transaction lock there, one long transaction would hold as many threads of the pool
+as there are ends, and then no other work of the process would run. So one end at a time has the turn to wait, over all
+pipelines of the process. `AsyncMapPool` holds that turn. An end that does not get it goes into a line and gives its
+thread back.
+
+The end with the turn passes it on inside its transaction, while it holds the lock. The oldest end in the line then gets
+it, on a thread of the pool. So the line has one waiting thread at most, and it does not stop for what follows after a
+release, such as an operation that blocks before its first `await`. Each transaction of a failed end takes a turn of its
+own, for the same reason. The pool passes the turn after a unit that did not, for example because a start hook threw
+before the body, so a failure does not stop the line.
+
+One waiting thread is one competitor for a lock that is not fair. With one end for each hold of the lock, several
+threads that send without pause left the ends behind: with 4 and 8 of them the last result came at 1.3 to 1.8 times the
+time that it took when each end waited on its own thread, and `Items` held nearly every value. More waiting threads did
+not repair that for 8 senders, with up to 8 of them. So the thread that gets the lock runs up to 64 ends of the line in
+that one hold (`AsyncMapEndBatch`). Each end is still a transaction of its own: the first is the root, and each one
+after it is a child, in a posted action. The batch stops at an end that leaves work for after its commit, so that work
+runs before the next end, as it does when each end has a hold of its own. The start of an operation is the exception,
+because each end under `Queue` makes one. It goes to the pool, so an operation that blocks its start stops no other
+end. Measured on .NET 10 with 1, 4, 8, and 16 senders, a limit of 64 took 0.5 to 1.0 times the time of one waiting
+thread for each end, and a limit of 16 was not enough.
+
+On .NET Framework and through the netstandard2.0 build, one hold has one end. A thread there cannot change to the
+execution context of the next end while a transaction is open. So the overload stays there in part: on .NET Framework
+with 4 senders, the last result came at 1.2 to 1.3 times the time of one waiting thread for each end, with 8 and 16 it
+came at 0.8 to 1.0, and `Items` held most values in both.
+
+An end leaves the line in the sequence in which it came, and no later end of its pipeline goes past it. An end in the
+line keeps its execution context.
+
+One kind of end does not take the turn: an end below a transaction of its own thread, such as the end of an operation
+with no `await` in the send of its value, or the end of a queued item in the send of its cancellation. That thread
+waited for the lock a moment before, for the send itself. The end waits in the same way, so the result is there when the
+send returns, and such ends do not fill the line. When an earlier end of the same pipeline is in the line, the end goes
+behind it, which keeps the results in sequence.
+
+The core does not know about the turn, and it has no way to try the lock. An earlier design of the bindables added one,
+with a hand-off to the thread that released the lock, and each transaction paid for it.
+
 ### Cancellation and status
 
 A cancellation takes effect in two steps. At the commit, the pipeline records the cancellation, so a running item does

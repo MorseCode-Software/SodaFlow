@@ -74,6 +74,20 @@ internal static class AsyncMapContext
         RunWithACallback(context: context, code: code, state: state);
     }
 
+#if NET
+    /// <summary>
+    ///     Puts this thread in <paramref name="context" />, and leaves it there.
+    /// </summary>
+    /// <remarks>
+    ///     This is for a thread of the pool, in the middle of a transaction. The pool
+    ///     gives its thread a new context for the next work item. .NET Framework and
+    ///     .NET Standard have no such method, and there a context holds only for one
+    ///     call.
+    /// </remarks>
+    /// <param name="context">The context.</param>
+    internal static void Enter(ExecutionContext context) => ExecutionContext.Restore(context);
+#endif
+
     // A method of its own, thus only this path makes the closure.
     //
     // On .NET Framework, a captured context also holds the SynchronizationContext of its thread, and

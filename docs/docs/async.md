@@ -71,6 +71,11 @@ rare exception that cannot go to `errors`, the operation itself, and a concurren
 Successful values arrive on `results` in completion order; every exception arrives on `errors`.
 Nothing throws into the transaction.
 
+A result is not always on `results` when the task of its operation completes. While another thread
+runs a transaction, the result can wait for it and arrive a moment later, on a thread-pool thread.
+So don't read a result right after you complete a task, for example with
+`TaskCompletionSource.SetResult` in a test: listen to `results`, or await the task of `Execute`.
+
 ### Keep the status
 
 The status that `MapAsync` returns is what keeps the pipeline alive. The pipeline runs while you

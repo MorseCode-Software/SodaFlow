@@ -39,6 +39,7 @@
         <Compile Include="AsyncListenStatus.cs"/>
         <Compile Include="AsyncMapContext.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
+        <Compile Include="AsyncMapEndBatch.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>
         <Compile Include="MapAsyncDeliveryExceptionBase.cs"/>
