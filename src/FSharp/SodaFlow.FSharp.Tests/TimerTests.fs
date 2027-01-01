@@ -222,7 +222,8 @@ type ``Timer Tests``() =
 
             do!
                 Expect.Throws<ArgumentOutOfRangeException>(fun () ->
-                    new SystemClockTimerSystem(negative, (fun _ -> ())) |> ignore)
+                    new SystemClockTimerSystem((fun () -> DateTime.Now), negative, (fun _ -> ()))
+                    |> ignore)
 
             do!
                 Expect.Throws<ArgumentOutOfRangeException>(fun () ->
@@ -297,7 +298,9 @@ type ``Timer Tests``() =
     [<Test>]
     member _.``Simultaneous Timer Events``() =
         task {
-            use timerSystem = new SystemClockTimerSystem(fun _ -> ())
+            use timerSystem =
+                new SystemClockTimerSystem((fun () -> DateTime.Now), (fun _ -> ()))
+
             let ts = timerSystem :> ITimerSystem<DateTime>
             let timeBehavior = ts.Time
             let l = List<DateTime>()
@@ -424,13 +427,16 @@ type ``System Clock Timer System Tests``() =
             do! Expect.Sequence([ now ], alarms)
         }
 
-    /// The UTC timer system measures time in UTC, and the default system clock timer system in
-    /// local time. Each value of Time says which.
+    /// The UTC timer system measures time in UTC, and a system clock timer system over the local
+    /// clock in local time. Each value of Time says which.
     [<Test>]
-    member _.``the UTC clock timer system counts in UTC and the system clock one in local time``() =
+    member _.``the UTC clock timer system counts in UTC and the system clock one in its clock``() =
         task {
             use utcSystem = new UtcClockTimerSystem(fun _ -> ())
-            use localSystem = new SystemClockTimerSystem(fun _ -> ())
+
+            use localSystem =
+                new SystemClockTimerSystem((fun () -> DateTime.Now), (fun _ -> ()))
+
             let utc = utcSystem :> ITimerSystem<DateTime>
             let local = localSystem :> ITimerSystem<DateTime>
             Transaction.run (fun () -> ())
@@ -438,6 +444,29 @@ type ``System Clock Timer System Tests``() =
             do! Expect.Equal(DateTimeKind.Utc, (Behavior.sample utc.Time).Kind)
             do! Expect.Equal(DateTimeKind.Local, (Behavior.sample local.Time).Kind)
         }
+
+    // The next test covers the obsolete constructors until their removal.
+    #nowarn "44"
+
+    /// The two constructors that take no clock are obsolete. They keep the local clock until their
+    /// removal.
+    [<Test>]
+    member _.``the obsolete constructors of the system clock timer system keep the local clock``() =
+        task {
+            use plainSystem = new SystemClockTimerSystem(fun _ -> ())
+
+            use stepSystem =
+                new SystemClockTimerSystem(TimeSpan.FromMilliseconds 1.0, (fun _ -> ()))
+
+            let plain = plainSystem :> ITimerSystem<DateTime>
+            let step = stepSystem :> ITimerSystem<DateTime>
+            Transaction.run (fun () -> ())
+
+            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample plain.Time).Kind)
+            do! Expect.Equal(DateTimeKind.Local, (Behavior.sample step.Time).Kind)
+        }
+
+    #warnon "44"
 
     // Stop ends the timer thread and waits for it. Thus, a timer set before the stop does not fire
     // after it. A timer set after the stop never fires, and a handle for it tells the caller

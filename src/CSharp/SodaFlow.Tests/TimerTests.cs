@@ -27,9 +27,11 @@ public sealed class TimerTests
     {
         TimerSystem<DateTime> ts =
             this.Keep(
-                new SystemClockTimerSystem(static _ =>
-                {
-                }));
+                new SystemClockTimerSystem(
+                    now: static () => DateTime.Now,
+                    handleException: static _ =>
+                    {
+                    }));
 
         Behavior<DateTime> timeBehavior = ts.Time;
         List<DateTime> l = [];
@@ -872,20 +874,49 @@ public sealed class TimerTests
             .IsEquivalentTo(expected: [start.AddMinutes(5)], ordering: CollectionOrdering.Matching);
     }
 
+#pragma warning disable CS0618 // The test covers the obsolete constructors until their removal.
     /// <summary>
-    ///     The UTC timer system measures time in UTC, and the default system clock
-    ///     timer system in local time. Each value of Time says which.
+    ///     The two constructors that take no clock keep the local clock until their
+    ///     removal.
     /// </summary>
     [Test]
-    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInLocalTime()
+    public async Task TheObsoleteConstructorsOfTheSystemClockTimerSystemKeepTheLocalClock()
+    {
+        using SystemClockTimerSystem plain = new(static _ =>
+        {
+        });
+
+        using SystemClockTimerSystem withAResolution = new(
+            resolution: TimeSpan.FromMilliseconds(1),
+            handleException: static _ =>
+            {
+            });
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+
+        await Assert.That(plain.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+        await Assert.That(withAResolution.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+    }
+#pragma warning restore CS0618
+
+    /// <summary>
+    ///     The UTC timer system measures time in UTC, and a system clock timer system
+    ///     over the local clock in local time. Each value of Time says which.
+    /// </summary>
+    [Test]
+    public async Task TheUtcClockTimerSystemCountsInUtcAndTheSystemClockOneInItsClock()
     {
         using UtcClockTimerSystem utc = new(static _ =>
         {
         });
 
-        using SystemClockTimerSystem local = new(static _ =>
-        {
-        });
+        using SystemClockTimerSystem local = new(
+            now: static () => DateTime.Now,
+            handleException: static _ =>
+            {
+            });
 
         Transaction.RunVoid(static () =>
         {
@@ -1247,7 +1278,12 @@ public sealed class TimerTests
         await Assert.That(() => this.Keep(new SecondsTimerSystem(resolution: negative, handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
-        await Assert.That(() => this.Keep(new SystemClockTimerSystem(resolution: negative, handleException: Ignore)))
+        await Assert.That(() =>
+                this.Keep(
+                    new SystemClockTimerSystem(
+                        now: static () => DateTime.Now,
+                        resolution: negative,
+                        handleException: Ignore)))
             .Throws<ArgumentOutOfRangeException>();
 
         await Assert.That(() => this.Keep(new UtcClockTimerSystem(resolution: negative, handleException: Ignore)))
@@ -1274,6 +1310,7 @@ public sealed class TimerTests
         await Assert.That(raw.Time.Sample()).IsGreaterThan(0.0);
     }
 
+#pragma warning disable CS0618 // The test covers the obsolete constructor until its removal.
     // The constructor with a resolution and no clock reads the local time, which a test cannot
     // move. A step of one day rounds that time down to midnight. The time as it is falls on
     // midnight to the tick in almost no run.
@@ -1292,6 +1329,7 @@ public sealed class TimerTests
         await Assert.That(time.TimeOfDay).IsEqualTo(TimeSpan.Zero);
         await Assert.That(time.Kind).IsEqualTo(DateTimeKind.Local);
     }
+#pragma warning restore CS0618
 
     // The start hook of each transaction runs the timers that are due. A deadline that is far
     // away, or at infinity, has no interval in a TimeSpan. A hook that asked for that interval
