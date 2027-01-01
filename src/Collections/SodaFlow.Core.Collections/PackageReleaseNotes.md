@@ -10,7 +10,8 @@ typed streams of adds, removes, and updates, and infers the types. (#558)
 Added: CollectionEdit.Set, SetContents, FromSets, and FromContents. A Set adds an item, or sets the state of a key that
 is there, so a feed of whole items needs no test of whether the key exists. A SetContents also removes each key that it
 does not name, for a full refresh. An overload of each takes an IEqualityComparer<TIdentity>, so a feed that makes a new
-identity instance at each message keeps the items in place. (#570)
+identity instance at each message keeps the items in place. Set takes an array of items or an IReadOnlyCollection, for a
+source that sends a batch. (#570)
 
 Added: Between of OrderedKeys gives the keys from one key to a different one in the order of the set. A list that a user
 extends with a Shift click selects these keys. (#641)
