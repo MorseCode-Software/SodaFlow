@@ -163,7 +163,8 @@ a status, the fixes say "status" where they say "listener" here:
   generic method.
 - **Hold the listener to the end of the block with `using`.** The fix makes a `using` declaration,
   so the handler runs to the end of the block and then stops. The IDE offers it for a statement in
-  a block, in C# 8 or later, where code follows the statement in that block.
+  a block, in C# 8 or later, where code follows the statement in that block. It also offers it for
+  a top-level statement, and the handler then runs to the end of the program.
 
 A test that drops a listener on purpose says so with a pragma and a reason:
 

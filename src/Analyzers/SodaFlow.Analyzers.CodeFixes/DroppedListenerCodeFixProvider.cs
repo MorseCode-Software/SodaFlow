@@ -45,7 +45,8 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///     <para>
 ///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
 ///         so that it lives to the end of its block and then stops. The provider
-///         offers it for a statement in a block, where C# allows that declaration.
+///         offers it for a statement in a block and for a top-level statement,
+///         where C# allows that declaration.
 ///         C# does not allow it where a <c>goto</c> jumps over the declaration.
 ///         The provider does not offer it for the last code of a block, because it
 ///         stops the result at once there.
@@ -227,7 +228,9 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
     private static bool HasAJumpOver(DroppedListener dropped, SyntaxNode statement) =>
         JumpsNear(dropped)
             .Any(jump =>
-                jump.Label.AncestorsAndSelf().First(static node => node.Parent is not LabeledStatementSyntax).Parent == statement.Parent
+                jump.Label.AncestorsAndSelf().First(static node => node.Parent is not LabeledStatementSyntax) is StatementSyntax label
+                && BlockOf(label) is { } block
+                && block == BlockOf(statement)
                 && jump.Label.SpanStart < statement.SpanStart != jump.Goto.SpanStart < statement.SpanStart);
 
     // The statement that a loop runs at each turn. Null for a node that is not a loop.
@@ -241,17 +244,18 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             _ => null
         };
 
-    // True when C# allows a using declaration in the place of the statement: a statement of a block,
-    // in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local another
-    // type. The code cannot assign a using local, thus a declaration whose local the code uses again keeps its form. A
-    // goto cannot jump over the declaration. When no code runs after the declaration in its block, the declaration stops
-    // the listener at once. The rule does not report a using or a const declaration.
+    // True when C# allows a using declaration in the place of the statement: a statement of a block or a top-level
+    // statement, in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local
+    // another type. The code cannot assign a using local, thus a declaration whose local the code uses again keeps its
+    // form. A goto cannot jump over the declaration. When no code runs after the declaration in its block, the
+    // declaration stops the listener at once. The rule does not report a using or a const declaration.
     private static bool CanHoldWithUsing(DroppedListener dropped)
     {
-        if (dropped.Statement is not { Parent: BlockSyntax block } statement
+        if (dropped.Statement is not { } statement
+            || BlockOf(statement) is not { } block
             || statement.SyntaxTree.Options is not CSharpParseOptions { LanguageVersion: >= LanguageVersion.CSharp8 }
             || dropped.Model.Compilation.GetSpecialType(SpecialType.System_IDisposable) is not { } disposable
-            || !block.Statements.Any(next => next.SpanStart > statement.SpanStart && RunsCode(next))
+            || !StatementsOf(block).Any(next => next.SpanStart > statement.SpanStart && RunsCode(next))
             || HasAJumpOver(dropped: dropped, statement: statement))
         {
             return false;
@@ -452,9 +456,22 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         return document.WithSyntaxRoot(root.ReplaceNode(oldNode: statement, newNode: replacement));
     }
 
-    // The member that has the call.
+    // The member that has the call. Each top-level statement is a member of its own in the syntax, and all of them are
+    // one method. Thus, the member of such a statement is the file.
     private static SyntaxNode MemberOf(DroppedListener dropped) =>
-        dropped.Call.FirstAncestorOrSelf<MemberDeclarationSyntax>() ?? dropped.Call.SyntaxTree.GetRoot();
+        dropped.Call.FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } member and not GlobalStatementSyntax
+            ? member
+            : dropped.Call.SyntaxTree.GetRoot();
+
+    // The block of the statement, or the file for a top-level statement. Null for a statement in a different place,
+    // such as the body of an if with no block.
+    private static SyntaxNode? BlockOf(SyntaxNode statement) =>
+        statement.Parent is GlobalStatementSyntax ? statement.Parent.Parent : statement.Parent as BlockSyntax;
+
+    private static IEnumerable<StatementSyntax> StatementsOf(SyntaxNode block) =>
+        block is BlockSyntax { Statements: var statements }
+            ? statements
+            : block.ChildNodes().OfType<GlobalStatementSyntax>().Select(static global => global.Statement);
 
     // The identifiers in the member of the call that name the local, but for its declaration.
     private static List<IdentifierNameSyntax> ReferencesOf(DroppedListener dropped, ISymbol? local)

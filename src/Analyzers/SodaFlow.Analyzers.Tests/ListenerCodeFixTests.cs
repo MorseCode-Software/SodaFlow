@@ -885,6 +885,62 @@ internal sealed class ListenerCodeFixTests
     public async Task ACallNearAGotoGetsOnlyTheFixesThatKeepItsMeaning(string body, string keys) =>
         await Assert.That(await OfferedIn(body)).IsEqualTo(keys);
 
+    [Test]
+    [Arguments("clicks.Listen(static _ => { });")]
+    [Arguments("_ = clicks.Listen(static _ => { });")]
+    [Arguments("var clicksListener = clicks.Listen(static _ => { });")]
+    public async Task ATopLevelStatementGetsAUsingDeclaration(string statement)
+    {
+        string source =
+            $"""
+             using SodaFlow;
+
+             StreamSink<int> clicks = Stream.CreateSink<int>();
+             {statement}
+             clicks.Send(1);
+             """;
+
+        await Assert.That(await Offered(source)).IsEquivalentTo([DroppedListenerCodeFixProvider.UsingKey]);
+
+        await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.UsingKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                StreamSink<int> clicks = Stream.CreateSink<int>();
+                using var clicksListener = clicks.Listen(static _ => { });
+                clicks.Send(1);
+                """);
+    }
+
+    // A name that a later statement declares is not free. The code sets the second local again, a goto jumps over the
+    // third call, and no code runs after the fourth call.
+    [Test]
+    [Arguments("clicks.Listen(static _ => { }); int clicksListener = 1; clicks.Send(clicksListener);", "using var clicksListener2 =")]
+    [Arguments("if (args.Length > 0) { clicks.Listen(static _ => { }); clicks.Send(1); }", "using var clicksListener =")]
+    [Arguments("var listener = clicks.Listen(static _ => { }); listener = clicks.Listen(static _ => { }); listener.Dispose();", null)]
+    [Arguments("if (args.Length > 0) goto done; clicks.Listen(static _ => { }); done: clicks.Send(1);", null)]
+    [Arguments("clicks.Send(1); clicks.Listen(static _ => { }); void Later() => clicks.Send(1);", null)]
+    public async Task ATopLevelStatementGetsAUsingDeclarationOnlyWhereItHolds(string statements, string? expected)
+    {
+        string source =
+            $"""
+             using SodaFlow;
+
+             StreamSink<int> clicks = Stream.CreateSink<int>();
+             {statements}
+             """;
+
+        if (expected == null)
+        {
+            await Assert.That(await Offered(source)).IsEmpty();
+        }
+        else
+        {
+            await Assert.That(await Fixed(source: source, key: DroppedListenerCodeFixProvider.UsingKey)).Contains(expected);
+        }
+    }
+
     // A using declaration disposes the listener at the end of its block. With no code after it, that is at once.
     [Test]
     [Arguments("clicks.Listen(static _ => { });", "SF2001.Field")]
