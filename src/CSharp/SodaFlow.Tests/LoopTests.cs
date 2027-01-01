@@ -518,7 +518,7 @@ public sealed class LoopTests
             }
 
             await Assert.That(actual).IsTypeOf<DependencyCycleException>();
-            await Assert.That(actual?.Message).IsEqualTo("A dependency cycle was detected.");
+            await Assert.That(actual?.Message).StartsWith("A dependency cycle was detected.");
         }
 
         // Switch over the sum of the Output cell value streams in the list.

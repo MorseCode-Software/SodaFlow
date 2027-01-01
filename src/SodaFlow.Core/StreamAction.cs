@@ -104,8 +104,13 @@ internal interface IRelinkable
 ///     one.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class SendInto<T>(in Stream<T> outStream) : StreamAction<T>
+internal sealed class SendInto<T>(in Stream<T> outStream) : StreamAction<T>, INamedOperator
 {
+    // The name of the operator in a cycle. See CycleDescription.
+    string INamedOperator.OperatorName => "Loop";
+
+    System.Delegate? INamedOperator.Function => null;
+
     private readonly Stream<T> outStream = outStream;
 
     /// <inheritdoc />
@@ -118,8 +123,13 @@ internal sealed class SendInto<T>(in Stream<T> outStream) : StreamAction<T>
 ///     the handler, thus the handler lives while the caller holds this listener.
 /// </summary>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class HandlerAction<T>(in System.Action<T> handler) : StreamAction<T>
+internal sealed class HandlerAction<T>(in System.Action<T> handler) : StreamAction<T>, INamedOperator
 {
+    // The name of the operator in a cycle. See CycleDescription.
+    string INamedOperator.OperatorName => "Listen";
+
+    System.Delegate INamedOperator.Function => this.handler;
+
     private readonly System.Action<T> handler = handler;
 
     /// <inheritdoc />

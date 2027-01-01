@@ -16,8 +16,13 @@
 /// </remarks>
 /// <typeparam name="T">The type of the captured value.</typeparam>
 // ReSharper disable once InheritdocConsiderUsage - The type documents itself.
-internal sealed class InputCapture<T> : StreamAction<T>, IDemandOwner
+internal sealed class InputCapture<T> : StreamAction<T>, IDemandOwner, INamedOperator
 {
+    // The name of the operator in a cycle. See CycleDescription.
+    string INamedOperator.OperatorName => "Lift";
+
+    System.Delegate? INamedOperator.Function => null;
+
     private OnceGate? gate;
     private CaptureSlot<T> slot;
 

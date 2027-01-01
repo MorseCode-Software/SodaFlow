@@ -1490,8 +1490,14 @@ public class Stream<T> : ILastAction, IStream<T>
         this.firings.Add(a);
     }
 
-    private sealed class MapAction<TResult>(in Stream<TResult> outStream, in Func<T, TResult> f) : StreamAction<T>
+    private sealed class MapAction<TResult>(in Stream<TResult> outStream, in Func<T, TResult> f)
+        : StreamAction<T>, INamedOperator
     {
+        // The name of the operator in a cycle. See CycleDescription.
+        string INamedOperator.OperatorName => "Map";
+
+        Delegate INamedOperator.Function => this.f;
+
         private readonly Func<T, TResult> f = f;
         private readonly Stream<TResult> outStream = outStream;
 
@@ -1727,8 +1733,14 @@ public class Stream<T> : ILastAction, IStream<T>
                     arg9: this.eighthBehavior.SampleNoTransaction()));
     }
 
-    private sealed class FilterAction(in Stream<T> outStream, in Func<T, bool> predicate) : StreamAction<T>
+    private sealed class FilterAction(in Stream<T> outStream, in Func<T, bool> predicate)
+        : StreamAction<T>, INamedOperator
     {
+        // The name of the operator in a cycle. See CycleDescription.
+        string INamedOperator.OperatorName => "Filter";
+
+        Delegate INamedOperator.Function => this.predicate;
+
         private readonly Stream<T> outStream = outStream;
         private readonly Func<T, bool> predicate = predicate;
 

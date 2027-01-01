@@ -235,8 +235,13 @@ internal static class StreamExtensionMethodsInternal
 
     // The actions of the links above. Each holds what its lambda captured, and is the listener
     // that the output attaches. See StreamAction.
-    private sealed class MergeInput<T>(in ListMerge<T> merge, in int index) : StreamAction<T>
+    private sealed class MergeInput<T>(in ListMerge<T> merge, in int index) : StreamAction<T>, INamedOperator
     {
+        // The name of the operator in a cycle. See CycleDescription.
+        string INamedOperator.OperatorName => "Merge";
+
+        Delegate? INamedOperator.Function => null;
+
         private readonly int index = index;
         private readonly ListMerge<T> merge = merge;
 
@@ -244,8 +249,14 @@ internal static class StreamExtensionMethodsInternal
             this.merge.Fold(transaction: transaction, index: this.index, value: value);
     }
 
-    private sealed class FilterSomeInternalAction<T>(in Stream<T> outStream) : StreamAction<MaybeInternal<T>>
+    private sealed class FilterSomeInternalAction<T>(in Stream<T> outStream)
+        : StreamAction<MaybeInternal<T>>, INamedOperator
     {
+        // The name of the operator in a cycle. See CycleDescription.
+        string INamedOperator.OperatorName => "FilterSome";
+
+        Delegate? INamedOperator.Function => null;
+
         private readonly Stream<T> outStream = outStream;
 
         public override void Fire(TransactionInternal transaction, MaybeInternal<T> value)

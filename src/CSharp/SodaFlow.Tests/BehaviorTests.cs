@@ -516,7 +516,7 @@ public sealed class BehaviorTests
         }
 
         await Assert.That(actual).IsTypeOf<DependencyCycleException>();
-        await Assert.That(actual?.Message).IsEqualTo("A dependency cycle was detected.");
+        await Assert.That(actual?.Message).StartsWith("A dependency cycle was detected.");
     }
 
     // The selector holds the switch's own output through the loop, which a hold allows. The hold
