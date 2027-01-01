@@ -205,14 +205,16 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     ///     <see cref="Release" />.
     /// </summary>
     /// <remarks>
-    ///     A release can occur before a change of the keys in the same transaction.
-    ///     The test and the projection are one step. Thus, the cache gets no object
-    ///     after the release, because no second release occurs to remove it.
+    ///     A release can occur before a change of the keys in the same transaction,
+    ///     or in the projection function. The test and the projection are one step,
+    ///     and the projection tests again after each object that it builds. Thus, the
+    ///     cache gets no object after the release, because no second release occurs
+    ///     to remove it.
     /// </remarks>
     internal MaybeInternal<IReadOnlyList<TResult>> ProjectUnlessReleased(IReadOnlyList<TKey> keys) =>
-        this.released
-            ? MaybeInternal<IReadOnlyList<TResult>>.None
-            : MaybeInternal<IReadOnlyList<TResult>>.Some(this.Project(keys));
+        !this.released && this.Project(keys) is { } results
+            ? MaybeInternal<IReadOnlyList<TResult>>.Some(results)
+            : MaybeInternal<IReadOnlyList<TResult>>.None;
 
     /// <summary>
     ///     Removes each object that this code holds, and gives the objects, for which
@@ -352,9 +354,10 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
     /// <summary>
     ///     The projection of one version of the view's keys, in their order. It
     ///     builds the objects that the cache does not have, and changes nothing else
-    ///     until the commit.
+    ///     until the commit. It gives null when the projection function releases the
+    ///     cache.
     /// </summary>
-    private List<TResult> Project(IReadOnlyList<TKey> keys)
+    private List<TResult>? Project(IReadOnlyList<TKey> keys)
     {
         List<TResult> results = new(keys.Count);
         HashSet<TKey> current = new(this.keyEqualityComparer);
@@ -376,6 +379,17 @@ internal sealed class MappedItemCache<TKey, TResult> : ILastAction
             }
 
             TResult created = this.project(key);
+
+            // The projection function can dispose the items. The release then took each object of
+            // the cache, and this object is in no list. Thus, it goes to the callback after the
+            // lock is released, as the others do, and the projection builds no more objects.
+            if (this.released)
+            {
+                TransactionInternal.AfterReleaseImpl(() => this.Evict([created]));
+
+                return null;
+            }
+
             this.projected.Add(key: key, value: created);
             (this.pendingBuilt ??= []).Add(key);
             results.Add(created);

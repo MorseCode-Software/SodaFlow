@@ -309,6 +309,10 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         // the first such update.
         HashSet<TKey>? updatedAdds = null;
 
+        // The previous spellings of the keys that a replacement in another spelling gives. Most edits
+        // have none, thus the list comes at the first such replacement.
+        List<TKey>? respelled = null;
+
         // A comparer that ignores case makes two spellings one key. An edit can then name a key in a
         // spelling that is not the spelling in the store. Each key that this edit removes or updates
         // takes the spelling in the store. Thus, the two maps of the snapshot, the item change, and
@@ -339,7 +343,11 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                     + "result has no defined value. Add each key once.");
             }
 
-            if (before.ContainsKey(key) && !removed.Contains(key))
+            // TryGetKey replaces the lookup that ContainsKey did, thus an add has no more cost. It
+            // gives the spelling in the store, which a replacement can change.
+            bool replaces = before.IdentitiesImpl.TryGetKey(equalKey: key, actualKey: out TKey stored);
+
+            if (replaces && !removed.Contains(key))
             {
                 throw new InvalidOperationException(
                     $"Key '{key}' already exists. Re-keying is a remove followed by an add.");
@@ -347,6 +355,15 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
 
             removed.Remove(key);
             newStates[key] = item.State;
+
+            // A replacement in another spelling can give the same state instance. The write of that
+            // instance changes nothing in the state map, and the map then keeps the previous
+            // spelling. Thus, the state map removes the previous spelling before the write. The
+            // replaced key is not a removal of the edit, thus this list is apart from the removals.
+            if (replaces && !EqualityComparer<TKey>.Default.Equals(x: stored, y: key))
+            {
+                (respelled ??= []).Add(stored);
+            }
         }
 
         foreach (KeyValuePair<TKey, Func<TState, TState>> update in edit.Updates)
@@ -425,7 +442,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                 identities: identities,
                 states: before.StatesImpl.With(
                     updated: newStates,
-                    removed: removed),
+                    removed: respelled is null ? removed : [.. removed, .. respelled]),
                 arrivals: arrivals,
                 nextArrival: nextArrival);
 
