@@ -88,7 +88,7 @@ the field holds the status. (#564)
 Changed: a C# compiler older than that of the .NET 8 SDK or Visual Studio 2022 17.8 does not get the analyzer of the
 package. Before, it gave warning CS9057. An IDE opens the page of a rule from the id of its report. (#567)
 
-Changed: the analyzers know Set, SetAll, FromSets, and FromSnapshots. (#570)
+Changed: the analyzers know Set, SetContents, FromSets, and FromContents. (#570)
 
 Changed: the analyzers treat SodaFlow.Testing and SodaFlow.FSharp.Testing as assemblies of the library. (#574)
 

@@ -13,8 +13,8 @@ with one function that must be associative and need not be commutative. (#549)
 
 Added: Collections.countCell, a cell of the number of items that fires only when the number changes. (#558)
 
-Added: setEdit, setAllEdit, fromSets, and fromSnapshots, and the forms with an identity comparer, setEditWith,
-setAllEditWith, fromSetsWith, and fromSnapshotsWith. (#570)
+Added: setEdit, setContentsEdit, fromSets, and fromContents, and the forms with an identity comparer, setEditWith,
+setContentsEditWith, fromSetsWith, and fromContentsWith. (#570)
 
 Added: createMultipleSelection and selected do the same as CreateMultipleSelection and Selected of SodaFlow.Collections.
 (#641)

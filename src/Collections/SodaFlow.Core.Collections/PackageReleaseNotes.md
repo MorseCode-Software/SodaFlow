@@ -7,10 +7,10 @@ work. CollectionSnapshot.Items gives each key with its identity and state togeth
 ReactiveCollection.Create(keySelector, initialItems, addsStream, removesStream, updatesStream) creates a collection from
 typed streams of adds, removes, and updates, and infers the types. (#558)
 
-Added: CollectionEdit.Set, SetAll, FromSets, and FromSnapshots. A Set adds an item, or sets the state of a key that is
-there, so a feed of whole items needs no test of whether the key exists. A SetAll also removes each key that it does not
-name, for a full refresh. An overload of each takes an IEqualityComparer<TIdentity>, so a feed that makes a new identity
-instance at each message keeps the items in place. (#570)
+Added: CollectionEdit.Set, SetContents, FromSets, and FromContents. A Set adds an item, or sets the state of a key that
+is there, so a feed of whole items needs no test of whether the key exists. A SetContents also removes each key that it
+does not name, for a full refresh. An overload of each takes an IEqualityComparer<TIdentity>, so a feed that makes a new
+identity instance at each message keeps the items in place. (#570)
 
 Added: Between of OrderedKeys gives the keys from one key to a different one in the order of the set. A list that a user
 extends with a Shift click selects these keys. (#641)
