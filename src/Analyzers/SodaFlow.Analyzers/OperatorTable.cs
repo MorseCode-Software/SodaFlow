@@ -373,6 +373,7 @@ internal static class OperatorTable
             "TryGetItem",
             "TryGetNewState",
             "TryGetState",
+            "TryGetValue",
             "WasChanged",
             // The members that the compiler adds to a record of the library, such as Item. Equals,
             // GetHashCode, ToString, and the two operators give a bool, an int, or a string, which
@@ -387,6 +388,7 @@ internal static class OperatorTable
             "op_Inequality",
             // The cells and streams that a collection holds. They have the state of the collection,
             // thus a cell of a pending collection is pending.
+            "CountCell",
             "ItemChangesStream",
             "KeyChangesStream",
             "KeysCell",

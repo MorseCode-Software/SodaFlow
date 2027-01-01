@@ -349,6 +349,13 @@ let snapshotCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = 
 /// <returns>A cell holding the ordered keys.</returns>
 let keysCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.KeysCell
 
+/// <summary>The number of items in this collection.</summary>
+/// <param name="collection">The collection or view to read.</param>
+/// <returns>A cell with the number of items. It sends a value only when that number changes.</returns>
+/// <remarks>On a view, this is the number of items of the view.</remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let countCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.CountCellImpl()
+
 /// <summary>
 ///     The change to the keys of this view: the keys that entered, the keys that left, the keys
 ///     that moved, and their new positions. This stream has positions and no states, and

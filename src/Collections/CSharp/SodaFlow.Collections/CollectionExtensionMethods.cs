@@ -76,6 +76,25 @@ public static class CollectionExtensionMethods
         return collection.StateCellImpl(key: key, projection: Projection<TState>.Some);
     }
 
+    /// <summary>A cell with the number of items of a collection or a view.</summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="collection">The collection or view to count.</param>
+    /// <returns>A cell with the number of items. It sends a value only when that number changes.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="collection" /> is null.
+    /// </exception>
+    /// <remarks>On a view, this is the number of items of the view.</remarks>
+    public static Cell<int> CountCell<TKey, TIdentity, TState>(this ReactiveCollection<TKey, TIdentity, TState> collection)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: collection, paramName: nameof(collection));
+
+        return collection.CountCellImpl();
+    }
+
     /// <summary>
     ///     A cell that follows the immutable part of one item. It has no value while
     ///     the key is missing.

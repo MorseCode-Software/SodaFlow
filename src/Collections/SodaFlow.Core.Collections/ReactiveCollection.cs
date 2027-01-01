@@ -312,6 +312,17 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
             editStreams: editStreams);
     }
 
+    /// <summary>A cell with the number of items, which fires only when that number changes.</summary>
+    /// <remarks>
+    ///     The root reads the count of its snapshot. Thus, it does not build its
+    ///     ordered keys only for a count. A view reads its own keys, which it holds.
+    /// </remarks>
+    internal Cell<int> CountCellImpl() =>
+        (ReferenceEquals(objA: this, objB: this.Root)
+                ? this.SnapshotCell.MapImpl(static snapshot => snapshot.Count)
+                : this.KeysCell.MapImpl(static keys => keys.Count))
+            .CalmImpl(static (before, after) => before == after);
+
     /// <summary>
     ///     A cell that follows the mutable part of one item, as this collection reads
     ///     it, in the shape from the language wrapper.
@@ -595,6 +606,57 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
 [PublicAPI]
 public static class ReactiveCollection
 {
+    /// <summary>
+    ///     Defines a collection from its initial contents, a stream of the items that
+    ///     come, a stream of the keys that go, and a stream of the updates. The
+    ///     compiler infers the three types from the arguments.
+    /// </summary>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
+    /// <typeparam name="TState">The type of the mutable part of an item.</typeparam>
+    /// <param name="keySelector">Makes the key of an item from its immutable part.</param>
+    /// <param name="initialItems">The collection's initial contents.</param>
+    /// <param name="addsStream">Each item that the collection adds.</param>
+    /// <param name="removesStream">Each key that the collection removes.</param>
+    /// <param name="updatesStream">Each update, as a key and the function that gives its new state.</param>
+    /// <returns>The collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="keySelector" />, <paramref name="initialItems" />,
+    ///     <paramref name="addsStream" />, <paramref name="removesStream" />, or
+    ///     <paramref name="updatesStream" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     This is the same as a call with the three streams that
+    ///     <see cref="CollectionEdit{TKey,TIdentity,TState}.FromAdds" />,
+    ///     <see cref="CollectionEdit{TKey,TIdentity,TState}.FromRemoves" />, and
+    ///     <see
+    ///         cref="CollectionEdit{TKey,TIdentity,TState}.FromUpdates(Stream{ValueTuple{TKey,Func{TState,TState}}})" />
+    ///     give. Give <c>Stream.Never</c> for a kind of edit that the collection
+    ///     does not get.
+    /// </remarks>
+    public static ReactiveCollection<TKey, TIdentity, TState> Create<TKey, TIdentity, TState>(
+        Func<TIdentity, TKey> keySelector,
+        IEnumerable<Item<TIdentity, TState>> initialItems,
+        Stream<Item<TIdentity, TState>> addsStream,
+        Stream<TKey> removesStream,
+        Stream<(TKey Key, Func<TState, TState> Transform)> updatesStream)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        ThrowHelper.ThrowIfNull(argument: keySelector, paramName: nameof(keySelector));
+        ThrowHelper.ThrowIfNull(argument: initialItems, paramName: nameof(initialItems));
+        ThrowHelper.ThrowIfNull(argument: addsStream, paramName: nameof(addsStream));
+        ThrowHelper.ThrowIfNull(argument: removesStream, paramName: nameof(removesStream));
+        ThrowHelper.ThrowIfNull(argument: updatesStream, paramName: nameof(updatesStream));
+
+        return ReactiveCollection<TKey, TIdentity, TState>.Create(
+            keySelector: keySelector,
+            initialItems: initialItems,
+            CollectionEdit<TKey, TIdentity, TState>.FromAdds(addsStream),
+            CollectionEdit<TKey, TIdentity, TState>.FromRemoves(removesStream),
+            CollectionEdit<TKey, TIdentity, TState>.FromUpdates(updatesStream));
+    }
+
     /// <summary>
     ///     Defines a collection from its initial contents and each stream that edits
     ///     it, and this code takes the key of each item from the identity.
