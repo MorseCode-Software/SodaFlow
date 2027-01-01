@@ -554,12 +554,11 @@ public abstract class AsyncMapStatus : IDisposable
     ///     items change after the transaction ends. Thus, the code that their
     ///     callbacks run has no transaction open, and a throw from a callback goes to
     ///     handleException and not to the caller. The same limits apply. A Running
-    ///     operation stops only if it monitors its CancellationToken, and the pipeline
-    ///     removes a Queued item at the time of its promotion, which is not always at
-    ///     the return of this call. This method also does not stop the output. Each
-    ///     operation that runs continues to its end and then publishes its result or
-    ///     its error. A second call is safe, because each call after the first does
-    ///     nothing.
+    ///     operation stops only if it monitors its CancellationToken, and a Queued item
+    ///     leaves immediately after the transaction of the disposal. This method also
+    ///     does not stop the output. Each operation that runs continues to its end and
+    ///     then publishes its result or its error. A second call is safe, because each
+    ///     call after the first does nothing.
     /// </summary>
     // ReSharper disable once InheritdocConsiderUsage
     public void Dispose()
