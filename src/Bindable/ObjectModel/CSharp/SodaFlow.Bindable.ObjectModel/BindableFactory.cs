@@ -163,6 +163,32 @@ public sealed class BindableFactory : IBindableFactory
             handleWriteFailure: this.handleWriteFailure);
     }
 
+    /// <summary>
+    ///     Shows a list and its selection in the graph as a bindable pair. Bind
+    ///     <see cref="IBindableSelection{T}.Items" /> to the list of a selector control,
+    ///     and <see cref="IBindableSelection{T}.Selected" /> to its selected item. Each
+    ///     choice of the user goes to the selection as a request.
+    /// </summary>
+    /// <param name="selection">The list and its selection in the graph.</param>
+    /// <returns>The pair. Dispose it.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="selection" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     More than one pair can show one selection, for more than one view. This member
+    ///     is on this class only, and not on <see cref="IBindableFactory" />. A new member
+    ///     of an interface breaks each implementation of it.
+    /// </remarks>
+    public IBindableSelection<T> CreateSelection<T>(SingleSelection<T> selection)
+    {
+        ThrowHelper.ThrowIfNull(argument: selection, paramName: nameof(selection));
+
+        return new BindableSelection<T>(
+            selection: selection,
+            scheduler: this.bindingScheduler,
+            handleWriteFailure: this.handleWriteFailure);
+    }
+
     /// <inheritdoc />
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="firingsStreamSink" /> is null.
