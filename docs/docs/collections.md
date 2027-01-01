@@ -153,8 +153,8 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 
 | You want | You read | It fires |
 | --- | --- | --- |
-| One item's state | `StateCell(key)` | When that key changes, in the collection you asked |
-| One item's identity | `IdentityCell(key)` | Only when that key enters or leaves the collection you asked |
+| One item's state | `StateCell(key)` | When an edit writes that key, or it enters or leaves the collection you asked |
+| One item's identity | `IdentityCell(key)` | Only when an edit adds or replaces that key, or it enters or leaves the collection you asked |
 | One item, both parts | `ItemCell(key)` | Same as `StateCell` — an item carries the state |
 | What this collection holds | `SnapshotCell` | On every change |
 | Count or key changes | `ShapeCell` | Only on structural change |
@@ -199,6 +199,9 @@ the same key fires one that does, so a view bound to a key can outlive its item 
 straight into `IOneWayBindableValue<T>` for the bound row; see [Data binding](bindable.md).
 
 Observers of one key share one `StateCell`, which lasts as long as one of them holds it.
+
+These cells fire for every edit that writes the key, even one that writes the same state again, and
+they do so alike on the collection and on a view. Add `Calm()` to skip a value equal to the last one.
 
 ## Views
 
@@ -367,7 +370,7 @@ be able to move a key.
   derive the view with a `Lift` over the snapshot rather than with a `Filter`, for performance.
 - A reorder inside the window of a `Take` reports as removes and inserts from the first position
   that differs, not as moves. The `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays
-  in the window with the same item do not fire.
+  in the window do not fire, unless an edit writes that key.
 - `Filter` after `Take` filters the window, so it yields at most `limit` items. That is what
   the chain says; write `Filter` before `Take` if you meant the other thing. Where the meaning
   allows, put a `Filter` before a `Take` or a `Slice`, for performance.

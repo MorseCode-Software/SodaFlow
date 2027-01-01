@@ -228,11 +228,12 @@ public sealed class EqualStateTests
     }
 
     /// <summary>
-    ///     An update that gives the same instance changes nothing in the store, and a
-    ///     cell of a view that a reset comes with does not fire.
+    ///     An update that gives the same instance changes nothing in the store. It is
+    ///     a write of the key, thus a cell of a view fires, also when a reset comes
+    ///     with the update.
     /// </summary>
     [Test]
-    public async Task AnUpdateThatGivesTheSameInstanceChangesNothing()
+    public async Task AnUpdateThatGivesTheSameInstanceChangesNoStoreAndFiresTheCell()
     {
         using Graph graph = new();
         Account before = StateOf(graph: graph, key: 2);
@@ -246,7 +247,7 @@ public sealed class EqualStateTests
         });
 
         await Assert.That(StateOf(graph: graph, key: 2)).IsSameReferenceAs(before);
-        await Assert.That(filteredCredits).IsEmpty();
+        await Assert.That(filteredCredits).IsEquivalentTo([SecondCredit]);
     }
 
     /// <summary>True when this runtime can tell a value type with no references.</summary>

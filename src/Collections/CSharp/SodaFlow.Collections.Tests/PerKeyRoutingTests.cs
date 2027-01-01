@@ -461,12 +461,132 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
-    ///     An edit removes a key and adds its item again in the transaction of a
-    ///     reset. The records of the key stay the same instances, thus the reset does
-    ///     not fire its cells. New records that are equal fire each cell.
+    ///     The cells of a view of a key that stays in the view fire for the same edits
+    ///     as the cells of the collection: for each edit that writes the key, also
+    ///     with the instances that it has, and for no other edit. A new order in the
+    ///     transaction of the edit makes no difference.
     /// </summary>
     [Test]
-    public async Task AResetDoesNotFireTheCellsOfAKeyWhoseRecordsStayTheSame()
+    [Arguments("update to the same state", false, 1, 0, 1)]
+    [Arguments("update to the same state", true, 1, 0, 1)]
+    [Arguments("update to an equal state", false, 1, 0, 1)]
+    [Arguments("update to an equal state", true, 1, 0, 1)]
+    [Arguments("replacement with the same item", false, 1, 1, 1)]
+    [Arguments("replacement with the same item", true, 1, 1, 1)]
+    [Arguments("replacement with a new identity and the same state", false, 1, 1, 1)]
+    [Arguments("replacement with a new identity and the same state", true, 1, 1, 1)]
+    [Arguments("replacement with an equal item", false, 1, 1, 1)]
+    [Arguments("replacement with an equal item", true, 1, 1, 1)]
+    [Arguments("add of a key that goes before it", false, 0, 0, 0)]
+    [Arguments("add of a key that goes before it", true, 0, 0, 0)]
+    public async Task TheCellsOfAViewFireForTheEditsThatFireTheCellsOfTheCollection(
+        string editName,
+        bool withNewOrder,
+        int stateFirings,
+        int identityFirings,
+        int itemFirings)
+    {
+        const int watched = 2;
+
+        ItemIdentity identity = new(Number: watched, Code: "code");
+        ItemState state = new(Name: "n", Score: watched);
+
+        CollectionEdit<int, ItemIdentity, ItemState> edit =
+            editName switch
+            {
+                "update to the same state" => Update(static before => before),
+                "update to an equal state" => Update(static before => new ItemState(Name: before.Name, Score: before.Score)),
+                "replacement with the same item" => Replace(identity: identity, state: state),
+                "replacement with a new identity and the same state" =>
+                    Replace(identity: identity with { Code = "new" }, state: state),
+                "replacement with an equal item" =>
+                    Replace(
+                        identity: new ItemIdentity(Number: watched, Code: "code"),
+                        state: new ItemState(Name: "n", Score: watched)),
+                "add of a key that goes before it" => TestUtil.Add(TestUtil.Item(number: 0, name: "n", score: 0)),
+                _ => throw new ArgumentOutOfRangeException(paramName: nameof(editName), actualValue: editName, message: null)
+            };
+
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    TestUtil.Item(number: 1, name: "n", score: 1),
+                    new Item<ItemIdentity, ItemState>(identity: identity, state: state),
+                    TestUtil.Item(number: 3, name: "n", score: 3)
+                ]);
+
+        CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, itemState) => itemState.Score));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> sorted = collection.SortBy(orderCellSink);
+
+        (string Name, ReactiveCollection<int, ItemIdentity, ItemState> Collection)[] places =
+        [
+            (Name: "collection", Collection: collection),
+            (Name: "filter", Collection: collection.Filter(static (_, itemState) => itemState.Score < 10)),
+            (Name: "sort", Collection: sorted),
+            (Name: "slice", Collection: sorted.Slice(offset: 0, limit: 4)),
+            (Name: "filter of a slice", Collection: sorted.Take(4).Filter(static (_, itemState) => itemState.Score < 10))
+        ];
+
+        List<string> fired = [];
+        List<IListener> listeners = [];
+
+        foreach ((string name, ReactiveCollection<int, ItemIdentity, ItemState> place) in places)
+        {
+            listeners.Add(place.StateCell(watched).Updates().Listen(_ => fired.Add(name + " state")));
+            listeners.Add(place.IdentityCell(watched).Updates().Listen(_ => fired.Add(name + " identity")));
+            listeners.Add(place.ItemCell(watched).Updates().Listen(_ => fired.Add(name + " item")));
+        }
+
+        Transaction.RunVoid(() =>
+        {
+            editsStreamSink.Send(edit);
+
+            if (withNewOrder)
+            {
+                orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.ByDescending(static (_, itemState) => itemState.Score));
+            }
+        });
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        string[] expected =
+        [
+            .. places.SelectMany(place =>
+                Enumerable.Repeat(element: place.Name + " state", count: stateFirings)
+                    .Concat(Enumerable.Repeat(element: place.Name + " identity", count: identityFirings))
+                    .Concat(Enumerable.Repeat(element: place.Name + " item", count: itemFirings)))
+        ];
+
+        await Assert.That(fired).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Any);
+
+        return;
+
+        static CollectionEdit<int, ItemIdentity, ItemState> Update(Func<ItemState, ItemState> transform) =>
+            CollectionEdit<int, ItemIdentity, ItemState>.Update(key: watched, transform: transform);
+
+        static CollectionEdit<int, ItemIdentity, ItemState> Replace(ItemIdentity identity, ItemState state) =>
+            TestUtil.Remove(watched)
+                .CombineWith(TestUtil.Add(new Item<ItemIdentity, ItemState>(identity: identity, state: state)));
+    }
+
+    /// <summary>
+    ///     An edit removes a key and adds it again in the transaction of a reset. That
+    ///     writes the key, thus its cells fire one time each, as the cells of the
+    ///     collection do. It makes no difference if the records are the same
+    ///     instances or equal new ones.
+    /// </summary>
+    [Test]
+    public async Task AResetFiresTheCellsOfAKeyThatItsEditReplaces()
     {
         StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
@@ -503,7 +623,11 @@ public sealed class PerKeyRoutingTests
             editsStreamSink.Send(TestUtil.Remove(10).CombineWith(TestUtil.Add(sameItem)));
         });
 
-        await Assert.That(fired).IsEmpty().Because("the new records of the key are the records before them");
+        await Assert.That(fired)
+            .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the edit writes the key, with the records that it had");
+
+        fired.Clear();
 
         Transaction.RunVoid(() =>
         {
