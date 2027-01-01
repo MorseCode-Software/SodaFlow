@@ -73,6 +73,7 @@ public static class Cell
     ///     <see cref="StreamExtensionMethods.Hold{T}(Stream{T}, T)" />.
     /// </summary>
     /// <typeparam name="T">The type of the value in the cell stream sink.</typeparam>
+    [Obsolete(CellStreamSinkMessage.Create)]
     public static CellStreamSink<T> CreateStreamSink<T>() => CellInternal.CreateStreamSinkImpl<T>();
 
     /// <summary>
@@ -92,6 +93,7 @@ public static class Cell
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="coalesce" /> is null.
     /// </exception>
+    [Obsolete(CellStreamSinkMessage.CreateWithCoalesce)]
     public static CellStreamSink<T> CreateStreamSink<T>(Func<T, T, T> coalesce)
     {
         ThrowHelper.ThrowIfNull(argument: coalesce, paramName: nameof(coalesce));

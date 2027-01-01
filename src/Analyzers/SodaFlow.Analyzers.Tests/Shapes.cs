@@ -64524,6 +64524,22 @@ public static class Shapes
     public static Cell<int> Ab437StreamSinkHeldAfterTheSendsReturnsTheSecondPlainSend() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>((_, b) => b); s.Send(l.Map(v => v)); s.Send(Plain); Cell<Cell<int>> h = s.Hold(Plain); return h.SwitchC(); });
 
+    // S15960. A stream sink keeps the latest send with KeepLatest. The block sends a linked cell and then a plain cell, thus the switch of the hold gets the plain cell.
+    public static Cell<int> KeepLatestOfAStreamSinkReturnsTheSecondPlainSend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = StreamSink.Create(StreamSink<Cell<int>>.KeepLatest); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); s.Send(Plain); return h.SwitchC(); });
+
+    // S15961. A stream sink keeps the latest send with KeepLatest. The block sends a plain cell and then a linked cell, and the switch of the hold as the close is a cycle.
+    public static Cell<int> KeepLatestOfAStreamSinkReturnsTheSecondLinkedSend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = StreamSink.Create(StreamSink<Cell<int>>.KeepLatest); Cell<Cell<int>> h = s.Hold(Plain); s.Send(Plain); s.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15962. A cell sink keeps the latest send with KeepLatest. The block sends a linked cell and then a plain cell, thus the switch of the sink gets the plain cell.
+    public static Cell<int> KeepLatestOfACellSinkReturnsTheSecondPlainSend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> s = CellSink.Create<Cell<int>>(Plain, StreamSink<Cell<int>>.KeepLatest); s.Send(l.Map(v => v)); s.Send(Plain); return s.SwitchC(); });
+
+    // S15963. A cell sink keeps the latest send with KeepLatest. The block sends a plain cell and then a linked cell, and the switch of the sink as the close is a cycle.
+    public static Cell<int> KeepLatestOfACellSinkReturnsTheSecondLinkedSend() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> s = CellSink.Create<Cell<int>>(Plain, StreamSink<Cell<int>>.KeepLatest); s.Send(Plain); s.Send(l.Map(v => v)); return s.SwitchC(); });
+
     // S15646. A conditional in an argument tests an object with a pattern of its type. The true branch samples the member of the variable.
     public static Cell<int> Ab455ConditionalInAnArgumentSamplesThePatternVariable() =>
         Cell.Loop<int>().WithoutCaptures(l => { object all = new R4CsFault(l.Map(v => v)); Kept.Add(all is R4CsFault f ? f.Share.Sample() : 0); return S.Hold(0); });

@@ -27,13 +27,11 @@ For full signatures and parameter contracts, follow through to the
 | `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
 | `StreamSink.Create<T>()` | `sinkS ()` | A stream you can `Send` into. |
 | `StreamSink.Create<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `StreamSink.Create(StreamSink<T>.KeepLatest)` | `sinkWithCoalesceS StreamSink.keepLatest` | As above; keeps the last value sent in the transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
 | `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read once, in the transaction that builds the cell. |
 | `CellSink.Create(initial)` | `sinkC initial` | A cell you can `Send` into. |
 | `CellSink.Create(initial, coalesce)` | `sinkWithCoalesceC initial f` | As above; `coalesce` combines multiple sends in one transaction. |
-| `Cell.CreateStreamSink<T>()` | `sinkCS ()` | A stream sink whose firings are treated as cell updates. |
-| `Cell.CreateStreamSink<T>(coalesce)` | `sinkWithCoalesceCS f` | As above; `coalesce` combines multiple sends in one transaction. |
-| `cs.AsStreamSink()` | — | The same object seen as the `StreamSink<T>` it already is, where one is wanted. |
 | `Behavior.Constant(v)` | `constantB v` | A behavior that never changes. |
 | `Behavior.ConstantLazy(sample)` | `constantLazyB v` | As above, from a `LazySample<T>`. |
 | `BehaviorSink.Create(initial)` | `sinkB initial` | A behavior you can `Send` into. |

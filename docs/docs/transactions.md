@@ -274,7 +274,13 @@ For the same reason, `StreamSink.Create` has an overload that takes a `coalesce`
 imperative code might send twice within one transaction, that overload says how to combine them:
 
 ```csharp
-StreamSink<int> s = StreamSink.Create<int>((older, newer) => newer);
+StreamSink<int> s = StreamSink.Create<int>((first, second) => first + second);
+```
+
+To keep only the last value, pass `KeepLatest`:
+
+```csharp
+StreamSink<int> s = StreamSink.Create(StreamSink<int>.KeepLatest);
 ```
 
 Without it, sending twice in one transaction is an error.

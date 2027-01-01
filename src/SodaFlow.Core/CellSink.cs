@@ -14,21 +14,21 @@ namespace SodaFlow;
 // ReSharper disable once InheritdocConsiderUsage
 public class CellSink<T> : Cell<T>
 {
-    private readonly CellStreamSink<T> cellStreamSink;
+    private readonly StreamSink<T> streamSink;
 
     internal CellSink(T initialValue)
-        : this(cellStreamSink: new CellStreamSink<T>(), initialValue: initialValue)
+        : this(initialValue: initialValue, coalesce: static (_, right) => right)
     {
     }
 
     internal CellSink(T initialValue, Func<T, T, T> coalesce)
-        : this(cellStreamSink: new CellStreamSink<T>(coalesce), initialValue: initialValue)
+        : this(streamSink: new StreamSink<T>(coalesce), initialValue: initialValue)
     {
     }
 
-    private CellSink(CellStreamSink<T> cellStreamSink, T initialValue)
-        : base(stream: cellStreamSink, initialValue: initialValue) =>
-        this.cellStreamSink = cellStreamSink;
+    private CellSink(StreamSink<T> streamSink, T initialValue)
+        : base(stream: streamSink, initialValue: initialValue) =>
+        this.streamSink = streamSink;
 
-    internal void SendImpl(T a) => this.cellStreamSink.SendImpl(a);
+    internal void SendImpl(T a) => this.streamSink.SendImpl(a);
 }

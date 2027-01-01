@@ -22,7 +22,12 @@ type Values =
         Behavior.constant Unchecked.defaultof<'a>
 
     static member StreamSink<'a>() : StreamSink<'a> = StreamSink.create ()
+
+    // The check covers the obsolete sink until its removal.
+    #nowarn "44"
     static member CellStreamSink<'a>() : CellStreamSink<'a> = CellStreamSink.create ()
+    #warnon "44"
+
     static member CellSink<'a>() : CellSink<'a> = CellSink.create Unchecked.defaultof<'a>
 
     static member BehaviorSink<'a>() : BehaviorSink<'a> =

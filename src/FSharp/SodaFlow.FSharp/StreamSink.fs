@@ -42,6 +42,16 @@ let createWithCoalesce coalesce =
     StreamInternal.CreateSinkImpl(Func<_, _, _> coalesce)
 
 /// <summary>
+///     Keeps the latest of two values. Give it to <c>createWithCoalesce</c>. The sink then fires the
+///     value that code sent last in the transaction, and a second <c>send</c> does not throw an
+///     exception.
+/// </summary>
+/// <param name="earlier">The value from before this send. The function drops it.</param>
+/// <param name="latest">The new value.</param>
+/// <returns>The new value.</returns>
+let keepLatest (earlier: 'a) (latest: 'a) = latest
+
+/// <summary>
 ///     Sends a value, firing the stream sink.
 /// </summary>
 /// <param name="a">The value to send.</param>
