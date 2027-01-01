@@ -641,7 +641,9 @@ would work for the first queued item and fail for the ones after it.
 
 The ambient data of the sender does come with the item, whichever thread starts it: an operation sees
 the `AsyncLocal` values, the current `Activity`, and the logging scopes of the send that its value
-came from.
+came from. For a send or an `Execute` call inside a transaction, those are the ones in place when the
+transaction ends, so set them around the transaction and not inside it: what an `async` method sets
+during the transaction is gone when that method returns.
 
 Don't rely on a captured `SynchronizationContext` in an operation. If the work needs a particular thread, the
 operation moves it there itself, with a scheduler or a dispatcher it was given. Most often the
