@@ -12,6 +12,30 @@ change over time, and `Behavior` for values defined at every instant.  It also p
 transaction system that guarantees every derived value updates atomically and in dependency order.
 This means that there are no glitches, no ordering bugs, and no manual subscription bookkeeping.
 
+## A first program
+
+```bash
+dotnet add package SodaFlow
+```
+
+```csharp
+using System;
+using SodaFlow;
+using Stream = SodaFlow.Stream;
+
+StreamSink<int> amountsStreamSink = Stream.CreateSink<int>();
+Cell<int> totalCell = amountsStreamSink.Accum(0, static (amount, total) => total + amount);
+
+using IListener listener = totalCell.Listen(Console.WriteLine);   // prints 0
+
+amountsStreamSink.Send(2);   // prints 2
+amountsStreamSink.Send(9);   // prints 11
+```
+
+In F#, the package is `SodaFlow.FSharp`. [Getting
+started](https://morsecode-software.github.io/SodaFlow/docs/getting-started.html) has the same steps in
+both languages, and the [samples](samples/README.md) are complete applications in WPF and Avalonia.
+
 ## Packages
 
 | C# Package | F# Package | Contents |

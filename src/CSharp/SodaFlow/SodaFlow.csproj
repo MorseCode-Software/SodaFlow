@@ -33,9 +33,11 @@
     <ItemGroup>
         <Compile Include="Behavior.cs"/>
         <Compile Include="BehaviorExtensionMethods.cs"/>
+        <Compile Include="BehaviorSink.cs"/>
         <Compile Include="BehaviorSinkExtensionMethods.cs"/>
         <Compile Include="Cell.cs"/>
         <Compile Include="CellExtensionMethods.cs"/>
+        <Compile Include="CellSink.cs"/>
         <Compile Include="CellSinkExtensionMethods.cs"/>
         <Compile Include="CellStreamSinkExtensionMethods.cs"/>
         <Compile Include="ForwardReference.cs"/>
@@ -48,6 +50,7 @@
         <Compile Include="Operational.cs"/>
         <Compile Include="Stream.cs"/>
         <Compile Include="StreamExtensionMethods.cs"/>
+        <Compile Include="StreamSink.cs"/>
         <Compile Include="StreamSinkExtensionMethods.cs"/>
         <Compile Include="Transaction.cs"/>
         <Compile Include="Time\ITimerHandle.cs"/>
@@ -77,8 +80,12 @@
     </ItemGroup>
 
     <!--
-        The loop analyzer ships inside this package, under analyzers/dotnet/cs, where a consumer's
-        compiler loads it from a package reference with no step of their own. ExcludeAssets="analyzers"
+        The loop analyzer ships inside this package, under analyzers/dotnet/roslyn4.8/cs, where a
+        consumer's compiler loads it from a package reference with no step of their own. The SDK reads
+        the version in the folder, and gives the analyzer only to a compiler of that version or a later
+        one. Under analyzers/dotnet/cs, an older compiler gives CS9057, which stops a build that treats
+        warnings as errors. The version is the Roslyn that the analyzer references. The Pack task in
+        build.cake checks that the two are the same. ExcludeAssets="analyzers"
         on the reference does not remove it; docs/docs/loops.md gives the target that does. The dll
         comes from the analyzer project's own build, which the project reference that
         Directory.Build.targets gives every C# project orders before this one.
@@ -86,10 +93,14 @@
         SodaFlow, and a second copy would run the same rules twice. The analyzer is not a package of
         its own; Directory.Build.targets says why.
     -->
+    <PropertyGroup>
+        <AnalyzerPackagePath>analyzers/dotnet/roslyn4.8/cs</AnalyzerPackagePath>
+    </PropertyGroup>
+
     <ItemGroup>
         <None Include="..\..\Analyzers\SodaFlow.Analyzers\bin\$(Configuration)\netstandard2.0\SodaFlow.Analyzers.dll"
               Pack="true"
-              PackagePath="analyzers/dotnet/cs"
+              PackagePath="$(AnalyzerPackagePath)"
               Visible="false"/>
     </ItemGroup>
 
@@ -106,7 +117,7 @@
                           PrivateAssets="all"/>
         <None Include="..\..\Analyzers\SodaFlow.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\SodaFlow.Analyzers.CodeFixes.dll"
               Pack="true"
-              PackagePath="analyzers/dotnet/cs"
+              PackagePath="$(AnalyzerPackagePath)"
               Visible="false"/>
     </ItemGroup>
 

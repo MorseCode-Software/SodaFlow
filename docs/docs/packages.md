@@ -25,8 +25,8 @@ recorder of streams and cells — see [Time and timers](time.md#testing).
 
 | You also need | Install |
 | --- | --- |
-| `MapAsync` in C# | `SodaFlow.Async` |
-| `MapAsync` in F# | `SodaFlow.FSharp.Async` |
+| `MapAsync` or `ListenAsync` in C# | `SodaFlow.Async` |
+| `MapAsync` or `ListenAsync` in F# | `SodaFlow.FSharp.Async` |
 | Data binding in C# | `SodaFlow.Bindable.ObjectModel` |
 | Data binding in F# | `SodaFlow.FSharp.Bindable.ObjectModel` |
 | Reactive collections in C# | `SodaFlow.Collections` |
@@ -42,8 +42,8 @@ recorder of streams and cells — see [Time and timers](time.md#testing).
 | `SodaFlow.FSharp` | `SodaFlow.FSharp` | **Yes**, for F#. |
 | `SodaFlow.Core` | `SodaFlow.Core` | No — a dependency of both of the above. |
 | `SodaFlow.Functional` | `SodaFlow.Functional` | Rarely — a dependency of `SodaFlow`. |
-| `SodaFlow.Async` | `SodaFlow.Async` | Only if you need `MapAsync` in C#. |
-| `SodaFlow.FSharp.Async` | `SodaFlow.FSharp.Async` | Only if you need `MapAsync` in F#. |
+| `SodaFlow.Async` | `SodaFlow.Async` | Only if you need `MapAsync` or `ListenAsync` in C#. |
+| `SodaFlow.FSharp.Async` | `SodaFlow.FSharp.Async` | Only if you need `MapAsync` or `ListenAsync` in F#. |
 | `SodaFlow.Async.Core` | `SodaFlow.Core.Async` | No — a dependency of both async packages. |
 | `SodaFlow.Bindable.ObjectModel` | `SodaFlow.Bindable.ObjectModel` | Only for data binding in C#. |
 | `SodaFlow.FSharp.Bindable.ObjectModel` | `SodaFlow.FSharp.Bindable.ObjectModel` | Only for data binding in F#. |

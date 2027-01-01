@@ -91,7 +91,7 @@ type ``ListenAsync Tests``() =
                 |> listenAsync unexpected handler (parallelStrategy ()) None None true
 
             let result = status.Execute 1
-            waitUntil (fun () -> (status.IsRunning |> sampleC))
+            waitUntil (fun () -> (status.IsRunningCell |> sampleC))
             do! Expect.False(result.IsCompleted)
 
             gate.SetResult true
@@ -174,7 +174,7 @@ type ``ListenAsync Tests``() =
             do! Expect.Sequence([ 1; 2 ], started)
 
             gate.SetResult true
-            waitUntil (fun () -> started.Count = 3 && (status.Items |> sampleC).Count = 0)
+            waitUntil (fun () -> started.Count = 3 && (status.ItemsCell |> sampleC).Count = 0)
 
             status.Dispose()
         }
@@ -208,11 +208,11 @@ type ``ListenAsync Tests``() =
 
             sourceStreamSink |> sendS "a"
             sourceStreamSink |> sendS "b"
-            waitUntil (fun () -> (status.Items |> sampleC).Count = 2 && (status.IsRunning |> sampleC))
+            waitUntil (fun () -> (status.ItemsCell |> sampleC).Count = 2 && (status.IsRunningCell |> sampleC))
 
             cancelMatchingStreamSink |> sendS ([| "A" |] :> IReadOnlyCollection<string>)
 
-            waitUntil (fun () -> canceled.Count = 1 && (status.Items |> sampleC).Count = 1)
+            waitUntil (fun () -> canceled.Count = 1 && (status.ItemsCell |> sampleC).Count = 1)
             do! Expect.Sequence([ "a" ], canceled)
 
             status.Dispose()

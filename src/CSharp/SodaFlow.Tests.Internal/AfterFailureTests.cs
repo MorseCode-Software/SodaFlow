@@ -73,6 +73,42 @@ public sealed class AfterFailureTests
         await Assert.That(aggregate.InnerExceptions[1].Message).IsEqualTo("item");
     }
 
+    // The transaction of a repair can fail in its Close. The discard of that failure can leave work,
+    // and that work does not run. Thus, each failure opens one transaction at most. The work must
+    // also leave the queue. Otherwise, the next transaction of the process runs it, also one that
+    // commits.
+    [Test]
+    public async Task TheWorkThatAFailedRepairLeavesDoesNotRunInTheNextTransaction()
+    {
+        List<TransactionInternal> seen = [];
+        Exception? thrown = null;
+
+        try
+        {
+            TransactionInternal.Apply<int>((_, _) =>
+            {
+                TransactionInternal.AfterFailureImpl(new FailingRepair(new Recorder(seen)));
+                throw new InvalidOperationException("body");
+            });
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await Assert.That(thrown).IsTypeOf<AggregateException>();
+        // ReSharper disable once NullableWarningSuppressionIsUsed - The assertion above checks it.
+        AggregateException aggregate = (AggregateException)thrown!;
+        await Assert.That(aggregate.InnerExceptions.Count).IsEqualTo(2);
+        await Assert.That(aggregate.InnerExceptions[0].Message).IsEqualTo("body");
+        await Assert.That(aggregate.InnerExceptions[1].Message).IsEqualTo("repair");
+        await Assert.That(seen.Count).IsEqualTo(0);
+
+        TransactionInternal.Apply(static (_, _) => UnitInternal.Value);
+
+        await Assert.That(seen.Count).IsEqualTo(0);
+    }
+
     private sealed class Recorder(in List<TransactionInternal> seen) : IAfterFailure
     {
         private readonly List<TransactionInternal> seen = seen;
@@ -83,5 +119,21 @@ public sealed class AfterFailureTests
     private sealed class Thrower : IAfterFailure
     {
         public void AfterFailure(TransactionInternal transaction) => throw new InvalidOperationException("item");
+    }
+
+    // A repair whose transaction fails in its Close. The discard of that transaction gives more
+    // work to the queue, as the discard of a switch does.
+    private sealed class FailingRepair(in IAfterFailure left) : IAfterFailure
+    {
+        private readonly IAfterFailure left = left;
+
+        public void AfterFailure(TransactionInternal transaction)
+        {
+            transaction.Last(commit: static () => { }, discard: () => TransactionInternal.AfterFailureImpl(this.left));
+
+            transaction.Prioritized(
+                node: new Node<int>(),
+                action: static _ => throw new InvalidOperationException("repair"));
+        }
     }
 }

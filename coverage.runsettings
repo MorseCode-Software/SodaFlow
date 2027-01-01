@@ -22,6 +22,10 @@
     JetBrainsAnnotations.cs is excluded because it is vendored MIT third party code compiled into
     SodaFlow and SodaFlow.Functional (see NOTICE), and counting it would report coverage against
     source this project does not own.
+
+    Shorthand.fs of SodaFlow.FSharp is excluded because each of its functions is inline. The compiler
+    writes the body of an inline function at each call, thus no code runs in the file itself. The
+    collector reports each of its lines as not covered, whatever the tests call.
 -->
 <RunSettings>
   <DataCollectionRunSettings>
@@ -52,6 +56,7 @@
             <Sources>
               <Exclude>
                 <Source>.*\\JetBrainsAnnotations\.cs$</Source>
+                <Source>.*\\SodaFlow\.FSharp\\Shorthand\.fs$</Source>
               </Exclude>
             </Sources>
           </CodeCoverage>

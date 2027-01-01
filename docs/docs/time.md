@@ -116,7 +116,7 @@ SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 // Fire five seconds from now.
 double target = timers.Time.Sample() + 5.0;
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(target));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(target));
 
 using IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
 
@@ -130,7 +130,7 @@ alarm.Send(Maybe.None);
 open SodaFlow.FSharp
 open SodaFlow.FSharp.Time
 
-let timers = new SecondsTimerSystem(fun ex -> Log.Error ex) :> ITimerSystem<float>
+let timers = new SecondsTimerSystem(fun ex -> Log.Error ex)
 
 // Fire five seconds from now.
 let target = (timers.Time |> sampleB) + 5.0
@@ -274,7 +274,7 @@ using SodaFlow.Testing;
 
 using ManualTimerSystem<double> timers = new ManualTimerSystem<double>(start: 0.0);
 
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(5.0));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(5.0));
 using Recording<double> fired = timers.At(alarm).Record();
 
 timers.AdvanceTo(4.9);

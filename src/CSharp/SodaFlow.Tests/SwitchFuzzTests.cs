@@ -52,19 +52,27 @@ public sealed class SwitchFuzzTests
 {
     private const int FirstSeed = 1;
     private const int SeedCount = 300;
+
+    // With the relink order from before the fix of B158, this seed makes a walk of the ranks that
+    // never ends and takes memory. It is the only one of the first 4,300 seeds that does. The project
+    // file limits the heap on .NET, thus the walk ends with an OutOfMemoryException there. A change of
+    // the graph or of the steps gives the seed a different run. Then find a seed again with that order.
+    private const int SeedOfTheEndlessWalk = 3575;
     private const int Steps = 40;
 
     [Test]
-    public void RandomGraphsOfSwitchesAgreeWithTheModel()
-    {
-        string failures =
-            FuzzSupport.RunSeeds(
-                firstSeed: FirstSeed,
-                count: SeedCount,
-                run: static (seed, log) => new SwitchFuzz(seed: seed, log: log).Run(Steps));
+    public void RandomGraphsOfSwitchesAgreeWithTheModel() =>
+        FuzzSupport.FailOn(RunSeeds(firstSeed: FirstSeed, count: SeedCount));
 
-        FuzzSupport.FailOn(failures);
-    }
+    [Test]
+    public void TheSeedOfTheEndlessWalkAgreesWithTheModel() =>
+        FuzzSupport.FailOn(RunSeeds(firstSeed: SeedOfTheEndlessWalk, count: 1));
+
+    private static string RunSeeds(int firstSeed, int count) =>
+        FuzzSupport.RunSeeds(
+            firstSeed: firstSeed,
+            count: count,
+            run: static (seed, log) => new SwitchFuzz(seed: seed, log: log).Run(Steps));
 
     private static int F(int x, int k) => (x * 3 + k) % 97;
 

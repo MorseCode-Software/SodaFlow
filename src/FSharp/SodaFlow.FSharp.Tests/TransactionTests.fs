@@ -41,7 +41,7 @@ type ``Transaction Tests``() =
             let thrown =
                 try
                     runT (fun () ->
-                        Transaction.postWithFailureHandler (fun e -> cause <- Some e) (fun () -> ran <- true)
+                        postWithFailureHandlerT (fun e -> cause <- Some e) (fun () -> ran <- true)
                         streamSink |> sendS 1)
 
                     None
