@@ -146,6 +146,31 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>
+    ///     An edit that sets the items of a collection, as
+    ///     <see cref="Set(Item{TIdentity,TState}[])" /> does, for a source that
+    ///     sends a batch of items.
+    /// </summary>
+    /// <remarks>
+    ///     An empty collection gives an edit that changes nothing. The edit keeps
+    ///     the collection that it gets, and does not copy it. Thus, do not change
+    ///     the collection after the call.
+    /// </remarks>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: null),
+            removes: []);
+    }
+
+    /// <summary>
     ///     An edit that sets one or more items, as
     ///     <see cref="Set(Item{TIdentity,TState}[])" /> does, with a comparer that
     ///     finds the same identity.
@@ -169,6 +194,36 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     public static CollectionEdit<TKey, TIdentity, TState> Set(
         IEqualityComparer<TIdentity> identityComparer,
         params Item<TIdentity, TState>[] items)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: identityComparer),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that sets the items of a collection, as
+    ///     <see cref="Set(IEqualityComparer{TIdentity},Item{TIdentity,TState}[])" />
+    ///     does, for a source that sends a batch of items.
+    /// </summary>
+    /// <remarks>
+    ///     An empty collection gives an edit that changes nothing. The edit keeps
+    ///     the collection that it gets, and does not copy it. Thus, do not change
+    ///     the collection after the call.
+    /// </remarks>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="items" /> is
+    ///     null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(
+        IEqualityComparer<TIdentity> identityComparer,
+        IReadOnlyCollection<Item<TIdentity, TState>> items)
     {
         ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
         ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));

@@ -66,6 +66,9 @@ the collection first: `FromSets` lifts it, and a `Set` of a key that is not ther
 while a `Set` of a key that is there sets its state. A source that sends the full list at each
 refresh goes through `FromContents`: a `SetContents` also removes each key that the list does not name,
 and a list of the items that are already there changes nothing.
+A source that sends a batch of items, and not the full list, maps each batch to one `Set`:
+`batchesStream.Map(items => CollectionEdit<Guid, AccountId, AccountState>.Set(items))`. A key that
+the batch does not name stays.
 
 ```csharp
 Stream<Item<AccountId, AccountState>> accountFeed = ...;

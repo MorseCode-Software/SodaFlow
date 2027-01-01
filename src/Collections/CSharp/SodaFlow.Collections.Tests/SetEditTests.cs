@@ -784,4 +784,150 @@ public sealed class SetEditTests
             await Assert.That(ReferenceEquals(objA: ItemOf(snapshot: after, key: 1).State, objB: ItemOf(snapshot: before, key: 1).State)).IsFalse();
         }
     }
+
+    /// <summary>
+    ///     Sends one edit with an item of each kind to a new collection of keys 1,
+    ///     2, and 3: a new state for the identity instance that the store has, a new
+    ///     instance of an identity that the store has, and a new key. The edit does
+    ///     not name key 3.
+    /// </summary>
+    /// <returns>The item changes and then each item of the collection, as text.</returns>
+    private static List<string> ResultOf(
+        Func<IReadOnlyList<Item<ItemIdentity, ItemState>>, CollectionEdit<int, ItemIdentity, ItemState>> makeEdit)
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        List<string> result = [];
+
+        IListener listener =
+            collection.ItemChangesStream.Listen(change =>
+                result.Add(
+                    $"added {string.Join(separator: ",", values: change.Added.OrderBy(static key => key))}, "
+                    + $"removed {string.Join(separator: ",", values: change.Removed.OrderBy(static key => key))}, "
+                    + $"states {string.Join(separator: ",", values: change.NewStates.Keys.OrderBy(static key => key))}"));
+
+        editsStreamSink.Send(
+            makeEdit(
+                [
+                    new Item<ItemIdentity, ItemState>(identity: before.Identities[1], state: new ItemState(Name: "uno", Score: 11)),
+                    TestUtil.Item(number: 2, name: "dos", score: 20),
+                    TestUtil.Item(number: 4, name: "four", score: 40),
+                ]));
+
+        listener.Dispose();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> after = collection.SnapshotCell.Sample();
+
+        foreach (int key in KeysOf(collection))
+        {
+            Item<ItemIdentity, ItemState> item = ItemOf(snapshot: after, key: key);
+            bool kept = key <= 3 && ReferenceEquals(objA: before.Identities[key], objB: item.Identity);
+            result.Add($"{key}: {item.Identity}, {item.State}, identity kept {kept}");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     A list given to Set has the result that the same items have in the params
+    ///     form, with and without a comparer. It sets the items, and it keeps key 3,
+    ///     which it does not name.
+    /// </summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASetOfAListHasTheResultOfTheParamsForm(bool withComparer)
+    {
+        List<string> ofTheList =
+            ResultOf(items =>
+            {
+                List<Item<ItemIdentity, ItemState>> list = [.. items];
+
+                return withComparer
+                    ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, items: list)
+                    : CollectionEdit<int, ItemIdentity, ItemState>.Set(list);
+            });
+
+        List<string> ofTheArray =
+            ResultOf(items =>
+            {
+                Item<ItemIdentity, ItemState>[] array = [.. items];
+
+                return withComparer
+                    ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, items: array)
+                    : CollectionEdit<int, ItemIdentity, ItemState>.Set(array);
+            });
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(ofTheList).IsEquivalentTo(expected: ofTheArray, ordering: CollectionOrdering.Matching);
+            await Assert.That(ofTheList.Count).IsEqualTo(5);
+            await Assert.That(ofTheList.Exists(static line => line.StartsWith(value: "3: ", comparisonType: StringComparison.Ordinal))).IsTrue();
+
+            // The comparer finds the new instance of identity 2 equal, and the collection keeps its identity.
+            await Assert.That(ofTheList.Exists(line => line.StartsWith(value: "2: ", comparisonType: StringComparison.Ordinal) && line.EndsWith(value: $"identity kept {withComparer}", comparisonType: StringComparison.Ordinal))).IsTrue();
+        }
+    }
+
+    /// <summary>An empty list given to Set changes nothing, with and without a comparer.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ASetOfAnEmptyListChangesNothing(bool withComparer)
+    {
+        (ReactiveCollection<int, ItemIdentity, ItemState> collection,
+            StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
+
+        CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
+        List<Item<ItemIdentity, ItemState>> empty = [];
+        int changes = 0;
+        IListener listener = collection.ItemChangesStream.Listen(_ => changes++);
+
+        editsStreamSink.Send(
+            withComparer
+                ? CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: EqualityComparer<ItemIdentity>.Default, items: empty)
+                : CollectionEdit<int, ItemIdentity, ItemState>.Set(empty));
+
+        listener.Dispose();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(changes).IsEqualTo(0);
+            await Assert.That(collection.SnapshotCell.Sample()).IsSameReferenceAs(before);
+        }
+    }
+
+    /// <summary>The forms of Set that take a collection throw for each null argument.</summary>
+    [Test]
+    public async Task ASetOfACollectionThrowsForANullArgument()
+    {
+        List<Item<ItemIdentity, ItemState>> items = [];
+
+        ArgumentNullException? noItems =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(static () => CollectionEdit<int, ItemIdentity, ItemState>.Set(items: (IReadOnlyCollection<Item<ItemIdentity, ItemState>>)null!))
+                .ThrowsExactly<ArgumentNullException>();
+
+        ArgumentNullException? noItemsWithAComparer =
+            await Assert.That(
+                    static () => CollectionEdit<int, ItemIdentity, ItemState>.Set(
+                        identityComparer: EqualityComparer<ItemIdentity>.Default,
+                        // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+                        items: (IReadOnlyCollection<Item<ItemIdentity, ItemState>>)null!))
+                .ThrowsExactly<ArgumentNullException>();
+
+        ArgumentNullException? noComparer =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(() => CollectionEdit<int, ItemIdentity, ItemState>.Set(identityComparer: null!, items: items))
+                .ThrowsExactly<ArgumentNullException>();
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(noItems?.ParamName).IsEqualTo("items");
+            await Assert.That(noItemsWithAComparer?.ParamName).IsEqualTo("items");
+            await Assert.That(noComparer?.ParamName).IsEqualTo("identityComparer");
+        }
+    }
 }
