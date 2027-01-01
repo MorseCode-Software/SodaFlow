@@ -50,6 +50,16 @@ dotnet cake --target=Format-FSharp
 `dotnet cake --target=Verify-FSharp-Format` runs the check alone. The C# has its formatting in the rule set,
 `src/SodaFlow.sln.DotSettings`, and not in `.editorconfig`; ReSharper does not format F#, so the two do not overlap.
 
+The inspection leaves a large source file out of its usage analysis, and it does not say so. Above about 300,000 bytes,
+it still reports the problems inside the file. But it does not see the uses of other members in the file, and it does
+not look for unused members in the file. Thus, a member that only the large file uses is reported as never used, and an
+unused member of the large file is not reported. Comment lines count toward the size. The two file size settings that
+were tried in `src/SodaFlow.sln.DotSettings` did not change the limit; `InspectedFileSizeLimit` in `build.cake` tells
+what was measured. The build fails on a compiled C# or F# file that is larger than 300,000 bytes, unless
+`build.cake` lists the file with a reason. Split such a file into partial classes, or move types to their own files,
+as `Either.cs` and `Either3.cs` to `Either8.cs` are split. `dotnet cake --target=Verify-Inspected-File-Sizes` runs
+the check alone.
+
 A commit that only formats goes in `.git-blame-ignore-revs`. GitHub reads that file on its own. For `git blame`, run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once in the clone.
 

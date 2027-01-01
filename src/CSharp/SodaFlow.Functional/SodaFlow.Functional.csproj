@@ -6,7 +6,7 @@
             Nullable annotations are missing from the net472 and netstandard2.0 reference assemblies,
             which is why a few calls carry a suppression that reads as unnecessary against net6.0
             alone. EqualityComparer<T>.Equals is the one to know: on net6.0 it is annotated to accept
-            nulls, on the other two it is not annotated at all, so the equality operators in Either.cs
+            nulls, on the other two it is not annotated at all, so the equality operators in the Either files
             suppress at every one of them.
         -->
         <LangVersion>15</LangVersion>
@@ -40,6 +40,12 @@
     <ItemGroup>
         <Compile Include="AsyncActions.cs"/>
         <Compile Include="Either.cs"/>
+        <Compile Include="Either3.cs"/>
+        <Compile Include="Either4.cs"/>
+        <Compile Include="Either5.cs"/>
+        <Compile Include="Either6.cs"/>
+        <Compile Include="Either7.cs"/>
+        <Compile Include="Either8.cs"/>
         <Compile Include="EnumerableExtensionMethods.cs"/>
         <Compile Include="IEither.cs"/>
         <Compile Include="IMaybe.cs"/>
