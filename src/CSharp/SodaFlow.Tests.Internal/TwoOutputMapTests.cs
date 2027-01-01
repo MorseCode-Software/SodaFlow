@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using TUnit.Assertions;
 using TUnit.Assertions.Enums;
@@ -532,6 +533,33 @@ public sealed class TwoOutputMapTests
     }
 
     /// <summary>A result of the map, as an object, thus the tests can compare instances.</summary>
+    /// <summary>
+    ///     An add to the last queue that throws leaves no flag that says the last
+    ///     action is queued. Otherwise, the map never queues it again (B154).
+    /// </summary>
+    [Test]
+    public async Task ALastActionThatCannotQueueLeavesNoFlag()
+    {
+        using Shape shape = Shape.Build();
+        TwoOutputMap<int, Result> map = shape.Map;
+
+        MethodInfo queueLast = typeof(TwoOutputMap<int, Result>).GetMethod(
+                name: "QueueLast",
+                bindingAttr: BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("TwoOutputMap has no method QueueLast.");
+
+        FieldInfo lastQueued = typeof(TwoOutputMap<int, Result>).GetField(
+                name: "lastQueued",
+                bindingAttr: BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("TwoOutputMap has no field lastQueued.");
+
+        Exception? thrown = UnlinkQueueTests.WithALastQueueThatThrows(transaction =>
+            queueLast.Invoke(obj: map, parameters: [transaction]));
+
+        await Assert.That(thrown).IsTypeOf<IndexOutOfRangeException>();
+        await Assert.That((bool)(lastQueued.GetValue(map) ?? true)).IsFalse();
+    }
+
     private sealed class Result(in int value)
     {
         internal int Value { get; } = value;

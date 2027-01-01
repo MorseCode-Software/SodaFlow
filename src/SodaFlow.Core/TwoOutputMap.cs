@@ -171,8 +171,10 @@ internal sealed class TwoOutputMap<T, TResult> : StreamAction<T>, ILastAction
     {
         if (!this.lastQueued)
         {
-            this.lastQueued = true;
+            // The queue first, then the flag. An add that throws, as at an out-of-memory error, then
+            // leaves no flag, and the next firing queues the last action again (B154).
             transaction.Last(this);
+            this.lastQueued = true;
         }
     }
 

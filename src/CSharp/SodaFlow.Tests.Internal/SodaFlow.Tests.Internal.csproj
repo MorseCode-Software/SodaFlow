@@ -76,6 +76,7 @@
         <Compile Include="TransactionPhaseTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="TwoOutputMapTests.cs"/>
+        <Compile Include="UnlinkQueueTests.cs"/>
         <Compile Include="VersionCacheTests.cs"/>
     </ItemGroup>
 
