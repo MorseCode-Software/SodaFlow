@@ -24,8 +24,9 @@ dotnet add package SodaFlow.FSharp
 ---
 
 In C#, a project made with `dotnet new console` imports `System.IO` through its implicit usings, and
-`System.IO.Stream` then clashes with `SodaFlow.Stream` (error CS0104). Add this alias at the top of
-each file that names `Stream`:
+`System.IO.Stream` then clashes with the static class `SodaFlow.Stream` (error CS0104). `Stream<T>` and
+`StreamSink.Create` do not clash. Add this alias at the top of each file that uses the static class, as
+`Stream.Now`, `Stream.Never`, and `Stream.Loop` do:
 
 ```csharp
 using Stream = SodaFlow.Stream;
@@ -55,9 +56,8 @@ turns a stream into a cell that remembers the most recent value. `Listen` subscr
 ```csharp
 using System;
 using SodaFlow;
-using Stream = SodaFlow.Stream;
 
-StreamSink<int> s = Stream.CreateSink<int>();
+StreamSink<int> s = StreamSink.Create<int>();
 Cell<int> c = s.Hold(0);
 IListener l = c.Listen(Console.WriteLine);
 
@@ -112,8 +112,9 @@ you are reading before you copy an example.
 **C# leans on extension methods.** `Stream<T>` and `Cell<T>` themselves carry almost nothing;
 `Map`, `Hold`, `Snapshot`, `Filter`, `Merge`, `Listen` and the rest are extension methods in
 `SodaFlow.StreamExtensionMethods` and friends. `using SodaFlow;` brings them all into
-scope. Construction goes through static factories: `Stream.CreateSink<T>()`,
-`Cell.CreateSink(initial)`, `Cell.Constant(value)`.
+scope. `Maybe`, `Either`, and `Unit` need `using SodaFlow.Functional;`, a package that comes with
+`SodaFlow`. Construction goes through static factories: `StreamSink.Create<T>()`,
+`CellSink.Create(initial)`, `Cell.Constant(value)`.
 
 **F# offers two spellings of most operations.** There are qualified module functions —
 `Stream.map`, `Cell.listen`, `StreamSink.send` — and a set of suffixed aliases in an
@@ -138,7 +139,7 @@ operations, construct it — and attach its listeners — inside a single `Trans
 ```csharp
 Cell<Report> report = Transaction.Run(() =>
 {
-    // build the graph, close any loops, attach listeners
+    // build the graph, attach listeners
     ...
 });
 ```

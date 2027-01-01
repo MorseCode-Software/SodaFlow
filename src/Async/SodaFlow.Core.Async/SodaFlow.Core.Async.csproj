@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
@@ -32,7 +32,12 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.cs"/>
+        <Compile Include="AsyncConcurrencyStrategy.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.DropWhileRunning.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.ParallelWithLimit.cs"/>
+        <Compile Include="AsyncConcurrencyStrategyFactory.QueueLatest.cs"/>
         <Compile Include="AsyncListenStatus.cs"/>
+        <Compile Include="AsyncMapContext.cs"/>
         <Compile Include="AsyncMapPool.cs"/>
         <Compile Include="AsyncTrackedIndex.cs"/>
         <Compile Include="ListenAsyncUtility.cs"/>

@@ -133,13 +133,34 @@ internal sealed class DroppedListener
             : null;
     }
 
+    // The name of the local as the code writes it. It has the @ of a name that is a keyword of C#.
+    private SyntaxToken? LocalIdentifier =>
+        this.Form switch
+        {
+            DroppedForm.LocalAssignment when this.Result.Parent is AssignmentExpressionSyntax { Left: IdentifierNameSyntax name } =>
+                name.Identifier,
+            DroppedForm.Declaration when this.Result.FirstAncestorOrSelf<VariableDeclaratorSyntax>() is { } declarator =>
+                declarator.Identifier,
+            _ => null
+        };
+
     /// <summary>
     ///     The name for a new field or local. It is the name of the local, or a
     ///     name from the receiver of the call, as <c>clicksListener</c> for
     ///     <c>clicks.Listen</c> and <c>searchesStatus</c> for
     ///     <c>searches.MapAsync</c>. A number makes it unique among the names given.
     /// </summary>
-    public string NameFor(ISet<string> taken)
+    public SyntaxToken NameFor(ISet<string> taken)
+    {
+        string name = this.TextFor(taken);
+
+        // A name with a number, or a name from a receiver, is not a keyword.
+        return this.LocalIdentifier is { } local && local.ValueText == name
+            ? local.WithoutTrivia()
+            : SyntaxFactory.Identifier(name);
+    }
+
+    private string TextFor(ICollection<string> taken)
     {
         string name = this.Local?.Name is { Length: > 0 } local && local != "_" ? local : FromReceiver(receiver: this.Receiver(), held: this.Held);
 
@@ -191,7 +212,9 @@ internal sealed class DroppedListener
 
         return this.Call.Expression switch
         {
-            MemberAccessExpressionSyntax access => access.Expression,
+            // A static method has a type there, as in Transaction.Run, and the name of the type says nothing.
+            MemberAccessExpressionSyntax access when this.Model.GetSymbolInfo(access.Expression).Symbol is not ITypeSymbol =>
+                access.Expression,
             MemberBindingExpressionSyntax => (this.Result as ConditionalAccessExpressionSyntax)?.Expression,
             _ => null
         };

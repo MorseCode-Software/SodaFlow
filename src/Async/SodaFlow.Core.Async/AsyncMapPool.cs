@@ -74,7 +74,7 @@ internal sealed class AsyncMapPool
     /// <param name="onFailure">Gets a throw from <paramref name="work" />. It must not throw.</param>
     internal void RunEnd(Action work, Action<Exception> onFailure)
     {
-        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
+        this.ends.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
         this.post(this.runOne);
     }
 
@@ -89,7 +89,7 @@ internal sealed class AsyncMapPool
     /// </param>
     internal void Run(Action work, Action<Exception> onFailure)
     {
-        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure));
+        this.others.Enqueue(new WorkUnit(work: work, onFailure: onFailure, context: ExecutionContext.Capture()));
         this.post(this.runOne);
     }
 
@@ -126,6 +126,39 @@ internal sealed class AsyncMapPool
         return true;
     }
 
+    /// <summary>
+    ///     Does the same as
+    ///     <see cref="RunsOnThePoolAtTheLimit{TState}" />, some levels before the
+    ///     limit.
+    /// </summary>
+    /// <remarks>
+    ///     The start of an operation uses this. The code of the operation can send, and
+    ///     the work that follows from that send can send again, one level deeper. Thus,
+    ///     that work needs room below the limit.
+    /// </remarks>
+    /// <typeparam name="TState">The type of the state of the work.</typeparam>
+    /// <param name="state">The state that <paramref name="work" /> gets.</param>
+    /// <param name="work">The work, with no transaction open.</param>
+    /// <param name="onFailure">
+    ///     Gets a throw from <paramref name="work" /> on the pool, where the throw
+    ///     has no caller. It must not throw.
+    /// </param>
+    /// <returns>True where the pool got the work. The caller then does not run it.</returns>
+    internal static bool RunsOnThePoolNearTheLimit<TState>(
+        TState state,
+        Action<TState> work,
+        Action<TState, Exception> onFailure)
+    {
+        if (!TransactionInternal.IsNearTheAfterReleaseDepthLimit())
+        {
+            return false;
+        }
+
+        RunEndOnThePool(state: state, work: work, onFailure: onFailure);
+
+        return true;
+    }
+
     // A method of its own, thus only the path at the limit makes the closures.
     private static void RunEndOnThePool<TState>(TState state, Action<TState> work, Action<TState, Exception> onFailure) =>
         Shared.RunEnd(work: () => work(state), onFailure: failure => onFailure(arg1: state, arg2: failure));
@@ -134,11 +167,11 @@ internal sealed class AsyncMapPool
     {
         try
         {
-            unit.Work();
+            unit.Run();
         }
         catch (Exception failure)
         {
-            unit.OnFailure(failure);
+            unit.Fail(failure);
         }
     }
 
@@ -173,7 +206,7 @@ internal sealed class AsyncMapPool
 
                     if (took)
                     {
-                        taken.Work();
+                        taken.Run();
                     }
 
                     return UnitInternal.Value;
@@ -191,7 +224,7 @@ internal sealed class AsyncMapPool
                 throw NoUnit(failure);
             }
 
-            taken.OnFailure(failure);
+            taken.Fail(failure);
 
             return;
         }
@@ -202,10 +235,27 @@ internal sealed class AsyncMapPool
         }
     }
 
-    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure)
+    // The pool gives a work item the execution context of the call that posted it. A work item can
+    // take the unit of a different call. Thus, each unit keeps the context of its own call.
+    private readonly struct WorkUnit(in Action work, in Action<Exception> onFailure, in ExecutionContext? context)
     {
-        public Action Work { get; } = work;
+        private readonly Action work = work;
+        private readonly Action<Exception> onFailure = onFailure;
+        private readonly ExecutionContext? context = context;
 
-        public Action<Exception> OnFailure { get; } = onFailure;
+        // On .NET Framework, a captured context can run one time, and a context that ran cannot give a
+        // copy. Thus, Run takes the copy before the first use, and Fail can use the initial one. A
+        // later runtime makes no copy.
+        public void Run() =>
+            AsyncMapContext.Run(
+                context: this.context?.CreateCopy(),
+                code: static work => work(),
+                state: this.work);
+
+        public void Fail(Exception failure) =>
+            AsyncMapContext.Run(
+                context: this.context,
+                code: static state => state.OnFailure(state.Failure),
+                state: (OnFailure: this.onFailure, Failure: failure));
     }
 }

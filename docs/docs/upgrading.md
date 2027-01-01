@@ -163,8 +163,8 @@ let doubled = deposits |> holdLazyS (start |> LazySample.map (fun v -> v * 2))
 
 ---
 
-The functions that you give to `Defer`, `Map`, and `Lift` can run again after a transaction
-fails, so keep them free of side effects, and do not send from them.
+The library runs a function that you give to `Defer`, `Map`, or `Lift` when it reads the sample, and
+again at the next read if the function throws. Keep it free of side effects, and do not send from it.
 
 ### MapAsync
 

@@ -1231,12 +1231,12 @@ public static class Shapes
     // S149. Fold of a collection runs select over its items in a lazy sample, for its first value. The fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> FoldSelectReads() =>
         Cell.Loop<int>().WithoutCaptures(l =>
-            Items().Fold(select: (_, state) => state + l.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
+            Items().UnorderedFold(select: (_, state) => state + l.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 
     // S150. The same Fold keeps subtract for an edit after the close.
     public static Cell<int> FoldSubtractReads() =>
         Cell.Loop<int>().WithoutCaptures(l =>
-            Items().Fold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b - l.Sample()));
+            Items().UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b - l.Sample()));
 
     // S151. A Lazy keeps its function. The code forces it after the block.
     public static int LazyForcedAfter()
@@ -13394,11 +13394,11 @@ public static class Shapes
 
     // S3013. Fold samples the snapshot of its collection lazily, at the close of the transaction. Thus, the snapshot of a view with a pending limit reads the placeholder after the loop closes.
     public static Cell<int> R2ApiFoldOfAViewWithAPendingLimit() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).Fold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> total = Items().Take(limitCell: l).UnorderedFold(select: (_, state) => state, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(total, (a, b) => a + b).Hold(0); });
 
     // S3014. FoldByIdentity samples the snapshot lazily, at the close of the transaction. Thus, the initial items of a collection made from a pending cell come after the loop closes.
     public static Cell<int> R2ApiFoldByIdentityOfACollectionFromAPendingCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).FoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, int>(initialItems: l.Map<int, IEnumerable<Item<ItemId, int>>>(v => [new Item<ItemId, int>(identity: new ItemId(v), state: v)]), Stream.Never<CollectionEdit<int, ItemId, int>>()).UnorderedFoldByIdentity(select: id => id.Number, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S3015. Execute of a bindable action reads its enablement cell before it sends, as CanExecute does.
     public static Cell<int> R2ApiExecuteOfAnActionWithAPendingEnablement() =>
@@ -13542,11 +13542,11 @@ public static class Shapes
 
     // S3050. The items of a map through a task are a map of a hold of its source. Thus, a close with them, from a source linked to the placeholder, is a cycle.
     public static Cell<int> Ag70MapAsyncItemsOfALinkedSourceAsTheClose() =>
-        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = l.Updates().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.Items.Map(items => items.Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = l.Updates().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.ItemsCell.Map(items => items.Count); });
 
-    // S3051. IsRunning of a map through a task from a source with no link, as the close, has no cycle.
+    // S3051. IsRunningCell of a map through a task from a source with no link, as the close, has no cycle.
     public static Cell<int> Ag70MapAsyncIsRunningOfAPlainSourceAsTheClose() =>
-        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = S.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.IsRunning.Map(r => r ? 1 : 0); });
+        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = S.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.Parallel()); return status.IsRunningCell.Map(r => r ? 1 : 0); });
 
     // S3052. The Value of an async item is the input that it holds, and not a read of a cell. That is true also for a pending cell.
     public static Cell<int> Ag70AsyncItemValueOfAPendingCell() =>
@@ -14634,8 +14634,8 @@ public static class Shapes
                 visible.Map(
                     project: key => DvVmTodoRowOf(bindableFactory: R2ApiFactory, todos: visible, selected: selectedLoop, key: key),
                     onEvicted: static row => row.Dispose());
-            Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
-            Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
+            Stream<DvVmTodoEdit> rowEdits = rows.ItemsCell.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
+            Stream<Maybe<int>> selects = rows.ItemsCell.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
             Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
@@ -14643,7 +14643,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -14652,7 +14652,7 @@ public static class Shapes
                 R2ApiFactory.CreateOneWay(selectedLoop.Map(static current => current.Match(onSome: static key => "#" + key, onNone: static () => "none")));
             
             return new DvVmTodoViewModel(
-                rows: R2ApiFactory.CreateOneWay(rows.Items.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
+                rows: R2ApiFactory.CreateOneWay(rows.ItemsCell.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
                 remaining: R2ApiFactory.CreateOneWay(remaining),
                 selectedText: selectedText,
                 clearAll: R2ApiFactory.CreateBindableAction(firingsStreamSink: clearAll, isEnabledCell: todos.KeysCell.Map(static keys => keys.Count > 0)),
@@ -14681,8 +14681,8 @@ public static class Shapes
                 visible.Map(
                     project: key => DvVmTodoRowOf(bindableFactory: R2ApiFactory, todos: visible, selected: selectedLoop, key: key),
                     onEvicted: static row => row.Dispose());
-            Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
-            Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
+            Stream<DvVmTodoEdit> rowEdits = rows.ItemsCell.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
+            Stream<Maybe<int>> selects = rows.ItemsCell.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
             Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
@@ -14690,7 +14690,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -14699,7 +14699,7 @@ public static class Shapes
                 R2ApiFactory.CreateOneWay(selectedLoop.Map(static current => current.Match(onSome: static key => "#" + key, onNone: static () => "none")));
             
             return new DvVmTodoViewModel(
-                rows: R2ApiFactory.CreateOneWay(rows.Items.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
+                rows: R2ApiFactory.CreateOneWay(rows.ItemsCell.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
                 remaining: R2ApiFactory.CreateOneWay(remaining),
                 selectedText: selectedText,
                 clearAll: R2ApiFactory.CreateBindableAction(firingsStreamSink: clearAll, isEnabledCell: todos.KeysCell.Map(static keys => keys.Count > 0)),
@@ -15000,8 +15000,8 @@ public static class Shapes
                 visible.Map(
                     project: key => DvVmTodoRowOf(bindableFactory: R2ApiFactory, todos: visible, selected: Cell.Constant(Maybe<int>.None), key: key),
                     onEvicted: static row => row.Dispose());
-            Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
-            Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
+            Stream<DvVmTodoEdit> rowEdits = rows.ItemsCell.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
+            Stream<Maybe<int>> selects = rows.ItemsCell.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
             Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
@@ -15009,7 +15009,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -15018,7 +15018,7 @@ public static class Shapes
                 R2ApiFactory.CreateOneWay(Cell.Constant("none"));
             
             return new DvVmTodoViewModel(
-                rows: R2ApiFactory.CreateOneWay(rows.Items.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
+                rows: R2ApiFactory.CreateOneWay(rows.ItemsCell.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
                 remaining: R2ApiFactory.CreateOneWay(remaining),
                 selectedText: selectedText,
                 clearAll: R2ApiFactory.CreateBindableAction(firingsStreamSink: clearAll, isEnabledCell: todos.KeysCell.Map(static keys => keys.Count > 0)),
@@ -15047,8 +15047,8 @@ public static class Shapes
                 todos.Map(
                     project: key => DvVmTodoRowOf(bindableFactory: R2ApiFactory, todos: visible, selected: Cell.Constant(Maybe<int>.None), key: key),
                     onEvicted: static row => row.Dispose());
-            Stream<DvVmTodoEdit> rowEdits = rows.Items.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
-            Stream<Maybe<int>> selects = rows.Items.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
+            Stream<DvVmTodoEdit> rowEdits = rows.ItemsCell.Map(static items => items.Select(static row => row.Edits).OrElse()).SwitchS();
+            Stream<Maybe<int>> selects = rows.ItemsCell.Map(static items => items.Select(static row => row.Selects).OrElse()).SwitchS();
             Stream<DvVmTodoEdit> clears = clearAll.Snapshot(cell: todos.KeysCell, f: static (_, keys) => DvVmClearAll(keys));
             Stream<DvVmTodoEdit> removals =
                 removeSelected.Snapshot(
@@ -15056,7 +15056,7 @@ public static class Shapes
                     f: static (_, current) => current.Match(onSome: static key => DvVmTodoEdit.Remove(key), onNone: static () => DvVmTodoEdit.Empty));
             Cell<Maybe<int>> selected = selects.OrElse(removals.MapTo(Maybe<int>.None)).Hold(Maybe<int>.None);
             Cell<int> remaining =
-                todos.Fold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
+                todos.UnorderedFold(select: static (_, state) => state.Done ? 0 : 1, zero: 0, add: static (a, b) => a + b, subtract: static (a, b) => a - b);
             IDvVmAction removeSelectedAction =
                 R2ApiFactory.CreateBindableAction(
                     firingsStreamSink: removeSelected,
@@ -15065,7 +15065,7 @@ public static class Shapes
                 R2ApiFactory.CreateOneWay(Cell.Constant("none"));
             
             return new DvVmTodoViewModel(
-                rows: R2ApiFactory.CreateOneWay(rows.Items.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
+                rows: R2ApiFactory.CreateOneWay(rows.ItemsCell.Map(static IReadOnlyList<IDvVmTodoRow> (items) => items)),
                 remaining: R2ApiFactory.CreateOneWay(remaining),
                 selectedText: selectedText,
                 clearAll: R2ApiFactory.CreateBindableAction(firingsStreamSink: clearAll, isEnabledCell: todos.KeysCell.Map(static keys => keys.Count > 0)),
@@ -17724,17 +17724,17 @@ public static class Shapes
     public static Cell<int> Ab177ListConvertAllRunsItsConverterInTheCall() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> s = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = s.Hold(Plain); s.Send(l.Map(v => v)); Cell<int> got = Plain; new List<int> { 0 }.ConvertAll(_ => { got = h.Sample(); return 0; }); return got; });
 
-    // S3940. The group function of a queue per group runs at each firing of the source. Thus, a pipeline with a group function that samples the placeholder can show IsRunning in the block.
+    // S3940. The group function of a queue per group runs at each firing of the source. Thus, a pipeline with a group function that samples the placeholder can show IsRunningCell in the block.
     public static Cell<int> R3ApiQueuePerGroupFunctionThatReadsIsNotRunAtConstruction() =>
-        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = Stream.CreateSink<int>().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(getGroup: v => v + l.Sample())); return S.Hold(status.IsRunning.Sample() ? 1 : 0); });
+        Cell.Loop<int>().WithoutCaptures(l => { AsyncMapStatus<int, int> status = Stream.CreateSink<int>().MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (v, f, _) => Task.FromResult(f.FromValue(v)), strategy: AsyncConcurrencyStrategy.QueuePerGroup<int>().Create(getGroup: v => v + l.Sample())); return S.Hold(status.IsRunningCell.Sample() ? 1 : 0); });
 
     // S3941. The eviction handler of a map of a collection runs only after a transaction that evicts an object or disposes the map. Thus, a handler that samples the placeholder does not make a read of the items throw.
     public static Cell<int> R3ApiMappedItemsEvictionHandlerThatReadsIsNotRunByARead() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); return S.Hold(m.Items.Sample().Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); return S.Hold(m.ItemsCell.Sample().Count); });
 
     // S3942. The projection of a map of a collection runs at the first read of the items. Thus, a projection that samples the placeholder makes a read of the items throw.
     public static Cell<int> Ab178MappedItemsProjectionThatReadsRunsAtARead() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k + l.Sample(), onEvicted: _ => { }); return S.Hold(m.Items.Sample().Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k + l.Sample(), onEvicted: _ => { }); return S.Hold(m.ItemsCell.Sample().Count); });
 
     // S3943. The block sends a linked cell into the sink of its hold, and then samples a map of the hold. The map gives the initial value. Thus, a close with it is not a cycle.
     public static Cell<int> R3ApiMapOfAHoldOfTheBlockSampledAfterASend() =>
@@ -20870,19 +20870,19 @@ public static class Shapes
 
     // S4726. A map of a collection has an eviction handler that samples the placeholder. The block reads the items, and then calls Dispose. The map runs the handler for the object that it built after the transaction, thus not in the block.
     public static Cell<int> Ab216DisposeAfterAReadOfTheItems() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; m.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; m.Dispose(); return S.Hold(n); });
 
     // S4727. The same, but a using declaration calls Dispose at the end of the block.
     public static Cell<int> Ab216UsingOfAMapAfterAReadOfTheItems() =>
         Cell.Loop<int>().WithoutCaptures(l =>
         {
             using MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample()));
-            return S.Hold(m.Items.Sample().Count);
+            return S.Hold(m.ItemsCell.Sample().Count);
         });
 
     // S4728. The same as S4726, but the handler samples a plain cell.
     public static Cell<int> Ab216DisposeWithAHandlerThatSamplesAPlainCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(Plain.Sample())); int n = m.Items.Sample().Count; m.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(Plain.Sample())); int n = m.ItemsCell.Sample().Count; m.Dispose(); return S.Hold(n); });
 
     // S4729. The same as S4726, but the block only calls Dispose on the map. The map built no object, thus the handler does not run.
     public static Cell<int> Ab216DisposeBeforeAReadOfTheItems() =>
@@ -20962,11 +20962,11 @@ public static class Shapes
 
     // S4748. The block sends a linked cell into the source of a map through a task. The items of the status then hold it, and a switch of the value of the first item as the close selects it.
     public static Cell<int> R4ApiAsyncItemOfALinkedCellSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> src = Stream.CreateSink<Cell<int>>(); AsyncMapStatus<Cell<int>, int> status = src.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (_, _, _) => new TaskCompletionSource<MapAsyncResult<int>>().Task, strategy: AsyncConcurrencyStrategy.Parallel()); src.Send(l.Map(v => v)); return status.Items.Map(items => items.Count > 0 ? items[0].Value : Plain).SwitchC(); });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> src = Stream.CreateSink<Cell<int>>(); AsyncMapStatus<Cell<int>, int> status = src.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (_, _, _) => new TaskCompletionSource<MapAsyncResult<int>>().Task, strategy: AsyncConcurrencyStrategy.Parallel()); src.Send(l.Map(v => v)); return status.ItemsCell.Map(items => items.Count > 0 ? items[0].Value : Plain).SwitchC(); });
 
     // S4749. The same as the item of a map through a task, but the block sends a cell with no link.
     public static Cell<int> R4ApiAsyncItemOfAPlainCellSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> src = Stream.CreateSink<Cell<int>>(); AsyncMapStatus<Cell<int>, int> status = src.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (_, _, _) => new TaskCompletionSource<MapAsyncResult<int>>().Task, strategy: AsyncConcurrencyStrategy.Parallel()); src.Send(Cell.Constant(4)); return status.Items.Map(items => items.Count > 0 ? items[0].Value : Plain).SwitchC(); });
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> src = Stream.CreateSink<Cell<int>>(); AsyncMapStatus<Cell<int>, int> status = src.MapAsync(results: Stream.CreateSink<int>(), errors: Stream.CreateSink<Exception>(), handleException: _ => { }, operation: (_, _, _) => new TaskCompletionSource<MapAsyncResult<int>>().Task, strategy: AsyncConcurrencyStrategy.Parallel()); src.Send(Cell.Constant(4)); return status.ItemsCell.Map(items => items.Count > 0 ? items[0].Value : Plain).SwitchC(); });
 
     // S4750. Execute of a status with a pending cell reads the cell in a transaction after the close. Thus, it does not throw.
     public static Cell<int> R4ApiExecuteOfAPendingCellReadsAfterTheClose() =>
@@ -20998,27 +20998,27 @@ public static class Shapes
 
     // S4757. The select of a fold returns a linked cell for each item, for the first value of the fold. The switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldSelectReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => l.Map(v => v + s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => l.Map(v => v + s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4758. The same as the select of a fold, but of a fold by identity.
     public static Cell<int> R4ApiFoldByIdentitySelectReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().FoldByIdentity(select: id => l.Map(v => v + id.Number), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFoldByIdentity(select: id => l.Map(v => v + id.Number), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4759. The select of a fold returns a cell with no link. Thus, the switch of the fold as the close is not a cycle.
     public static Cell<int> R4ApiFoldSelectReturnsAPlainCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => Cell.Constant(s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => Cell.Constant(s), zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S4760. The zero of a fold is a linked cell, and add keeps it. The switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldZeroIsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Fold(select: (_, s) => Cell.Constant(s), zero: l.Map(v => v), add: (a, _) => a, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().UnorderedFold(select: (_, s) => Cell.Constant(s), zero: l.Map(v => v), add: (a, _) => a, subtract: (a, _) => a).SwitchC());
 
     // S4761. The projection of a map of a collection returns a linked cell. The switch of the first item as the close selects it.
     public static Cell<int> R4ApiMappedItemsProjectReturnsALinkedCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Map(project: k => l.Map(v => v + k)).Items.Map(xs => xs[0]).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().Map(project: k => l.Map(v => v + k)).ItemsCell.Map(xs => xs[0]).SwitchC());
 
     // S4762. The projection of a map of a collection returns a cell with no link. Thus, the switch of the first item as the close is not a cycle.
     public static Cell<int> R4ApiMappedItemsProjectReturnsAPlainCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => Items().Map(project: k => Cell.Constant(k)).Items.Map(xs => xs[0]).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => Items().Map(project: k => Cell.Constant(k)).ItemsCell.Map(xs => xs[0]).SwitchC());
 
     // S4763. A filtered view runs the function in its predicate cell at the first read of its keys. That function samples the placeholder.
     public static Cell<int> R4ApiFilterByAPredicateCellOfAReadingFunction() =>
@@ -25478,7 +25478,7 @@ public static class Shapes
 
     // S5877. The eviction handler of a map of a collection samples a captured local that the block sets pending after. The read of the items does not run the handler. A control.
     public static Cell<int> Ab225EvictionHandlerDoesNotRunAtTheRead() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> c = Plain; MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(c.Sample())); c = l.Map(v => v); return S.Hold(m.Items.Sample().Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> c = Plain; MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(c.Sample())); c = l.Map(v => v); return S.Hold(m.ItemsCell.Sample().Count); });
 
     // S5878. The Value of a bindable of a map whose function writes the pending cell.
     public static Cell<int> R4SmpBindableOfAMapThatWrites() =>
@@ -27554,7 +27554,7 @@ public static class Shapes
 
     // S6396. A map of a collection is in a local of IDisposable. Its Dispose runs the eviction handler for each object that it built, after the transaction. The handler samples the placeholder.
     public static Cell<int> R4ApiDisposeOfMappedItemsThroughIDisposable() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; IDisposable d = m; d.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; IDisposable d = m; d.Dispose(); return S.Hold(n); });
 
     // S6397. A using statement disposes a local of IDisposable. The local has a bindable action whose enablement is pending.
     public static Cell<int> Ab238UsingOfALocalOfIDisposableThatHasABindableAction() =>
@@ -27566,7 +27566,7 @@ public static class Shapes
 
     // S6399. An extension method of this code with the name Dispose gets a map of a collection. It does not dispose the map for a count of zero, thus the eviction handler does not run.
     public static Cell<int> Ab238ExtensionDisposeOfMappedItems() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; m.Dispose(times: 0); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; m.Dispose(times: 0); return S.Hold(n); });
 
     // S6400. Execute of a bindable action posts a send of its parameter into the firings sink. The parameter is a linked cell, and the switch of a hold of the sink as the close then selects it.
     public static Cell<int> R4ApiActionExecuteSendsALinkedCellIntoASwitchedSink() =>
@@ -27810,11 +27810,11 @@ public static class Shapes
 
     // S6460. A fold of a collection that holds a pending cell as a state counts the items. The fold reads the snapshot at construction, which does not sample the cell. Thus, it does not throw.
     public static Cell<int> R4ApiFoldCountOfACollectionWithAPendingCellAsState() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).FoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFoldByIdentity(select: _ => 1, zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
 
     // S6461. A fold of a collection takes its first value from the items at construction. The state of the item is a linked cell, and the switch of the fold as the close selects it.
     public static Cell<int> R4ApiFoldOfLinkedStatesSwitched() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFold(select: (_, c) => c, zero: Plain, add: (_, b) => b, subtract: (a, _) => a).SwitchC());
 
     // S6462. A collection holds a pending cell as the state of an item. A read of its keys does not sample that cell, thus it does not throw.
     public static Cell<int> R4ApiKeysOfACollectionWithAPendingCellAsState() =>
@@ -27826,7 +27826,7 @@ public static class Shapes
 
     // S6464. The select of a fold samples the state of each item in a lazy sample, for its first value. The state is a map of the placeholder, and the fold closes the loop, thus that sample reads the fold itself.
     public static Cell<int> Ab240FoldThatSamplesAPendingState() =>
-        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).Fold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
+        Cell.Loop<int>().WithoutCaptures(l => ReactiveCollection.Create<int, ItemId, Cell<int>>(initialItems: [new Item<ItemId, Cell<int>>(identity: new ItemId(1), state: l.Map(v => v))], Stream.Never<CollectionEdit<int, ItemId, Cell<int>>>()).UnorderedFold(select: (_, c) => c.Sample(), zero: 0, add: (a, b) => a + b, subtract: (a, b) => a - b));
 
     // S6465. The switch of the state cell of a key gives the pending cell that the item holds. A sample of the switch in the block samples that cell, thus it throws.
     public static Cell<int> Ab240StateCellOfAPendingStateSwitchedAndSampled() =>
@@ -29734,7 +29734,7 @@ public static class Shapes
 
     // S6941. A map of a collection whose project function samples a captured local that the block sets pending after.
     public static Cell<int> R5SmpCollectionMapProjectReadsALocalSetPendingAfter() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> c = Plain; MappedItems<int> m = Items().Map(project: k => k + c.Sample(), onEvicted: _ => Kept.Add(1)); c = l.Map(v => v); return S.Hold(m.Items.Sample().Count); });
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> c = Plain; MappedItems<int> m = Items().Map(project: k => k + c.Sample(), onEvicted: _ => Kept.Add(1)); c = l.Map(v => v); return S.Hold(m.ItemsCell.Sample().Count); });
 
     // S6942. A view sorts by an order whose selector samples a captured local that the block sets pending after.
     public static Cell<int> R5SmpSortOrderReadsALocalSetPendingAfter() =>
@@ -40734,7 +40734,7 @@ public static class Shapes
 
     // S9691. A list holds a map of a collection whose eviction handler samples. A foreach disposes each item of the list.
     public static Cell<int> R5FuMappedItemsInAListDisposed() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = [m]; foreach (IDisposable d in all) { d.Dispose(); } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; List<IDisposable> all = [m]; foreach (IDisposable d in all) { d.Dispose(); } return S.Hold(n); });
 
     // S9692. Control: a list holds a timer system whose clock keeps a cell and reads it in no member. A foreach disposes each item of the list, and Stop reads nothing.
     public static Cell<int> Ab321TimerSystemOfAQuietClockInAListDisposed() =>
@@ -40746,7 +40746,7 @@ public static class Shapes
 
     // S9694. A list holds a map of a collection whose eviction handler samples, and the block reads its items. A foreach disposes each item of the list in a branch that runs. The handler runs after the transaction, thus the sample does not throw.
     public static Cell<int> Ab321MappedItemsInAListDisposedInABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = [m]; foreach (IDisposable d in all) { if (Kept.Count >= 0) { d.Dispose(); } } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; List<IDisposable> all = [m]; foreach (IDisposable d in all) { if (Kept.Count >= 0) { d.Dispose(); } } return S.Hold(n); });
 
     // S9695. Json.NET writes only the members with DataMember of a type with DataContract. A public getter with no DataMember samples, and Json.NET does not call it.
     public static Cell<int> R5ApiJsonNetSkipsAMemberWithNoDataMemberOfAContract() =>
@@ -42382,7 +42382,7 @@ public static class Shapes
 
     // S10103. AB343 control. The same, but the block disposes the map through the local.
     public static Cell<int> R6FuAb343MapInALocalAndAStaticFieldDisposedThroughTheLocal() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); R6FuMapField = m; int n = m.Items.Sample().Count; m.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); R6FuMapField = m; int n = m.ItemsCell.Sample().Count; m.Dispose(); return S.Hold(n); });
 
     // S10104. Control: the first yield return comes before the switch. The sample after the switch does not run.
     public static Cell<int> R6FuYieldBeforeASwitchStopsTheCodeAfter() =>
@@ -42626,23 +42626,23 @@ public static class Shapes
 
     // S10164. Control: a method of this code disposes the map that it gets on all paths. The eviction handler samples.
     public static Cell<int> R6PathMapHelperDisposes() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDispose(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDispose(m); return S.Hold(n); });
 
     // S10165. Control: the same method gets false and does not dispose the map.
     public static Cell<int> R6PathMapHelperDisposesIfFalse() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, false); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeIf(m, false); return S.Hold(n); });
 
     // S10166. Control: a method of this code disposes the map with a using statement.
     public static Cell<int> R6PathMapHelperDisposesInAUsing() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeInAUsing(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeInAUsing(m); return S.Hold(n); });
 
     // S10167. The block disposes its map through a conditional access.
     public static Cell<int> R6PathMapDisposedThroughAConditionalAccess() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; m?.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; m?.Dispose(); return S.Hold(n); });
 
     // S10168. Control: the block disposes its map in a branch whose condition is true.
     public static Cell<int> R6PathMapDisposedInABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; if (n >= 0) { m.Dispose(); } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; if (n >= 0) { m.Dispose(); } return S.Hold(n); });
 
     // S10169. The block disposes its timer system through a conditional access.
     public static Cell<int> R6PathTimersDisposedThroughAConditionalAccess() =>
@@ -43866,15 +43866,15 @@ public static class Shapes
 
     // S10474. The block disposes a map through an array that holds it, in a foreach. The eviction handler samples.
     public static Cell<int> R6LimEvictionHandlerAtADisposeThroughAnArray() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; IDisposable[] all = [m]; foreach (IDisposable d in all) { d.Dispose(); } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; IDisposable[] all = [m]; foreach (IDisposable d in all) { d.Dispose(); } return S.Hold(n); });
 
     // S10475. The block disposes a map through an element of a list that holds it. The eviction handler samples.
     public static Cell<int> R6LimEvictionHandlerAtADisposeOfAListElement() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = [m]; all[0].Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; List<IDisposable> all = [m]; all[0].Dispose(); return S.Hold(n); });
 
     // S10476. The block disposes a map at the end of a using statement. The eviction handler samples.
     public static Cell<int> R6LimEvictionHandlerAtTheEndOfAUsing() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = 0; using (m) { n = m.Items.Sample().Count; } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = 0; using (m) { n = m.ItemsCell.Sample().Count; } return S.Hold(n); });
 
     // S10477. A control: a dynamic call of a method with a params parameter, with an array argument.
     public static Cell<int> R6LimDynamicCallOfAParamsMethodWithAnArray() =>
@@ -60798,15 +60798,15 @@ public static class Shapes
 
     // S14707. A method of this code disposes the map in a finally block.
     public static Cell<int> R6PathMapHelperDisposesInAFinally() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeInAFinally(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeInAFinally(m); return S.Hold(n); });
 
     // S14708. A method of this code disposes the map in the else branch of an if on the constant false.
     public static Cell<int> R6PathMapHelperDisposesInTheElseOfAConstant() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeInTheElseOfAConstant(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeInTheElseOfAConstant(m); return S.Hold(n); });
 
     // S14709. A method of this code disposes each item of a list in a foreach. The list holds the map.
     public static Cell<int> R6PathMapHelperDisposesInAForeach() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeEach([m]); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeEach([m]); return S.Hold(n); });
 
     // S14710. A method of this code calls RunTimersTo in the section of a switch that the constant value selects.
     public static Cell<int> Ab364TimerHelperRunsInASwitchOfAConstant() =>
@@ -60918,23 +60918,23 @@ public static class Shapes
 
     // S14737. A method of this code disposes the map only when its argument is true. The block gives true.
     public static Cell<int> R6PathMapHelperDisposesIfTrue() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, true); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeIf(m, true); return S.Hold(n); });
 
     // S14738. A method of this code returns immediately for null and otherwise disposes the map.
     public static Cell<int> R6PathMapHelperDisposesAfterAReturnGuard() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeAfterAReturnGuard(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeAfterAReturnGuard(m); return S.Hold(n); });
 
     // S14739. A method of this code disposes the map through a conditional access.
     public static Cell<int> R6PathMapHelperDisposesThroughAConditionalAccess() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeThroughAConditionalAccess(m); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeThroughAConditionalAccess(m); return S.Hold(n); });
 
     // S14740. A method of this code disposes the map with a using statement in an if. The block gives true.
     public static Cell<int> R6PathMapHelperDisposesInAUsingOfABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeInAUsingIf(m, true); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeInAUsingIf(m, true); return S.Hold(n); });
 
     // S14741. The extension method Dispose of this code with a count of one disposes the map.
     public static Cell<int> R6PathMapExtensionDisposeOfOne() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; m.Dispose(times: 1); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; m.Dispose(times: 1); return S.Hold(n); });
 
     // S14742. A method of this code calls RunTimersTo in the else branch of an if on its parameter. The argument is false.
     public static Cell<int> Ag100TimerHelperRunsInTheElseOfAFalseArgument() =>
@@ -60986,7 +60986,7 @@ public static class Shapes
 
     // S14754. A method of this code calls a second method that disposes on all paths, only when its argument is true. The argument is false.
     public static Cell<int> R6PathMapHelperDisposesIfThroughAHelperFalse() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIfThroughAHelper(m, false); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeIfThroughAHelper(m, false); return S.Hold(n); });
 
     // S14755. The block calls a method of this code only in a branch. The method calls a second method that runs the timers on all paths. The branch runs, thus the callback samples.
     public static Cell<int> Ab365TimerHelperRunsThroughAHelperInABranch() =>
@@ -60994,7 +60994,7 @@ public static class Shapes
 
     // S14756. The block calls a method of this code only in a branch. The method calls a second method that disposes the map on all paths. The branch runs, and the eviction handler samples after the transaction.
     public static Cell<int> Ab365MapHelperDisposesThroughAHelperInABranch() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; if (Kept.Count >= 0) { Ab365DisposeThroughAHelper(m); } return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; if (Kept.Count >= 0) { Ab365DisposeThroughAHelper(m); } return S.Hold(n); });
 
     // S14757. A method of this code sets a timer that samples the cell that it gets. The block calls RunTimersTo in an if whose condition is true.
     public static Cell<int> R6PathTimerOfAHelperRunsInABranch() =>
@@ -61238,23 +61238,23 @@ public static class Shapes
 
     // S14824. AB343. The block puts a map of a collection into a writable static field, and the eviction handler of the map samples the placeholder. The block reads the items of the map through the field, and disposes the map through the field.
     public static Cell<int> R6FuAb343MapInAStaticFieldDisposedThroughTheField() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = R6FuMapField.Items.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = R6FuMapField.ItemsCell.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
 
     // S14825. AB343. The same, with a field of an object in a local.
     public static Cell<int> R6FuAb343MapInAFieldOfALocalObjectDisposedThroughTheField() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapBox b = new(); b.Map = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = b.Map.Items.Sample().Count; b.Map.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapBox b = new(); b.Map = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = b.Map.ItemsCell.Sample().Count; b.Map.Dispose(); return S.Hold(n); });
 
     // S14826. AB343. A local holds the map and reads its items, and the block disposes the map through a static field that got it from the local.
     public static Cell<int> R6FuAb343MapInALocalDisposedThroughAStaticField() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); R6FuMapField = m; int n = m.Items.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); R6FuMapField = m; int n = m.ItemsCell.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
 
     // S14827. Control: the block puts a map of a collection into a static field, and the eviction handler of the map samples the placeholder. The block reads the items of the map through the field, and does not dispose the map.
     public static Cell<int> Ab343MapInAStaticFieldNotDisposed() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = R6FuMapField.Items.Sample().Count; return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = R6FuMapField.ItemsCell.Sample().Count; return S.Hold(n); });
 
     // S14828. Control: the same, disposed through the field, with an eviction handler that samples a plain cell.
     public static Cell<int> Ab343MapInAStaticFieldWithAPlainHandlerDisposedThroughTheField() =>
-        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(Plain.Sample())); int n = R6FuMapField.Items.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { R6FuMapField = Items().Map(project: k => k, onEvicted: _ => Kept.Add(Plain.Sample())); int n = R6FuMapField.ItemsCell.Sample().Count; R6FuMapField.Dispose(); return S.Hold(n); });
 
     // S14829. Control: the block gives a local, after its declaration, a map of a collection whose eviction handler samples the placeholder, and only disposes the map. The map built no object, so the handler does not run.
     public static Cell<int> Ab343MapAssignedToALocalOnlyDisposed() =>
@@ -61726,15 +61726,15 @@ public static class Shapes
 
     // S14946. The block disposes a map in a lambda that List.ForEach runs. The eviction handler samples.
     public static Cell<int> R6LimEvictionHandlerAtADisposeInListForEach() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = [m]; all.ForEach(d => d.Dispose()); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; List<IDisposable> all = [m]; all.ForEach(d => d.Dispose()); return S.Hold(n); });
 
     // S14947. The block disposes two maps in a lambda that List.ForEach runs. The eviction handler of the second map samples.
     public static Cell<int> Ab364EvictionHandlerOfTheSecondMapAtADisposeInListForEach() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> a = Items().Map(project: k => k, onEvicted: _ => { }); MappedItems<int> b = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = a.Items.Sample().Count + b.Items.Sample().Count; List<IDisposable> all = [a, b]; all.ForEach(d => d.Dispose()); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> a = Items().Map(project: k => k, onEvicted: _ => { }); MappedItems<int> b = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = a.ItemsCell.Sample().Count + b.ItemsCell.Sample().Count; List<IDisposable> all = [a, b]; all.ForEach(d => d.Dispose()); return S.Hold(n); });
 
     // S14948. A lambda that List.ForEach runs disposes each map of an empty list. The list does not hold the map, and its eviction handler does not run.
     public static Cell<int> Ab364EvictionHandlerAtADisposeInListForEachOfAnEmptyList() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; List<IDisposable> all = []; all.ForEach(d => d.Dispose()); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; List<IDisposable> all = []; all.ForEach(d => d.Dispose()); return S.Hold(n); });
 
     // S14949. A method of this code removes the handler that it gets. Thus, Ring runs no handler.
     public static Cell<int> R6PathHandlerRemovedInAHelper() =>
@@ -62462,7 +62462,7 @@ public static class Shapes
 
     // S15130. A method of this code disposes the map only when its argument is true. The block gives a condition on a static field, which is true at run time. The handler runs after the transaction, thus its read gets no info.
     public static Cell<int> Ag100MapHelperDisposesUnderAFieldCondition() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, !Never); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeIf(m, !Never); return S.Hold(n); });
 
     // S15131. A method runs the timers in the branch of a condition on a static field. Then the block runs the timers itself. The read of the callback gets the warning of the run in the block, and no info.
     public static Cell<int> Ag100TimerRunUnderAFieldConditionAndThenInTheBlock() =>
@@ -62470,7 +62470,7 @@ public static class Shapes
 
     // S15132. A method disposes the map in the branch of a condition on a static field. Then the block disposes the map itself. The handler runs after the transaction, thus its read gets no warning and no info.
     public static Cell<int> Ag100MapDisposedUnderAFieldConditionAndThenInTheBlock() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.Items.Sample().Count; R6PathDisposeIf(m, !Never); m.Dispose(); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Kept.Add(l.Sample())); int n = m.ItemsCell.Sample().Count; R6PathDisposeIf(m, !Never); m.Dispose(); return S.Hold(n); });
 
     // S15133. A method runs the timers in the branch of a condition on a static field. The callback samples a plain cell. No read of the run is of the placeholder.
     public static Cell<int> Ag100TimerRunUnderAFieldConditionWithAPlainRead() =>
@@ -62490,7 +62490,7 @@ public static class Shapes
 
     // S15137. A method disposes the map in the branch of a condition on a static field, which is false at run time. The handler puts a pending cell into a static field, and the block samples the field after the call. The run changes no state that the block reads.
     public static Cell<int> Ag100MapDisposedUnderAFalseFieldConditionLeavesNoPendingCell() =>
-        Cell.Loop<int>().WithoutCaptures(l => { Ag100Box.Cell = Plain; MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Ag100Box.Cell = l.Map(v => v)); int n = m.Items.Sample().Count; R6PathDisposeIf(m, Never); Kept.Add(Ag100Box.Cell!.Sample()); return S.Hold(n); });
+        Cell.Loop<int>().WithoutCaptures(l => { Ag100Box.Cell = Plain; MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => Ag100Box.Cell = l.Map(v => v)); int n = m.ItemsCell.Sample().Count; R6PathDisposeIf(m, Never); Kept.Add(Ag100Box.Cell!.Sample()); return S.Hold(n); });
 
     // S15138. The function of a Map calls a method that runs the timers in the branch of a condition on a static field. The condition is false at run time. The block samples the result of the Map. The result is not pending.
     public static Cell<int> Ag100MapFunctionRunsTheTimersUnderAFalseFieldCondition() =>
@@ -65226,7 +65226,7 @@ public static class Shapes
 
     // S15830. G48, a control. Each selector runs after the block: at rank zero of the transaction of the call, and at each new collection. Thus, each sample of the loop reads the value that the loop got.
     public static Cell<int> G48OrElseStreamsAndMergeStreamsWithASelectorThatSamplesTheLoop() =>
-        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> first = m.Items.OrElseStreams(_ => { Kept.Add(l.Sample()); return S; }); Stream<IReadOnlyCollection<int>> all = m.Items.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return first.OrElse(all.Map(v => v.Count)).Hold(0); });
+        Cell.Loop<int>().WithoutCaptures(l => { MappedItems<int> m = Items().Map(project: k => k, onEvicted: _ => { }); Stream<int> first = m.ItemsCell.OrElseStreams(_ => { Kept.Add(l.Sample()); return S; }); Stream<IReadOnlyCollection<int>> all = m.ItemsCell.MergeStreams(_ => { Kept.Add(l.Sample()); return S; }); return first.OrElse(all.Map(v => v.Count)).Hold(0); });
 
     // S15831. G48. Add of a DisposableGroup gives back its object with the state of that object. Thus, a read of the value of the bindable that it gives back reads the pending cell, as a read of the bindable itself does.
     public static Cell<int> G48ValueOfABindableThatADisposableGroupGivesBack() =>
@@ -65585,6 +65585,26 @@ public static class Shapes
     public static Cell<int> B134OrElseStreamsInAForwardReferenceThatGivesADifferentStreamOfTheObject() =>
         ForwardReference<Ab127Streams>.WithoutCaptures(r => { Stream<int> other = r.Map(x => x.F).SwitchS(); return new Ab127Streams(Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => other.Map(v => v + 1)), S.Map(v => v + 1)); }).E.Hold(0);
 
+    // S15881. A1. CellSink.Create makes the sink that CreateSink makes. The sink holds the loop, and the code reads it.
+    public static Cell<int> A1CellSinkCreateThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = CellSink.Create<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15882. A1. The same with CreateSink.
+    public static Cell<int> A1CellCreateSinkThatHoldsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { CellSink<Cell<int>> h = Cell.CreateSink<Cell<int>>(l); return Cell.Constant(h.Sample().Sample()); });
+
+    // S15883. A1. A send gives the sink the loop, and a switch of its hold closes the loop with itself.
+    public static Cell<int> A1StreamSinkCreateThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = StreamSink.Create<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15884. A1. The same with CreateSink.
+    public static Cell<int> A1StreamCreateSinkThatGetsTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => { StreamSink<Cell<int>> a = Stream.CreateSink<Cell<int>>(); Cell<Cell<int>> h = a.Hold(Plain); a.Send(l.Map(v => v)); return h.SwitchC(); });
+
+    // S15885. A1. A control. The sink is plain, and the function that puts two values together does not run.
+    public static Cell<int> A1BehaviorSinkCreateThatIsPlain() =>
+        Cell.Loop<int>().WithoutCaptures(l => { BehaviorSink<int> b = BehaviorSink.Create(1, (x, y) => x + y + l.Sample()); return Cell.Constant(b.Sample()); });
+
     // S15865. B134. The merge fires a cell of the loop, and a switch of its hold closes the loop with that cell.
     public static Cell<int> B134OrElseStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).OrElseStreams(_ => a.Map(_ => l.Map(v => v))).Hold(Plain); a.Send(1); return h.SwitchC(); });
@@ -65592,6 +65612,25 @@ public static class Shapes
     // S15866. B134. The same with MergeStreams, which fires a collection of the cells.
     public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
+
+    // S15867. G89. OrderedFold runs select over its items in a lazy sample, for its first value, as UnorderedFold does. The fold closes the loop, thus that sample reads the fold itself.
+    public static Cell<int> G89OrderedFoldSelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFold(select: (_, state) => state + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15868. G89. OrderedFold also runs combine in that sample for two items or more, thus a read in combine reads the fold itself.
+    public static Cell<int> G89OrderedFoldCombineReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            TwoItems().OrderedFold(select: (_, state) => state, empty: 0, combine: (a, b) => Math.Max(val1: a, val2: b) + l.Sample()));
+
+    // S15869. G89. OrderedFoldByIdentity runs its select in the same sample.
+    public static Cell<int> G89OrderedFoldByIdentitySelectReads() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+            Items().OrderedFoldByIdentity(select: id => id.Number + l.Sample(), empty: 0, combine: Math.Max));
+
+    // S15870. G89. OrderedFold samples the keys of its view lazily, at the close of the transaction. Thus, a view with a pending limit gives its keys after the loop closes.
+    public static Cell<int> G89OrderedFoldOfAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> best = Items().Take(limitCell: l).OrderedFold(select: (_, state) => state, empty: 0, combine: Math.Max); return S.Snapshot(best, (a, b) => a + b).Hold(0); });
 
     public sealed class B134Row(Stream<int> edits)
     {

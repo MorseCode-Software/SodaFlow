@@ -6,7 +6,7 @@
             whichever runtime hosts the build, and Visual Studio still hosts on .NET Framework.
         -->
         <TargetFramework>netstandard2.0</TargetFramework>
-        <LangVersion>14</LangVersion>
+        <LangVersion>15</LangVersion>
         <Nullable>enable</Nullable>
         <IsRoslynComponent>true</IsRoslynComponent>
         <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>

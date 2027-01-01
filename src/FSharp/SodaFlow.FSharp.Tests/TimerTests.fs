@@ -1,6 +1,7 @@
 ﻿module SodaFlow.FSharp.Tests.Timer
 
 open System
+open System.Collections.Concurrent
 open System.Collections.Generic
 open System.Diagnostics
 open System.Threading
@@ -256,6 +257,27 @@ type ``Timer Tests``() =
             do! Expect.Equal(3, heldCell |> Cell.sample)
         }
 
+    /// The timer system itself has the two members of the interface, thus F# code needs no upcast. The
+    /// derived types get them from it.
+    [<Test>]
+    member _.``A timer system has Time and At with no upcast``() =
+        task {
+            let implementation = ManualImplementation()
+            use timers = new TimerSystem<int>(implementation, (fun _ -> ()))
+            use secondsTimers = new SecondsTimerSystem(fun _ -> ())
+            let deadlineCellSink = sinkC (Some 10)
+            let alarms = List<int>()
+            use _listener = timers.At deadlineCellSink |> listenS alarms.Add
+
+            advanceTo implementation 9
+            do! Expect.Equal(0, alarms.Count)
+
+            advanceTo implementation 10
+            do! Expect.Sequence([ 10 ], alarms)
+            do! Expect.Equal(10, timers.Time |> sampleB)
+            do! Expect.True((secondsTimers.Time |> sampleB) >= 0.0)
+        }
+
     [<Test>]
     member _.``Time follows a clock that goes back``() =
         task {
@@ -376,10 +398,11 @@ type ``System Clock Timer System Tests``() =
             let mutable now = DateTime(2026, 3, 29, 0, 0, 0, DateTimeKind.Utc)
             use timerSystem = new SystemClockTimerSystem((fun () -> now), (fun _ -> ()))
             let timers = timerSystem :> ITimerSystem<DateTime>
-            let alarms = List<DateTime>()
+            let alarms = ConcurrentQueue<DateTime>()
 
             let listener =
-                timers.At(Cell.constant (Some(now.AddMinutes 5.0))) |> Stream.listen alarms.Add
+                timers.At(Cell.constant (Some(now.AddMinutes 5.0)))
+                |> Stream.listen alarms.Enqueue
 
             Transaction.run (fun () -> ())
 
@@ -388,6 +411,13 @@ type ``System Clock Timer System Tests``() =
 
             now <- now.AddMinutes 5.0
             Transaction.run (fun () -> ())
+
+            // The timer thread can take the timer just before the transaction starts, and then the alarm comes a
+            // moment after the transaction. The wait is short, because the timer thread alone also gets to the
+            // alarm later.
+            SpinWait.SpinUntil((fun () -> not alarms.IsEmpty), TimeSpan.FromSeconds 5.0)
+            |> ignore
+
             listener.Dispose()
 
             do! Expect.Equal(now, Behavior.sample timers.Time)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -842,10 +843,10 @@ public sealed class TimerTests
                     {
                     }));
 
-        List<DateTime> alarms = [];
+        ConcurrentQueue<DateTime> alarms = [];
 
         IListener listener =
-            timers.At(Cell.Constant(Maybe.Some(start.AddMinutes(5)))).Listen(alarms.Add);
+            timers.At(Cell.Constant(Maybe.Some(start.AddMinutes(5)))).Listen(alarms.Enqueue);
 
         Transaction.RunVoid(static () =>
         {
@@ -860,6 +861,9 @@ public sealed class TimerTests
         {
         });
 
+        // The timer thread can take the timer just before the transaction starts, and then the alarm comes a moment
+        // after the transaction. The wait is short, because the timer thread alone also gets to the alarm later.
+        SpinWait.SpinUntil(condition: () => !alarms.IsEmpty, timeout: TimeSpan.FromSeconds(5));
         listener.Dispose();
 
         await Assert.That(timers.Time.Sample()).IsEqualTo(start.AddMinutes(5));
@@ -889,6 +893,184 @@ public sealed class TimerTests
 
         await Assert.That(utc.Time.Sample().Kind).IsEqualTo(DateTimeKind.Utc);
         await Assert.That(local.Time.Sample().Kind).IsEqualTo(DateTimeKind.Local);
+    }
+
+    // The timer thread reads the clock, finds the deadline due, and fires the timer. Then the clock goes
+    // back, before the start hook of that transaction reads it. The alarm does not fire before its time on
+    // the moved clock. It fires when the clock gets to that time again, with no other transaction. Before,
+    // the event stayed in the queue with no timer, and only a transaction of other code sent it.
+    [Test]
+    public async Task AnAlarmFiresWhenTheClockGetsToItsTimeAgainAfterTheClockWentBack()
+    {
+        DateTime start = new(year: 2026, month: 11, day: 1, hour: 1, minute: 0, second: 0, kind: DateTimeKind.Utc);
+        DateTime deadline = start.AddMilliseconds(200);
+
+        // An array, thus each lambda captures a reference that does not change.
+        long[] ticks = [start.Ticks];
+        int wentBack = 0;
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () =>
+                    {
+                        DateTime now = new(ticks: Interlocked.Read(ref ticks[0]), kind: DateTimeKind.Utc);
+
+                        // The first read of the timer thread that shows the deadline due moves the clock back.
+                        if (now >= deadline &&
+                            Thread.CurrentThread.Name == "SodaFlow Timer Thread" &&
+                            Interlocked.CompareExchange(location1: ref wentBack, value: 1, comparand: 0) == 0)
+                        {
+                            Interlocked.Exchange(location1: ref ticks[0], value: start.Ticks);
+                        }
+
+                        return now;
+                    },
+                    handleException: static _ =>
+                    {
+                    }));
+
+        TaskCompletionSource<DateTime> alarm = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(deadline))).Listen(time => alarm.TrySetResult(time));
+
+        Interlocked.Exchange(location1: ref ticks[0], value: deadline.Ticks);
+
+        bool clockWentBack =
+            SpinWait.SpinUntil(condition: () => Volatile.Read(ref wentBack) == 1, millisecondsTimeout: 5_000);
+
+        await Task.Delay(300);
+
+        bool alarmBeforeItsTime = alarm.Task.IsCompleted;
+
+        Interlocked.Exchange(location1: ref ticks[0], value: deadline.Ticks);
+
+        // The delay ends when the alarm comes, thus no timer of the delay stays after the test.
+        using CancellationTokenSource delayCancellation = new();
+
+        Task first =
+            await Task.WhenAny(
+                tasks: [alarm.Task, Task.Delay(millisecondsDelay: 5_000, cancellationToken: delayCancellation.Token)]);
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        delayCancellation.Cancel();
+
+        await Assert.That(clockWentBack).IsTrue();
+        await Assert.That(alarmBeforeItsTime).IsFalse().Because("the moved clock was before the deadline");
+        await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the clock got to the deadline again");
+        await Assert.That(await alarm.Task).IsEqualTo(deadline);
+    }
+
+    // The clock jumps forward past a deadline while the timer thread waits, for example at the start of
+    // daylight saving time. The alarm fires within the longest wait while a timer is set, 10 seconds, with no
+    // other transaction. Before, the thread waited for the interval from before the jump, up to 1,000 seconds.
+    [Test]
+    public async Task AnAlarmFiresSoonAfterTheClockJumpsPastItsDeadline()
+    {
+        DateTime start = new(year: 2026, month: 3, day: 8, hour: 1, minute: 0, second: 0, kind: DateTimeKind.Utc);
+        DateTime deadline = start.AddMinutes(45);
+
+        // An array, thus each lambda captures a reference that does not change.
+        long[] ticks = [start.Ticks];
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () => new DateTime(ticks: Interlocked.Read(ref ticks[0]), kind: DateTimeKind.Utc),
+                    handleException: static _ =>
+                    {
+                    }));
+
+        TaskCompletionSource<DateTime> alarm = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(deadline))).Listen(time => alarm.TrySetResult(time));
+
+        // The timer thread starts its wait for the deadline before the jump.
+        await Task.Delay(200);
+
+        Interlocked.Exchange(location1: ref ticks[0], value: start.AddHours(1).Ticks);
+
+        // The delay ends when the alarm comes, thus no timer of the delay stays after the test.
+        using CancellationTokenSource delayCancellation = new();
+
+        Task first =
+            await Task.WhenAny(
+                tasks: [alarm.Task, Task.Delay(millisecondsDelay: 15_000, cancellationToken: delayCancellation.Token)]);
+
+        // ReSharper disable once MethodHasAsyncOverload - CancelAsync arrived in .NET 8, and this compiles for net472.
+        delayCancellation.Cancel();
+
+        await Assert.That(first).IsSameReferenceAs(alarm.Task).Because("the jump made the deadline due");
+        await Assert.That(await alarm.Task).IsEqualTo(deadline);
+    }
+
+    // A clock that throws at its first read makes the constructor throw. The caller then has no object to
+    // dispose, thus the constructor stops the timer thread itself. Before, that thread read the clock
+    // again with no wait for the life of the process.
+    [Test]
+    public async Task AConstructorThatThrowsLeavesNoThreadThatReadsTheClock()
+    {
+        // An array, thus each lambda captures a reference that does not change.
+        int[] handled = [0];
+        InvalidOperationException? thrown = null;
+
+        try
+        {
+            using SystemClockTimerSystem timers =
+                new(
+                    now: static () => throw new InvalidOperationException("The clock cannot be read."),
+                    handleException: _ => Interlocked.Increment(ref handled[0]));
+        }
+        catch (InvalidOperationException e)
+        {
+            thrown = e;
+        }
+
+        int handledAtTheThrow = Volatile.Read(ref handled[0]);
+
+        await Task.Delay(300);
+
+        await Assert.That(thrown).IsNotNull();
+
+        await Assert.That(Volatile.Read(ref handled[0]))
+            .IsEqualTo(handledAtTheThrow)
+            .Because("no thread reads the clock");
+    }
+
+    // A clock that throws on the timer thread gives each throw to the handler. The thread then waits one
+    // second before it reads the clock again. Before, it read the clock again with no wait, and the handler
+    // got hundreds of thousands of calls each second.
+    [Test]
+    public async Task TheTimerThreadWaitsAfterAClockThatThrows()
+    {
+        DateTime start = new(year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0, kind: DateTimeKind.Utc);
+
+        // An array, thus each lambda captures a reference that does not change.
+        int[] handled = [0];
+
+        SystemClockTimerSystem timers =
+            this.Keep(
+                new SystemClockTimerSystem(
+                    now: () => Thread.CurrentThread.Name == "SodaFlow Timer Thread"
+                        ? throw new InvalidOperationException("The clock cannot be read on the timer thread.")
+                        : start,
+                    handleException: _ => Interlocked.Increment(ref handled[0])));
+
+        // A timer wakes the timer thread, and the thread reads the clock.
+        using IListener listener =
+            timers.At(Cell.Constant(Maybe.Some(start.AddHours(1)))).Listen(static _ =>
+            {
+            });
+
+        await Task.Delay(1_500);
+
+        await Assert.That(Volatile.Read(ref handled[0])).IsGreaterThan(0);
+
+        await Assert.That(Volatile.Read(ref handled[0]))
+            .IsLessThanOrEqualTo(3)
+            .Because("the thread waits one second after a throw");
     }
 
     /// <summary>Gives the timer system of this test to the cleanup hook, and returns it.</summary>
@@ -1090,6 +1272,25 @@ public sealed class TimerTests
 
         await Assert.That(hourly.Time.Sample()).IsEqualTo(0.0);
         await Assert.That(raw.Time.Sample()).IsGreaterThan(0.0);
+    }
+
+    // The constructor with a resolution and no clock reads the local time, which a test cannot
+    // move. A step of one day rounds that time down to midnight. The time as it is falls on
+    // midnight to the tick in almost no run.
+    [Test]
+    public async Task TheSystemClockWithAResolutionRoundsTheLocalTime()
+    {
+        SystemClockTimerSystem dailyTimerSystem =
+            this.Keep(new SystemClockTimerSystem(resolution: TimeSpan.FromDays(1), handleException: Ignore));
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+
+        DateTime time = dailyTimerSystem.Time.Sample();
+
+        await Assert.That(time.TimeOfDay).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(time.Kind).IsEqualTo(DateTimeKind.Local);
     }
 
     // The start hook of each transaction runs the timers that are due. A deadline that is far

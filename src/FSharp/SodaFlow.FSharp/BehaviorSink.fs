@@ -3,7 +3,8 @@
 /// </summary>
 /// <remarks>
 ///     A behavior sink puts a value from other code into the FRP graph. Use these only to connect
-///     I/O to FRP. <c>send</c> throws an exception in a listener callback.
+///     I/O to FRP. <c>send</c> throws an exception in a listener callback or in the function of an
+///     operator.
 /// </remarks>
 module SodaFlow.FSharp.BehaviorSink
 
@@ -40,7 +41,7 @@ let createWithCoalesce initialValue coalesce =
 /// <param name="a">The value to send.</param>
 /// <param name="behaviorSink">The behavior sink to send it to.</param>
 /// <remarks>
-///     A call from a listener callback throws an exception.
+///     A call from a listener callback or from the function of an operator throws an exception.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let send a (behaviorSink: BehaviorSink<'T>) = behaviorSink.SendImpl a
