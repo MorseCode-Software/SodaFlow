@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The F# code blocks of the documentation. The target Verify-Doc-Snippets of build.cake writes a file for
+        each block into obj/snippets, and names those files in obj/snippets/Snippets.props, which this project
+        imports. "Code blocks of the documentation" in CONTRIBUTING.md tells how it works.
+
+        The project is not a package, and src/SodaFlow.slnx does not list it. It references the projects under
+        src, and not the packages. Thus, a pull request that renames a member fails this check by itself.
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <!-- net10.0, as the tests, thus the docs workflow needs no other SDK. -->
+        <TargetFramework>net10.0</TargetFramework>
+        <AssemblyName>SodaFlow.FSharp.DocSnippets</AssemblyName>
+        <RootNamespace>DocSnippets</RootNamespace>
+        <IsPackable>false</IsPackable>
+        <IsPublishable>false</IsPublishable>
+        <EnableDefaultItems>false</EnableDefaultItems>
+    </PropertyGroup>
+
+    <!--
+        The FSharp.Core of src/Directory.Build.props. Without it, the project takes the FSharp.Core of the SDK
+        that builds it, and the lock file of one SDK fails the locked restore of a different one.
+    -->
+    <PropertyGroup>
+        <FSharpCoreImplicitPackageVersion>8.0.100</FSharpCoreImplicitPackageVersion>
+    </PropertyGroup>
+
+    <!-- As in src/Directory.Build.props: a committed lock file, and a locked restore on CI. -->
+    <PropertyGroup>
+        <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+        <RestoreLockedMode Condition="'$(CI)' != ''">true</RestoreLockedMode>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj"/>
+        <ProjectReference Include="..\..\..\src\Async\FSharp\SodaFlow.FSharp.Async\SodaFlow.FSharp.Async.fsproj"/>
+        <ProjectReference Include="..\..\..\src\Bindable\ObjectModel\FSharp\SodaFlow.FSharp.Bindable.ObjectModel\SodaFlow.FSharp.Bindable.ObjectModel.fsproj"/>
+        <ProjectReference Include="..\..\..\src\Collections\FSharp\SodaFlow.FSharp.Collections\SodaFlow.FSharp.Collections.fsproj"/>
+    </ItemGroup>
+
+    <Import Project="obj\snippets\Snippets.props" Condition="Exists('obj\snippets\Snippets.props')"/>
+
+</Project>

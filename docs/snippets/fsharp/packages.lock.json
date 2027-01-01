@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "FSharp.Core": {
+        "type": "Direct",
+        "requested": "[8.0.100, )",
+        "resolved": "8.0.100",
+        "contentHash": "ZOVZ/o+jI3ormTZOa28Wh0tSRoyle1f7lKFcUN61sPiXI7eDZu8eSveFybgTeyIEyW0ujjp31cp7GOglDgsNEg=="
+      },
+      "SodaFlow.Async.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Bindable.ObjectModel.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "sodaflow.core": {
+        "type": "Project"
+      },
+      "sodaflow.fsharp": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.async": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Async.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.bindable.objectmodel": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Bindable.ObjectModel.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      },
+      "sodaflow.fsharp.collections": {
+        "type": "Project",
+        "dependencies": {
+          "FSharp.Core": "[8.0.100, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.FSharp": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

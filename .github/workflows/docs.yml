@@ -71,6 +71,14 @@ jobs:
       - name: Build site
         run: dotnet docfx docs/docfx.json --warningsAsErrors
 
+      # Compiles each C# and F# code block of the pages against the projects under src/, with the
+      # analyzer on, and runs the blocks that state an output. Thus, a pull request that renames a
+      # member that a page uses fails here. The target is in build.cake, and "Code blocks of the
+      # documentation" in CONTRIBUTING.md tells how to add a stub. The step comes after the site,
+      # thus a fault in a block does not hide a fault of the site.
+      - name: Verify doc snippets
+        run: dotnet cake --target=Verify-Doc-Snippets
+
       # v5 rather than v3 for Node 24, which this action does not declare itself: it is a
       # composite, and the Node 20 came from the actions/upload-artifact it calls - v4 there in
       # its own v3, v7 in its v5.

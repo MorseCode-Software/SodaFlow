@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "sodaflow": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "sodaflow.async": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Async.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Async.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "sodaflow.bindable.objectmodel": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Bindable.ObjectModel.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Bindable.ObjectModel.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "sodaflow.collections": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow": "[1.0.0, )",
+          "SodaFlow.Collections.Core": "[1.0.0, )",
+          "SodaFlow.Functional": "[1.0.0, )"
+        }
+      },
+      "SodaFlow.Collections.Core": {
+        "type": "Project",
+        "dependencies": {
+          "SodaFlow.Core": "[1.0.0, )"
+        }
+      },
+      "sodaflow.core": {
+        "type": "Project"
+      },
+      "sodaflow.functional": {
+        "type": "Project"
+      }
+    }
+  }
+}

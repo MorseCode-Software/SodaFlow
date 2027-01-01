@@ -60,7 +60,8 @@ at once, and fails if the analyzer got slower by the median of those runners; se
 meaningful on an otherwise idle machine. One machine can disagree with the median by a few points, so a local result
 close to the limit does not settle what CI will decide.
 
-To build the documentation site, follow [docs/README.md](docs/README.md).
+To build the documentation site, follow [docs/README.md](docs/README.md). To compile the code blocks of its pages, see
+[Code blocks of the documentation](#code-blocks-of-the-documentation).
 
 ### Test conventions
 
@@ -125,6 +126,91 @@ Slice](#take-and-slice). The Transactions page says that a very deep chain of de
 `DeferredChainLimitException`; the limits are under [Limits on deferred work](#limits-on-deferred-work). What a failed
 transaction leaves is under [What a failure leaves](#what-a-failure-leaves), and what a loop block that throws leaves is
 under [ForwardReference](#forwardreference), not on the Transactions page.
+
+## Code blocks of the documentation
+
+`dotnet cake --target=Verify-Doc-Snippets` compiles each C# and F# code block of `docs/docs/*.md` and `docs/index.md`,
+and the docs workflow runs it on each pull request. It writes each block, with its stub, into one of two projects under
+`docs/snippets`, and builds them. The projects reference the projects under `src`, and not the packages. Thus, a pull
+request that renames a member that a page uses fails by itself. The loop analyzer runs on the C# blocks, as it does for
+a user. The check also runs each block that the manifest gives an output for, and compares the output.
+
+The check writes the key of each problem that it finds. Each fix below is in `docs/snippets`. Do not change a page to
+make the check pass, unless the page is wrong.
+
+### Keys
+
+A key is the page, the anchor of the nearest heading, and the position of the block among the blocks of its language in
+that section. For example, `collections/views/2` is the second C# block under "Views" on `collections.md`. A block
+before the first heading of its page has no anchor in its key, such as `index/1`. The headings of the language tabs,
+such as `# [C#](#tab/csharp)`, do not count. C# and F# count apart, thus a section can have a C# block and an F# block
+with the same key.
+
+### Stubs
+
+A block uses names that its page does not define, such as `accounts` or `SearchResult`. Its stub gives those names. The
+stub of a key is `docs/snippets/csharp/<key>.cs` or `docs/snippets/fsharp/<key>.fs`, with a folder for each slash of the
+key, for example `docs/snippets/csharp/collections/views/2.cs`. Keep a stub small. A value that a block only compiles
+against can be `null!` in C# or `Unchecked.defaultof<_>` in F#. A block that runs needs real values.
+
+In C#, the check puts the block and its stub into a namespace of their own:
+
+- A using directive goes to the top of the namespace. It applies to the stub and to the block.
+- A type goes into the namespace.
+- A member, which is a declaration that starts with `public`, `private`, `protected`, or `internal`, goes into the class
+  `Snippet`. A `using static` directive for that class makes its static members visible to the types of the block.
+- A statement goes into the method `Run` of `Snippet`, before the statements of the block.
+
+In F#, the check puts the block and its stub into a module of their own. The opens and the whole stub go to the top of
+the module. The types of the block go after them, and the rest of the block goes into the function `run`.
+
+The types and members that more than one block of a page uses go into a page stub, `<page>/_page.cs` or
+`<page>/_page.fs`, for example `docs/snippets/csharp/collections/_page.cs`. Each block of the page sees it. A C# page
+stub has types and `internal static` members, and no statements.
+
+A stub can use a block that comes before it, as `async/testing-a-strategy/1` uses the strategy of the section before it.
+The name of the namespace or the module of a key is `Snippet_`, and then the key with `__` for each slash and `_` for
+each hyphen, for example `Snippet_async__a_strategy_of_your_own__1`.
+
+Fantomas formats the F# stubs, as it formats each tracked F# file. Run `dotnet cake --target=Format-FSharp` after you
+add one with `git add`.
+
+### The manifest
+
+`docs/snippets/manifest.json` has an object for `csharp` and an object for `fsharp`, with an entry for each key that
+needs one. A block with no stub and no entry fails the check. The members of an entry are these:
+
+- `"stubs": "none"`: the block needs no stub.
+- `"skip": "<reason>"`: the check does not compile the block. Use it only for a block that cannot compile, such as an
+  excerpt with `...` or a signature with no body. The check writes the reason. A skipped key has no stub.
+- `"diagnostics": [ "SF2001" ]`: the ids of the warnings that the build must give for the block, one item for each
+  warning. Use it for an example that shows a mistake. Each other warning or error fails the check, and so does an id of
+  the list that does not come. The compiler does not run the analyzer when the project has an error, thus the check
+  looks for the ids that do not come only when the build has no error.
+- `"expect": [ "0", "2", "9" ]`: the check runs the block and compares the lines that it writes. Use it for a block
+  whose page states what it writes.
+- `"after": [ "x.Send(2);" ]`: lines that the check adds after the block, in `Run` or `run`. Use it to add the rest of a
+  program: a listener that writes what the page states, or a line that reads a local that the rest of the program reads,
+  such as `System.GC.KeepAlive(status);`.
+- `"class": "AccountViewModel"`: C# only. The class of the members of the block, for a block that is the body of a class
+  that the page names.
+- `"members": true`: C# only. Each part of the block is a member, also a part that does not start with an access
+  modifier.
+- `"wrap": "task"`: F# only. `run` is a task expression, for a block of lines from inside one, such as `let!`.
+  `"wrap": "module"` keeps the whole block at the top of the module, for a block that `run` cannot hold.
+
+### When a key moves
+
+A key moves when its heading changes, or when a block of its language comes or goes before it in its section. The check
+then gives two problems: a block with no stub and no entry, and a stub or an entry with no block. Move the stub and the
+entry to the new key, with `git mv` for the stub.
+
+### The next step: markers in the pages
+
+The keys are temporary. Many pull requests that change the pages are open, and a marker in each page conflicts with each
+of them. After they merge, one follow-up adds a marker that DocFX does not show above each block, such as
+`<!-- snippet: loops-running-total -->`. The markers then replace these keys: the stubs and the manifest entries take
+the names of the markers, and a block with no marker fails the check. A key then moves only when its marker changes.
 
 ## Transactions inside the library
 
