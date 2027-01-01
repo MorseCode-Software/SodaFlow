@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace SodaFlow;
 
@@ -27,23 +26,17 @@ internal static class StreamExtensionMethodsInternal
         return MergeImpl(inputs: inputs, f: f);
     }
 
-    // Each firing makes a new list, and the merge adds the values of the subsequent streams to the list
-    // of the first stream that fires. No other code has a list before the merge sends it. Thus, the
-    // merge copies no list again for each stream.
+    // The check of the elements comes before the merge links a stream. Thus, a collection with a null
+    // element leaves no link.
     internal static Stream<IReadOnlyList<T>> MergeToListImpl<T, T2>(this IEnumerable<T2> s, string paramName)
         where T2 : Stream<T>
     {
         Stream<T>[] inputs = [.. s];
         Elements.ThrowIfAnyNull(items: inputs, paramName: paramName);
 
-        return MergeImpl(
-            inputs: [.. inputs.Select(static stream => stream.MapImpl(static IReadOnlyList<T> (value) => new List<T> { value }))],
-            f: static (list, next) =>
-            {
-                ((List<T>)list).AddRange(next);
-
-                return list;
-            });
+        return TransactionInternal.Apply(
+            code: static (transaction, _, state) => MergeToList(transaction: transaction, inputs: state),
+            state: inputs);
     }
 
     // SodaFlow 6.0.0 and SodaFlow.FSharp 6.0.0 call this overload, and they accept a 6.x core. Keep it until 7.0.0.
@@ -124,6 +117,60 @@ internal static class StreamExtensionMethodsInternal
                             target: merge.Node,
                             transaction: transaction,
                             action: new MergeInput<T>(merge: merge, index: i),
+                            suppressEarlierFirings: false));
+        }
+
+        return resultStream;
+    }
+
+    /// <summary>
+    ///     Merges the inputs through one node, and sends the values of each
+    ///     transaction in one list. The gate keeps each value at the position of its
+    ///     input, thus the list has the order of the inputs.
+    /// </summary>
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the one caller gives.
+    private static Stream<IReadOnlyList<T>> MergeToList<T>(TransactionInternal transaction, Stream<T>[] inputs)
+    {
+        if (inputs.Length == 0)
+        {
+            return new Stream<IReadOnlyList<T>>();
+        }
+
+        IKeepListenersAlive keepListenersAlive;
+
+        if (inputs.Length == 1)
+        {
+            keepListenersAlive = inputs[0].KeepListenersAlive;
+        }
+        else
+        {
+            IKeepListenersAlive[] roots = new IKeepListenersAlive[inputs.Length];
+
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                roots[i] = inputs[i].KeepListenersAlive;
+            }
+
+            keepListenersAlive = KeepListenersAliveInternal.Combine(roots);
+        }
+
+        AllFiringsListGate<T> gate =
+            new(
+                new Stream<IReadOnlyList<T>>(
+                    keepListenersAlive: keepListenersAlive,
+                    node: new DemandStreamNode<IReadOnlyList<T>>()));
+
+        Stream<IReadOnlyList<T>> resultStream = gate.Out;
+
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            resultStream =
+                resultStream.UnsafeAttachListener(
+                    inputs[i]
+                        .Listen(
+                            target: gate.Node,
+                            transaction: transaction,
+                            action: new MergeToListInput<T>(gate: gate, position: i),
                             suppressEarlierFirings: false));
         }
 
@@ -242,6 +289,15 @@ internal static class StreamExtensionMethodsInternal
 
         public override void Fire(TransactionInternal transaction, T value) =>
             this.merge.Fold(transaction: transaction, index: this.index, value: value);
+    }
+
+    private sealed class MergeToListInput<T>(in AllFiringsListGate<T> gate, in int position) : StreamAction<T>
+    {
+        private readonly AllFiringsListGate<T> gate = gate;
+        private readonly int position = position;
+
+        public override void Fire(TransactionInternal transaction, T value) =>
+            this.gate.Fire(transaction: transaction, at: this.position, fired: value);
     }
 
     private sealed class FilterSomeInternalAction<T>(in Stream<T> outStream) : StreamAction<MaybeInternal<T>>
