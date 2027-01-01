@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -112,6 +113,11 @@ public sealed class TimerGarbageCollectionTests
     private WeakReference CreateAlarmAndDropIt(Cell<Maybe<int>> cell) =>
         new(Transaction.Run(() => this.timers.At(cell)));
 
+    // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the type that the one caller gives.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateAlarmAndDropItOn(TimerSystem<int> timerSystem, Cell<Maybe<int>> cell) =>
+        new(Transaction.Run(() => timerSystem.At(cell)));
+
     // The same with a time in the cell, thus the clock holds a timer of the alarm. Before, the timer
     // held the alarm until its time. Each move of the deadline then set a new timer, thus an alarm
     // whose deadline stays after the time of the clock lived for good.
@@ -137,6 +143,125 @@ public sealed class TimerGarbageCollectionTests
             .Because("an alarm that the caller dropped should set no timer for a new deadline");
 
         GC.KeepAlive(cellSink);
+    }
+
+    // The caller drops an alarm whose deadline is far ahead. The sweep after the collection releases the
+    // node of the alarm sink, and that release revokes the timer. Before, the implementation held the
+    // timer, its callback, and the reference of the alarm until the deadline.
+    [Test]
+    public async Task TheSweepRevokesTheTimerOfAnAlarmThatTheCallerDropped()
+    {
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(1_000_000));
+
+        WeakReference alarm = this.CreateAlarmAndDropIt(cellSink);
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(alarm.IsAlive).IsFalse();
+
+        // The cleanup thread can take the dead alarm before the sweep above, and release it after. Thus,
+        // the check waits for that release, as the tests of GarbageCollectionTests do. A timer that stays
+        // makes the check fail.
+        SpinWait.SpinUntil(condition: () => this.implementation.LiveTimerCount == 0, timeout: TimeSpan.FromSeconds(10));
+
+        await Assert.That(this.implementation.LiveTimerCount)
+            .IsEqualTo(0)
+            .Because("the release of a dropped alarm revokes its timer");
+
+        GC.KeepAlive(cellSink);
+    }
+
+    // The release of a dropped alarm runs on the cleanup thread, where no caller waits. Thus, a cancel of
+    // the implementation that throws there goes to the handler of the timer system.
+    [Test]
+    public async Task ACancelThatThrowsAtTheReleaseOfADroppedAlarmGoesToTheHandler()
+    {
+        InvalidOperationException failure = new("The cancel failed.");
+        ManualImplementation implementation = new() { CancelFailure = failure };
+        ConcurrentQueue<Exception> handled = new();
+
+        using TimerSystem<int> timerSystem = new(implementation: implementation, handleException: handled.Enqueue);
+
+        CellSink<Maybe<int>> cellSink = Cell.CreateSink(Maybe.Some(1_000_000));
+
+        WeakReference alarm = CreateAlarmAndDropItOn(timerSystem: timerSystem, cell: cellSink);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        // The cleanup thread can release the dead alarm after the sweep above. See the test above.
+        SpinWait.SpinUntil(condition: () => !handled.IsEmpty, timeout: TimeSpan.FromSeconds(10));
+
+        await Assert.That(alarm.IsAlive).IsFalse();
+        await Assert.That(handled.Count).IsEqualTo(1);
+        await Assert.That(handled.TryPeek(out Exception? first) ? first : null).IsSameReferenceAs(failure);
+
+        // The failure stops only that release. An alarm of the same timer system fires after it.
+        List<int> fired = [];
+
+        using IListener listener = timerSystem.At(Cell.Constant(Maybe.Some(10))).Listen(fired.Add);
+
+        implementation.AdvanceTo(10);
+
+        Transaction.RunVoid(static () =>
+        {
+        });
+
+        await Assert.That(fired).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
+        await Assert.That(handled.Count).IsEqualTo(1);
+
+        GC.KeepAlive(cellSink);
+    }
+
+    // The same for a debounce, whose stream set a timer before the caller dropped it.
+    [Test]
+    public async Task TheSweepRevokesTheTimerOfADebounceThatTheCallerDropped()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+
+        WeakReference debounced = CreateDebounceAndDropIt(stream: streamSink, timers: this.timers);
+
+        streamSink.Send(1);
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(debounced.IsAlive).IsFalse();
+
+        // The cleanup thread can take the dead alarm before the sweep above, and release it after. Thus,
+        // the check waits for that release, as the tests of GarbageCollectionTests do. A timer that stays
+        // makes the check fail.
+        SpinWait.SpinUntil(condition: () => this.implementation.LiveTimerCount == 0, timeout: TimeSpan.FromSeconds(10));
+
+        await Assert.That(this.implementation.LiveTimerCount)
+            .IsEqualTo(0)
+            .Because("the release of a dropped debounce revokes its timer");
+
+        GC.KeepAlive(streamSink);
+    }
+
+    // An alarm that the caller keeps keeps its timer through the sweep.
+    [Test]
+    public async Task TheSweepKeepsTheTimerOfAnAlarmThatTheCallerKeeps()
+    {
+        List<int> fired = [];
+        Stream<int> alarmStream = this.CreateAlarmAndDropTheCell(10);
+
+        using IListener listener = alarmStream.Listen(fired.Add);
+
+        Collect();
+        StreamListenerManager.Sweep();
+
+        await Assert.That(this.implementation.LiveTimerCount).IsEqualTo(1);
+
+        this.GoTo(10);
+
+        await Assert.That(fired).IsEquivalentTo(expected: [10], ordering: CollectionOrdering.Matching);
     }
 
     // A debounce whose stream fires before each quiet time ends moves its deadline at each firing.
@@ -363,6 +488,12 @@ public sealed class TimerGarbageCollectionTests
 
         public int SetTimerCount { get; private set; }
 
+        // The timers that the implementation holds and that no cancel stopped.
+        public int LiveTimerCount => this.timers.Count(static timer => !timer.Canceled);
+
+        // The exception that each cancel throws after it stops its timer, or null for a cancel that does not throw.
+        public Exception? CancelFailure { get; init; }
+
         public int Now { get; private set; }
 
         public void Start(Action<Exception> handleException)
@@ -376,7 +507,7 @@ public sealed class TimerGarbageCollectionTests
         public ITimerHandle SetTimer(int time, Action callback)
         {
             this.SetTimerCount++;
-            ManualTimer timer = new(time: time, callback: callback);
+            ManualTimer timer = new(owner: this, time: time, callback: callback);
             this.timers.Add(timer);
             return timer;
         }
@@ -395,8 +526,11 @@ public sealed class TimerGarbageCollectionTests
 
         public void AdvanceTo(int now) => this.Now = now;
 
-        private sealed class ManualTimer(int time, Action callback) : ITimerHandle
+        private sealed class ManualTimer(ManualImplementation owner, int time, Action callback) : ITimerHandle
         {
+            // ReSharper disable once ReplaceWithPrimaryConstructorParameter - The same, for owner.
+            private readonly ManualImplementation owner = owner;
+
             // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed
             // so callback is not captured into a mutable variable.
             private readonly Action callback = callback;
@@ -405,7 +539,15 @@ public sealed class TimerGarbageCollectionTests
 
             public bool Canceled { get; private set; }
 
-            public void Cancel() => this.Canceled = true;
+            public void Cancel()
+            {
+                this.Canceled = true;
+
+                if (this.owner.CancelFailure is { } failure)
+                {
+                    throw failure;
+                }
+            }
 
             public void Dispose() => this.Cancel();
 

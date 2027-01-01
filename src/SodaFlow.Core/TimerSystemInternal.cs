@@ -137,19 +137,22 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // A wait on the alarm lives while a timer is set, or while a source of the cell can give a
         // new time. See AlarmReference.
         KeepListenersAliveImplementation waits = new();
+        AlarmNode alarmNode = new();
 
         StreamSink<T> alarmStreamSink =
             new(
                 keepListenersAlive: KeepListenersAliveInternal.Combine(
                     first: waits,
                     second: deadlineCell.KeepListenersAlive),
-                coalesce: static (first, _) => first);
+                coalesce: static (first, _) => first,
+                node: alarmNode);
 
         // The timers of this At share one reference to the alarm.
         DeadlineTimer<TDeadline> timer =
             new(
                 system: this,
                 alarmReference: new AlarmReference(alarmStreamSink: alarmStreamSink, waits: waits),
+                alarmNode: alarmNode,
                 deadlineCell: deadlineCell,
                 read: read);
 
@@ -278,9 +281,12 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     // below runs only when events are due, which is rare. It is a loop and not TakeWhile, because
     // the lambda of TakeWhile captured first, and that closure came at each call.
     //
-    // Where the earliest event is after time, each event of the set is after time. Then this removes them
-    // all and gives them in ahead. The clock went back after their timers fired, which is rare. Ahead is
-    // null in each other case.
+    // OnStart calls this until it gives null. Each call removes the events of one time, thus the calls
+    // remove the due events first. The last call finds no due event. Each event that is still in the set is
+    // then after time, because the clock went back after its timer fired, which is rare. The last call removes
+    // these events and gives them in ahead. For example, the set holds events at 5, 20, and 30, and the clock
+    // went back to 10. The first call gives the event at 5. The second call gives null, and the events at 20
+    // and 30 in ahead. Ahead is null in each call that gives events, and where no event is in the set.
     private List<Event>? TakeDueEvents(T time, out List<Event>? ahead)
     {
         ahead = null;
@@ -345,9 +351,13 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
     private sealed class DeadlineTimer<TDeadline>(
         in TimerSystemInternal<T, TTimer> system,
         in AlarmReference alarmReference,
+        in AlarmNode alarmNode,
         in Cell<TDeadline> deadlineCell,
         in Func<TDeadline, MaybeInternal<T>> read) : StreamAction<TDeadline>, ILastAction, IAfterFailure
     {
+        // The node of the alarm sink. The commit gives it the committed timer. See AlarmNode.
+        private readonly AlarmNode alarmNode = alarmNode;
+
         private readonly Cell<TDeadline> deadlineCell = deadlineCell;
         private readonly Func<TDeadline, MaybeInternal<T>> read = read;
         private readonly TimerSystemInternal<T, TTimer> system = system;
@@ -440,6 +450,10 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             this.current = this.pending;
             this.pending = MaybeInternal<AlarmTimer>.None;
             this.isChanged = false;
+
+            // The node of the alarm sink keeps the committed timer, thus the release of a dropped alarm
+            // revokes it. See AlarmNode.
+            this.alarmNode.Committed = this.current.TryGetValue(out AlarmTimer committedTimer) ? committedTimer : null;
             this.hasValue = false;
             this.isCommitted = true;
             this.refused = MaybeInternal<T>.None;
@@ -587,6 +601,20 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
             return timer;
         }
 
+        // Revokes the timer of a dropped alarm, on the cleanup thread. An exception goes to the handler of the
+        // system, because no caller waits for the sweep.
+        internal void RevokeAtRelease()
+        {
+            try
+            {
+                this.Revoke();
+            }
+            catch (Exception e)
+            {
+                this.system.handleException(e);
+            }
+        }
+
         // The flag and the removal of the queued event are in one lock, thus no arrival comes
         // between them. The cancel is out of the lock, because it calls the code of the
         // implementation. The flag comes before the cancel. Thus, a cancel that throws, or that
@@ -680,6 +708,28 @@ internal sealed class TimerSystemInternal<T, TTimer> : IDisposable
         // Null after the garbage collector took the sink.
         internal StreamSink<T>? AlarmStreamSink =>
             this.weakAlarmStreamSink.TryGetTarget(out StreamSink<T>? alarmStreamSink) ? alarmStreamSink : null;
+    }
+
+    // The node of the alarm sink of one At. The registry holds the node, and its sweep calls Release after a
+    // collection took the sink. Release revokes the committed timer then. Before, nothing revoked it, and the
+    // scheduler held the timer, the AlarmReference, and the callback until the deadline. With far deadlines
+    // and alarms that come and go, that memory grew as the rate times the time to the deadline.
+    //
+    // Release runs on the cleanup thread, with no transaction open. The commit writes Committed in a
+    // transaction, while the sink is alive. Release runs only after a collection took the sink and the
+    // deadline timer, which come after each commit. A collection stops each managed thread, thus Release
+    // sees the last write.
+    private sealed class AlarmNode : StreamNode<T>
+    {
+        // The timer of the deadline that the cell holds, or null for no deadline.
+        internal AlarmTimer? Committed;
+
+        public override void Release()
+        {
+            base.Release();
+
+            this.Committed?.RevokeAtRelease();
+        }
     }
 
     // The event holds its timer and not a copy of the time, thus the timer can set itself again. See

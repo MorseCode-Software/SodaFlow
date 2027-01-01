@@ -860,7 +860,9 @@ internal class StreamNode<T> : Node<T>, StreamListenerManager.IEntry, IAttachedL
     //
     // The fields keep the listeners. The registry no longer holds this node, and the stops remove
     // the links from the nodes above it. Thus, the node and its listeners become garbage together.
-    public void Release()
+    //
+    // The node of an alarm also revokes its timer here. See the AlarmNode of TimerSystemInternal.
+    public virtual void Release()
     {
         this.UnlistenAttached();
 
