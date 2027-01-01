@@ -194,7 +194,12 @@ it on any thread, and its notifications still reach the thread the factory was g
 
 `SynchronizationContextBindingScheduler` sends everything one transaction posts to the UI thread
 as a single job, in the order it was posted. The UI therefore gets all of a transaction's changes
-in one turn of its message loop, with nothing else running in between.
+in one turn of its message loop, with nothing else running in between. The handlers of
+[`ListenOn`](#running-a-listener-on-the-ui-thread) that use the same scheduler run in that job too.
+
+A handler can open a modal dialog, which runs the message loop until it closes. The `ListenOn`
+handlers still get their values in the order of the transactions while it is open. A bindable whose
+update was waiting behind the handler, in the same job, shows it when the dialog has closed.
 
 Each change still reaches the control on its own, so a control can react to the first one before
 it has the second. A list box or a combo box in WPF or Avalonia does: when it gets a new list that

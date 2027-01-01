@@ -62,6 +62,7 @@
         <Compile Include="SingleWriterSlotTests.cs"/>
         <Compile Include="SynchronizationContextBindingSchedulerTests.cs"/>
         <Compile Include="ThreadPerActionScheduler.cs"/>
+        <Compile Include="TransactionJobTests.cs"/>
         <Compile Include="TwoWayNewestUpdateTests.cs"/>
     </ItemGroup>
 
