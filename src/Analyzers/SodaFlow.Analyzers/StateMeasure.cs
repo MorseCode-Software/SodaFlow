@@ -8,8 +8,9 @@ namespace SodaFlow.Analyzers;
 /// </summary>
 /// <remarks>
 ///     A state that two parts share is in the count one time for each part.
-///     Each walk of a state, such as <see cref="LoopState.Shape" />, also goes
-///     to it one time for each part. The count stops after it goes over a
+///     A walk that makes a new state for each part, such as
+///     <see cref="LoopState.WithAlso" />, also goes to it one time for each
+///     part. The count stops after it goes over a
 ///     limit. Thus, it does not do more work than the limits.
 /// </remarks>
 internal struct StateMeasure

@@ -174,6 +174,23 @@ internal sealed class Construction(
                 ? [.. this.members]
                 : [.. this.members.OrderBy(keySelector: static pair => pair.Key, comparer: SourceOrder.Instance)];
 
+    /// <summary>True when a member has a state with an origin. See <see cref="LoopState.HasOrigin" />.</summary>
+    public bool HasOrigin { get; } = HasAnOrigin(members);
+
+    private static bool HasAnOrigin(ImmutableDictionary<ISymbol, LoopState> members)
+    {
+        // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator - Each object that the walk makes asks this, and a query puts the enumerator in a box.
+        foreach (KeyValuePair<ISymbol, LoopState> member in members)
+        {
+            if (member.Value.HasOrigin)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     ///     The origin of one member that has an origin, for a report about the
     ///     object and not about one member.
