@@ -214,17 +214,6 @@ let removeEdit (keys: seq<'TKey>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
 let setEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(Array.ofSeq items)
 
-/// <summary>An edit replacing the content of the collection with the items.</summary>
-/// <param name="items">The full content of the collection.</param>
-/// <returns>The edit.</returns>
-/// <remarks>
-///     Each item has the result that it has in <c>setEdit</c>. Each key in the collection that no
-///     item names goes out of the collection. Thus, a set of the items that the collection has
-///     changes nothing.
-/// </remarks>
-let setContentsEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
-    CollectionEdit<'TKey, 'TIdentity, 'TState>.SetContents(Array.ofSeq items)
-
 /// <summary>
 ///     An edit setting items as <c>setEdit</c> does, with a comparer that finds the same identity.
 /// </summary>
@@ -242,6 +231,17 @@ let setEditWith
     (items: seq<Item<'TIdentity, 'TState>>)
     : CollectionEdit<'TKey, 'TIdentity, 'TState> =
     CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(identityComparer, Array.ofSeq items)
+
+/// <summary>An edit replacing the content of the collection with the items.</summary>
+/// <param name="items">The full content of the collection.</param>
+/// <returns>The edit.</returns>
+/// <remarks>
+///     Each item has the result that it has in <c>setEdit</c>. Each key in the collection that no
+///     item names goes out of the collection. Thus, a set of the items that the collection has
+///     changes nothing.
+/// </remarks>
+let setContentsEdit (items: seq<Item<'TIdentity, 'TState>>) : CollectionEdit<'TKey, 'TIdentity, 'TState> =
+    CollectionEdit<'TKey, 'TIdentity, 'TState>.SetContents(Array.ofSeq items)
 
 /// <summary>
 ///     An edit replacing the content of the collection as <c>setContentsEdit</c> does, with a comparer
@@ -306,18 +306,6 @@ let fromSets (itemsStream: Stream<Item<'TIdentity, 'TState>>) : Stream<Collectio
     |> mapS (fun item -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Set [| item |])
 
 /// <summary>
-///     Lifts a stream of full contents into edits which replace the content of the collection, for
-///     a source that sends the full list at each refresh.
-/// </summary>
-/// <param name="contentsStream">The stream of full contents.</param>
-/// <returns>The stream of edits.</returns>
-let fromContents
-    (contentsStream: Stream<seq<Item<'TIdentity, 'TState>>>)
-    : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
-    contentsStream
-    |> mapS (fun items -> CollectionEdit<'TKey, 'TIdentity, 'TState>.SetContents(Array.ofSeq items))
-
-/// <summary>
 ///     Lifts a stream of items into edits which set them, with a comparer that finds the same
 ///     identity, as in <c>setEditWith</c>.
 /// </summary>
@@ -330,6 +318,18 @@ let fromSetsWith
     : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
     itemsStream
     |> mapS (fun item -> CollectionEdit<'TKey, 'TIdentity, 'TState>.Set(identityComparer, [| item |]))
+
+/// <summary>
+///     Lifts a stream of full contents into edits which replace the content of the collection, for
+///     a source that sends the full list at each refresh.
+/// </summary>
+/// <param name="contentsStream">The stream of full contents.</param>
+/// <returns>The stream of edits.</returns>
+let fromContents
+    (contentsStream: Stream<seq<Item<'TIdentity, 'TState>>>)
+    : Stream<CollectionEdit<'TKey, 'TIdentity, 'TState>> =
+    contentsStream
+    |> mapS (fun items -> CollectionEdit<'TKey, 'TIdentity, 'TState>.SetContents(Array.ofSeq items))
 
 /// <summary>
 ///     Lifts a stream of full contents into edits which replace the content of the collection,
