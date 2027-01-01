@@ -93,6 +93,7 @@
         <Compile Include="SwitchCLeftCellTests.cs"/>
         <Compile Include="SwitchFuzzTests.cs"/>
         <Compile Include="SwitchRelinkTests.cs"/>
+        <Compile Include="SwitchSAfterACycleTests.cs"/>
         <Compile Include="TimerTests.cs"/>
         <Compile Include="TransactionTests.cs"/>
         <Compile Include="UnitExtensionMethodsTests.cs"/>

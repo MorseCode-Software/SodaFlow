@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -116,6 +117,12 @@ internal abstract class Node
     // each target of each firing. The field takes no space, because it fills the padding after the
     // bool above.
     private protected bool UnlinksOnDemand;
+
+    // True on a demand node that a failed link of its inputs left unlinked while it had a listener.
+    // Only such a node links again for a later listener (B120). A field and not a virtual call, as
+    // UnlinksOnDemand, thus a link to a healthy node makes no call. It fills the last byte of the
+    // padding after the three bools above.
+    private protected bool UnlinkedWithAListener;
 
     internal int Rank;
 
@@ -294,7 +301,7 @@ internal abstract class Node
 
     // The walk found a cycle. Before the throw, this keeps the link that each frame follows. These
     // links go from the node of the walk back to that node. Not inlined, thus the walk stays small.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     // ReSharper disable once SuggestBaseTypeForParameter - CA1859 asks for the array, which the walk gives.
     private static void ThrowCycle(ref Frame root, Frame[] frames, int depth)
     {
@@ -317,7 +324,7 @@ internal abstract class Node
     // outer value can still change. Such a link stops. See ICycleBreak. The walk then runs again.
     // Each break stops a different link, thus this ends. With no link to stop, the cycle is real.
     // The walk put back each rank before each throw.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private protected static bool LinkAfterTheCycleBreaks(TransactionInternal transaction, Node source, Node node)
     {
         while (BreakTheCycle(transaction))
@@ -564,6 +571,30 @@ internal class Node<T> : Node
                 throw;
             }
         }
+        else if (this.UnlinkedWithAListener)
+        {
+            this.LinkAgainForALaterListener(transaction: transaction, t: t);
+        }
+    }
+
+    // A demand node can be unlinked with a listener: the selection of a switch keeps its link when
+    // the link of the inputs fails on a cycle. Before, only the first listener linked the inputs
+    // again, thus each later listener got a stream that never fired (B120). This is apart from
+    // AddLink, and not inlined, thus the frame of each link has no second try region.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void LinkAgainForALaterListener(TransactionInternal transaction, Target t)
+    {
+        try
+        {
+            this.LaterListenerLinked(transaction);
+        }
+        catch
+        {
+            // As for the first listener, the caller gets no listener, thus the target goes out.
+            this.RemoveListenerCore(t);
+
+            throw;
+        }
     }
 
     // Send calls this for each stream that fires. Thus, a read of a current snapshot does not get
@@ -600,6 +631,15 @@ internal class Node<T> : Node
     ///     something here. See <see cref="DemandStreamNode{T}" />.
     /// </summary>
     private protected virtual void FirstListenerLinked(TransactionInternal transaction)
+    {
+    }
+
+    /// <summary>
+    ///     A link to a demand node that a failed link left unlinked with a
+    ///     listener. Only a demand node does something here. See
+    ///     <see cref="DemandStreamNode{T}" />.
+    /// </summary>
+    private protected virtual void LaterListenerLinked(TransactionInternal transaction)
     {
     }
 
