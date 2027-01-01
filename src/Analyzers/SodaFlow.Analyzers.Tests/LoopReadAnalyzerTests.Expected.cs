@@ -9158,6 +9158,8 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab437CellSinkCoalesceThatTheAnalyzerCannotReadKeepsTheFirst"] = ["SF1002"],
             ["Ab437CellSinkCoalesceThatTheAnalyzerCannotReadKeepsTheSecond"] = ["SF1002"],
             ["Ab437CellSinkSecondSendInABranchThatDoesNotRun"] = ["SF1002"],
+            ["KeepLatestOfAStreamSinkReturnsTheSecondLinkedSend"] = ["SF1002"],
+            ["KeepLatestOfACellSinkReturnsTheSecondLinkedSend"] = ["SF1002"],
             ["Ab455ConditionalInAnArgumentSamplesThePatternVariable"] = ["SF1001"],
             ["Ab455ConditionalOnTheFirstInnerException"] = ["SF1001"],
             ["Ab455SwitchArmInAnArgumentSamplesThePatternVariable"] = ["SF1001"],

@@ -304,6 +304,9 @@ internal static class OperatorTable
         ImmutableHashSet.Create(
             // A stream with no inputs.
             "Never",
+            // A function with no inputs. It returns its second value, and the walk of a sink knows that. See
+            // KeepsTheLatest.
+            "KeepLatest",
             // One stream for each case of a stream, in a tuple. No stream is pending. The walk gives the
             // tuple no state, thus a loop that closes through one of the streams gets no report.
             "Partition",

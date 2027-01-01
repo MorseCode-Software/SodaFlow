@@ -990,14 +990,16 @@ internal sealed partial class LoopStateEvaluator
                 ? ImmutableArray.Create(item1: two.First.Content, item2: two.Second.Content)
                 : ImmutableArray.Create(item1: sent.Content, item2: sent.Content);
 
-        LoopState coalesced =
-            this.ResultOfTheFunctions(
+        LoopState returned =
+            this.KeepsTheLatest(coalesce)
+                ? given[1]
+                : this.ResultOfTheFunctions(
                     call: creation,
                     written: coalesce,
                     functions: this.Eval(coalesce),
-                    given: given)
-                .AfterTheClose
-                .AsContent;
+                    given: given);
+
+        LoopState coalesced = returned.AfterTheClose.AsContent;
 
         return this.region.SentBefore.AlwaysCoalesces(creation) ? coalesced : sent.Join(coalesced);
     }
