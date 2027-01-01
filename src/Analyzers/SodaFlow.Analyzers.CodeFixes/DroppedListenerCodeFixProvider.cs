@@ -75,6 +75,9 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     private const string Listener = "listener";
 
+    // A copy of ListenerAnalyzer.Group. The report is on the creation of a group, and no fix here is for it.
+    private const string Group = "group";
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(DiagnosticId);
 
@@ -95,12 +98,13 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
-            if (root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)
+            if ((diagnostic.Properties.TryGetValue(key: HeldKey, value: out string? held) && held == Group)
+                || root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)
                     .FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } call
                 || DroppedListener.Find(
                     call: call,
                     model: model,
-                    held: diagnostic.Properties.TryGetValue(key: HeldKey, value: out string? held) && held != null ? held : Listener,
+                    held: held ?? Listener,
                     cancellation: cancellation) is not { } dropped)
             {
                 continue;

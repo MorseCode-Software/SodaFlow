@@ -29,7 +29,8 @@ internal sealed class ListenerCodeFixTests
         typeof(CellExtensionMethods).Assembly,
         typeof(Unit).Assembly,
         typeof(AsyncMapStatus).Assembly,
-        typeof(AsyncStreamExtensions).Assembly
+        typeof(AsyncStreamExtensions).Assembly,
+        typeof(Bindable.ObjectModel.DisposableGroup).Assembly
     ];
 
     [Test]
@@ -40,6 +41,58 @@ internal sealed class ListenerCodeFixTests
         await Assert.That(new DroppedListenerCodeFixProvider().FixableDiagnosticIds)
             .IsEquivalentTo([Diagnostics.DroppedListener.Id]);
     }
+
+    [Test]
+    public async Task ATransactionThatGivesAListenerGetsAFieldWithTheNameListener() =>
+        await Assert.That(
+                await Fixed(
+                    source:
+                    """
+                    using SodaFlow;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            Transaction.Run(() => clicks.Listen(static _ => { }));
+                        }
+                    }
+                    """,
+                    key: DroppedListenerCodeFixProvider.FieldKey))
+            .IsEqualTo(
+                """
+                using SodaFlow;
+
+                public sealed class Sample
+                {
+                    private IListener? listener;
+
+                    public void Start(StreamSink<int> clicks)
+                    {
+                        listener = Transaction.Run(() => clicks.Listen(static _ => { }));
+                    }
+                }
+                """);
+
+    // The report is on the creation of the group. A fix for the call of Add around it does not hold the group.
+    [Test]
+    public async Task AGroupGetsNoFix() =>
+        await Assert.That(
+                await Offered(
+                    """
+                    using SodaFlow;
+                    using SodaFlow.Bindable.ObjectModel;
+
+                    public sealed class Sample
+                    {
+                        public void Start(StreamSink<int> clicks)
+                        {
+                            new DisposableGroup().Add(clicks.Listen(static _ => { }));
+                            clicks.Send(1);
+                        }
+                    }
+                    """))
+            .IsEmpty();
 
     [Test]
     public async Task AnEditorShowsTheTitleOfEachFix() =>
