@@ -11,7 +11,7 @@ public sealed class RecordingTests
     [Test]
     public async Task ARecordingOfAStreamHoldsEachValueInItsOrder()
     {
-        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = StreamSink.Create<int>();
         using Recording<int> values = valuesStreamSink.Record();
 
         valuesStreamSink.Send(1);
@@ -25,7 +25,7 @@ public sealed class RecordingTests
     [Test]
     public async Task ARecordingOfACellStartsWithTheCurrentValue()
     {
-        CellSink<string> nameCellSink = Cell.CreateSink("a");
+        CellSink<string> nameCellSink = CellSink.Create("a");
         using Recording<string> names = nameCellSink.Record();
 
         await Assert.That(names).IsEquivalentTo(expected: ["a"], ordering: CollectionOrdering.Matching);
@@ -38,7 +38,7 @@ public sealed class RecordingTests
     [Test]
     public async Task TakeAllGivesTheValuesAndRemovesThem()
     {
-        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = StreamSink.Create<int>();
         using Recording<int> values = valuesStreamSink.Record();
 
         valuesStreamSink.Send(1);
@@ -55,7 +55,7 @@ public sealed class RecordingTests
     [Test]
     public async Task ADisposalStopsTheRecordingAndKeepsTheValues()
     {
-        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>();
+        StreamSink<int> valuesStreamSink = StreamSink.Create<int>();
         Recording<int> values = valuesStreamSink.Record();
 
         valuesStreamSink.Send(1);
@@ -70,7 +70,7 @@ public sealed class RecordingTests
     [Test]
     public async Task ARecordingGetsOneValueForEachTransaction()
     {
-        StreamSink<int> valuesStreamSink = Stream.CreateSink<int>(static (first, second) => first + second);
+        StreamSink<int> valuesStreamSink = StreamSink.Create<int>(static (first, second) => first + second);
         using Recording<int> values = valuesStreamSink.Record();
 
         Transaction.RunVoid(() =>

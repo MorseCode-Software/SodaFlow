@@ -97,7 +97,7 @@ public sealed class ManualTimerSystemTests
     public async Task ACanceledAlarmDoesNotFire()
     {
         using ManualTimerSystem<int> timers = new(start: 0);
-        CellSink<Maybe<int>> deadlineCellSink = Cell.CreateSink(Maybe.Some(5));
+        CellSink<Maybe<int>> deadlineCellSink = CellSink.Create(Maybe.Some(5));
         using Recording<int> alarms = timers.At(deadlineCellSink).Record();
 
         deadlineCellSink.Send(Maybe<int>.None);
@@ -110,7 +110,7 @@ public sealed class ManualTimerSystemTests
     public async Task DebounceFiresTheLastValueAfterTheQuietTime()
     {
         using ManualTimerSystem<int> timers = new(start: 0);
-        StreamSink<string> keysStreamSink = Stream.CreateSink<string>();
+        StreamSink<string> keysStreamSink = StreamSink.Create<string>();
 
         using Recording<string> searches =
             keysStreamSink.Debounce(timers: timers, deadline: static now => now + 10).Record();
