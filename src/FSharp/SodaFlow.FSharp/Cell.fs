@@ -36,7 +36,9 @@ let constant value = CellInternal.ConstantImpl value
 ///     The code forces the value only at the first sample of the cell.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let constantLazy value = CellInternal.ConstantLazyImpl value
+let constantLazy (value: LazySample<_>) =
+    ThrowHelper.ThrowIfNull(value, nameof value)
+    CellInternal.ConstantLazyImpl value
 
 /// <summary>
 ///     Builds a cell which refers to itself, closing the loop in one transaction.
@@ -253,7 +255,9 @@ let apply f (cell: Cell<_>) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift2 f (cell: Cell<_>, cell2) = cell.LiftImpl(cell2, Func<_, _, _> f)
+let lift2 f (cell: Cell<_>, cell2: Cell<_>) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    cell.LiftImpl(cell2, Func<_, _, _> f)
 
 /// <summary>
 ///     Combines three cells into one whose value is a function of all of theirs.
@@ -277,7 +281,9 @@ let lift2 f (cell: Cell<_>, cell2) = cell.LiftImpl(cell2, Func<_, _, _> f)
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift3 f (cell: Cell<_>, cell2, cell3) =
+let lift3 f (cell: Cell<_>, cell2: Cell<_>, cell3: Cell<_>) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
     cell.LiftImpl(cell2, cell3, Func<_, _, _, _> f)
 
 /// <summary>
@@ -303,7 +309,10 @@ let lift3 f (cell: Cell<_>, cell2, cell3) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift4 f (cell: Cell<_>, cell2, cell3, cell4) =
+let lift4 f (cell: Cell<_>, cell2: Cell<_>, cell3: Cell<_>, cell4: Cell<_>) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
     cell.LiftImpl(cell2, cell3, cell4, Func<_, _, _, _, _> f)
 
 /// <summary>
@@ -330,7 +339,11 @@ let lift4 f (cell: Cell<_>, cell2, cell3, cell4) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift5 f (cell: Cell<_>, cell2, cell3, cell4, cell5) =
+let lift5 f (cell: Cell<_>, cell2: Cell<_>, cell3: Cell<_>, cell4: Cell<_>, cell5: Cell<_>) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
     cell.LiftImpl(cell2, cell3, cell4, cell5, Func<_, _, _, _, _, _> f)
 
 /// <summary>
@@ -358,7 +371,12 @@ let lift5 f (cell: Cell<_>, cell2, cell3, cell4, cell5) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift6 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6) =
+let lift6 f (cell: Cell<_>, cell2: Cell<_>, cell3: Cell<_>, cell4: Cell<_>, cell5: Cell<_>, cell6: Cell<_>) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
     cell.LiftImpl(cell2, cell3, cell4, cell5, cell6, Func<_, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -387,7 +405,16 @@ let lift6 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift7 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7) =
+let lift7
+    f
+    (cell: Cell<_>, cell2: Cell<_>, cell3: Cell<_>, cell4: Cell<_>, cell5: Cell<_>, cell6: Cell<_>, cell7: Cell<_>)
+    =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
     cell.LiftImpl(cell2, cell3, cell4, cell5, cell6, cell7, Func<_, _, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -417,7 +444,25 @@ let lift7 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7) =
 ///     </para>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let lift8 f (cell: Cell<_>, cell2, cell3, cell4, cell5, cell6, cell7, cell8) =
+let lift8
+    f
+    (
+        cell: Cell<_>,
+        cell2: Cell<_>,
+        cell3: Cell<_>,
+        cell4: Cell<_>,
+        cell5: Cell<_>,
+        cell6: Cell<_>,
+        cell7: Cell<_>,
+        cell8: Cell<_>
+    ) =
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
+    ThrowHelper.ThrowIfNull(cell8, nameof cell8)
     cell.LiftImpl(cell2, cell3, cell4, cell5, cell6, cell7, cell8, Func<_, _, _, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -447,6 +492,7 @@ let calmWithCompare compare (cell: Cell<_>) = cell.CalmImpl(Func<_, _, _> compar
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let calmWithEqualityComparer (equalityComparer: IEqualityComparer<_>) (cell: Cell<_>) =
+    ThrowHelper.ThrowIfNull(equalityComparer, nameof equalityComparer)
     cell.CalmImpl(Func<_, _, _>(fun x y -> equalityComparer.Equals(x, y)))
 
 // See Stream.calm for the cause of inline.

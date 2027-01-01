@@ -225,6 +225,74 @@ public sealed class MapAsyncContextTests
         await Assert.That(unhandled).IsEmpty();
     }
 
+    // A value that a transaction sends comes to the pipeline after the body of that transaction. An
+    // async method puts the context of its caller back when it returns. Thus, where the method sends
+    // in a transaction, the operation gets the context of the transaction and not of the method.
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task AValueFromATransactionGetsTheContextOfTheEndOfThatTransaction(bool inATransaction, bool execute)
+    {
+        ConcurrentQueue<Exception> unhandled = [];
+        ConcurrentQueue<string> seen = [];
+        TaskCompletionSource<bool> first = new();
+        StreamSink<int> sourceStreamSink = Stream.CreateSink<int>();
+
+        using AsyncMapStatus<int, int> status =
+            sourceStreamSink.MapAsync(
+                results: Stream.CreateSink<int>(),
+                errors: Stream.CreateSink<Exception>(),
+                handleException: unhandled.Enqueue,
+                operation: (n, factory, _) =>
+                {
+                    seen.Enqueue($"{n} {Request.Value}");
+
+                    return n == 1
+                        ? AndThen(source: first, result: factory.FromValue(n))
+                        : Task.FromResult(factory.FromValue(n));
+                },
+                strategy: AsyncConcurrencyStrategy.Queue());
+
+        await SendInARequest(streamSink: sourceStreamSink, value: 1);
+
+        await Task.Run(() =>
+        {
+            Request.Value = "the caller";
+
+            return inATransaction ? Transaction.Run(SendInAMethod) : SendInAMethod();
+        });
+
+        // The end of 1 and the start of 2 run on this thread.
+        first.SetResult(true);
+
+        await Assert.That(seen)
+            .IsEquivalentTo(
+                expected: ["1 request 1", inATransaction ? "2 the caller" : "2 the method"],
+                ordering: CollectionOrdering.Matching);
+
+        await Assert.That(unhandled).IsEmpty();
+
+        return;
+
+        async Task SendInAMethod()
+        {
+            Request.Value = "the method";
+
+            if (execute)
+            {
+                _ = status.Execute(2);
+            }
+            else
+            {
+                sourceStreamSink.Send(2);
+            }
+
+            await Task.CompletedTask;
+        }
+    }
+
     // A context that .NET Framework captures holds the SynchronizationContext of the sender. The
     // operation of an item that waited starts on a different thread, thus it must not get it.
     [Test]

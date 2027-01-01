@@ -78,9 +78,9 @@ see that firing. You will see it from the next transaction onward.
 It is easier to believe once you have watched it happen:
 
 ```csharp
-StreamSink<int> fromA = Stream.CreateSink<int>();
-StreamSink<int> fromB = Stream.CreateSink<int>();
-CellSink<Stream<int>> which = Cell.CreateSink<Stream<int>>(fromA);
+StreamSink<int> fromA = StreamSink.Create<int>();
+StreamSink<int> fromB = StreamSink.Create<int>();
+CellSink<Stream<int>> which = CellSink.Create<Stream<int>>(fromA);
 
 Stream<int> selected = which.SwitchS();
 
@@ -104,10 +104,10 @@ The same rule can make a cycle. Here, `loggedStream` follows the updates of `sho
 `lastLoggedCell` holds the last value logged:
 
 ```csharp
-CellSink<Cell<int>> sourceCellSink = Cell.CreateSink(Cell.Constant(1));
+CellSink<Cell<int>> sourceCellSink = CellSink.Create(Cell.Constant(1));
 Cell<int> shownCell = sourceCellSink.SwitchC();
 
-CellSink<Stream<int>> loggedStreamCellSink = Cell.CreateSink(shownCell.Updates());
+CellSink<Stream<int>> loggedStreamCellSink = CellSink.Create(shownCell.Updates());
 Stream<int> loggedStream = loggedStreamCellSink.SwitchS();
 Cell<int> lastLoggedCell = loggedStream.Hold(0);
 ```
@@ -139,8 +139,8 @@ common reason to switch: the screen wants one stream of all of them. Two operato
 
 | You want | C# | F# |
 | --- | --- | --- |
-| The first firing of each transaction, from the earliest item | `items.OrElseStreams(selector)` | `Cell.orElseStreams selector items` |
-| Every firing of each transaction, in one collection | `items.MergeStreams(selector)` | `Cell.mergeStreams selector items` |
+| The first firing of each transaction, from the earliest item | `items.OrElseStreams(selector)` | `orElseStreamsC selector items` |
+| Every firing of each transaction, in one collection | `items.MergeStreams(selector)` | `mergeStreamsC selector items` |
 
 ```csharp
 // Cell<IReadOnlyList<Row>> rows

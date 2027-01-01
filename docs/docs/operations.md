@@ -25,19 +25,19 @@ For full signatures and parameter contracts, follow through to the
 | --- | --- | --- |
 | `Stream.Never<T>()` | `neverS ()` | A stream that never fires. |
 | `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
-| `Stream.CreateSink<T>()` | `sinkS ()` | A stream you can `Send` into. |
-| `Stream.CreateSink<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `StreamSink.Create<T>()` | `sinkS ()` | A stream you can `Send` into. |
+| `StreamSink.Create<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
 | `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read once, in the transaction that builds the cell. |
-| `Cell.CreateSink(initial)` | `sinkC initial` | A cell you can `Send` into. |
-| `Cell.CreateSink(initial, coalesce)` | `sinkWithCoalesceC initial f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `CellSink.Create(initial)` | `sinkC initial` | A cell you can `Send` into. |
+| `CellSink.Create(initial, coalesce)` | `sinkWithCoalesceC initial f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `Cell.CreateStreamSink<T>()` | `sinkCS ()` | A stream sink whose firings are treated as cell updates. |
 | `Cell.CreateStreamSink<T>(coalesce)` | `sinkWithCoalesceCS f` | As above; `coalesce` combines multiple sends in one transaction. |
 | `cs.AsStreamSink()` | — | The same object seen as the `StreamSink<T>` it already is, where one is wanted. |
 | `Behavior.Constant(v)` | `constantB v` | A behavior that never changes. |
 | `Behavior.ConstantLazy(sample)` | `constantLazyB v` | As above, from a `LazySample<T>`. |
-| `Behavior.CreateSink(initial)` | `sinkB initial` | A behavior you can `Send` into. |
-| `Behavior.CreateSink(initial, coalesce)` | `sinkWithCoalesceB initial f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `BehaviorSink.Create(initial)` | `sinkB initial` | A behavior you can `Send` into. |
+| `BehaviorSink.Create(initial, coalesce)` | `sinkWithCoalesceB initial f` | As above; `coalesce` combines multiple sends in one transaction. |
 
 Sinks are the boundary between imperative code and the FRP graph. Send into them from event
 handlers, timers, and network callbacks; everything downstream stays pure.
@@ -120,8 +120,8 @@ is already the new one.
 | `c.AsBehavior()` | `asBehaviorC c` | View this cell as a behavior. A cell already is one, so this is an upcast. |
 | `cc.SwitchC()` | `switchC cc` | Flatten `Cell<Cell<T>>`. See [Switch](switch.md). |
 | `cs.SwitchS()` | `switchS cs` | Flatten `Cell<Stream<T>>`. |
-| `items.OrElseStreams(f)` | `Cell.orElseStreams f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
-| `items.MergeStreams(f)` | `Cell.mergeStreams f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
+| `items.OrElseStreams(f)` | `orElseStreamsC f items` | One stream from each item of a list in a cell: the first firing of each transaction, from the earliest item. See [Switch](switch.md#a-stream-from-each-item-of-a-collection). |
+| `items.MergeStreams(f)` | `mergeStreamsC f items` | One stream from each item of a collection in a cell: every firing of each transaction, in one collection. |
 | `cb.SwitchB()` | `switchB cb` | Flatten `Cell<Behavior<T>>`. |
 
 The function you give `Map` or `Lift` does not run on every update: where nothing listens, it runs

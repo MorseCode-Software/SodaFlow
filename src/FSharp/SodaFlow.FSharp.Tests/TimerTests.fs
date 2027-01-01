@@ -257,6 +257,27 @@ type ``Timer Tests``() =
             do! Expect.Equal(3, heldCell |> Cell.sample)
         }
 
+    /// The timer system itself has the two members of the interface, thus F# code needs no upcast. The
+    /// derived types get them from it.
+    [<Test>]
+    member _.``A timer system has Time and At with no upcast``() =
+        task {
+            let implementation = ManualImplementation()
+            use timers = new TimerSystem<int>(implementation, (fun _ -> ()))
+            use secondsTimers = new SecondsTimerSystem(fun _ -> ())
+            let deadlineCellSink = sinkC (Some 10)
+            let alarms = List<int>()
+            use _listener = timers.At deadlineCellSink |> listenS alarms.Add
+
+            advanceTo implementation 9
+            do! Expect.Equal(0, alarms.Count)
+
+            advanceTo implementation 10
+            do! Expect.Sequence([ 10 ], alarms)
+            do! Expect.Equal(10, timers.Time |> sampleB)
+            do! Expect.True((secondsTimers.Time |> sampleB) >= 0.0)
+        }
+
     [<Test>]
     member _.``Time follows a clock that goes back``() =
         task {

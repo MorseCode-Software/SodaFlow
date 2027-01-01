@@ -447,8 +447,9 @@ internal sealed class AsyncMapPool
         // The object of the turn that this unit waits for, or null for a unit that needs no turn.
         public object? Turn { get; } = turn;
 
-        // On .NET Framework, one captured context can run one time. Thus, Run takes a copy, and Fail
-        // can use the initial one. A later runtime makes no copy.
+        // On .NET Framework, a captured context can run one time, and a context that ran cannot give a
+        // copy. Thus, Run takes the copy before the first use, and Fail can use the initial one. A
+        // later runtime makes no copy.
         public void Run() =>
             AsyncMapContext.Run(
                 context: this.Context?.CreateCopy(),

@@ -139,6 +139,15 @@ count as held. So does a `using` declaration, which holds the listener to the en
 rule sees no further than that: where the listener goes into an object, a list, or a lambda that
 nothing holds, it stops at a collection all the same, and the rule does not report it.
 
+The rule also reports a dropped result of `Transaction.Run` when the function that you give it
+returns a new listener, as in `Transaction.Run(() => s.Listen(handler));`. When the function puts the
+listener in a field or adds it to a `DisposableGroup`, something holds it, and the rule reports
+nothing.
+
+A `DisposableGroup` holds a listener only while something holds the group. The rule reports a new
+group that the code adds a listener to and never uses again. Keep the group in a field, or dispose
+it when you want its listeners to stop.
+
 The rule reports the status that `MapAsync` and `ListenAsync` return in the same way, because the
 status holds its pipeline as a listener holds its handler. See [Keep the
 status](async.md#keep-the-status).

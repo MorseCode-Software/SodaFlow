@@ -137,6 +137,38 @@ internal sealed class ListenerAnalyzerTests
     }
 
     [Test]
+    public async Task TheRuleNamesTheGroupAndWhatIsInIt()
+    {
+        IReadOnlyList<Diagnostic> diagnostics =
+            await AnalyzerHarness.Analyze(
+                analyzer: new ListenerAnalyzer(),
+                compilation: AnalyzerHarness.Compile(
+                    source:
+                    """
+                    using SodaFlow;
+                    using SodaFlow.Bindable.ObjectModel;
+
+                    public static class Sample
+                    {
+                        public static void Drops(StreamSink<int> s)
+                        {
+                            DisposableGroup group = new();
+                            group.Add(s.Listen(static _ => { }));
+                        }
+                    }
+                    """,
+                    libraries: ShapeLibraries,
+                    assemblyName: ShapesAssembly));
+
+        await Assert.That(diagnostics.Select(static diagnostic => diagnostic.GetMessage()))
+            .IsEquivalentTo(
+            [
+                "Nothing holds the group that 'new DisposableGroup' returns, thus a garbage collection can stop each "
+                + "listener in it with no message. Keep it in a field, or in a local that later code reads."
+            ]);
+    }
+
+    [Test]
     public async Task TheRuleNamesTheStatusOfAPipelineAndThePipeline()
     {
         IReadOnlyList<Diagnostic> diagnostics =

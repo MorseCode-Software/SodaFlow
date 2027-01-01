@@ -14,8 +14,10 @@ time.
 dotnet add package SodaFlow
 ```
 
-With the implicit usings of a new project, `System.IO.Stream` clashes with `SodaFlow.Stream` (error
-CS0104). Add `using Stream = SodaFlow.Stream;` at the top of each file that names `Stream`.
+With the implicit usings of a new project, `System.IO.Stream` clashes with the static class
+`SodaFlow.Stream` (error CS0104). Add `using Stream = SodaFlow.Stream;` at the top of each file that uses
+that class, as `Stream.Now`, `Stream.Never`, and `Stream.Loop` do. `Stream<T>` and `StreamSink.Create` do not
+clash.
 
 ## Documentation
 

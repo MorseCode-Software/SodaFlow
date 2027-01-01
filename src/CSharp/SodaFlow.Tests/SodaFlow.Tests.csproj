@@ -86,6 +86,7 @@
         <Compile Include="PerformanceTests.cs"/>
         <Compile Include="ReadOnlyDictionaryExtensionMethodsTests.cs"/>
         <Compile Include="StreamNowTests.cs"/>
+        <Compile Include="SinkCreateTests.cs"/>
         <Compile Include="SendInAFunctionTests.cs"/>
         <Compile Include="StreamTests.cs"/>
         <Compile Include="StringExtensionMethodsTests.cs"/>

@@ -38,8 +38,8 @@ Cell<int> balanceCell = withdrawalsStream.Accum(100, static (withdrawal, balance
 | Rx.NET | SodaFlow |
 | --- | --- |
 | `IObservable<T>` | `Stream<T>` for events, `Cell<T>` for a value that changes |
-| `Subject<T>` | A `StreamSink<T>`, from `Stream.CreateSink<T>()` |
-| `BehaviorSubject<T>` | A `CellSink<T>`, from `Cell.CreateSink(initial)` |
+| `Subject<T>` | A `StreamSink<T>`, from `StreamSink.Create<T>()` |
+| `BehaviorSubject<T>` | A `CellSink<T>`, from `CellSink.Create(initial)` |
 | `OnNext` | `Send` |
 | `Subscribe` | `Listen`; hold the listener that it returns |
 | `Select` | `Map` |
@@ -112,7 +112,7 @@ libraries have the same parts.
 
 | Signals | SodaFlow |
 | --- | --- |
-| `signal(value)` | A `CellSink<T>`, from `Cell.CreateSink(value)` |
+| `signal(value)` | A `CellSink<T>`, from `CellSink.Create(value)` |
 | `computed(fn)` | `Map` of one cell, or `Lift` of several. You name the inputs; they are not found by running the function |
 | `effect(fn)` | `Listen` on a cell, which also runs at once with the current value |
 | `batch(fn)` | `Transaction.RunVoid(fn)`, or `Transaction.Run(fn)` when it gives a result |
