@@ -222,6 +222,10 @@ whether or not the enumeration declares it, so `"37".TryParseEnum<Color>()` succ
 `TryParseDefinedEnum` for input from outside the program — but not for a `[Flags]` enumeration,
 where a combination of declared flags is valid without being declared itself.
 
+`Enum.TryParse` also reads a list of names, and combines their values, so
+`"Monday,Tuesday".TryParseEnum<DayOfWeek>()` gives `Wednesday`. `TryParseDefinedEnum` gives no value
+for a list.
+
 ### Any other `Try...` method
 
 `Maybe.FromTryGet` adapts anything of that shape, including methods this package has never
