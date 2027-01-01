@@ -65,6 +65,7 @@
         <Compile Include="EitherTests.cs"/>
         <Compile Include="LazyExtensionMethodsTests.cs"/>
         <Compile Include="LazySampleTests.cs"/>
+        <Compile Include="ListenFailureTests.cs"/>
         <Compile Include="ListenerStopTests.cs"/>
         <Compile Include="ListenOnTests.cs"/>
         <Compile Include="EnumerableExtensionMethodsTests.cs"/>
