@@ -117,7 +117,7 @@ SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 // Fire five seconds from now.
 double target = timers.Time.Sample() + 5.0;
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(target));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(target));
 
 using IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
 
@@ -344,7 +344,7 @@ The test then reads as a sequence of instants rather than a sequence of sleeps:
 ManualClock clock = new ManualClock();
 ITimerSystem<double> timers = new TimerSystem<double>(clock, static ex => throw ex);
 
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(5.0));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(5.0));
 List<double> fired = [];
 
 using (timers.At(alarm).Listen(fired.Add))

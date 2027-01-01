@@ -32,7 +32,7 @@ block returns, and they close the loop for you, in the explicit transaction that
 # [C#](#tab/csharp)
 
 ```csharp
-StreamSink<int> s = Stream.CreateSink<int>();
+StreamSink<int> s = StreamSink.Create<int>();
 
 // A running total: each firing adds to the total so far.
 Stream<int> total = Stream.Loop<int>()
@@ -83,7 +83,7 @@ Sometimes the block makes something else that you want next to the looped value.
 returns both:
 
 ```csharp
-StreamSink<int> s = Stream.CreateSink<int>();
+StreamSink<int> s = StreamSink.Create<int>();
 
 (Stream<int> total, Stream<int> doubled) = Stream.Loop<int>()
     .WithCaptures(l => (

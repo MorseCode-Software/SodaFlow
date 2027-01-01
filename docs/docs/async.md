@@ -22,9 +22,9 @@ dotnet add package SodaFlow.Async
 using SodaFlow;
 using SodaFlow.Async;
 
-StreamSink<string> queries = Stream.CreateSink<string>();
-StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
-StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+StreamSink<string> queries = StreamSink.Create<string>();
+StreamSink<SearchResult> results = StreamSink.Create<SearchResult>();
+StreamSink<Exception> errors = StreamSink.Create<Exception>();
 
 AsyncMapStatus<string> status = queries.MapAsync(
     results: results,
@@ -738,8 +738,8 @@ it is connected.
 That is what the second answer is for:
 
 ```csharp
-StreamSink<DocumentViewModel> documents = Stream.CreateSink<DocumentViewModel>();
-StreamSink<Exception> documentErrors = Stream.CreateSink<Exception>();
+StreamSink<DocumentViewModel> documents = StreamSink.Create<DocumentViewModel>();
+StreamSink<Exception> documentErrors = StreamSink.Create<Exception>();
 
 AsyncMapStatus status = requests.MapAsync(
     results: documents,

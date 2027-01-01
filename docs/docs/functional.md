@@ -326,7 +326,7 @@ A type with exactly one value, `Unit.Value`. It is what you use for a stream tha
 information beyond the fact that it fired — a button click, a tick, a request to refresh.
 
 ```csharp
-StreamSink<Unit> clicked = Stream.CreateSink<Unit>();
+StreamSink<Unit> clicked = StreamSink.Create<Unit>();
 clicked.Send(Unit.Value);
 ```
 

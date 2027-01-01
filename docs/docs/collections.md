@@ -313,7 +313,7 @@ with the factories on `KeyOrder` itself, which mirror the sort methods one for o
 using Orders = SodaFlow.Collections.KeyOrder<System.Guid, AccountId, AccountState>;
 
 CellSink<KeyOrder<Guid, AccountId, AccountState>> order =
-    Cell.CreateSink(Orders.ByDescending(static (_, state) => state.Balance));
+    CellSink.Create(Orders.ByDescending(static (_, state) => state.Balance));
 
 ReactiveCollection<Guid, AccountId, AccountState> page = accounts.SortBy(order).Slice(0, 20);
 
@@ -439,7 +439,7 @@ has `orElseStreamsC` and `mergeStreamsC`.
 `Cell<int>` for the offset, turning the page is one send:
 
 ```csharp
-CellSink<int> pageNumber = Cell.CreateSink(0);
+CellSink<int> pageNumber = CellSink.Create(0);
 
 ReactiveCollection<Guid, AccountId, AccountState> rows = accounts
     .SortByDescending(static (_, state) => state.Balance)

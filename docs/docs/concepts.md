@@ -13,7 +13,7 @@ A `Stream<T>` is a sequence of discrete events, each carrying a value of type `T
 value between firings — "what is this stream's value right now?" is not a meaningful question.
 Button clicks, keystrokes, network responses, and timer expiries are streams.
 
-Create one with `Stream.Never<T>()`, which fires nothing, or `Stream.CreateSink<T>()`, which
+Create one with `Stream.Never<T>()`, which fires nothing, or `StreamSink.Create<T>()`, which
 you push into from imperative code with `Send`.
 
 ## Cell
@@ -22,7 +22,7 @@ A `Cell<T>` holds a value that changes at discrete points in time. Unlike a stre
 has a current value, so `Listen` on a cell fires immediately with that value and then again on
 every change. Cells are what you bind UI to.
 
-Create one with `Cell.Constant(value)`, `Cell.CreateSink(initial)`, or — most often — by
+Create one with `Cell.Constant(value)`, `CellSink.Create(initial)`, or — most often — by
 calling `Hold` on a stream. `Hold` is the bridge from the discrete world to the stateful one:
 
 ```csharp
@@ -97,10 +97,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using SodaFlow;
 using SodaFlow.Functional;
-using Stream = SodaFlow.Stream;
 
-StreamSink<Item> added = Stream.CreateSink<Item>();
-StreamSink<Unit> checkedOut = Stream.CreateSink<Unit>();
+StreamSink<Item> added = StreamSink.Create<Item>();
+StreamSink<Unit> checkedOut = StreamSink.Create<Unit>();
 
 // Stream to cell: fold the additions into the basket.
 Cell<ImmutableList<Item>> basket = added.Accum(

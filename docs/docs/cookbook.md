@@ -159,8 +159,8 @@ See [Time and timers](time.md) for alarms and deterministic testing.
 The canonical async case: each keystroke cancels the in-flight request.
 
 ```csharp
-StreamSink<SearchResult> results = Stream.CreateSink<SearchResult>();
-StreamSink<Exception> errors = Stream.CreateSink<Exception>();
+StreamSink<SearchResult> results = StreamSink.Create<SearchResult>();
+StreamSink<Exception> errors = StreamSink.Create<Exception>();
 
 AsyncMapStatus<string> status = queries.Calm().MapAsync(
     results: results,

@@ -685,7 +685,8 @@ internal static class OperatorTable
     ///     The map of a collection runs <c>onEvicted</c> after the transaction
     ///     that evicts an object or disposes the map, thus not in the block. A
     ///     queue per group runs <c>getGroup</c> and compares the groups at each
-    ///     admission of an item. A fold of a collection runs <c>subtract</c> at
+    ///     admission of an item. A sink runs <c>coalesce</c> at a second send of one
+    ///     transaction. A fold of a collection runs <c>subtract</c> at
     ///     each change after its first value.
     /// </remarks>
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> KeptBesideTheValue =
@@ -695,7 +696,7 @@ internal static class OperatorTable
             .Add(key: "FoldByIdentity", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "UnorderedFold", value: ImmutableHashSet.Create("subtract"))
             .Add(key: "UnorderedFoldByIdentity", value: ImmutableHashSet.Create("subtract"))
-            .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer"));
+            .Add(key: "Create", value: ImmutableHashSet.Create("getGroup", "groupComparer", "coalesce"));
 
     /// <summary>
     ///     True for an operator that computes the current value of its result
