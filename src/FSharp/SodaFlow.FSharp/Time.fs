@@ -433,3 +433,79 @@ let debounce (timers: ITimerSystem<'T>) (deadline: 'T -> 'T) (stream: Stream<'A>
         Func<'T, 'T option>(fun now -> Some(deadline now)),
         None
     )
+
+/// <summary>
+///     Fires the last value of a stream after a quiet time with no other value. Each firing moves
+///     the alarm out, thus a sequence of firings with no space between them gives one value.
+/// </summary>
+/// <remarks>
+///     This is <c>debounce</c> with a deadline of the time of the firing plus <c>quietTime</c>. See
+///     <c>debounce</c> for the transaction of the result, and use it for a deadline that is not a
+///     fixed time after the firing.
+/// </remarks>
+/// <param name="timers">
+///     The timer system that gives the clock and the alarms, such as a <c>UtcClockTimerSystem</c>.
+/// </param>
+/// <param name="quietTime">The time with no other value, after which the result fires the last value.</param>
+/// <param name="stream">The stream to debounce.</param>
+/// <returns>
+///     A stream that fires the last value of <paramref name="stream" />, one time, after
+///     <paramref name="quietTime" /> with no other value.
+/// </returns>
+/// <exception cref="T:System.ArgumentOutOfRangeException"><c>quietTime</c> is negative.</exception>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let debounceFor (timers: ITimerSystem<DateTime>) (quietTime: TimeSpan) (stream: Stream<'A>) =
+    if quietTime < TimeSpan.Zero then
+        raise (ArgumentOutOfRangeException(nameof quietTime, quietTime, "The quiet time cannot be negative."))
+
+    StreamExtensionMethodsInternal.DebounceImpl(
+        stream,
+        timers.Time,
+        Func<Cell<DateTime option>, Stream<DateTime>>(timers.At),
+        Func<DateTime, DateTime option>(fun now -> Some(now + quietTime)),
+        None
+    )
+
+/// <summary>
+///     Fires the last value of a stream after a quiet time in seconds with no other value. Each
+///     firing moves the alarm out, thus a sequence of firings with no space between them gives one
+///     value.
+/// </summary>
+/// <remarks>
+///     This is <c>debounce</c> with a deadline of the time of the firing plus <c>seconds</c>. See
+///     <c>debounce</c> for the transaction of the result, and use it for a deadline that is not a
+///     fixed time after the firing.
+/// </remarks>
+/// <param name="timers">
+///     The timer system that gives the clock and the alarms, such as a <c>SecondsTimerSystem</c>.
+/// </param>
+/// <param name="seconds">
+///     The time with no other value, in seconds, after which the result fires the last value.
+/// </param>
+/// <param name="stream">The stream to debounce.</param>
+/// <returns>
+///     A stream that fires the last value of <paramref name="stream" />, one time, after
+///     <paramref name="seconds" /> with no other value.
+/// </returns>
+/// <exception cref="T:System.ArgumentOutOfRangeException">
+///     <c>seconds</c> is negative, infinite, or not a number.
+/// </exception>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let debounceForSeconds (timers: ITimerSystem<float>) (seconds: float) (stream: Stream<'A>) =
+    // A comparison with NaN is false, thus this test refuses NaN also.
+    if not (seconds >= 0.0) || Double.IsInfinity seconds then
+        raise (
+            ArgumentOutOfRangeException(
+                nameof seconds,
+                seconds,
+                "The quiet time must be a finite number of seconds, zero or more."
+            )
+        )
+
+    StreamExtensionMethodsInternal.DebounceImpl(
+        stream,
+        timers.Time,
+        Func<Cell<float option>, Stream<float>>(timers.At),
+        Func<float, float option>(fun now -> Some(now + seconds)),
+        None
+    )

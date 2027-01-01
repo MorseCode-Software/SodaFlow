@@ -230,23 +230,27 @@ firing pushes the alarm out, so a burst of firings produces one value:
 
 ```csharp
 // One search per 300ms of quiet, rather than one per keystroke.
-Stream<string> searches = query.Updates().Debounce(timers, static now => now.AddMilliseconds(300));
+Stream<string> searches = query.Updates().Debounce(timers, TimeSpan.FromMilliseconds(300));
 ```
 
 # [F#](#tab/fsharp)
 
 ```fsharp
 // One search per 300ms of quiet, rather than one per keystroke.
-let searches = query |> updatesC |> Time.debounce timers (fun now -> now.AddMilliseconds 300.0)
+let searches = query |> updatesC |> Time.debounceFor timers (TimeSpan.FromMilliseconds 300.0)
 ```
 
 ---
 
-The second argument is the deadline: given the time of a firing, return the time to fire at. It is
-a function rather than a duration because the time type is yours — `DateTime` for
-`SystemClockTimerSystem`, `double` seconds for `SecondsTimerSystem`, whatever your own
-implementation uses. It must return a time *after* the one it is given; an earlier time is a time
-the clock has already passed, and the alarm fires at the next transaction.
+The quiet time is a `TimeSpan` for a timer system of `DateTime`, such as `UtcClockTimerSystem`, and
+a number of seconds for `SecondsTimerSystem` (`Debounce(timers, 0.3)` in C#, `Time.debounceForSeconds
+timers 0.3` in F#). A quiet time cannot be negative.
+
+For any other time type, or for a deadline that is not a fixed time after the firing, give a
+function instead: given the time of a firing, it returns the time to fire at, as in
+`Debounce(timers, static now => now + 10)` or `Time.debounce timers (fun now -> now + 10)`. It must
+return a time *after* the one it is given; an earlier time is a time the clock has already passed,
+and the alarm fires at the next transaction.
 
 Three things are worth knowing:
 
