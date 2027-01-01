@@ -569,13 +569,13 @@ public sealed class KeyEqualityComparerTests
     }
 
     /// <summary>
-    ///     A by-identity collection compares its keys with no case. An identity whose
-    ///     key changes only in case is a different identity, thus a reset fires its
-    ///     identity and its item. The state stays the same instance, thus its cell
-    ///     does not fire.
+    ///     A by-identity collection compares its keys with no case. An edit replaces
+    ///     an identity with one whose key is different only in case, in the
+    ///     transaction of a reset. Each cell of the key fires, also the cell of the
+    ///     state, which stays the same instance.
     /// </summary>
     [Test]
-    public async Task AResetFiresTheIdentityOfAKeyWhoseIdentityChangesOnlyInCase()
+    public async Task AResetFiresTheCellsOfAKeyWhoseIdentityChangesOnlyInCase()
     {
         StreamSink<CollectionEdit<string, SelfNamedIdentity, NamedState>> editsStreamSink =
             Stream.CreateSink<CollectionEdit<string, SelfNamedIdentity, NamedState>>();
@@ -625,7 +625,7 @@ public sealed class KeyEqualityComparerTests
         });
 
         await Assert.That(fired)
-            .IsEquivalentTo(expected: ["identity", "item"], ordering: CollectionOrdering.Any)
-            .Because("the key of the identity changes in case, and the state stays the same instance");
+            .IsEquivalentTo(expected: ["identity", "state", "item"], ordering: CollectionOrdering.Any)
+            .Because("the edit replaces the item, and a replacement writes the identity and the state");
     }
 }

@@ -221,7 +221,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         TKey key,
         Func<TState, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
-        this.Changes(key: key, identity: false, state: true)
+        this.Changes(key: key, state: true)
             ? this.Project(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
 
@@ -240,7 +240,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         TKey key,
         Func<TIdentity, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
-        this.Changes(key: key, identity: true, state: false)
+        this.Changes(key: key, state: false)
             ? this.ProjectIdentity(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
 
@@ -258,23 +258,24 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         TKey key,
         Func<Item<TIdentity, TState>, TProjected> onPresent,
         Func<TProjected> onAbsent) =>
-        this.Changes(key: key, identity: true, state: true)
+        this.Changes(key: key, state: true)
             ? this.ProjectItem(key: key, onPresent: onPresent, onAbsent: onAbsent)
             : MaybeInternal<TProjected>.None;
 
     /// <summary>
     ///     True when this change gives a value to a projection of the key. The
-    ///     projection reads the identity, the state, or the two.
+    ///     projection reads the state, with the identity or without it, or only the
+    ///     identity.
     /// </summary>
     /// <remarks>
     ///     The lookups run in the transaction that sends the change, on the thread
     ///     that runs it. Thus, no lock is necessary for the count or the index.
     /// </remarks>
-    private bool Changes(TKey key, bool identity, bool state)
+    private bool Changes(TKey key, bool state)
     {
         if (this.IsReset)
         {
-            return this.SidesDiffer(key: key, identity: identity, state: state);
+            return this.ResetChanges(key: key, state: state);
         }
 
         // The index gives default for a key that it does not hold, and default is Naming.None.
@@ -306,7 +307,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             Naming.None => false,
             Naming.Update => state,
             Naming.Membership => true,
-            _ => this.ReinsertedDiffers(key: key, identity: identity, state: state)
+            _ => this.ReinsertionChanges(key: key, state: state)
         };
     }
 
@@ -450,34 +451,29 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         : Naming.Reinsertion;
 
     /// <summary>
-    ///     True when the edit wrote a part that the caller reads. A removal and then
+    ///     True when the edit wrote the part that the caller reads. A removal and then
     ///     an insert name the key.
     /// </summary>
     /// <remarks>
     ///     The removal shows that the side before holds the key, and the insert shows
     ///     that the side after holds it. Thus, this method does not test the scopes,
-    ///     as <see cref="SidesDiffer" /> must for a reset. The edit decides, as
-    ///     <see cref="SidesDiffer" /> tells.
+    ///     as <see cref="ResetChanges" /> must for a reset.
     /// </remarks>
-    private bool ReinsertedDiffers(TKey key, bool identity, bool state)
+    private bool ReinsertionChanges(TKey key, bool state)
     {
         this.CheckReinserted(key);
 
-        if (ReferenceEquals(objA: this.Before.IdentitiesImpl, objB: this.After.IdentitiesImpl)
-            && (!state || ReferenceEquals(objA: this.Before.StatesImpl, objB: this.After.StatesImpl)))
-        {
-            return false;
-        }
-
-        // ReSharper disable once NullableWarningSuppressionIsUsed - Edit is null only where the two sides share
-        // the two maps, and the test above returned for that. A null here is a bug in SodaFlow. This then
-        // throws, and does not continue with no sign.
-        return this.Edit!.Rewrote(key: key, identity: identity, state: state);
+        return this.EditWrote(key: key, state: state);
     }
+
+    // A change with no edit has one store on its two sides, thus no key has a new part. The store can
+    // also be the same after an edit, where the edit wrote the instances that the store had. That edit
+    // is a write, as it is for the cells of the collection. Thus, this does not compare the stores.
+    private bool EditWrote(TKey key, bool state) => this.Edit?.Wrote(key: key, state: state) == true;
 
     /// <summary>
     ///     Makes sure that the two sides admit and hold a key that a removal and then
-    ///     an insert name, as <see cref="ReinsertedDiffers" /> expects.
+    ///     an insert name, as <see cref="ReinsertionChanges" /> expects.
     /// </summary>
     [Conditional("DEBUG")]
     private void CheckReinserted(TKey key)
@@ -503,25 +499,24 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
     /// <summary>
     ///     True when only one side of this change holds the key. Also true when the
-    ///     edit wrote a part that the caller reads.
+    ///     edit wrote the part that the caller reads.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         A reset names no key, thus each key on its two sides comes here. A new
     ///         order or a new page leaves most keys with the parts that they had, and
-    ///         those keys have no change. <see cref="ItemChange{TKey,TIdentity,TState}.Rewrote" />
-    ///         decides for a key that the two sides hold. It does not ask Equals of
-    ///         the part, because an equal part can hold new data.
+    ///         those keys have no change. <see cref="ItemChange{TKey,TIdentity,TState}.Wrote" />
+    ///         decides for a key that the two sides hold.
     ///     </para>
     ///     <para>
     ///         The test of each scope is first, and it is the largest cost for a page.
     ///         Thus, a key that leaves a page or enters it costs one search of the
-    ///         order and no lookup. A key on the two sides costs no lookup when the
-    ///         two sides share their maps. That is the usual reset, because a new page
+    ///         order and no lookup. A key on the two sides costs no lookup when no
+    ///         edit comes with the reset. That is the usual reset, because a new page
     ///         or a new order changes no item.
     ///     </para>
     /// </remarks>
-    private bool SidesDiffer(TKey key, bool identity, bool state)
+    private bool ResetChanges(TKey key, bool state)
     {
         CollectionSnapshot<TKey, TIdentity, TState>.Admit(
             first: this.Before,
@@ -539,24 +534,8 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
             return admittedAfter;
         }
 
-        if (!admittedAfter)
-        {
-            // The key leaves.
-            return true;
-        }
-
-        // The two scopes admit the key. When the two sides share a map, that map gives equal
-        // answers on the two sides.
-        if (ReferenceEquals(objA: this.Before.IdentitiesImpl, objB: this.After.IdentitiesImpl)
-            && (!state || ReferenceEquals(objA: this.Before.StatesImpl, objB: this.After.StatesImpl)))
-        {
-            return false;
-        }
-
-        // ReSharper disable once NullableWarningSuppressionIsUsed - Edit is null only where the two sides share
-        // the two maps, and the test above returned for that. A null here is a bug in SodaFlow. This then
-        // throws, and does not continue with no sign.
-        return this.Edit!.Rewrote(key: key, identity: identity, state: state);
+        // The key leaves, or the two scopes admit it.
+        return !admittedAfter || this.EditWrote(key: key, state: state);
     }
 
     /// <summary>The key's two parts as this change left them, or their absence.</summary>
@@ -692,7 +671,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
 
         /// <summary>
         ///     A removal and then an insert name the key. A projection gives a value
-        ///     only when <see cref="ReinsertedDiffers" /> is true.
+        ///     only when <see cref="ReinsertionChanges" /> is true.
         /// </summary>
         Reinsertion
     }

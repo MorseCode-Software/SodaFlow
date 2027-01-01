@@ -142,46 +142,23 @@ public sealed class ItemChange<TKey, TIdentity, TState>
     internal bool WasAdded(TKey key) => this.added.Contains(key);
 
     /// <summary>
-    ///     True when this change wrote a part of the key that the caller reads. Call
+    ///     True when this change wrote the part of the key that the caller reads. Call
     ///     this only on the change of a root.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///         This change names each key that the edit wrote. Thus, a key that it
-    ///         does not name has its old parts, and the answer costs one lookup.
-    ///     </para>
-    ///     <para>
-    ///         An edit can write the part that the key had. For a key that it names,
-    ///         <see cref="SameInstanceComparer{T}" /> compares the old part and the
-    ///         new part, as the store does. Thus, a part that can be new gives true. A
-    ///         value type that holds a reference always gives true, because that
-    ///         comparer cannot tell that it is the same.
-    ///     </para>
+    ///     An add writes the identity and the state. An update writes only the state.
+    ///     A removal counts as a write of the two. An edit can write the instance
+    ///     that the key had, and that is also a write. Thus, this method compares no
+    ///     values, and the cells of a view fire for the same edits as the cells of
+    ///     the collection.
     /// </remarks>
     /// <param name="key">The key to read.</param>
-    /// <param name="identity">True when the caller reads the identity.</param>
-    /// <param name="state">True when the caller reads the state.</param>
-    internal bool Rewrote(TKey key, bool identity, bool state)
-    {
-        if (!this.NewStates.TryGet(key: key, value: out TState? stateAfter))
-        {
-            return this.removed.Contains(key);
-        }
-
-        if (state
-            && !(this.Before.StatesImpl.TryGetState(key: key, state: out TState? stateBefore)
-                && SameInstanceComparer<TState>.Instance.Equals(x: stateBefore, y: stateAfter)))
-        {
-            return true;
-        }
-
-        // Only an add writes an identity.
-        return identity
-            && this.added.Contains(key)
-            && !(this.Before.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityBefore)
-                && this.After.IdentitiesImpl.TryGet(key: key, value: out TIdentity? identityAfter)
-                && SameInstanceComparer<TIdentity>.Instance.Equals(x: identityBefore, y: identityAfter));
-    }
+    /// <param name="state">
+    ///     True when the caller reads the state, and false when it reads only the
+    ///     identity.
+    /// </param>
+    internal bool Wrote(TKey key, bool state) =>
+        state ? this.WasChanged(key) : this.IsStructural && (this.added.Contains(key) || this.removed.Contains(key));
 
     /// <summary>
     ///     The result of this change for the identity of one key, or nothing when the

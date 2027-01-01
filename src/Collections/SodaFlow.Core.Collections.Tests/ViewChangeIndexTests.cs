@@ -108,52 +108,15 @@ public sealed class ViewChangeIndexTests
 
         await Assert.That(named.Count).IsGreaterThan(membershipNamed.Count);
 
-        await Assert.That(stateWoke)
-            .IsEquivalentTo(
-                expected: named.Where(key =>
-                    !StaysTheSame(key: key, same: static (before, after) => ReferenceEquals(objA: before.State, objB: after.State))),
-                ordering: CollectionOrdering.Any);
+        // The edit wrote each key that a removal and then an insert name, thus no cell of a named key sleeps.
+        // That includes a key whose new item has the same identity, the same state, or the two.
+        await Assert.That(stateWoke).IsEquivalentTo(expected: named, ordering: CollectionOrdering.Any);
+        await Assert.That(itemWoke).IsEquivalentTo(expected: named, ordering: CollectionOrdering.Any);
+        await Assert.That(identityWoke).IsEquivalentTo(expected: membershipNamed, ordering: CollectionOrdering.Any);
 
-        await Assert.That(itemWoke)
-            .IsEquivalentTo(
-                expected: named.Where(key =>
-                    !StaysTheSame(
-                        key: key,
-                        same: static (before, after) =>
-                            ReferenceEquals(objA: before.Identity, objB: after.Identity)
-                            && ReferenceEquals(objA: before.State, objB: after.State))),
-                ordering: CollectionOrdering.Any);
+        int[] replacedKeys = [ReplacedKey, EqualReplacedKey, IdentityReplacedKey];
 
-        await Assert.That(identityWoke)
-            .IsEquivalentTo(
-                expected: membershipNamed.Where(key =>
-                    !StaysTheSame(key: key, same: static (before, after) => ReferenceEquals(objA: before.Identity, objB: after.Identity))),
-                ordering: CollectionOrdering.Any);
-
-        // The new item of the replaced key has the same identity and a different state.
-        await Assert.That(stateWoke.Contains(ReplacedKey)).IsTrue();
-        await Assert.That(identityWoke.Contains(ReplacedKey)).IsFalse();
-
-        // The new item of this key has a different identity and the same state.
-        await Assert.That(identityWoke.Contains(IdentityReplacedKey)).IsTrue();
-        await Assert.That(itemWoke.Contains(IdentityReplacedKey)).IsTrue();
-        await Assert.That(stateWoke.Contains(IdentityReplacedKey)).IsFalse();
-
-        HashSet<int>[] allWoke = [stateWoke, itemWoke, identityWoke];
-
-        await Assert.That(allWoke.Any(static woke => woke.Contains(EqualReplacedKey)))
-            .IsFalse()
-            .Because("the replaced key with the same item stays in the view as it was");
-
-        return;
-
-        // A removal and then an insert can name a key that stays in the view. Its cell gives a value only for a
-        // part that is not the same instance on the two sides of the change.
-        bool StaysTheSame(int key, Func<Item<ItemIdentity, ItemState>, Item<ItemIdentity, ItemState>, bool> same) =>
-            membershipNamed.Contains(key)
-            && change.Before.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? before)
-            && change.After.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? after)
-            && same(arg1: before, arg2: after);
+        await Assert.That(replacedKeys.All(membershipNamed.Contains)).IsTrue();
     }
 
     [Test]
@@ -200,7 +163,7 @@ public sealed class ViewChangeIndexTests
     }
 
     [Test]
-    public async Task AScanWakesTheIdentityCellOfAKeyThatAReplacementGivesADifferentIdentity()
+    public async Task AScanWakesEachCellOfAReplacedKey()
     {
         const int identityKey = 5;
         const int stateKey = 6;
@@ -251,7 +214,15 @@ public sealed class ViewChangeIndexTests
 
         await Assert.That(woke)
             .IsEquivalentTo(
-                expected: [$"{identityKey} identity", $"{identityKey} item", $"{stateKey} state", $"{stateKey} item"],
+                expected:
+                [
+                    $"{identityKey} identity",
+                    $"{identityKey} state",
+                    $"{identityKey} item",
+                    $"{stateKey} identity",
+                    $"{stateKey} state",
+                    $"{stateKey} item"
+                ],
                 ordering: CollectionOrdering.Any);
     }
 
@@ -301,10 +272,10 @@ public sealed class ViewChangeIndexTests
 
         int[] keys = [removedKey, updatedKey, untouchedKey, missingKey, ItemCount];
 
-        await Assert.That(keys.Where(key => change.Edit?.Rewrote(key: key, identity: false, state: true) == true))
+        await Assert.That(keys.Where(key => change.Edit?.Wrote(key: key, state: true) == true))
             .IsEquivalentTo(expected: [removedKey, updatedKey, ItemCount], ordering: CollectionOrdering.Any);
 
-        await Assert.That(keys.Where(key => change.Edit?.Rewrote(key: key, identity: true, state: false) == true))
+        await Assert.That(keys.Where(key => change.Edit?.Wrote(key: key, state: false) == true))
             .IsEquivalentTo(expected: [removedKey, ItemCount], ordering: CollectionOrdering.Any);
     }
 

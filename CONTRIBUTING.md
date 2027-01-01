@@ -915,10 +915,10 @@ fires no cell.
 That test asks the edit, and not the `Equals` of the state or the identity. Each change of a view carries the
 `ItemChange` of the root, which every stage hands to the stage below it. When the two sides of a change do not share
 their maps, that edit is the whole difference between them, and a debug build checks it at each change. So a key the
-edit does not name is unchanged, at the cost of one lookup. A key it does name is unchanged only when the edit wrote
-the same instance, or, on .NET 6 and later, a value type with no references and the same bytes. `Equals` cannot decide,
-because a type whose `Equals` compares only an id tells that an updated state is equal, and the cell then keeps the old
-one.
+edit does not name is unchanged, at the cost of one lookup. A key it does name fires the cell of each part that the edit
+wrote, even when it wrote the same instance again, because the cells of the collection fire for that write too. No values
+are compared. `Equals` could not decide in any case, because a type whose `Equals` compares only an id tells that an
+updated state is equal, and the cell then keeps the old one.
 
 There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
 collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
