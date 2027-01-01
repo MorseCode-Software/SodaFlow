@@ -1053,3 +1053,201 @@ type ``Collections Tests``() =
                     keysOf (collection |> sortByOrder (orderByIdentityComparer parity reversed true))
                 )
         }
+
+    [<Test>]
+    member _.``setEdit adds a new key, sets the state of an identity that is there, and replaces a new identity``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
+
+            let before = collection |> snapshotCell |> sampleC
+            let one = before.Identities[1]
+            let two = before.Identities[2]
+            let uno = { Name = "uno"; Score = 11 }
+
+            // A new instance of an equal identity, and a new instance of an equal state.
+            let newTwo = { two with Number = 2 }
+            let three = (before |> lookup 3).Value
+            let sameScore = { three.State with Score = 30 }
+
+            editsStreamSink
+            |> sendS (
+                setEdit
+                    [ ofHalves one uno
+                      ofHalves newTwo { Name = "dos"; Score = 20 }
+                      item 4 "four" 40 ]
+            )
+
+            editsStreamSink |> sendS (setEdit [ ofHalves three.Identity sameScore ])
+
+            let after = collection |> snapshotCell |> sampleC
+
+            do! Expect.Sequence([ 1; 3; 2; 4 ], keysOf collection)
+            do! Expect.Same(one, after.Identities[1])
+            do! Expect.Same(uno, (after |> lookup 1).Value.State)
+            do! Expect.Equal(two, newTwo)
+            do! Expect.Same(newTwo, after.Identities[2])
+            do! Expect.Same(newTwo, (collection |> shapeCell |> sampleC)[2])
+            do! Expect.Same(sameScore, (after |> lookup 3).Value.State)
+            do! Expect.Equal(4, after.States.Count)
+        }
+
+    [<Test>]
+    member _.``setEdit of the same state instance changes nothing``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+            let collection = create keyOf [ item 1 "one" 10 ] [ editsStreamSink ]
+            let before = collection |> snapshotCell |> sampleC
+            let changes = List<ItemChange<int, ItemIdentity, ItemState>>()
+            use _ = collection |> itemChangesStream |> listenS changes.Add
+
+            editsStreamSink |> sendS (setEdit [ (before |> lookup 1).Value ])
+
+            do! Expect.Equal(0, changes.Count)
+            do! Expect.Same(before, collection |> snapshotCell |> sampleC)
+        }
+
+    [<Test>]
+    member _.``setContentsEdit adds, sets, and removes, and the same items change nothing``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+
+            let collection =
+                create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
+
+            let sorted = collection |> sortByDescending (fun _ state -> state.Score)
+            use _ = sorted |> keysCell |> listenC ignore
+            let before = collection |> snapshotCell |> sampleC
+            let uno = { Name = "uno"; Score = 50 }
+
+            editsStreamSink
+            |> sendS (
+                setContentsEdit
+                    [ item 4 "four" 40
+                      ofHalves before.Identities[1] uno
+                      (before |> lookup 3).Value ]
+            )
+
+            let after = collection |> snapshotCell |> sampleC
+            let changes = List<ItemChange<int, ItemIdentity, ItemState>>()
+            use _ = collection |> itemChangesStream |> listenS changes.Add
+
+            editsStreamSink
+            |> sendS (setContentsEdit (after.Identities.Keys |> Seq.map (fun key -> (after |> lookup key).Value)))
+
+            do! Expect.Sequence([ 1; 3; 4 ], keysOf collection)
+            do! Expect.Sequence([ 1; 4; 3 ], keysOf sorted)
+            do! Expect.Same(uno, (after |> lookup 1).Value.State)
+            do! Expect.Equal(0, changes.Count)
+        }
+
+    [<Test>]
+    member _.``fromSets and fromContents lift their streams, and a key that two edits name throws``() =
+        task {
+            let itemsStreamSink = sinkS<Item<ItemIdentity, ItemState>>()
+            let contentsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
+
+            let collection =
+                create keyOf [ item 1 "one" 10 ] [ fromSets itemsStreamSink; fromContents contentsStreamSink ]
+
+            itemsStreamSink |> sendS (item 2 "two" 20)
+            let keysAfterTheSet = keysOf collection
+            contentsStreamSink |> sendS [ item 3 "three" 30 ]
+            let before = collection |> snapshotCell |> sampleC
+
+            do!
+                Expect.Throws<InvalidOperationException>(fun () ->
+                    Transaction.run (fun () ->
+                        itemsStreamSink |> sendS (item 3 "tres" 31)
+                        contentsStreamSink |> sendS [ item 3 "three" 30 ]))
+
+            do! Expect.Sequence([ 1; 2 ], keysAfterTheSet)
+            do! Expect.Sequence([ 3 ], keysOf collection)
+            do! Expect.Same(before, collection |> snapshotCell |> sampleC)
+        }
+
+    [<Test>]
+    member _.``setEditWith keeps an identity that its comparer finds equal, and setEdit replaces it``() =
+        task {
+            let run withComparer =
+                let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+
+                let collection =
+                    create keyOf [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ] [ editsStreamSink ]
+
+                let sorted = collection |> sortBy (fun _ state -> state.Score)
+                let operations = List<string>()
+
+                use _ =
+                    sorted
+                    |> keyChangesStream
+                    |> listenS (fun change ->
+                        change.Operations
+                        |> Seq.map (fun operation -> operation.GetType().Name.Split('`')[0])
+                        |> operations.AddRange)
+
+                let stored = (collection |> snapshotCell |> sampleC).Identities[1]
+                let fresh = item 1 "uno" 10
+
+                let edit =
+                    if withComparer then
+                        setEditWith HashIdentity.Structural [ fresh ]
+                    else
+                        setEdit [ fresh ]
+
+                editsStreamSink |> sendS edit
+                let after = collection |> snapshotCell |> sampleC
+                stored, fresh, after, keysOf collection, List.ofSeq operations
+
+            let stored, fresh, after, keys, operations = run true
+            do! Expect.Same(stored, after.Identities[1])
+            do! Expect.Same(fresh.State, (after |> lookup 1).Value.State)
+            do! Expect.Sequence([ 1; 2; 3 ], keys)
+            do! Expect.Sequence([ "ViewUpdate" ], operations)
+
+            let _, fresh, after, keys, operations = run false
+            do! Expect.Same(fresh.Identity, after.Identities[1])
+            do! Expect.Sequence([ 2; 3; 1 ], keys)
+            do! Expect.SameItems([ "ViewRemove"; "ViewInsert" ], operations)
+        }
+
+    [<Test>]
+    member _.``setContentsEditWith, fromSetsWith, and fromContentsWith keep each identity that is equal``() =
+        task {
+            let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
+            let itemsStreamSink = sinkS<Item<ItemIdentity, ItemState>>()
+            let contentsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
+
+            let collection =
+                create
+                    keyOf
+                    [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ]
+                    [ editsStreamSink
+                      fromSetsWith HashIdentity.Structural itemsStreamSink
+                      fromContentsWith HashIdentity.Structural contentsStreamSink ]
+
+            let before = collection |> snapshotCell |> sampleC
+            let structural = List<bool>()
+
+            use _ =
+                collection
+                |> itemChangesStream
+                |> listenS (fun change -> structural.Add change.IsStructural)
+
+            editsStreamSink
+            |> sendS (
+                setContentsEditWith HashIdentity.Structural [ item 2 "dos" 20; item 1 "one" 10; item 3 "three" 30 ]
+            )
+
+            itemsStreamSink |> sendS (item 3 "tres" 30)
+            contentsStreamSink |> sendS [ item 1 "uno" 10; item 2 "dos" 20 ]
+            let after = collection |> snapshotCell |> sampleC
+
+            do! Expect.Sequence([ false; false; true ], structural)
+            do! Expect.Sequence([ 1; 2 ], keysOf collection)
+            do! Expect.Same(before.Identities[1], after.Identities[1])
+            do! Expect.Same(before.Identities[2], after.Identities[2])
+            do! Expect.Equal(Some "uno", after |> lookup 1 |> Option.map (fun e -> e.State.Name))
+        }

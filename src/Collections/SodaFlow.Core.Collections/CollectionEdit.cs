@@ -104,6 +104,202 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>
+    ///     An edit that sets one or more items, whether or not their keys are in
+    ///     the collection.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The collection resolves each item against its content in the
+    ///         transaction, as it resolves an update. An item with a new key is an
+    ///         add. An item with the identity that the collection has sets the
+    ///         state. An item with a different identity replaces the item, and the
+    ///         replacement is a new arrival.
+    ///     </para>
+    ///     <para>
+    ///         The collection compares as its store does. Two values of a class are
+    ///         the same only when they are one instance. Two values of a value type
+    ///         with no references are the same only when their bytes are the same.
+    ///         Thus, a state that is the same changes nothing, and a new instance is
+    ///         always written. The collection does not call Equals, and a state
+    ///         whose Equals compares only an id does not lose its update.
+    ///     </para>
+    ///     <para>
+    ///         A key that this edit sets and that a different edit of the same
+    ///         transaction names causes an <see cref="InvalidOperationException" />
+    ///         in that transaction. <see cref="Updates" />, <see cref="Adds" />, and
+    ///         <see cref="Removes" /> of this edit do not show the items.
+    ///     </para>
+    /// </remarks>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(params Item<TIdentity, TState>[] items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: null),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that sets the items of a collection, as
+    ///     <see cref="Set(Item{TIdentity,TState}[])" /> does, for a source that
+    ///     sends a batch of items.
+    /// </summary>
+    /// <remarks>
+    ///     An empty collection gives an edit that changes nothing. The edit keeps
+    ///     the collection that it gets, and does not copy it. Thus, do not change
+    ///     the collection after the call.
+    /// </remarks>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: null),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that sets one or more items, as
+    ///     <see cref="Set(Item{TIdentity,TState}[])" /> does, with a comparer that
+    ///     finds the same identity.
+    /// </summary>
+    /// <remarks>
+    ///     An identity that the comparer finds equal to the identity in the
+    ///     collection is the same item. The collection then keeps the identity
+    ///     that it has, with its arrival, and sets the state by the rule of the
+    ///     store. Thus, a source that makes a new identity for each item, such as a
+    ///     deserializer, does not replace each item. An identity that the comparer
+    ///     finds different replaces the item. The comparer is not used for the
+    ///     state.
+    /// </remarks>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="items" /> is
+    ///     null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(
+        IEqualityComparer<TIdentity> identityComparer,
+        params Item<TIdentity, TState>[] items)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: identityComparer),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that sets the items of a collection, as
+    ///     <see cref="Set(IEqualityComparer{TIdentity},Item{TIdentity,TState}[])" />
+    ///     does, for a source that sends a batch of items.
+    /// </summary>
+    /// <remarks>
+    ///     An empty collection gives an edit that changes nothing. The edit keeps
+    ///     the collection that it gets, and does not copy it. Thus, do not change
+    ///     the collection after the call.
+    /// </remarks>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="items">The items to set.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="items" /> is
+    ///     null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> Set(
+        IEqualityComparer<TIdentity> identityComparer,
+        IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.Set, identityComparer: identityComparer),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that replaces the content of the collection with the items.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each item has the result that it has in
+    ///         <see cref="Set(Item{TIdentity,TState}[])" />. Each key in the
+    ///         collection that no item names goes out of the collection. Thus, a
+    ///         set of the items that the collection has changes nothing.
+    ///     </para>
+    ///     <para>
+    ///         A different edit of the same transaction can remove a key that this
+    ///         edit does not name, and it can add a new key. A different edit that
+    ///         names a key in a different way causes an
+    ///         <see cref="InvalidOperationException" /> in that transaction. Two
+    ///         such edits in one transaction also cause it.
+    ///     </para>
+    /// </remarks>
+    /// <param name="items">The full content of the collection.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="items" /> is null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> SetContents(
+        IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetContents, identityComparer: null),
+            removes: []);
+    }
+
+    /// <summary>
+    ///     An edit that replaces the content of the collection with the items, as
+    ///     <see cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" /> does,
+    ///     with a comparer that finds the same identity.
+    /// </summary>
+    /// <remarks>
+    ///     The comparer has the effect that it has in
+    ///     <see cref="Set(IEqualityComparer{TIdentity},Item{TIdentity,TState}[])" />.
+    ///     Thus, a refresh that makes a new identity for each item does not replace
+    ///     each item.
+    /// </remarks>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="items">The full content of the collection.</param>
+    /// <returns>The edit.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="items" /> is
+    ///     null.
+    /// </exception>
+    public static CollectionEdit<TKey, TIdentity, TState> SetContents(
+        IEqualityComparer<TIdentity> identityComparer,
+        IReadOnlyCollection<Item<TIdentity, TState>> items)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
+
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: new Dictionary<TKey, Func<TState, TState>>(),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetContents, identityComparer: identityComparer),
+            removes: []);
+    }
+
+    /// <summary>
     ///     Lifts a stream of keyed transforms into edits, for wiring at collection
     ///     construction.
     /// </summary>
@@ -183,6 +379,85 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     }
 
     /// <summary>
+    ///     Lifts a stream of items into edits which set them, for a source that
+    ///     sends whole items.
+    /// </summary>
+    /// <param name="itemsStream">The stream of items to set.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="itemsStream" /> is null.
+    /// </exception>
+    /// <seealso cref="Set(Item{TIdentity,TState}[])" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSets(Stream<Item<TIdentity, TState>> itemsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+
+        return itemsStream.MapImpl(static item => Set(item));
+    }
+
+    /// <summary>
+    ///     Lifts a stream of items into edits which set them, with a comparer that
+    ///     finds the same identity.
+    /// </summary>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="itemsStream">The stream of items to set.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="itemsStream" />
+    ///     is null.
+    /// </exception>
+    /// <seealso cref="Set(IEqualityComparer{TIdentity},Item{TIdentity,TState}[])" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSets(
+        IEqualityComparer<TIdentity> identityComparer,
+        Stream<Item<TIdentity, TState>> itemsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+
+        return itemsStream.MapImpl(item => Set(identityComparer: identityComparer, items: [item]));
+    }
+
+    /// <summary>
+    ///     Lifts a stream of full contents into edits which replace the content of
+    ///     the collection, for a source that sends the full list at each refresh.
+    /// </summary>
+    /// <param name="contentsStream">The stream of full contents.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="contentsStream" /> is null.
+    /// </exception>
+    /// <seealso cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromContents(
+        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> contentsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: contentsStream, paramName: nameof(contentsStream));
+
+        return contentsStream.MapImpl(static items => SetContents(items));
+    }
+
+    /// <summary>
+    ///     Lifts a stream of full contents into edits which replace the content of
+    ///     the collection, with a comparer that finds the same identity.
+    /// </summary>
+    /// <param name="identityComparer">The comparer that finds the same identity.</param>
+    /// <param name="contentsStream">The stream of full contents.</param>
+    /// <returns>The stream of edits.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="identityComparer" /> or <paramref name="contentsStream" />
+    ///     is null.
+    /// </exception>
+    /// <seealso cref="SetContents(IEqualityComparer{TIdentity},IReadOnlyCollection{Item{TIdentity,TState}})" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromContents(
+        IEqualityComparer<TIdentity> identityComparer,
+        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> contentsStream)
+    {
+        ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
+        ThrowHelper.ThrowIfNull(argument: contentsStream, paramName: nameof(contentsStream));
+
+        return contentsStream.MapImpl(items => SetContents(identityComparer: identityComparer, items: items));
+    }
+
+    /// <summary>
     ///     Puts two edits from one transaction together. SodaFlow gives no sequence
     ///     between them, thus this method refuses an operation that uses a sequence
     ///     and does not resolve it with no message. Two transforms for one key in one
@@ -192,6 +467,10 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <returns>The edit with the two edits in it.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="other" /> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The two edits update one key, or each edit is a
+    ///     <see cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" />.
     /// </exception>
     public CollectionEdit<TKey, TIdentity, TState> CombineWith(CollectionEdit<TKey, TIdentity, TState> other)
     {
@@ -224,6 +503,13 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
 
         List<TKey> removes = [with(capacity: this.Removes.Count + other.Removes.Count), .. this.Removes, .. other.Removes];
 
-        return new CollectionEdit<TKey, TIdentity, TState>(updates: updates, adds: adds, removes: removes);
+        // Only an edit with sets has adds of this type. The sets of the two edits then go with their
+        // adds, in the sequence of the two edits.
+        return new CollectionEdit<TKey, TIdentity, TState>(
+            updates: updates,
+            adds: this.Adds is SetItems<TIdentity, TState> || other.Adds is SetItems<TIdentity, TState>
+                ? SetItems<TIdentity, TState>.Combine(first: this.Adds, second: other.Adds)
+                : adds,
+            removes: removes);
     }
 }

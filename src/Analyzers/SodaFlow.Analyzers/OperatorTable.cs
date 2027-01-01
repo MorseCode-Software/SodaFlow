@@ -311,6 +311,8 @@ internal static class OperatorTable
             // not a placeholder.
             "FromAdds",
             "FromRemoves",
+            "FromSets",
+            "FromContents",
             "FromStates",
             "IdentityCell",
             "ItemCell",
@@ -367,6 +369,8 @@ internal static class OperatorTable
             "Remove",
             "Removed",
             "Removes",
+            "Set",
+            "SetContents",
             "State",
             "States",
             "ToIndex",
@@ -735,7 +739,9 @@ internal static class OperatorTable
     ///     the last, and a one-way bindable compares at each refresh. A MapAsync
     ///     pipeline compares each value of <c>cancelMatching</c> with the input of
     ///     each tracked item, when that stream fires, and so does a ListenAsync
-    ///     pipeline. A read in such a comparer is not a read in the block.
+    ///     pipeline. A collection compares the identities of a set edit with the
+    ///     identities in its store when it resolves the edit, at a firing of an
+    ///     edit stream. A read in such a comparer is not a read in the block.
     /// </summary>
     /// <remarks>
     ///     The analyzer does not read this table. The completeness test in the
@@ -748,7 +754,11 @@ internal static class OperatorTable
             .Add(key: "Calm", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "CreateOneWay", value: ImmutableHashSet.Create("comparer"))
             .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
-            .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"));
+            .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
+            .Add(key: "Set", value: ImmutableHashSet.Create("identityComparer"))
+            .Add(key: "SetContents", value: ImmutableHashSet.Create("identityComparer"))
+            .Add(key: "FromSets", value: ImmutableHashSet.Create("identityComparer"))
+            .Add(key: "FromContents", value: ImmutableHashSet.Create("identityComparer"));
 
     /// <summary>
     ///     True for a parameter that gets a comparer which the library calls when
