@@ -202,19 +202,20 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="items" /> is null.
     /// </exception>
-    public static CollectionEdit<TKey, TIdentity, TState> SetAll(IReadOnlyCollection<Item<TIdentity, TState>> items)
+    public static CollectionEdit<TKey, TIdentity, TState> SetContents(
+        IReadOnlyCollection<Item<TIdentity, TState>> items)
     {
         ThrowHelper.ThrowIfNull(argument: items, paramName: nameof(items));
 
         return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>>(),
-            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetAll, identityComparer: null),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetContents, identityComparer: null),
             removes: []);
     }
 
     /// <summary>
     ///     An edit that replaces the content of the collection with the items, as
-    ///     <see cref="SetAll(IReadOnlyCollection{Item{TIdentity,TState}})" /> does,
+    ///     <see cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" /> does,
     ///     with a comparer that finds the same identity.
     /// </summary>
     /// <remarks>
@@ -230,7 +231,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     ///     <paramref name="identityComparer" /> or <paramref name="items" /> is
     ///     null.
     /// </exception>
-    public static CollectionEdit<TKey, TIdentity, TState> SetAll(
+    public static CollectionEdit<TKey, TIdentity, TState> SetContents(
         IEqualityComparer<TIdentity> identityComparer,
         IReadOnlyCollection<Item<TIdentity, TState>> items)
     {
@@ -239,7 +240,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
 
         return new CollectionEdit<TKey, TIdentity, TState>(
             updates: new Dictionary<TKey, Func<TState, TState>>(),
-            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetAll, identityComparer: identityComparer),
+            adds: SetItems<TIdentity, TState>.Of(items: items, kind: SetKind.SetContents, identityComparer: identityComparer),
             removes: []);
     }
 
@@ -365,18 +366,18 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     ///     Lifts a stream of full contents into edits which replace the content of
     ///     the collection, for a source that sends the full list at each refresh.
     /// </summary>
-    /// <param name="itemsStream">The stream of full contents.</param>
+    /// <param name="contentsStream">The stream of full contents.</param>
     /// <returns>The stream of edits.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="itemsStream" /> is null.
+    ///     <paramref name="contentsStream" /> is null.
     /// </exception>
-    /// <seealso cref="SetAll(IReadOnlyCollection{Item{TIdentity,TState}})" />
-    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSnapshots(
-        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> itemsStream)
+    /// <seealso cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromContents(
+        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> contentsStream)
     {
-        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+        ThrowHelper.ThrowIfNull(argument: contentsStream, paramName: nameof(contentsStream));
 
-        return itemsStream.MapImpl(static items => SetAll(items));
+        return contentsStream.MapImpl(static items => SetContents(items));
     }
 
     /// <summary>
@@ -384,21 +385,21 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     ///     the collection, with a comparer that finds the same identity.
     /// </summary>
     /// <param name="identityComparer">The comparer that finds the same identity.</param>
-    /// <param name="itemsStream">The stream of full contents.</param>
+    /// <param name="contentsStream">The stream of full contents.</param>
     /// <returns>The stream of edits.</returns>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="identityComparer" /> or <paramref name="itemsStream" />
+    ///     <paramref name="identityComparer" /> or <paramref name="contentsStream" />
     ///     is null.
     /// </exception>
-    /// <seealso cref="SetAll(IEqualityComparer{TIdentity},IReadOnlyCollection{Item{TIdentity,TState}})" />
-    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromSnapshots(
+    /// <seealso cref="SetContents(IEqualityComparer{TIdentity},IReadOnlyCollection{Item{TIdentity,TState}})" />
+    public static Stream<CollectionEdit<TKey, TIdentity, TState>> FromContents(
         IEqualityComparer<TIdentity> identityComparer,
-        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> itemsStream)
+        Stream<IReadOnlyCollection<Item<TIdentity, TState>>> contentsStream)
     {
         ThrowHelper.ThrowIfNull(argument: identityComparer, paramName: nameof(identityComparer));
-        ThrowHelper.ThrowIfNull(argument: itemsStream, paramName: nameof(itemsStream));
+        ThrowHelper.ThrowIfNull(argument: contentsStream, paramName: nameof(contentsStream));
 
-        return itemsStream.MapImpl(items => SetAll(identityComparer: identityComparer, items: items));
+        return contentsStream.MapImpl(items => SetContents(identityComparer: identityComparer, items: items));
     }
 
     /// <summary>
@@ -414,7 +415,7 @@ public sealed class CollectionEdit<TKey, TIdentity, TState>
     /// </exception>
     /// <exception cref="InvalidOperationException">
     ///     The two edits update one key, or each edit is a
-    ///     <see cref="SetAll(IReadOnlyCollection{Item{TIdentity,TState}})" />.
+    ///     <see cref="SetContents(IReadOnlyCollection{Item{TIdentity,TState}})" />.
     /// </exception>
     public CollectionEdit<TKey, TIdentity, TState> CombineWith(CollectionEdit<TKey, TIdentity, TState> other)
     {

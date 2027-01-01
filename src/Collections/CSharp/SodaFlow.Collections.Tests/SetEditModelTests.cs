@@ -8,7 +8,7 @@ using TUnit.Core;
 namespace SodaFlow.Collections.Tests;
 
 /// <summary>
-///     Random edits of Set, SetAll, Add, Remove, and Update against a model, which
+///     Random edits of Set, SetContents, Add, Remove, and Update against a model, which
 ///     is a dictionary and a list of the keys in the sequence of their arrival. The
 ///     model finds the same identity and the same state by reference, as the store
 ///     does, or the same identity by value for an edit with a comparer of the
@@ -176,7 +176,7 @@ public sealed class SetEditModelTests
             }
         }
 
-        private void ModelSetAll(IReadOnlyCollection<Item<ItemIdentity, ItemState>> setItems, bool byValue = false)
+        private void ModelSetContents(IReadOnlyCollection<Item<ItemIdentity, ItemState>> setItems, bool byValue = false)
         {
             foreach (Item<ItemIdentity, ItemState> item in setItems)
             {
@@ -218,12 +218,12 @@ public sealed class SetEditModelTests
 
                     this.secondStreamSink.Send(
                         byValue
-                            ? CollectionEdit<int, ItemIdentity, ItemState>.SetAll(identityComparer: EqualityComparer<ItemIdentity>.Default, items: setItems)
-                            : CollectionEdit<int, ItemIdentity, ItemState>.SetAll(setItems));
+                            ? CollectionEdit<int, ItemIdentity, ItemState>.SetContents(identityComparer: EqualityComparer<ItemIdentity>.Default, items: setItems)
+                            : CollectionEdit<int, ItemIdentity, ItemState>.SetContents(setItems));
 
-                    this.ModelSetAll(setItems: setItems, byValue: byValue);
+                    this.ModelSetContents(setItems: setItems, byValue: byValue);
 
-                    return byValue ? "SetAll with a comparer" : "SetAll";
+                    return byValue ? "SetContents with a comparer" : "SetContents";
                 }
                 case 3:
                 {
@@ -266,7 +266,7 @@ public sealed class SetEditModelTests
             }
         }
 
-        // A Set or a SetAll on the first stream and a different edit on the second stream, in one
+        // A Set or a SetContents on the first stream and a different edit on the second stream, in one
         // transaction, with no key that the two edits both name.
         private string TwoStreams()
         {
@@ -295,8 +295,8 @@ public sealed class SetEditModelTests
                 return "Set and Add";
             }
 
-            // A SetAll of the keys that are there, but one. A different edit removes that one, or an
-            // add of a new key comes with the SetAll.
+            // A SetContents of the keys that are there, but one. A different edit removes that one, or an
+            // add of a new key comes with the SetContents.
             List<int> keys = [.. this.order];
             int? removedKey = keys.Count == 0 ? null : keys[this.random.Next(keys.Count)];
 
@@ -318,23 +318,23 @@ public sealed class SetEditModelTests
             }
             else
             {
-                return "no SetAll and a different edit";
+                return "no SetContents and a different edit";
             }
 
             Transaction.RunVoid(() =>
             {
-                this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.SetAll(setItems));
+                this.firstStreamSink.Send(CollectionEdit<int, ItemIdentity, ItemState>.SetContents(setItems));
                 this.secondStreamSink.Send(other);
             });
 
-            this.ModelSetAll(setItems);
+            this.ModelSetContents(setItems);
 
             if (addItem != null)
             {
                 this.Arrive(addItem);
             }
 
-            return addItem != null ? "SetAll and Add" : "SetAll and Remove";
+            return addItem != null ? "SetContents and Add" : "SetContents and Remove";
         }
 
         // A Set of a key that is there and a different edit of the same key in one transaction. The
@@ -352,7 +352,7 @@ public sealed class SetEditModelTests
                     0 => TestUtil.Remove(key),
                     1 => TestUtil.Score(key: key, score: 1),
                     2 => CollectionEdit<int, ItemIdentity, ItemState>.Set(this.SetItemFor(key)),
-                    _ => CollectionEdit<int, ItemIdentity, ItemState>.SetAll([this.SetItemFor(key)])
+                    _ => CollectionEdit<int, ItemIdentity, ItemState>.SetContents([this.SetItemFor(key)])
                 };
 
             try

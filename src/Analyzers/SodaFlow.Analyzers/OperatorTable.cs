@@ -303,7 +303,7 @@ internal static class OperatorTable
             "FromAdds",
             "FromRemoves",
             "FromSets",
-            "FromSnapshots",
+            "FromContents",
             "FromStates",
             "IdentityCell",
             "ItemCell",
@@ -361,7 +361,7 @@ internal static class OperatorTable
             "Removed",
             "Removes",
             "Set",
-            "SetAll",
+            "SetContents",
             "State",
             "States",
             "ToIndex",
@@ -731,9 +731,9 @@ internal static class OperatorTable
             .Add(key: "MapAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
             .Add(key: "ListenAsync", value: ImmutableHashSet.Create("cancelMatchingComparer"))
             .Add(key: "Set", value: ImmutableHashSet.Create("identityComparer"))
-            .Add(key: "SetAll", value: ImmutableHashSet.Create("identityComparer"))
+            .Add(key: "SetContents", value: ImmutableHashSet.Create("identityComparer"))
             .Add(key: "FromSets", value: ImmutableHashSet.Create("identityComparer"))
-            .Add(key: "FromSnapshots", value: ImmutableHashSet.Create("identityComparer"));
+            .Add(key: "FromContents", value: ImmutableHashSet.Create("identityComparer"));
 
     /// <summary>
     ///     True for a parameter that gets a comparer which the library calls when

@@ -67,8 +67,9 @@ public sealed class SetEditTests
     private static CollectionEdit<int, ItemIdentity, ItemState> Set(params Item<ItemIdentity, ItemState>[] items) =>
         CollectionEdit<int, ItemIdentity, ItemState>.Set(items);
 
-    private static CollectionEdit<int, ItemIdentity, ItemState> SetAll(params Item<ItemIdentity, ItemState>[] items) =>
-        CollectionEdit<int, ItemIdentity, ItemState>.SetAll(items);
+    private static CollectionEdit<int, ItemIdentity, ItemState> SetContents(
+        params Item<ItemIdentity, ItemState>[] items) =>
+        CollectionEdit<int, ItemIdentity, ItemState>.SetContents(items);
 
     private static Item<ItemIdentity, ItemState> ItemOf(CollectionSnapshot<int, ItemIdentity, ItemState> snapshot, int key) =>
         snapshot.TryGetItem(key: key, item: out Item<ItemIdentity, ItemState>? item)
@@ -245,11 +246,11 @@ public sealed class SetEditTests
     }
 
     /// <summary>
-    ///     A SetAll adds the new keys, sets the states of the keys that it has, and
+    ///     A SetContents adds the new keys, sets the states of the keys that it has, and
     ///     removes each key that it does not name.
     /// </summary>
     [Test]
-    public async Task ASetAllAddsSetsAndRemoves()
+    public async Task ASetContentsAddsSetsAndRemoves()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
@@ -260,7 +261,7 @@ public sealed class SetEditTests
         List<ItemChange<int, ItemIdentity, ItemState>> changes = [];
         IListener listener = collection.ItemChangesStream.Listen(changes.Add);
 
-        editsStreamSink.Send(SetAll(four, ItemOf(snapshot: before, key: 3), one));
+        editsStreamSink.Send(SetContents(four, ItemOf(snapshot: before, key: 3), one));
         listener.Dispose();
 
         CollectionSnapshot<int, ItemIdentity, ItemState> after = collection.SnapshotCell.Sample();
@@ -279,9 +280,9 @@ public sealed class SetEditTests
         }
     }
 
-    /// <summary>A SetAll of the items that the store has changes nothing.</summary>
+    /// <summary>A SetContents of the items that the store has changes nothing.</summary>
     [Test]
-    public async Task ASetAllOfTheItemsThatAreThereChangesNothing()
+    public async Task ASetContentsOfTheItemsThatAreThereChangesNothing()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
@@ -292,7 +293,7 @@ public sealed class SetEditTests
 
         // New items with the same two parts, in a different sequence.
         editsStreamSink.Send(
-            SetAll(
+            SetContents(
                 [
                     .. ShuffledKeys.Select(key =>
                         new Item<ItemIdentity, ItemState>(
@@ -310,14 +311,14 @@ public sealed class SetEditTests
         }
     }
 
-    /// <summary>An empty SetAll removes each key.</summary>
+    /// <summary>An empty SetContents removes each key.</summary>
     [Test]
-    public async Task AnEmptySetAllRemovesEachKey()
+    public async Task AnEmptySetContentsRemovesEachKey()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink, _) = CreateOneTwoThree();
 
-        editsStreamSink.Send(SetAll());
+        editsStreamSink.Send(SetContents());
 
         await Assert.That(collection.SnapshotCell.Sample().Count).IsEqualTo(0);
     }
@@ -340,13 +341,13 @@ public sealed class SetEditTests
             "Set and Add" => (Set(four), TestUtil.Add(four)),
             "Set and Update" => (Set(one), TestUtil.Score(key: 1, score: 12)),
             "Set and Remove" => (Set(newOne), TestUtil.Remove(1)),
-            "SetAll and Set of a named key" => (SetAll(one, two), Set(newOne)),
-            "SetAll and Set of a key that it removes" => (SetAll(two), Set(one)),
-            "SetAll and Update of a named key" => (SetAll(one, two), TestUtil.Score(key: 1, score: 12)),
-            "SetAll and Update of a key that it removes" => (SetAll(two), TestUtil.Score(key: 1, score: 12)),
-            "SetAll and a replacement of a key that it removes" =>
-                (SetAll(two), TestUtil.Remove(1).CombineWith(TestUtil.Add(TestUtil.Item(number: 1, name: "uno", score: 11)))),
-            "SetAll and SetAll" => (SetAll(one), SetAll(two)),
+            "SetContents and Set of a named key" => (SetContents(one, two), Set(newOne)),
+            "SetContents and Set of a key that it removes" => (SetContents(two), Set(one)),
+            "SetContents and Update of a named key" => (SetContents(one, two), TestUtil.Score(key: 1, score: 12)),
+            "SetContents and Update of a key that it removes" => (SetContents(two), TestUtil.Score(key: 1, score: 12)),
+            "SetContents and a replacement of a key that it removes" =>
+                (SetContents(two), TestUtil.Remove(1).CombineWith(TestUtil.Add(TestUtil.Item(number: 1, name: "uno", score: 11)))),
+            "SetContents and SetContents" => (SetContents(one), SetContents(two)),
             "Set and Set in one edit" => (Set(newOne, one), CollectionEdit<int, ItemIdentity, ItemState>.Empty),
             _ => throw new ArgumentOutOfRangeException(paramName: nameof(name), actualValue: name, message: null)
         };
@@ -361,12 +362,12 @@ public sealed class SetEditTests
     [Arguments("Set and Add")]
     [Arguments("Set and Update")]
     [Arguments("Set and Remove")]
-    [Arguments("SetAll and Set of a named key")]
-    [Arguments("SetAll and Set of a key that it removes")]
-    [Arguments("SetAll and Update of a named key")]
-    [Arguments("SetAll and Update of a key that it removes")]
-    [Arguments("SetAll and a replacement of a key that it removes")]
-    [Arguments("SetAll and SetAll")]
+    [Arguments("SetContents and Set of a named key")]
+    [Arguments("SetContents and Set of a key that it removes")]
+    [Arguments("SetContents and Update of a named key")]
+    [Arguments("SetContents and Update of a key that it removes")]
+    [Arguments("SetContents and a replacement of a key that it removes")]
+    [Arguments("SetContents and SetContents")]
     [Arguments("Set and Set in one edit")]
     public async Task TwoEditsThatNameOneKeyInOneTransactionThrow(string name)
     {
@@ -393,12 +394,12 @@ public sealed class SetEditTests
     }
 
     /// <summary>
-    ///     A removal of a key that a SetAll does not name agrees with the SetAll, and
+    ///     A removal of a key that a SetContents does not name agrees with the SetContents, and
     ///     an add of a new key does not name a key of the store. Each new key arrives
     ///     in the sequence of the streams.
     /// </summary>
     [Test]
-    public async Task ASetAllWithARemovalAndAnAddInOneTransactionKeepsEach()
+    public async Task ASetContentsWithARemovalAndAnAddInOneTransactionKeepsEach()
     {
         (ReactiveCollection<int, ItemIdentity, ItemState> collection,
             StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> firstStreamSink,
@@ -408,7 +409,7 @@ public sealed class SetEditTests
 
         Transaction.RunVoid(() =>
         {
-            firstStreamSink.Send(SetAll(TestUtil.Item(number: 5, name: "five", score: 50), ItemOf(snapshot: before, key: 3)));
+            firstStreamSink.Send(SetContents(TestUtil.Item(number: 5, name: "five", score: 50), ItemOf(snapshot: before, key: 3)));
             secondStreamSink.Send(TestUtil.Remove(2).CombineWith(TestUtil.Add(TestUtil.Item(number: 4, name: "four", score: 40))));
         });
 
@@ -436,7 +437,7 @@ public sealed class SetEditTests
     }
 
     /// <summary>
-    ///     A transaction that fails after a Set and a SetAll keeps the committed
+    ///     A transaction that fails after a Set and a SetContents keeps the committed
     ///     collection, and a later Set works.
     /// </summary>
     [Test]
@@ -454,7 +455,7 @@ public sealed class SetEditTests
                 Transaction.RunVoid(() =>
                 {
                     firstStreamSink.Send(Set(TestUtil.Item(number: 4, name: "four", score: 40)));
-                    secondStreamSink.Send(SetAll(TestUtil.Item(number: 1, name: "uno", score: 11)));
+                    secondStreamSink.Send(SetContents(TestUtil.Item(number: 1, name: "uno", score: 11)));
                     throw new InvalidOperationException("body");
                 }))
             .ThrowsExactly<InvalidOperationException>()
@@ -477,11 +478,11 @@ public sealed class SetEditTests
 
     /// <summary>A stream of items and a stream of full contents, through their lifts.</summary>
     [Test]
-    public async Task FromSetsAndFromSnapshotsLiftTheirStreams()
+    public async Task FromSetsAndFromContentsLiftTheirStreams()
     {
         StreamSink<Item<ItemIdentity, ItemState>> itemsStreamSink = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
 
-        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> snapshotsStreamSink =
+        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> contentsStreamSink =
             Stream.CreateSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -489,7 +490,7 @@ public sealed class SetEditTests
                 keySelector: TestUtil.KeyOf,
                 initialItems: [TestUtil.Item(number: 1, name: "one", score: 10)],
                 CollectionEdit<int, ItemIdentity, ItemState>.FromSets(itemsStreamSink),
-                CollectionEdit<int, ItemIdentity, ItemState>.FromSnapshots(snapshotsStreamSink));
+                CollectionEdit<int, ItemIdentity, ItemState>.FromContents(contentsStreamSink));
 
         Item<ItemIdentity, ItemState> one = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1);
         Item<ItemIdentity, ItemState> newOne = new(identity: one.Identity, state: new ItemState(Name: "uno", Score: 11));
@@ -499,7 +500,7 @@ public sealed class SetEditTests
         List<int> keysAfterTheSets = KeysOf(collection);
         ItemState stateAfterTheSets = ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 1).State;
 
-        snapshotsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), newOne]);
+        contentsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), newOne]);
 
         using (Assert.Multiple())
         {
@@ -510,7 +511,7 @@ public sealed class SetEditTests
     }
 
     /// <summary>
-    ///     A filter and a sort below the root follow each Set and SetAll, those that
+    ///     A filter and a sort below the root follow each Set and SetContents, those that
     ///     exist before the edits and those that come after them.
     /// </summary>
     [Test]
@@ -537,7 +538,7 @@ public sealed class SetEditTests
 
         // Key 3 leaves, key 2 gets a new identity, and key 1 leaves the filter.
         editsStreamSink.Send(
-            SetAll(
+            SetContents(
                 TestUtil.Item(number: 2, name: "dos", score: 20),
                 new Item<ItemIdentity, ItemState>(identity: before.Identities[1], state: new ItemState(Name: "uno", Score: 5)),
                 ItemOf(snapshot: collection.SnapshotCell.Sample(), key: 4)));
@@ -633,7 +634,7 @@ public sealed class SetEditTests
         using (Assert.Multiple())
         {
             await Assert.That(Set(four).Adds).IsEmpty();
-            await Assert.That(SetAll(four).Adds).IsEmpty();
+            await Assert.That(SetContents(four).Adds).IsEmpty();
             await Assert.That(edit.Adds).IsEquivalentTo(expected: [four], ordering: CollectionOrdering.Matching);
             await Assert.That(edit.Adds.Count).IsEqualTo(1);
         }
@@ -733,17 +734,17 @@ public sealed class SetEditTests
     }
 
     /// <summary>
-    ///     A refresh through FromSnapshots with a comparer, where each identity and
+    ///     A refresh through FromContents with a comparer, where each identity and
     ///     each state is a new instance with the same values, keeps each identity
     ///     and each arrival, and writes each state. FromSets with a comparer does the
     ///     same for one item.
     /// </summary>
     [Test]
-    public async Task FromSetsAndFromSnapshotsWithAComparerKeepEachIdentity()
+    public async Task FromSetsAndFromContentsWithAComparerKeepEachIdentity()
     {
         StreamSink<Item<ItemIdentity, ItemState>> itemsStreamSink = Stream.CreateSink<Item<ItemIdentity, ItemState>>();
 
-        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> snapshotsStreamSink =
+        StreamSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>> contentsStreamSink =
             Stream.CreateSink<IReadOnlyCollection<Item<ItemIdentity, ItemState>>>();
 
         ReactiveCollection<int, ItemIdentity, ItemState> collection =
@@ -756,13 +757,13 @@ public sealed class SetEditTests
                     TestUtil.Item(number: 3, name: "three", score: 30)
                 ],
                 CollectionEdit<int, ItemIdentity, ItemState>.FromSets(identityComparer: EqualityComparer<ItemIdentity>.Default, itemsStream: itemsStreamSink),
-                CollectionEdit<int, ItemIdentity, ItemState>.FromSnapshots(identityComparer: EqualityComparer<ItemIdentity>.Default, itemsStream: snapshotsStreamSink));
+                CollectionEdit<int, ItemIdentity, ItemState>.FromContents(identityComparer: EqualityComparer<ItemIdentity>.Default, contentsStream: contentsStreamSink));
 
         CollectionSnapshot<int, ItemIdentity, ItemState> before = collection.SnapshotCell.Sample();
         int structuralChanges = 0;
         IListener listener = collection.ItemChangesStream.Listen(change => structuralChanges += change.IsStructural ? 1 : 0);
 
-        snapshotsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), TestUtil.Item(number: 1, name: "one", score: 10), TestUtil.Item(number: 2, name: "two", score: 20)]);
+        contentsStreamSink.Send([TestUtil.Item(number: 3, name: "three", score: 30), TestUtil.Item(number: 1, name: "one", score: 10), TestUtil.Item(number: 2, name: "two", score: 20)]);
         Item<ItemIdentity, ItemState> two = TestUtil.Item(number: 2, name: "dos", score: 20);
         itemsStreamSink.Send(two);
         listener.Dispose();

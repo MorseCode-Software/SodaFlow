@@ -1109,7 +1109,7 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
-    member _.``setAllEdit adds, sets, and removes, and the same items change nothing``() =
+    member _.``setContentsEdit adds, sets, and removes, and the same items change nothing``() =
         task {
             let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
 
@@ -1123,7 +1123,7 @@ type ``Collections Tests``() =
 
             editsStreamSink
             |> sendS (
-                setAllEdit
+                setContentsEdit
                     [ item 4 "four" 40
                       ofHalves before.Identities[1] uno
                       (before |> lookup 3).Value ]
@@ -1134,7 +1134,7 @@ type ``Collections Tests``() =
             use _ = collection |> itemChangesStream |> listenS changes.Add
 
             editsStreamSink
-            |> sendS (setAllEdit (after.Identities.Keys |> Seq.map (fun key -> (after |> lookup key).Value)))
+            |> sendS (setContentsEdit (after.Identities.Keys |> Seq.map (fun key -> (after |> lookup key).Value)))
 
             do! Expect.Sequence([ 1; 3; 4 ], keysOf collection)
             do! Expect.Sequence([ 1; 4; 3 ], keysOf sorted)
@@ -1143,24 +1143,24 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
-    member _.``fromSets and fromSnapshots lift their streams, and a key that two edits name throws``() =
+    member _.``fromSets and fromContents lift their streams, and a key that two edits name throws``() =
         task {
             let itemsStreamSink = sinkS<Item<ItemIdentity, ItemState>>()
-            let snapshotsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
+            let contentsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
 
             let collection =
-                create keyOf [ item 1 "one" 10 ] [ fromSets itemsStreamSink; fromSnapshots snapshotsStreamSink ]
+                create keyOf [ item 1 "one" 10 ] [ fromSets itemsStreamSink; fromContents contentsStreamSink ]
 
             itemsStreamSink |> sendS (item 2 "two" 20)
             let keysAfterTheSet = keysOf collection
-            snapshotsStreamSink |> sendS [ item 3 "three" 30 ]
+            contentsStreamSink |> sendS [ item 3 "three" 30 ]
             let before = collection |> snapshotCell |> sampleC
 
             do!
                 Expect.Throws<InvalidOperationException>(fun () ->
                     Transaction.run (fun () ->
                         itemsStreamSink |> sendS (item 3 "tres" 31)
-                        snapshotsStreamSink |> sendS [ item 3 "three" 30 ]))
+                        contentsStreamSink |> sendS [ item 3 "three" 30 ]))
 
             do! Expect.Sequence([ 1; 2 ], keysAfterTheSet)
             do! Expect.Sequence([ 3 ], keysOf collection)
@@ -1213,11 +1213,11 @@ type ``Collections Tests``() =
         }
 
     [<Test>]
-    member _.``setAllEditWith, fromSetsWith, and fromSnapshotsWith keep each identity that is equal``() =
+    member _.``setContentsEditWith, fromSetsWith, and fromContentsWith keep each identity that is equal``() =
         task {
             let editsStreamSink = sinkS<CollectionEdit<int, ItemIdentity, ItemState>>()
             let itemsStreamSink = sinkS<Item<ItemIdentity, ItemState>>()
-            let snapshotsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
+            let contentsStreamSink = sinkS<seq<Item<ItemIdentity, ItemState>>>()
 
             let collection =
                 create
@@ -1225,7 +1225,7 @@ type ``Collections Tests``() =
                     [ item 1 "one" 10; item 2 "two" 20; item 3 "three" 30 ]
                     [ editsStreamSink
                       fromSetsWith HashIdentity.Structural itemsStreamSink
-                      fromSnapshotsWith HashIdentity.Structural snapshotsStreamSink ]
+                      fromContentsWith HashIdentity.Structural contentsStreamSink ]
 
             let before = collection |> snapshotCell |> sampleC
             let structural = List<bool>()
@@ -1236,10 +1236,12 @@ type ``Collections Tests``() =
                 |> listenS (fun change -> structural.Add change.IsStructural)
 
             editsStreamSink
-            |> sendS (setAllEditWith HashIdentity.Structural [ item 2 "dos" 20; item 1 "one" 10; item 3 "three" 30 ])
+            |> sendS (
+                setContentsEditWith HashIdentity.Structural [ item 2 "dos" 20; item 1 "one" 10; item 3 "three" 30 ]
+            )
 
             itemsStreamSink |> sendS (item 3 "tres" 30)
-            snapshotsStreamSink |> sendS [ item 1 "uno" 10; item 2 "dos" 20 ]
+            contentsStreamSink |> sendS [ item 1 "uno" 10; item 2 "dos" 20 ]
             let after = collection |> snapshotCell |> sampleC
 
             do! Expect.Sequence([ false; false; true ], structural)

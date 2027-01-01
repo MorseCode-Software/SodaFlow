@@ -14,7 +14,7 @@ internal enum SetKind
     Set,
 
     /// <summary>The full content that the edit sets.</summary>
-    SetAll
+    SetContents
 }
 
 /// <summary>A part of an edit with sets: items of one type, from one edit.</summary>
@@ -80,18 +80,18 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
                 case SetKind.Add:
                     this.Count += part.Items.Count;
                     break;
-                case SetKind.SetAll:
-                    // Each SetAll removes the keys that the other one names. The result then depends on
+                case SetKind.SetContents:
+                    // Each SetContents removes the keys that the other one names. The result then depends on
                     // the sequence of the merge, and SodaFlow gives no sequence to that merge.
-                    if (this.Snapshot != null)
+                    if (this.Contents != null)
                     {
                         throw new InvalidOperationException(
-                            "Two SetAll edits in one transaction. Merge order is arbitrary, so the result has "
-                            + "no defined value. Send one SetAll in a transaction.");
+                            "Two SetContents edits in one transaction. Merge order is arbitrary, so the result has "
+                            + "no defined value. Send one SetContents in a transaction.");
                     }
 
-                    this.Snapshot = part.Items;
-                    this.SnapshotIdentityComparer = part.IdentityComparer;
+                    this.Contents = part.Items;
+                    this.ContentsIdentityComparer = part.IdentityComparer;
                     break;
                 case SetKind.Set:
                     break;
@@ -108,10 +108,10 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
     ///     The full content that the edit sets, or null. Each key in the store that
     ///     this does not name goes out of the collection.
     /// </summary>
-    internal IReadOnlyCollection<Item<TIdentity, TState>>? Snapshot { get; }
+    internal IReadOnlyCollection<Item<TIdentity, TState>>? Contents { get; }
 
-    /// <summary>The comparer of the identities of <see cref="Snapshot" />, or null.</summary>
-    internal IEqualityComparer<TIdentity>? SnapshotIdentityComparer { get; }
+    /// <summary>The comparer of the identities of <see cref="Contents" />, or null.</summary>
+    internal IEqualityComparer<TIdentity>? ContentsIdentityComparer { get; }
 
     /// <inheritdoc />
     public int Count { get; }
@@ -157,7 +157,7 @@ internal sealed class SetItems<TIdentity, TState> : IReadOnlyCollection<Item<TId
     /// <param name="first">The adds of the first edit.</param>
     /// <param name="second">The adds of the second edit.</param>
     /// <returns>The parts of the two edits, in their sequence.</returns>
-    /// <exception cref="InvalidOperationException">Each edit is a SetAll.</exception>
+    /// <exception cref="InvalidOperationException">Each edit is a SetContents.</exception>
     internal static SetItems<TIdentity, TState> Combine(
         IReadOnlyCollection<Item<TIdentity, TState>> first,
         IReadOnlyCollection<Item<TIdentity, TState>> second)

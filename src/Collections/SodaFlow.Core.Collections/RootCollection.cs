@@ -465,7 +465,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     ///     A set names its key, as an add or an update does. Thus, a key that a set
     ///     names and that a different part of the transaction names throws. The
     ///     result then depends on the sequence of the merge, and SodaFlow gives no
-    ///     sequence to that merge. A SetAll names each key in the store.
+    ///     sequence to that merge. A SetContents names each key in the store.
     /// </remarks>
     /// <returns>
     ///     The adds of the edit and each item that a set adds or replaces, in the
@@ -482,13 +482,13 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     {
         HashSet<TKey> named = new(keyEqualityComparer);
 
-        if (setItems.Snapshot != null)
+        if (setItems.Contents != null)
         {
-            foreach (Item<TIdentity, TState> item in setItems.Snapshot)
+            foreach (Item<TIdentity, TState> item in setItems.Contents)
             {
                 ResolveSet(
                     keySelector: keySelector,
-                    identityComparer: setItems.SnapshotIdentityComparer,
+                    identityComparer: setItems.ContentsIdentityComparer,
                     item: item,
                     before: before,
                     named: named,
@@ -497,7 +497,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                     removed: removed);
             }
 
-            // A SetAll removes each key in the store that it does not name. A removal of such a key
+            // A SetContents removes each key in the store that it does not name. A removal of such a key
             // in a different edit agrees with it. An add or an update of such a key does not. This
             // comes before the other sets, thus a set of such a key finds the removal.
             // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator - A query boxes the struct enumerator of the map, and makes a delegate.
@@ -511,9 +511,9 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
                 if (newStates.ContainsKey(pair.Key))
                 {
                     throw new InvalidOperationException(
-                        $"Key '{pair.Key}' is added or updated in the transaction of a SetAll that does not "
-                        + "name it, and the SetAll removes it. Merge order is arbitrary, so the result has no "
-                        + "defined value. Put the item in the SetAll.");
+                        $"Key '{pair.Key}' is added or updated in the transaction of a SetContents that does not "
+                        + "name it, and the SetContents removes it. Merge order is arbitrary, so the result has no "
+                        + "defined value. Put the item in the SetContents.");
                 }
 
                 removed.Add(pair.Key);
@@ -601,7 +601,7 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
         }
 
         // A key in newStates has an add or an update in this transaction. A key in the removals has a
-        // removal, from a Remove or from a SetAll that does not name it.
+        // removal, from a Remove or from a SetContents that does not name it.
         if (newStates.ContainsKey(key) || removed.Contains(key))
         {
             throw new InvalidOperationException(
