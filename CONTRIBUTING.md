@@ -1146,13 +1146,20 @@ argument whose type is a type parameter is not checked, because null can be a co
 in the test project of each of these packages, calls each public member with each such argument null in turn. The test
 projects share that check in `src/TestNullArguments.cs`.
 
+An F# function checks an argument only where a null does not fail at the call: a cell, a behavior, a lazy sample, or a
+comparer that the operator keeps, such as those of `snapshot`, `gate`, `holdLazy`, `calmWithEqualityComparer`, and the
+second and later inputs of `lift2` to `lift8`. It throws the same `ArgumentNullException`, with `ThrowHelper.ThrowIfNull`
+of `SodaFlow.Core`. A null that the function uses in the call fails there with no check, usually with a
+`NullReferenceException`, because F# code gets such a null only from C# or from an uninitialized field.
+`NullArgumentTests`, in `SodaFlow.FSharp.Tests`, holds each function of `SodaFlow.FSharp` to a throw at the call.
+
 A list argument whose elements are cells, streams, behaviors, or listeners is also checked for a null element, with
 `Elements` in `SodaFlow.Core`. The member then throws an `ArgumentException` that names the argument and the index. The
 operation in Core copies the list at the call and checks the copy, so the member still reads a sequence only once and
 makes no second copy. Each `Impl` method in Core that takes such a list from a public member takes a `paramName` for the
 check. `MergeImpl` also has an overload without one, which does not check. Only SodaFlow calls it, with lists that it
-makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, and
-`orElseAll`.
+makes itself. `NullElementTests` covers each such C# member, and the F# tests cover `liftAll`, `mergeAll`, `orElseAll`,
+and the functions of `Listener`.
 
 `SodaFlow.Functional` follows the same rule, with a `ThrowHelper` of its own, because it does not use `SodaFlow.Core`.
 Its `async` members check in a member that is not `async`, and await in a static local function, so the exception comes
