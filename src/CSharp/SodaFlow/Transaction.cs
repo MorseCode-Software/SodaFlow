@@ -92,6 +92,30 @@ public static class Transaction
         return TransactionInternal.RunImpl(f);
     }
 
+    // The same as RunVoid. Without it, a block that returns nothing gives CS0411, and that error does not name RunVoid.
+    // The compiler prefers Run<T> for a function that has a value, and for an async lambda.
+    /// <summary>
+    ///     Runs the given action in one transaction, as
+    ///     <see cref="RunVoid(Action)" /> does.
+    /// </summary>
+    /// <param name="action">The action to run.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="action" /> is null.
+    /// </exception>
+    /// <remarks>
+    ///     Usually this is not necessary, because each primitive opens its own
+    ///     transaction automatically.
+    ///     It is useful to run more than one reactive operation atomically. If
+    ///     <paramref name="action" /> throws, no send made before the throw reaches
+    ///     the graph, and the throw continues to the caller.
+    /// </remarks>
+    public static void Run([InstantHandle] Action action)
+    {
+        ThrowHelper.ThrowIfNull(argument: action, paramName: nameof(action));
+
+        TransactionInternal.RunVoidImpl(action);
+    }
+
     /// <summary>
     ///     Adds an action that runs at the start of each transaction.
     /// </summary>

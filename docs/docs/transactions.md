@@ -50,7 +50,7 @@ Wrap them, and downstream sees one:
 # [C#](#tab/csharp)
 
 ```csharp
-Transaction.RunVoid(() =>
+Transaction.Run(() =>
 {
     firstName.Send("Ada");
     lastName.Send("Lovelace");
@@ -70,6 +70,9 @@ runT (fun () ->
 Anything lifted from both cells now fires exactly once, with both new values. This matters
 whenever a pair of values must never be observed half-changed — coordinates, ranges,
 credentials, a selection and its context.
+
+In C#, `Transaction.Run` takes a block that returns nothing, as here, or a block that returns a value,
+which it gives back. `Transaction.RunVoid` takes only the first.
 
 The atomicity holds on the way out too. If the block throws, nothing it sent reaches the graph, and
 the exception continues to the caller. That is the rule of the outermost block. A block inside another
