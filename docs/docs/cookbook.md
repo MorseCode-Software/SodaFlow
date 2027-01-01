@@ -99,6 +99,36 @@ no `Hold` to add afterwards:
 Cell<int> total = amounts.Accum(0, static (v, acc) => v + acc);
 ```
 
+When several kinds of event change one state, give each stream its own function:
+
+# [C#](#tab/csharp)
+
+```csharp
+// deposits and withdrawals are Stream<decimal>, and closings is a Stream<Unit>.
+Cell<decimal> balance =
+    Cell.AccumFrom(0m)
+        .On(deposits, static (amount, total) => total + amount)
+        .On(withdrawals, static (amount, total) => total - amount)
+        .On(closings, static (_, _) => 0m)
+        .ToCell();
+```
+
+# [F#](#tab/fsharp)
+
+```fsharp
+let balance =
+    accumAllS 0m [
+        deposits |> onS (fun amount total -> total + amount)
+        withdrawals |> onS (fun amount total -> total - amount)
+        closings |> onS (fun () _ -> 0m)
+    ]
+```
+
+---
+
+Events that come together in one transaction all count, in the order you list the streams, and the
+cell updates once. An `Accum` over an `OrElse` of the streams would keep only one of them.
+
 When each firing needs to emit something *different* from the state it carries, `Collect` is
 the general form:
 

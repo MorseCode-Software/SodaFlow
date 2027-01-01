@@ -54,6 +54,7 @@
         <Compile Include="..\..\TestUnobservedTaskExceptions.cs" Link="TestUnobservedTaskExceptions.cs"/>
         <Compile Include="..\..\TestNullArguments.cs" Link="TestNullArguments.cs"/>
         <Compile Include="..\..\TestWrapperMethods.cs" Link="TestWrapperMethods.cs"/>
+        <Compile Include="AccumBuilderTests.cs"/>
         <Compile Include="..\SodaFlow.Tests.Internal\FuzzSupport.cs" Link="FuzzSupport.cs"/>
         <Compile Include="BehaviorTests.cs"/>
         <Compile Include="CellTests.cs"/>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using SodaFlow.Tests.Support;
 using SodaFlow.Time;
@@ -97,8 +98,19 @@ public sealed class NullArgumentTests
                 new Action<Exception>(IgnoreException));
         }
 
+        if (definition == typeof(AccumBuilder<>))
+        {
+            return typeof(NullArgumentTests)
+                .GetMethod(name: nameof(Builder), bindingAttr: BindingFlags.NonPublic | BindingFlags.Static)
+                ?.MakeGenericMethod(argument)
+                .Invoke(obj: null, parameters: []);
+        }
+
         return null;
     }
+
+    // ReSharper disable once NullableWarningSuppressionIsUsed - The check does not use the state.
+    private static AccumBuilder<T> Builder<T>() => Cell.AccumFrom<T>(default!);
 
     private static void IgnoreException(Exception exception)
     {

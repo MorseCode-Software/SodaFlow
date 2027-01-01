@@ -242,6 +242,7 @@ internal static class OperatorTable
             "SwitchS",
             "Hold",
             "HoldLazy",
+            "AccumFrom",
             "AccumLazy",
             "CollectLazy",
             "ConstantLazy",
@@ -429,6 +430,11 @@ internal static class OperatorTable
             // Listeners from listeners. A listener holds no value and has no state.
             "Append",
             "CreateComposite",
+            // The builder of an accumulation of more than one stream. The cell has the links of each
+            // stream, and is pending when the lazy initial state is.
+            "AccumFromLazy",
+            "On",
+            "ToCell",
             // IsActive of a transaction reads no cell. OnStart keeps its function for the start of
             // each transaction after this one.
             "IsActive",
@@ -604,6 +610,7 @@ internal static class OperatorTable
             "MapAsync",
             "Merge",
             "MergeStreams",
+            "On",
             "OnStart",
             "OrElseStreams",
             "OrderedFold",
@@ -846,6 +853,8 @@ internal static class OperatorTable
             "Now" when ofStreams => OperatorRule.Content,
             "Accum" or "Collect" when ofStreams => OperatorRule.Fold,
             "Updates" or "Values" => OperatorRule.Updates,
+            // The initial state is content. On and ToCell keep the state of the builder.
+            "AccumFrom" => OperatorRule.Content,
             "MapTo" when ofStreams => OperatorRule.MapTo,
             // The output of SnapshotLatest listens to the updates of each cell, thus it cannot close a
             // loop.

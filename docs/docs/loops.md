@@ -20,6 +20,9 @@ Cell<int> total     = s.Accum(0, (v, acc) => v + acc);
 Stream<string> outp = s.Collect(0, (v, st) => (ReturnValue: $"#{st}", State: st + 1));
 ```
 
+When several kinds of event change the state, `Cell.AccumFrom` takes a function for each stream. See
+the [cookbook](cookbook.md#keep-a-running-total).
+
 Write a loop yourself when the feedback path has logic that `Accum` and `Collect` cannot express,
 typically when it goes through other cells or through a `Switch`.
 

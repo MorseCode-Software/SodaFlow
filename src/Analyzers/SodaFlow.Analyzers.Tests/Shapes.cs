@@ -65529,6 +65529,22 @@ public static class Shapes
         public Action Remove { get; } = remove;
     }
 
+    // S15877. G90. The cell of the builder has a link to the loop, thus the loop closes with itself.
+    public static Cell<int> G90AccumFromOnTheUpdatesOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.AccumFrom(0).On(S, (v, t) => v + t).On(l.Updates(), (v, t) => v + t).ToCell());
+
+    // S15878. G90. A control. Each stream samples the loop, and has no link to it.
+    public static Cell<int> G90AccumFromOnASnapshotOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.AccumFrom(0).On(S.Snapshot(l), (v, t) => v + t).ToCell());
+
+    // S15879. G90. A control. The function samples the loop at a firing.
+    public static Cell<int> G90AccumFromWithAFunctionThatSamplesTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.AccumFrom(0).On(S, (v, t) => v + t + l.Sample()).ToCell());
+
+    // S15880. G90. The initial state is a lazy sample of the loop, and the code reads the cell.
+    public static Cell<int> G90SampleOfAccumFromLazyOfTheLoop() =>
+        Cell.Loop<int>().WithoutCaptures(l => Cell.Constant(Cell.AccumFromLazy(l.SampleLazy()).On(S, (v, t) => v + t).ToCell().Sample()));
+
     // S15851. B134. A control. The collection comes from the loop, and each stream does not. A new collection takes effect at the commit, thus the merge has no link to the loop.
     public static Cell<int> B134OrElseStreamsOfALinkedCell() =>
         Stream.Loop<int>().WithoutCaptures(l => l.Accum<int, IReadOnlyList<B134Row>>([new B134Row(S)], (_, rows) => [.. rows]).OrElseStreams(row => row.Edits)).Hold(0);

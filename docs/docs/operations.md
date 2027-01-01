@@ -72,6 +72,7 @@ handlers, timers, and network callbacks; everything downstream stays pure.
 | `s.Calm(comparer)` | `calmWithEqualityComparerS cmp s` | As above with an explicit comparer. |
 | `s.Accum(initial, f)` | `accumS initial f s` | Fold into a **cell** holding the accumulated state. |
 | `s.AccumLazy(initial, f)` | `accumLazyS initial f s` | As above with a `LazySample<T>` initial state, for a fold whose starting value comes from the graph it is part of. |
+| `Cell.AccumFrom(initial).On(s, f).On(s2, f2).ToCell()` | `accumAllS initial [ onS f s; onS f2 s2 ]` | Fold the events of several streams, of any types, into one cell. Events of one transaction apply in the order of the streams. `Cell.AccumFromLazy` and `accumAllLazyS` take a `LazySample<T>`. |
 | `s.Collect(initial, f)` | `collectS initial f s` | Mealy machine: emit an output and a new state. |
 | `s.CollectLazy(initial, f)` | `collectLazyS initial f s` | As above with a `LazySample<T>` initial state. |
 | `s.Once()` | `onceS s` | Only the next firing, then never again. |
