@@ -176,7 +176,7 @@ let inline sinkWithCoalesceS coalesce = StreamSink.createWithCoalesce coalesce
 /// <remarks>
 /// Shorthand for <c>CellStreamSink.create</c>. See it for the full contract.
 /// </remarks>
-[<System.Obsolete("Use sinkWithCoalesceS (fun _ last -> last). The next major version removes this function.")>]
+[<System.Obsolete("Use sinkWithCoalesceS StreamSink.keepLatest. The next major version removes this function.")>]
 let inline sinkCS<'a> () = CellStreamSink.create<'a>()
 
 /// <summary>

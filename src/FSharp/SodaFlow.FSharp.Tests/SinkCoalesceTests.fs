@@ -39,6 +39,24 @@ type ``Sink Coalesce Tests``() =
             do! Expect.Sequence([ 3 ], out)
         }
 
+    [<Test>]
+    member _.``StreamSink.keepLatest keeps the last value of a transaction``() =
+        task {
+            let streamSink = StreamSink.createWithCoalesce StreamSink.keepLatest
+            let out = List<int>()
+
+            use _ = streamSink |> Stream.listen out.Add
+
+            Transaction.run (fun () ->
+                streamSink |> StreamSink.send 1
+                streamSink |> StreamSink.send 2
+                streamSink |> StreamSink.send 3)
+
+            streamSink |> StreamSink.send 4
+
+            do! Expect.Sequence([ 3; 4 ], out)
+        }
+
     // These tests cover the obsolete sink until its removal.
     #nowarn "44"
 

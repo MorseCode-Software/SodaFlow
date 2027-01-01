@@ -30,11 +30,11 @@ internal static class CellStreamSinkMessage
 {
     internal const string Type =
         "Use StreamSink<T>. A stream sink whose function keeps the last value does the same: "
-        + "StreamSink.Create<T>((_, last) => last) in C#, or sinkWithCoalesceS (fun _ last -> last) in F#. "
+        + "StreamSink.Create(StreamSink<T>.KeepLatest) in C#, or sinkWithCoalesceS StreamSink.keepLatest in F#. "
         + "The next major version removes CellStreamSink<T>.";
 
     internal const string Create =
-        "Use StreamSink.Create<T>((_, last) => last). The next major version removes this method.";
+        "Use StreamSink.Create(StreamSink<T>.KeepLatest). The next major version removes this method.";
 
     internal const string CreateWithCoalesce =
         "Use StreamSink.Create<T>(coalesce). The next major version removes this method.";

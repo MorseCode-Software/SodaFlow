@@ -27,6 +27,7 @@ For full signatures and parameter contracts, follow through to the
 | `Stream.Now(v)` | `nowS v` | A stream that fires `v` once, in the transaction of this call. It throws outside a transaction. Use it for a first event, such as the command that loads the data. |
 | `StreamSink.Create<T>()` | `sinkS ()` | A stream you can `Send` into. |
 | `StreamSink.Create<T>(coalesce)` | `sinkWithCoalesceS f` | As above; `coalesce` combines multiple sends in one transaction. |
+| `StreamSink.Create(StreamSink<T>.KeepLatest)` | `sinkWithCoalesceS StreamSink.keepLatest` | As above; keeps the last value sent in the transaction. |
 | `Cell.Constant(v)` | `constantC v` | A cell that never changes. |
 | `Cell.ConstantLazy(sample)` | `constantLazyC v` | As above, from a `LazySample<T>`, read once, in the transaction that builds the cell. |
 | `CellSink.Create(initial)` | `sinkC initial` | A cell you can `Send` into. |

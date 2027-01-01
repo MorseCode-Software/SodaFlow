@@ -53,6 +53,26 @@ public sealed class SinkCreateTests
     }
 
     [Test]
+    public async Task StreamSinkCreateWithKeepLatestKeepsTheLastValue()
+    {
+        StreamSink<string> streamSink = StreamSink.Create(StreamSink<string>.KeepLatest);
+        List<string> values = [];
+
+        using IListener listener = streamSink.Listen(values.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            streamSink.Send("a");
+            streamSink.Send("b");
+            streamSink.Send("c");
+        });
+
+        streamSink.Send("d");
+
+        await Assert.That(values).IsEquivalentTo(expected: ["c", "d"], ordering: CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task CellSinkCreateHoldsTheLastValue()
     {
         CellSink<string> cellSink = CellSink.Create("start");

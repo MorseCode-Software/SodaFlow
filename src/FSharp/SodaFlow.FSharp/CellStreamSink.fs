@@ -21,7 +21,7 @@ open SodaFlow
 /// </summary>
 /// <typeparam name="'a">The type of the values the cell stream sink fires.</typeparam>
 /// <returns>A new cell stream sink.</returns>
-[<Obsolete("Use StreamSink.createWithCoalesce (fun _ last -> last). The next major version removes this function.")>]
+[<Obsolete("Use StreamSink.createWithCoalesce StreamSink.keepLatest. The next major version removes this function.")>]
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let create<'a> () = CellInternal.CreateStreamSinkImpl<'a>()
 
