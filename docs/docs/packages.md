@@ -19,7 +19,9 @@ Add an async package **only** if you need to run `Task`-based work from a stream
 view model and want cells and streams to reach XAML as `INotifyPropertyChanged`
 properties and `ICommand`s — see [Data binding](bindable.md). Add a collections package
 **only** if you have a large keyed collection and want to observe individual items without
-every observer waking for every edit — see [Reactive collections](collections.md).
+every observer waking for every edit — see [Reactive collections](collections.md). Add a
+testing package **only** to a test project, for a timer system that the test moves by hand and a
+recorder of streams and cells — see [Time and timers](time.md#testing).
 
 | You also need | Install |
 | --- | --- |
@@ -29,6 +31,8 @@ every observer waking for every edit — see [Reactive collections](collections.
 | Data binding in F# | `SodaFlow.FSharp.Bindable.ObjectModel` |
 | Reactive collections in C# | `SodaFlow.Collections` |
 | Reactive collections in F# | `SodaFlow.FSharp.Collections` |
+| A test clock and a recorder in C# | `SodaFlow.Testing` |
+| A test clock and a recorder in F# | `SodaFlow.FSharp.Testing` |
 
 ## The full list
 
@@ -47,6 +51,8 @@ every observer waking for every edit — see [Reactive collections](collections.
 | `SodaFlow.Collections` | `SodaFlow.Collections` | Only for reactive collections in C#. |
 | `SodaFlow.FSharp.Collections` | `SodaFlow.FSharp.Collections` | Only for reactive collections in F#. |
 | `SodaFlow.Collections.Core` | `SodaFlow.Core.Collections` | No — a dependency of both collections packages. |
+| `SodaFlow.Testing` | `SodaFlow.Testing` | Only in a C# test project. |
+| `SodaFlow.FSharp.Testing` | `SodaFlow.FSharp.Testing` | Only in an F# test project. |
 
 ## How `SodaFlow` and `SodaFlow.Core` fit together
 

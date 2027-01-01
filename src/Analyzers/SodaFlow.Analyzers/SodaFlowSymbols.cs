@@ -41,7 +41,9 @@ internal sealed class SodaFlowSymbols
             "SodaFlow.FSharp",
             "SodaFlow.FSharp.Async",
             "SodaFlow.FSharp.Bindable.ObjectModel",
-            "SodaFlow.FSharp.Collections");
+            "SodaFlow.FSharp.Collections",
+            "SodaFlow.FSharp.Testing",
+            "SodaFlow.Testing");
 
     /// <summary>
     ///     The packages of the solution that build no graph and do not reference

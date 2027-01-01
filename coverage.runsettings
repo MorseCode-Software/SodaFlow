@@ -15,7 +15,7 @@
 
     Without the module filters the collector instruments everything the tests load, FSharp.Core and
     the test assemblies included, which inflated one F# run from roughly 2,300 relevant lines to
-    21,686. Only the shipping assemblies are of interest, and all thirteen of them are listed. A
+    21,686. Only the shipping assemblies are of interest, and all fifteen of them are listed. A
     package missing from this list does not read as uncovered in the report; it is absent from it,
     which reads instead as though there were nothing there to cover.
 
@@ -49,6 +49,8 @@
                 <ModulePath>.*\\SodaFlow\.Core\.Collections\.dll$</ModulePath>
                 <ModulePath>.*\\SodaFlow\.Collections\.dll$</ModulePath>
                 <ModulePath>.*\\SodaFlow\.FSharp\.Collections\.dll$</ModulePath>
+                <ModulePath>.*\\SodaFlow\.Testing\.dll$</ModulePath>
+                <ModulePath>.*\\SodaFlow\.FSharp\.Testing\.dll$</ModulePath>
               </Include>
             </ModulePaths>
             <Sources>

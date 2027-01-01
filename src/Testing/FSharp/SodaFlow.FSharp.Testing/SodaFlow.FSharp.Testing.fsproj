@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <AssemblyName>SodaFlow.FSharp.Testing</AssemblyName>
+        <RootNamespace>SodaFlow.FSharp.Testing</RootNamespace>
+        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageId>SodaFlow.FSharp.Testing</PackageId>
+        <MinVerTagPrefix>sodaflow-fsharp-testing-</MinVerTagPrefix>
+        <Product>SodaFlow Testing for F#</Product>
+        <Title>SodaFlow Testing for F#</Title>
+        <Description>A timer system that a test moves by hand, and a recorder of streams and cells, for tests of SodaFlow code in F#.</Description>
+        <PackageIcon>SodaFlow.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <!-- One documentation file for each target framework. See SodaFlow.FSharp.Async.fsproj. -->
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+        <!-- The check of the documentation comments that exist. See SodaFlow.FSharp.Async.fsproj. -->
+        <OtherFlags>$(OtherFlags) --warnon:3390</OtherFlags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="ManualTimerSystem.fs"/>
+        <Compile Include="Recording.fs"/>
+        <Compile Include="Record.fs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!--
+            This package uses only the public API of SodaFlow.FSharp. Thus, SodaFlow.Core needs no
+            InternalsVisibleTo for it, and no function here needs NoInlining.
+        -->
+        <ProjectReference Include="..\..\..\FSharp\SodaFlow.FSharp\SodaFlow.FSharp.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="..\..\..\..\logo\SodaFlow.png" Pack="true" PackagePath="\">
+            <Link>SodaFlow.png</Link>
+        </None>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+        <None Include="PackageReleaseNotes.md"/>
+    </ItemGroup>
+
+</Project>

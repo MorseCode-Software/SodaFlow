@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>net472;net6.0;net8.0;netstandard2.0</TargetFrameworks>
+        <LangVersion>15</LangVersion>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+        <IsAotCompatible>true</IsAotCompatible>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <PackageId>SodaFlow.Testing</PackageId>
+        <MinVerTagPrefix>sodaflow-testing-</MinVerTagPrefix>
+        <Product>SodaFlow Testing for C#</Product>
+        <Title>SodaFlow Testing for C#</Title>
+        <Description>A timer system that a test moves by hand, and a recorder of streams and cells, for tests of SodaFlow code in C#.</Description>
+        <PackageIcon>SodaFlow.png</PackageIcon>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <AssemblyName>SodaFlow.Testing</AssemblyName>
+        <RootNamespace>SodaFlow.Testing</RootNamespace>
+        <!-- One documentation file for each target framework. See SodaFlow.Async.csproj. -->
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="ManualTimerSystem.cs"/>
+        <Compile Include="RecordExtensions.cs"/>
+        <Compile Include="Recording.cs"/>
+        <Compile Include="ThrowHelper.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!--
+            This package uses only the public API of SodaFlow. Thus, SodaFlow.Core needs no
+            InternalsVisibleTo for it, and no internal member of Core is API for it.
+        -->
+        <ProjectReference Include="..\..\..\CSharp\SodaFlow\SodaFlow.csproj"/>
+        <ProjectReference Include="..\..\..\CSharp\SodaFlow.Functional\SodaFlow.Functional.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="..\..\..\..\logo\SodaFlow.png" Pack="true" PackagePath="\">
+            <Link>SodaFlow.png</Link>
+        </None>
+        <None Include="README.md" Pack="true" PackagePath="\"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="PackageReleaseNotes.md"/>
+    </ItemGroup>
+
+</Project>

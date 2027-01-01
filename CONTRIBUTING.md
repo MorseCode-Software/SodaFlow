@@ -554,6 +554,30 @@ is visible instead of hidden behind an interval argument. `Debounce` is the othe
 cell loop, a deadline cell, a `Hold` for the last value, and care about which side of an `OrElse` wins when a firing and
 the alarm share a transaction, so it is in the library.
 
+### The testing packages
+
+`SodaFlow.Testing` and `SodaFlow.FSharp.Testing` hold `ManualTimerSystem<T>` and the recorder that the Time and timers
+page tells a test to take. Each `ManualTimerSystem<T>` is a `TimerSystem<T>` over a private clock that implements the
+public `ITimerSystemImplementation<T>` of its language. The two packages use only the public API of `SodaFlow` and
+`SodaFlow.FSharp`, so they are not in the `InternalsVisibleTo` list of `SodaFlow.Core`. Each language has its own
+`ITimerSystemImplementation<T>` and `ITimerHandle`, so each package has its own copy of the clock, of about 100 lines.
+Keep the two copies in step, and give the two test projects the same cases.
+
+`AdvanceTo` moves the clock to the first timer at or before the target, and calls `RunTimersTo` there. The first
+callback opens the transaction of the alarm. Its start hook calls `RunTimersTo` again and sends the alarms of that time
+together, at that time. The loop continues until no timer is due, so an alarm that sets the next alarm, as the repeating
+timer does, fires at each time on the way. Then the clock moves to the target, and an empty transaction lets the hook
+read it. Without that transaction, `Time` keeps its value until some later transaction.
+
+The handler of the inner timer system keeps each exception, and `AdvanceTo` throws them after each transaction. The
+handler runs in the start hook of a transaction that other code opened, so a throw there fails that transaction and
+skips the other hooks. An exception from a transaction outside `AdvanceTo` comes out of the next call.
+
+The clocks in `DebounceTests`, `TimerTests`, and `TimerGarbageCollectionTests` of `SodaFlow.Tests` and
+`SodaFlow.Tests.Memory`, and in `TimerTests.fs` of `SodaFlow.FSharp.Tests`, stay. Those tests move the clock with no
+transaction, fire timers in an order or on a thread of their own, or count the timers that the timer system sets.
+`ManualTimerSystem<T>` does none of these.
+
 ## Asynchronous pipelines inside the library
 
 The [Asynchronous work](docs/docs/async.md) page gives what a user does with `MapAsync` and `ListenAsync`. This is
@@ -1082,7 +1106,8 @@ package or any prerelease of it, such as `[6.1.0, 7.0.0-0.0)`. A dependency on a
 such as `[7.0.0-beta.1]`, because the internals can change between two prereleases and no check compares them. So the
 packages of a prerelease go out together, and a user moves all of them together. The
 `AddUpperBoundToProjectReferenceVersions` target in `src/Directory.Build.props` writes the range, and its comment gives
-the reason.
+the reason. The two testing packages use only the public API, and `src/SodaFlow.Core/AssemblyInfo.cs` does not list
+them.
 
 The range works in one direction only. It keeps an old wrapper off the next major core, but it lets an old wrapper load
 on any later minor or patch core of the same major. So inside a major, an internal member that a published wrapper
@@ -1132,7 +1157,8 @@ member, and no other public method of a wrapper, F# or C#, carries it. Any other
 such a member without the attribute must be one that a caller cannot inline: a constructor, or a method that a caller
 cannot name, such as an interface implementation. `WrapperInliningTests` holds these rules for each wrapper package, in
 that package's own test project: `SodaFlow`, `SodaFlow.Collections`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`,
-`SodaFlow.FSharp`, `SodaFlow.FSharp.Collections`, `SodaFlow.FSharp.Async`, and `SodaFlow.FSharp.Bindable.ObjectModel`.
+`SodaFlow.Testing`, `SodaFlow.FSharp`, `SodaFlow.FSharp.Collections`, `SodaFlow.FSharp.Async`,
+`SodaFlow.FSharp.Bindable.ObjectModel`, and `SodaFlow.FSharp.Testing`.
 The F# test projects share the IL reader in `WrapperInlining`, in `SodaFlow.FSharp.Tests.Assertions`.
 
 In the C# wrappers `SodaFlow`, `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`, and `SodaFlow.Collections`, and in the
@@ -1145,6 +1171,7 @@ constructor checks it in its initializer with `?? throw`, because the chained co
 argument whose type is a type parameter is not checked, because null can be a correct value of it. `NullArgumentTests`,
 in the test project of each of these packages, calls each public member with each such argument null in turn. The test
 projects share that check in `src/TestNullArguments.cs`.
+`SodaFlow.Testing` follows the same rule.
 
 An F# function checks an argument only where a null does not fail at the call: a cell, a behavior, a lazy sample, or a
 comparer that the operator keeps, such as those of `snapshot`, `gate`, `holdLazy`, `calmWithEqualityComparer`, and the
@@ -1213,6 +1240,8 @@ and leaves every other package exactly where its own last tag put it.
 | `SodaFlow.Collections` | `sodaflow-collections-` |
 | `SodaFlow.Collections.Core` | `sodaflow-collections-core-` |
 | `SodaFlow.FSharp.Collections` | `sodaflow-fsharp-collections-` |
+| `SodaFlow.Testing` | `sodaflow-testing-` |
+| `SodaFlow.FSharp.Testing` | `sodaflow-fsharp-testing-` |
 
 The analyzer and its code fixes are not packages, so they are not in the table. They ship inside `SodaFlow`, take its
 `sodaflow-` prefix, and get the full version of each release as their assembly version, so that an IDE sees each release
@@ -1304,8 +1333,8 @@ tag that it can see. The package must also be on nuget.org before the dependent 
 - Wave 2, which compiles against wave 1: `SodaFlow`, `SodaFlow.FSharp`, `SodaFlow.Async.Core`,
   `SodaFlow.Bindable.ObjectModel.Core`, and `SodaFlow.Collections.Core`.
 - Wave 3, which compiles against waves 1 and 2: `SodaFlow.Async`, `SodaFlow.Bindable.ObjectModel`,
-  `SodaFlow.Collections`, `SodaFlow.FSharp.Async`, `SodaFlow.FSharp.Bindable.ObjectModel`, and
-  `SodaFlow.FSharp.Collections`.
+  `SodaFlow.Collections`, `SodaFlow.Testing`, `SodaFlow.FSharp.Async`, `SodaFlow.FSharp.Bindable.ObjectModel`,
+  `SodaFlow.FSharp.Collections`, and `SodaFlow.FSharp.Testing`.
 
 A new reference between two packages can change the waves, and step 3 above shows it.
 

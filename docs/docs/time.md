@@ -19,15 +19,14 @@ These implementations ship in `SodaFlow`:
 | --- | --- | --- |
 | `SecondsTimerSystem` | `double`, seconds since the system was created | Simulations, animation, anything relative. |
 | `UtcClockTimerSystem` | `DateTime`, from `DateTime.UtcNow` | Waits and deadlines against real calendar times. |
-| `SystemClockTimerSystem` | `DateTime`, from `DateTime.Now` or your own clock | A screen's time; a test's clock. |
+| `SystemClockTimerSystem` | `DateTime`, from `DateTime.Now` or your own clock | A screen's time. |
 
 Local time moves with the machine's clock. Across the autumn daylight saving change a timer set
 five minutes ahead on `SystemClockTimerSystem` waits sixty-five, and across the spring change it
 fires an hour early, because the time it was given is on the wall clock that just moved. UTC does
 not move, so `UtcClockTimerSystem` is the one to wait on; convert a value from its `Time` with
-`ToLocalTime` when a screen shows it. `SystemClockTimerSystem` also has a constructor that takes a
-`Func<DateTime>`, which is the shortest way to put a clock a test moves by hand under a real
-`TimerSystem<DateTime>`.
+`ToLocalTime` when a screen shows it. For a test, take `ManualTimerSystem<T>` from the
+`SodaFlow.Testing` package, whose clock moves only when the test moves it; see [Testing](#testing).
 
 All of them take an exception handler, because timer callbacks run outside your call stack and an
 exception there has nowhere else to go. That includes a listener of an alarm or of `Time` that
@@ -261,107 +260,85 @@ Three things are worth knowing:
 
 ## Testing
 
-`TimerSystem<T>` is built on `ITimerSystemImplementation<T>`, whose entire contract is `Now`,
-`Start`, `Stop`, `SetTimer`, and `RunTimersTo`. That is the reason to prefer a timer system over
-`DateTime.Now` scattered through your logic: supply your own implementation and time becomes a
-value the test controls.
+Supply a timer system rather than reading `DateTime.Now` in your logic, and a test can control
+time. Install `SodaFlow.Testing` in a C# test project, or `SodaFlow.FSharp.Testing` in an F# one.
+Its `ManualTimerSystem<T>` is a timer system whose clock moves only when the test calls
+`AdvanceTo`. Give it to the code under test as its `ITimerSystem<T>`:
 
-Implement the interface directly for a test. `TimerSystemImplementationBase<T>` is the base for
-a *real* clock: its `Start` starts a background thread, which a deterministic test must not have.
-This is the whole job:
+# [C#](#tab/csharp)
 
 ```csharp
-internal sealed class ManualClock : ITimerSystemImplementation<double>
-{
-    private readonly List<ManualTimer> timers = [];
+using SodaFlow;
+using SodaFlow.Functional;
+using SodaFlow.Testing;
 
-    public double Now { get; private set; }
-
-    // Nothing to start, and nothing to stop: this clock only moves when the test moves it.
-    public void Start(Action<Exception> handleException)
-    {
-    }
-
-    public void Stop()
-    {
-    }
-
-    public ITimerHandle SetTimer(double time, Action callback)
-    {
-        ManualTimer timer = new ManualTimer(time, callback);
-        this.timers.Add(timer);
-        return timer;
-    }
-
-    public void RunTimersTo(double now)
-    {
-        // One at a time, and removed before it fires: a callback opens a transaction, which calls
-        // this method again, and each timer must fire once.
-        while (this.FirstDue(now) is { } timer)
-        {
-            this.timers.Remove(timer);
-            timer.Fire();
-        }
-    }
-
-    public void AdvanceTo(double time)
-    {
-        // Stop at each alarm on the way, so that it fires at its own time and can set the next one.
-        while (this.FirstDue(time) is { } timer)
-        {
-            this.Now = Math.Max(this.Now, timer.Time);
-            this.RunTimersTo(this.Now);
-        }
-
-        this.Now = time;
-
-        // The timer system reads the clock when a transaction starts.
-        Transaction.RunVoid(static () => { });
-    }
-
-    private ManualTimer? FirstDue(double time) =>
-        this.timers.Where(t => !t.Canceled && t.Time <= time).OrderBy(static t => t.Time).FirstOrDefault();
-
-    // ITimerHandle is an IDisposable, and disposing one cancels it.
-    private sealed class ManualTimer(double time, Action callback) : ITimerHandle
-    {
-        public double Time { get; } = time;
-
-        public bool Canceled { get; private set; }
-
-        public void Cancel() => this.Canceled = true;
-
-        public void Dispose() => this.Cancel();
-
-        public void Fire() => callback();
-    }
-}
-```
-
-The test then reads as a sequence of instants rather than a sequence of sleeps:
-
-```csharp
-ManualClock clock = new ManualClock();
-ITimerSystem<double> timers = new TimerSystem<double>(clock, static ex => throw ex);
+using ManualTimerSystem<double> timers = new ManualTimerSystem<double>(start: 0.0);
 
 CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(5.0));
-List<double> fired = [];
+using Recording<double> fired = timers.At(alarm).Record();
 
-using (timers.At(alarm).Listen(fired.Add))
-{
-    clock.AdvanceTo(4.9);
-    // fired is still empty.
+timers.AdvanceTo(4.9);
+// fired is still empty.
 
-    clock.AdvanceTo(5.0);
-    // fired now holds one value, and nothing slept to get it there.
-}
+timers.AdvanceTo(5.0);
+// fired now holds 5.0, and nothing slept to get it there.
 ```
 
-Nothing in that test depends on wall-clock timing, so it cannot be flaky.
+# [F#](#tab/fsharp)
 
-A clock of your own must fire each timer once. The callback of a timer opens a transaction, and the
-timer system calls `RunTimersTo` at the start of every transaction, so that call comes again from
-inside the callback.
+```fsharp
+open SodaFlow.FSharp
+open SodaFlow.FSharp.Testing
+
+use timers = new ManualTimerSystem<float>(0.0)
+
+let alarm = sinkC (Some 5.0)
+use fired = timers.At alarm |> Stream.record
+
+timers.AdvanceTo 4.9
+// fired is still empty.
+
+timers.AdvanceTo 5.0
+// fired now holds 5.0, and nothing slept to get it there.
+```
+
+---
+
+The test reads as a sequence of instants rather than a sequence of sleeps. Nothing in it depends on
+wall-clock timing, so it cannot be flaky.
+
+What `AdvanceTo` does:
+
+- **It stops at each alarm on the way**, in order of time, and fires it in a transaction of its
+  own, in which `Time` is the alarm's time. So the repeating timer above, on a clock that starts
+  at 0, gives the same twelve ticks for one `AdvanceTo(60)` as for twelve steps of 5, each tick at
+  its own time.
+- **It then moves to the target in one more transaction.** `Time` updates once there, and an
+  advance to the time the clock already holds gives no update.
+- **An exception from a listener comes out of `AdvanceTo`**, where a real timer system gives it to
+  its handler. So a failed assertion in a listener of an alarm or of `Time` fails the test. The
+  clock then stays at the time of the transaction that failed.
+- **It refuses what a clock cannot do.** It throws `InvalidOperationException` inside a
+  transaction, because it runs transactions of its own, and `ArgumentOutOfRangeException` for a
+  time before the clock.
+
+Dispose of each `ManualTimerSystem` at the end of its test. Like every timer system, it runs at
+the start of each transaction in the process until then.
+
+`Record`, in C#, and `Stream.record` and `Cell.record`, in F#, keep each value of a stream or a
+cell in a `Recording<T>`, which is a read-only list. The recording holds its listener, so the test
+has no listener to keep alive. A recording of a cell starts with the current value, as `Listen`
+does. `TakeAll` gives the values so far and removes them, for a test that checks in steps.
+Disposing the recording stops it, and keeps the values it has.
+
+To write a clock of your own, implement `ITimerSystemImplementation<T>`, whose contract is `Now`,
+`Start`, `Stop`, `SetTimer`, and `RunTimersTo`, and give it to `TimerSystem<T>`.
+`TimerSystemImplementationBase<T>` is the base for a *real* clock: its `Start` starts a background
+thread, which a deterministic test must not have. A clock of your own must fire each timer once:
+the callback of a timer opens a transaction, and the timer system calls `RunTimersTo` again at its
+start. To move it, stop at the time of each timer on the way and fire it there, then move to the
+target and run a transaction, because the timer system reads the clock only when a transaction
+starts.
 
 The F# package has all of this in `SodaFlow.FSharp.Time` — `TimerSystem<'T>`,
 `SecondsTimerSystem`, `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces.
