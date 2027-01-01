@@ -110,8 +110,9 @@ public sealed class SequenceTreeTests
         await Assert.That(tree.ElementAt(tree.Count - 1)).IsEqualTo(39999);
     }
 
-    // A tree from a sorted run holds the values of a tree from a sequence of adds, and has the least
-    // height for its count. Subsequent edits of it agree with the model, as for each other tree.
+    // A tree from a sorted run is the tree of a sequence of adds, node for node, and has the least
+    // height for its count. Thus, a subsequent add at its end copies no more nodes. Subsequent edits of
+    // it agree with the model, as for each other tree.
     [Test]
     public async Task ATreeFromASortedRunAgreesWithATreeOfAdds()
     {
@@ -134,7 +135,9 @@ public sealed class SequenceTreeTests
             Tree built = Tree.FromSorted(values: values, keyOf: static v => v);
             int leastHeight = count == 0 ? 0 : (int)Math.Floor(Math.Log(a: count, newBase: 2)) + 1;
 
+            // The keys and the size of each node give the full shape of a search tree.
             if (!built.ToArray().SequenceEqual(added.ToArray())
+                || values.Any(v => built.Find(v)?.Size != added.Find(v)?.Size)
                 || built.Height != leastHeight
                 || !Agrees(tree: built, model: model, random: random))
             {
@@ -165,6 +168,40 @@ public sealed class SequenceTreeTests
 
         await Assert.That(mismatches).IsEqualTo(0);
     }
+
+#if NET
+    // The reference assemblies of net472 do not have the read of the bytes that a thread allocated.
+    //
+    // O70: two equal halves put more values than necessary on the path of the next add. At 200 values,
+    // each add at the end of a tree that was built at 129 then took 64 bytes more, which is one node.
+    [Test]
+    public async Task AnAddAtTheEndOfABuiltTreeAllocatesAsInATreeOfAdds()
+    {
+        const int start = 129;
+        const int end = 2_000;
+
+        int[] values = [.. Enumerable.Range(start: 1, count: start)];
+        Tree built = Tree.FromSorted(values: values, keyOf: static v => v);
+        Tree added = values.Aggregate(seed: default(Tree), func: static (tree, v) => tree.Add(key: v, value: v));
+        int more = 0;
+
+        for (int i = start + 1; i <= end; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            built = built.Add(key: i, value: i);
+            long between = GC.GetAllocatedBytesForCurrentThread();
+            added = added.Add(key: i, value: i);
+            long after = GC.GetAllocatedBytesForCurrentThread();
+
+            if (between - before > after - between)
+            {
+                more++;
+            }
+        }
+
+        await Assert.That(more).IsEqualTo(0);
+    }
+#endif
 
     [Test]
     public async Task ASortedRunWithAKeyThatDoesNotIncreaseThrows()

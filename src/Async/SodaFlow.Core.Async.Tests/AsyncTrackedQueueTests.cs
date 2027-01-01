@@ -636,6 +636,118 @@ public sealed class AsyncTrackedQueueTests
             .IsLessThan(5_000L * 200)
             .Because("the removal builds one node for each entry that stays, and the index of those entries");
     }
+
+    // The admission that makes the queue long changes the array of entries to a tree. One build makes
+    // the tree, and one build makes the index. Before, the change added each entry to the tree and to
+    // the index one at a time. The admission of item 129 then took 67,040 bytes with no group, and
+    // 142,136 bytes with 8 groups.
+    [Test]
+    [Arguments(0)]
+    [Arguments(8)]
+    public async Task TheAdmissionThatMakesAQueueLongBuildsItsTreeInOnePass(int groupCount)
+    {
+        using AsyncItemCancellationSource cancellation = new();
+
+        IStateManager<int> manager = QueueManager(groupCount);
+
+        // A first growth, so that the code is ready before the measurement.
+        TrackedQueue first = QueueOf(manager: manager, count: 128, cancellation: cancellation);
+        _ = first.Add(NewQueuedEntry(into: first, sequence: 129, cancellation: cancellation));
+
+        TrackedQueue queue = QueueOf(manager: manager, count: 128, cancellation: cancellation);
+        Entry last = NewQueuedEntry(into: queue, sequence: 129, cancellation: cancellation);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        TrackedQueue grown = queue.Add(last);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Entry[] entries = grown.ToEntryArray();
+
+        long[] expectedSequences = [.. Enumerable.Range(start: 1, count: 129).Select(static i => (long)i)];
+        string? expectedIndex = ModelIndex(index: manager.CreateIndex(), entries: entries);
+
+        await Assert.That(entries.Select(static e => e.Sequence))
+            .IsEquivalentTo(expected: expectedSequences, ordering: CollectionOrdering.Matching);
+
+        await Assert.That(grown.Index?.ToString()).IsEqualTo(expectedIndex);
+
+        await Assert.That(bytes)
+            .IsLessThan(129L * 300)
+            .Because("the growth builds one node for each entry, and the index of those entries");
+    }
+
+    // O70: the shape of the tree that the growth builds decides what each admission after it copies.
+    // Two equal halves took 64 bytes more for each admission at 200 entries, and 128 bytes more with 8
+    // groups. The limits are the bytes of a queue whose tree came from one add for each entry.
+    [Test]
+    [Arguments(0, 14_080L)]
+    [Arguments(8, 28_384L)]
+    public async Task AnAdmissionToALongQueueAllocatesNoMoreThanAfterOneAddForEachEntry(int groupCount, long limit)
+    {
+        const int admissions = 20;
+
+        using AsyncItemCancellationSource cancellation = new();
+
+        IStateManager<int> manager = QueueManager(groupCount);
+        long bytes = 0;
+
+        // The first pass makes the code ready before the measurement of the second one.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            TrackedQueue queue = QueueOf(manager: manager, count: 200, cancellation: cancellation);
+            Entry[] next = new Entry[admissions];
+
+            for (int i = 0; i < admissions; i++)
+            {
+                next[i] = NewQueuedEntry(into: queue, sequence: 201 + i, cancellation: cancellation);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            // ReSharper disable once LoopCanBeConvertedToQuery - Aggregate allocates an enumerator, and this test counts only the bytes of the admissions.
+            foreach (Entry entry in next)
+            {
+                queue = queue.Add(entry);
+            }
+
+            bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        await Assert.That(bytes).IsLessThanOrEqualTo(limit);
+    }
+
+    private static IStateManager<int> QueueManager(int groupCount) =>
+        (groupCount == 0
+            ? AsyncConcurrencyStrategyFactory.Queue<int>()
+            : AsyncConcurrencyStrategyFactory.QueuePerGroup<object, int, int>(getGroup: v => v % groupCount))
+        .CreateStateManager();
+
+    private static TrackedQueue QueueOf(IStateManager<int> manager, int count, AsyncItemCancellationSource cancellation)
+    {
+        TrackedQueue queue = TrackedQueue.Empty(manager.CreateIndex());
+
+        for (int i = 1; i <= count; i++)
+        {
+            queue = queue.Add(NewQueuedEntry(into: queue, sequence: i, cancellation: cancellation));
+        }
+
+        return queue;
+    }
+
+    private static Entry NewQueuedEntry(TrackedQueue into, int sequence, AsyncItemCancellationSource cancellation) =>
+        new(
+            value: sequence,
+            tracked: new TrackedItem(
+                item: new QueuedItem(
+                    id: Guid.NewGuid(),
+                    sequence: sequence,
+                    indexKey: into.KeyOf(sequence),
+                    value: sequence,
+                    cancellation: cancellation,
+                    reportCancelFailure: static e => throw e,
+                    endIfQueued: static _ => { }),
+                status: AsyncItemStatus.Queued),
+            completion: null);
 #endif
 
     // Gives the text of the index of `entries`, built with one call for each edit.
