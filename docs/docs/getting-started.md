@@ -40,8 +40,10 @@ If you are not sure — or you have seen `SodaFlow.Core` and wondered what it is
 
 In C#, the `SodaFlow` package also brings a Roslyn analyzer, which runs when your project builds.
 It reports the common mistakes with feedback loops as `SF1001` to `SF1007`, and a listener or an
-async status that nothing holds as `SF2001`. [Feedback loops](loops.md#the-loop-analyzer) and
-[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describe the rules, and
+async status that nothing holds as `SF2001`. It also reports a `Send` or an `async` function where a
+transaction runs, as `SF2002` to `SF2004`. [Feedback loops](loops.md#the-loop-analyzer),
+[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently), and
+[Transactions](transactions.md#what-the-analyzer-reports-in-a-function) describe the rules, and
 [Feedback loops](loops.md#the-loop-analyzer) also says how to silence a rule or remove the analyzer.
 
 ## Your first program

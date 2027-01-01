@@ -261,7 +261,9 @@ public sealed class MapAsyncContextTests
         {
             Request.Value = "the caller";
 
+#pragma warning disable SF2004 // This test gives an async method to a transaction on purpose. The method sends before its await.
             return inATransaction ? Transaction.Run(SendInAMethod) : SendInAMethod();
+#pragma warning restore SF2004
         });
 
         // The end of 1 and the start of 2 run on this thread.

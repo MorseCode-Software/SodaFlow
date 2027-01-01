@@ -240,7 +240,9 @@ The analyzer needs the C# compiler of the .NET 8 SDK or of Visual Studio 2022 17
 one. With an older compiler, the build leaves the analyzer out and says nothing, so no rule runs.
 
 The same analyzer also has `SF2001`, for a listener or an async status that nothing holds.
-[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it.
+[Listener lifetimes](lifetimes.md#the-mistake-that-fails-silently) describes it. `SF2002` to `SF2004`
+are for a `Send` or an `async` function where a transaction runs, and
+[Transactions](transactions.md#what-the-analyzer-reports-in-a-function) describes those.
 
 The analyzer reads the code that runs while a loop is open: the function that you give a loop
 block or a forward reference, and the methods, constructors, local functions, and property getters

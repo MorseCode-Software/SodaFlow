@@ -182,6 +182,45 @@ place. If you need that, `Post` it.
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
 ```
 
+A transaction ends when its function returns, and an `async` function returns at its first `await`.
+So do not give an `async` function to `Transaction.Run`, `RunVoid`, `Post`, or `OnStart`: what
+follows the first `await` runs outside the transaction. Do the waiting first, and open the
+transaction when you have the values.
+
+### What the analyzer reports in a function
+
+In C#, the analyzer in the `SodaFlow` package reports these mistakes as warnings. It looks at the
+function that you give to the call, and does not follow a method that the function calls.
+
+| Rule | Reports | What to do |
+| --- | --- | --- |
+| `SF2002` | A `Send` in a function that runs inside a transaction: the handler of `Listen` or `ListenOnce`, or the function of an operator such as `Map`, `Snapshot`, or `Lift`. | Put the `Send` in `Transaction.Post`, or compute the value in the graph. The IDE offers the first as a fix. |
+| `SF2003` | An `async` handler of `Listen`, `ListenOnce`, or `ListenOn`. Nothing waits for it, and an exception after its first `await` stops the process. | Use [`ListenAsync`](async.md), which gives the exception to a handler of yours. |
+| `SF2004` | An `async` function for `Transaction.Run`, `RunVoid`, `Post`, or `OnStart`. | Wait before the transaction, and not in it. |
+
+Two forms of correct code also get a report: a handler that catches each of its exceptions
+(`SF2003`), and a function that sends only before its first `await` (`SF2004`). The analyzer does not
+tell them from the mistake, and in a build that treats warnings as errors, the report stops the build.
+Suppress the rule at such a call, with the reason:
+
+```csharp
+#pragma warning disable SF2003 // The handler catches each exception.
+IListener l = s.Listen(async v =>
+{
+    try
+    {
+        await SaveAsync(v);
+    }
+    catch (Exception e)
+    {
+        ShowError(e);
+    }
+});
+#pragma warning restore SF2003
+```
+
+To turn a rule off for a whole project, see [The loop analyzer](loops.md#the-loop-analyzer).
+
 `Transaction.OnStart(action)` runs an action whenever any transaction begins, and returns a
 registration; dispose it to remove the action again, from the next transaction on. It is for
 implementing a time or alarm system: the hook is where a clock advances itself in step with
