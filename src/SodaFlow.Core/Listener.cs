@@ -83,12 +83,10 @@ internal static class ListenerInternal
         }
     }
 
-    private sealed class CompositeListener<T>(IReadOnlyList<T> listeners)
+    private sealed class CompositeListener<T>(in IReadOnlyList<T> listeners)
         : IListenerInternal, IListenerWithWeakReference
         where T : IListener
     {
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly IReadOnlyList<T> listeners = listeners;
 
         public void Unlisten()

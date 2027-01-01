@@ -2295,7 +2295,7 @@ internal sealed class TransactionInternal
 
     // One posted action, with the action to run where the posted one keeps no promise. A readonly
     // struct, because a transaction makes one for each posted action, and the type is private.
-    private readonly struct PostEntry(Action<TransactionInternal> action, Action<Exception>? onFailure)
+    private readonly struct PostEntry(in Action<TransactionInternal> action, in Action<Exception>? onFailure)
     {
         public Action<TransactionInternal> Action { get; } = action;
 
@@ -2551,15 +2551,11 @@ internal sealed class TransactionInternal
         public override void Execute(TransactionInternal transaction) => this.action(transaction);
     }
 
-    private sealed class DiscardableActionEntry(Node node, Action<TransactionInternal> action, Action discard)
+    private sealed class DiscardableActionEntry(in Node node, in Action<TransactionInternal> action, in Action discard)
         : Entry(node)
     {
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so action is not
-        // captured into a mutable variable.
         private readonly Action<TransactionInternal> action = action;
 
-        // ReSharper disable once ReplaceWithPrimaryConstructorParameter - This field is needed so discard is not
-        // captured into a mutable variable.
         private readonly Action discard = discard;
 
         public override void Execute(TransactionInternal transaction) => this.action(transaction);

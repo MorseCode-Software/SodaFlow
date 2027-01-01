@@ -396,7 +396,7 @@ internal abstract class Node
         public readonly int Rank = rank;
     }
 
-    public abstract class Target(Node node, bool isActivated)
+    public abstract class Target(in Node node, in bool isActivated)
     {
         public readonly Node Node = node;
         public bool IsActivated = isActivated;

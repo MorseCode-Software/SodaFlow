@@ -701,7 +701,7 @@ internal sealed class SwitchKeepListenersAlive(in IKeepListenersAlive outer) : C
 // its origin finds the roots that it reaches now. Only the move of a switch on the way can change
 // what that walk finds, and each move applies the change. Thus, a walk at the stop finds the same
 // roots as the walks before it gave the target to.
-internal sealed class Registration(CompositeKeepListenersAlive origin, object target)
+internal sealed class Registration(in CompositeKeepListenersAlive origin, in object target)
 {
     internal CompositeKeepListenersAlive Origin { get; } = origin;
 
