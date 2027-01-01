@@ -2461,11 +2461,15 @@ internal sealed class TransactionInternal
         // position.
         private int nodeEntryIndex;
 
+        // An entry on a node of the null rank goes into no list, as an entry on the rank-zero node
+        // does not. The rank of such a node does not change, and a rerank is the only reader of the
+        // list. Before, the list of the shared null node of each type grew to the largest transaction
+        // and kept its size (O61).
         protected Entry(Node node)
         {
             this.Node = node;
             this.PqRank = node.Rank;
-            this.nodeEntryIndex = node.AddEntry(this);
+            this.nodeEntryIndex = node.Rank == Node.NullRank ? -1 : node.AddEntry(this);
         }
 
         // An entry on the shared rank-zero node. It goes into no list, because the rank of the

@@ -63,8 +63,8 @@ internal abstract class LiftOutput<TResult> : OnceGate, IDerivation<TResult>, ID
         this.firstCaptureListener ??= listener;
 
         // The registry stops the links when no behavior and no stream holds this lift. The weak view
-        // of a capture is its target, thus the registry needs no handle.
-        this.core.Node.Attach(stream: this, listener: listener.GetListenerWithWeakReference());
+        // of a capture is its target, and the registry reads it.
+        this.core.Node.Attach(listener.GetListenerWithWeakReference());
     }
 
     /// <summary>Makes the lifted behavior.</summary>
