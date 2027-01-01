@@ -65,7 +65,7 @@ jobs:
         # test passed, as the comment below the step says. continue-on-error keeps the two from the
         # job, and lets the job go on to the second attempt.
         continue-on-error: true
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         # The anchor gives these inputs to the second attempt, so that they are written one time.
         with: &report-inputs
           artifact: test-results
@@ -114,7 +114,7 @@ jobs:
         if: steps.report.outcome == 'failure' && steps.report.outputs.conclusion == ''
         # As for the first attempt: a failed test fails this step, and not the job.
         continue-on-error: true
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         with: *report-inputs
 
       # continue-on-error on the second attempt also keeps a second Not Found from the job. Then
