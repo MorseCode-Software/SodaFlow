@@ -13,7 +13,8 @@ internal sealed partial class LoopStateEvaluator
     ///     The sink is one object that a call of the block made. Each send of
     ///     the read before goes into it in the block. Two or more of those
     ///     sends always run. The function is a lambda or a method of this
-    ///     compilation, which the walk can read. The creation of the sink then
+    ///     compilation, which the walk can read, or the KeepLatest of the
+    ///     library, whose result the walk knows. The creation of the sink then
     ///     has the value that the function returns. Thus, a send adds nothing
     ///     to it.
     /// </summary>
@@ -40,7 +41,14 @@ internal sealed partial class LoopStateEvaluator
                    .Where((argument, position) =>
                        ParameterFor(method: method, argument: argument, position: position) is { Name: "coalesce" })
                    .Any(argument =>
-                       this.region.SymbolOf(argument.Expression)
+                       this.KeepsTheLatest(argument.Expression)
+                       || this.region.SymbolOf(argument.Expression)
                            is IMethodSymbol { DeclaringSyntaxReferences.Length: > 0 });
     }
+
+    // True for StreamSink<T>.KeepLatest of the library, which returns its second value.
+    private bool KeepsTheLatest(ExpressionSyntax coalesce) =>
+        this.region.SymbolOf(Unwrapped(coalesce))
+            is IPropertySymbol { Name: "KeepLatest", ContainingType.Name: "StreamSink" } property
+        && this.region.Symbols.IsSodaFlow(property);
 }

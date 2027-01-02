@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Editing;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Simplification;
 
 namespace SodaFlow.Analyzers.CodeFixes;
@@ -29,8 +30,9 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         Thus, the provider does not offer the fix there.
 ///     </para>
 ///     <para>
-///         The provider also does not offer the field fix in the body of a loop.
-///         It does not offer it in a lambda, an anonymous method, or a local
+///         The provider also does not offer the field fix in the body of a loop,
+///         or between a label and a subsequent <c>goto</c> to that label. It does
+///         not offer it in a lambda, an anonymous method, or a local
 ///         function. That code can run more than once, and each run writes the
 ///         same field. The field keeps only the last result, thus the fix drops
 ///         the others.
@@ -44,6 +46,9 @@ namespace SodaFlow.Analyzers.CodeFixes;
 ///         The <c>using</c> fix makes a <c>using</c> declaration of the result,
 ///         so that it lives to the end of its block and then stops. The provider
 ///         offers it for a statement in a block, where C# allows that declaration.
+///         C# does not allow it where a <c>goto</c> jumps over the declaration.
+///         The provider does not offer it for the last code of a block, because it
+///         stops the result at once there.
 ///     </para>
 ///     <para>
 ///         There is no fix for all the reports at one time. Each fix gives a name,
@@ -70,6 +75,9 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     private const string Listener = "listener";
 
+    // A copy of ListenerAnalyzer.Group. The report is on the creation of a group, and no fix here is for it.
+    private const string Group = "group";
+
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds { get; } = ImmutableArray.Create(DiagnosticId);
 
@@ -90,12 +98,13 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
         foreach (Diagnostic diagnostic in context.Diagnostics)
         {
-            if (root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)
+            if ((diagnostic.Properties.TryGetValue(key: HeldKey, value: out string? held) && held == Group)
+                || root.FindNode(span: diagnostic.Location.SourceSpan, getInnermostNodeForTie: true)
                     .FirstAncestorOrSelf<InvocationExpressionSyntax>() is not { } call
                 || DroppedListener.Find(
                     call: call,
                     model: model,
-                    held: diagnostic.Properties.TryGetValue(key: HeldKey, value: out string? held) && held != null ? held : Listener,
+                    held: held ?? Listener,
                     cancellation: cancellation) is not { } dropped)
             {
                 continue;
@@ -172,7 +181,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
     }
 
     // True when the call runs at most once in each run of its member. A call in the body of a loop,
-    // or in a function in the member, can run more than once. Each run then writes the same field,
+    // in a function in the member, or in a loop of a goto, can run more than once. Each run then writes the same field,
     // and the field holds only the last result. Thus, nothing keeps the earlier results, and the
     // warning stops.
     private static bool RunsOnce(DroppedListener dropped)
@@ -188,14 +197,38 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
             if (node is MemberDeclarationSyntax)
             {
-                return true;
+                break;
             }
 
             inner = node;
         }
 
-        return true;
+        int position = dropped.Call.SpanStart;
+
+        return !JumpsNear(dropped).Any(jump => jump.Label.SpanStart < position && jump.Goto.SpanStart > position);
     }
+
+    // The goto statements in the member of the call, each with the label that it goes to. The label of a goto case is
+    // the label of the switch.
+    private static IEnumerable<(GotoStatementSyntax Goto, SyntaxNode Label)> JumpsNear(DroppedListener dropped)
+    {
+        foreach (GotoStatementSyntax jump in MemberOf(dropped).DescendantNodes().OfType<GotoStatementSyntax>())
+        {
+            if (dropped.Model.GetOperation(jump) is IBranchOperation { Target.DeclaringSyntaxReferences: var labels }
+                && labels.FirstOrDefault() is { } label)
+            {
+                yield return (jump, label.GetSyntax());
+            }
+        }
+    }
+
+    // True when a goto and its label are on the two sides of the statement, and the label is in the block of the
+    // statement. C# does not allow such a jump over a using declaration.
+    private static bool HasAJumpOver(DroppedListener dropped, SyntaxNode statement) =>
+        JumpsNear(dropped)
+            .Any(jump =>
+                jump.Label.AncestorsAndSelf().First(static node => node.Parent is not LabeledStatementSyntax).Parent == statement.Parent
+                && jump.Label.SpanStart < statement.SpanStart != jump.Goto.SpanStart < statement.SpanStart);
 
     // The statement that a loop runs at each turn. Null for a node that is not a loop.
     private static StatementSyntax? LoopBodyOf(SyntaxNode node) =>
@@ -210,13 +243,16 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
 
     // True when C# allows a using declaration in the place of the statement: a statement of a block,
     // in C# 8 or later. Each listener and each status is an IDisposable, but a declaration can give its local another
-    // type. The code cannot assign a using local, thus a declaration whose local the code uses again
-    // keeps its form. The rule does not report a using or a const declaration.
+    // type. The code cannot assign a using local, thus a declaration whose local the code uses again keeps its form. A
+    // goto cannot jump over the declaration. When no code runs after the declaration in its block, the declaration stops
+    // the listener at once. The rule does not report a using or a const declaration.
     private static bool CanHoldWithUsing(DroppedListener dropped)
     {
-        if (dropped.Statement is not { Parent: BlockSyntax } statement
+        if (dropped.Statement is not { Parent: BlockSyntax block } statement
             || statement.SyntaxTree.Options is not CSharpParseOptions { LanguageVersion: >= LanguageVersion.CSharp8 }
-            || dropped.Model.Compilation.GetSpecialType(SpecialType.System_IDisposable) is not { } disposable)
+            || dropped.Model.Compilation.GetSpecialType(SpecialType.System_IDisposable) is not { } disposable
+            || !block.Statements.Any(next => next.SpanStart > statement.SpanStart && RunsCode(next))
+            || HasAJumpOver(dropped: dropped, statement: statement))
         {
             return false;
         }
@@ -233,6 +269,14 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         };
     }
 
+    // False for a statement that runs no code before the end of its block.
+    private static bool RunsCode(StatementSyntax statement) =>
+        statement is not (EmptyStatementSyntax
+            or LocalFunctionStatementSyntax
+            or BreakStatementSyntax
+            or ContinueStatementSyntax
+            or ReturnStatementSyntax { Expression: null });
+
     private static async Task<Document> KeepInAField(
         Document document,
         DroppedListener dropped,
@@ -243,13 +287,16 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         SemanticModel model = dropped.Model;
         ISet<string> taken = dropped.NamesNear(owner);
 
-        // The fix removes a local that it takes the place of, and the field can have its name.
-        if (dropped.Local is { } replaced && (dropped.Form == DroppedForm.Declaration || UnusedDeclaration(dropped) != null))
+        // The fix removes a local that it takes the place of. The field can have its name, unless the name means something
+        // in the body of the class, where the local is not in scope: a member of the class or of a base, or a type.
+        if (dropped.Local is { } replaced
+            && (dropped.Form == DroppedForm.Declaration || UnusedDeclaration(dropped) != null)
+            && model.LookupSymbols(position: owner.OpenBraceToken.Span.End, name: replaced.Name).IsEmpty)
         {
             taken.Remove(replaced.Name);
         }
 
-        string name = dropped.NameFor(taken);
+        SyntaxToken name = dropped.NameFor(taken);
         ITypeSymbol fieldType = FieldType(dropped);
 
         TypeSyntax typeSyntax = SyntaxFactory.ParseTypeName(fieldType.ToMinimalDisplayString(semanticModel: model, position: owner.SpanStart));
@@ -388,8 +435,7 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         }
         else
         {
-            SyntaxNode scope = statement.FirstAncestorOrSelf<MemberDeclarationSyntax>() ?? root;
-            string name = dropped.NameFor(dropped.NamesNear(scope));
+            SyntaxToken name = dropped.NameFor(dropped.NamesNear(MemberOf(dropped)));
 
             replacement =
                 SyntaxFactory.LocalDeclarationStatement(
@@ -406,6 +452,10 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
         return document.WithSyntaxRoot(root.ReplaceNode(oldNode: statement, newNode: replacement));
     }
 
+    // The member that has the call.
+    private static SyntaxNode MemberOf(DroppedListener dropped) =>
+        dropped.Call.FirstAncestorOrSelf<MemberDeclarationSyntax>() ?? dropped.Call.SyntaxTree.GetRoot();
+
     // The identifiers in the member of the call that name the local, but for its declaration.
     private static List<IdentifierNameSyntax> ReferencesOf(DroppedListener dropped, ISymbol? local)
     {
@@ -414,11 +464,9 @@ public sealed class DroppedListenerCodeFixProvider : CodeFixProvider
             return [];
         }
 
-        SyntaxNode scope = dropped.Call.FirstAncestorOrSelf<MemberDeclarationSyntax>() ?? dropped.Call.SyntaxTree.GetRoot();
-
         return
         [
-            .. scope.DescendantNodes()
+            .. MemberOf(dropped).DescendantNodes()
                 .OfType<IdentifierNameSyntax>()
                 .Where(name => name.Identifier.ValueText == local.Name
                                && SymbolEqualityComparer.Default.Equals(x: dropped.Model.GetSymbolInfo(name).Symbol, y: local))

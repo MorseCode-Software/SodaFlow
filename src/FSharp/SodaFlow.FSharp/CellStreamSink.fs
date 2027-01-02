@@ -12,12 +12,16 @@ open System
 open System.Runtime.CompilerServices
 open SodaFlow
 
+// The functions are obsolete, and they call the obsolete members of the core that they wrap.
+#nowarn "44"
+
 /// <summary>
 /// Creates a cell stream sink. It keeps the last value of more than one <c>StreamSink.send</c> in
 /// one transaction.
 /// </summary>
 /// <typeparam name="'a">The type of the values the cell stream sink fires.</typeparam>
 /// <returns>A new cell stream sink.</returns>
+[<Obsolete("Use StreamSink.createWithCoalesce StreamSink.keepLatest. The next major version removes this function.")>]
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let create<'a> () = CellInternal.CreateStreamSinkImpl<'a>()
 
@@ -30,6 +34,7 @@ let create<'a> () = CellInternal.CreateStreamSinkImpl<'a>()
 ///     send and the new value, in that sequence.
 /// </param>
 /// <returns>A new cell stream sink.</returns>
+[<Obsolete("Use StreamSink.createWithCoalesce. The next major version removes this function.")>]
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let createWithCoalesce coalesce =
     CellInternal.CreateStreamSinkImpl(Func<_, _, _> coalesce)

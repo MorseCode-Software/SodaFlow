@@ -1,5 +1,4 @@
 using System;
-using JetBrains.Annotations;
 using SodaFlow.Bindable.ObjectModel;
 
 namespace SodaFlow.Samples.Counter.ViewModels;
@@ -29,7 +28,6 @@ namespace SodaFlow.Samples.Counter.ViewModels;
 public interface ICounterViewModel : IDisposable
 {
     /// <summary>The current count, for code that uses the number.</summary>
-    [UsedImplicitly] // This property is actually unused, but provided simply as a sample
     IOneWayBindableValue<int> Count { get; }
 
     /// <summary>The count as text, in the format of the current culture.</summary>

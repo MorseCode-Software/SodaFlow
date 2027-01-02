@@ -9158,6 +9158,8 @@ internal sealed partial class LoopReadAnalyzerTests
             ["Ab437CellSinkCoalesceThatTheAnalyzerCannotReadKeepsTheFirst"] = ["SF1002"],
             ["Ab437CellSinkCoalesceThatTheAnalyzerCannotReadKeepsTheSecond"] = ["SF1002"],
             ["Ab437CellSinkSecondSendInABranchThatDoesNotRun"] = ["SF1002"],
+            ["KeepLatestOfAStreamSinkReturnsTheSecondLinkedSend"] = ["SF1002"],
+            ["KeepLatestOfACellSinkReturnsTheSecondLinkedSend"] = ["SF1002"],
             ["Ab455ConditionalInAnArgumentSamplesThePatternVariable"] = ["SF1001"],
             ["Ab455ConditionalOnTheFirstInnerException"] = ["SF1001"],
             ["Ab455SwitchArmInAnArgumentSamplesThePatternVariable"] = ["SF1001"],
@@ -9303,8 +9305,15 @@ internal sealed partial class LoopReadAnalyzerTests
             ["B134MergeStreamsOfTheLoopItself"] = ["SF1002"],
             ["B134OrElseStreamsInAForwardReferenceWithASelectorThatGivesTheLoop"] = ["SF1002"],
             ["B134SwitchInAForwardReferenceThatGivesTheLoop"] = ["SF1002"],
+            ["A1CellSinkCreateThatHoldsTheLoop"] = ["SF1001"],
+            ["A1CellCreateSinkThatHoldsTheLoop"] = ["SF1001"],
+            ["A1StreamSinkCreateThatGetsTheLoop"] = ["SF1002"],
+            ["A1StreamCreateSinkThatGetsTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresAStreamOfTheLoop"] = ["SF1002"],
             ["B134OrElseStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
-            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"]
+            ["B134MergeStreamsThatFiresACellOfTheLoop"] = ["SF1002"],
+            ["G89OrderedFoldSelectReads"] = ["SF1006"],
+            ["G89OrderedFoldCombineReads"] = ["SF1006"],
+            ["G89OrderedFoldByIdentitySelectReads"] = ["SF1006"]
         };
 }

@@ -12,6 +12,7 @@ namespace SodaFlow.Tests;
 
 public sealed class CellTests
 {
+#pragma warning disable CS0618 // The tests cover the obsolete sink until its removal.
     [Test]
     public async Task AsStreamSinkIsThatSinkAndASendThroughItReachesTheHold()
     {
@@ -25,6 +26,48 @@ public sealed class CellTests
         await Assert.That(heldCell.Sample()).IsEqualTo(4);
     }
 
+    // The coalesce puts the sends of one transaction together into one firing. Without it, the
+    // sink keeps the last value.
+    [Test]
+    public async Task ACellStreamSinkWithACoalescePutsTheSendsOfOneTransactionTogether()
+    {
+        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>(static (x, y) => x + y);
+        Cell<int> heldCell = cellStreamSink.Hold(0);
+        List<int> @out = [];
+        IListener listener = cellStreamSink.Listen(@out.Add);
+
+        Transaction.RunVoid(() =>
+        {
+            cellStreamSink.Send(2);
+            cellStreamSink.Send(5);
+        });
+
+        listener.Dispose();
+        await Assert.That(@out).IsEquivalentTo(expected: [7], ordering: CollectionOrdering.Matching);
+        await Assert.That(heldCell.Sample()).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task CreateStreamSinkKeepsTheLastValueOfATransaction()
+    {
+        CellStreamSink<int> cellStreamSink = Cell.CreateStreamSink<int>();
+        CellStreamSink<int> coalescedCellStreamSink = Cell.CreateStreamSink<int>(static (first, second) => first + second);
+        Cell<int> heldCell = cellStreamSink.Hold(0);
+        Cell<int> coalescedCell = coalescedCellStreamSink.Hold(0);
+
+        Transaction.RunVoid(() =>
+        {
+            cellStreamSink.Send(1);
+            cellStreamSink.Send(2);
+            coalescedCellStreamSink.Send(1);
+            coalescedCellStreamSink.Send(2);
+        });
+
+        await Assert.That(heldCell.Sample()).IsEqualTo(2);
+        await Assert.That(coalescedCell.Sample()).IsEqualTo(3);
+    }
+#pragma warning restore CS0618 // The tests cover the obsolete sink until its removal.
+
     [Test]
     public async Task AsCellOnAPlainCellIsThatCell()
     {
@@ -36,12 +79,12 @@ public sealed class CellTests
     [Test]
     public async Task TestLoop()
     {
-        (Cell<int> cell, CellStreamSink<int> cellStreamSink) =
+        (Cell<int> cell, StreamSink<int> cellStreamSink) =
             Cell.Loop<int>()
                 .WithCaptures(static loop =>
                 {
                     Cell<int> cLocalCell = loop.Map(static v => v * 5);
-                    CellStreamSink<int> sLocalCellStreamSink = Cell.CreateStreamSink<int>();
+                    StreamSink<int> sLocalCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
                     return (Cell: sLocalCellStreamSink.Hold(3), Captures: (cLocalCell, sLocalCellStreamSink));
                 })
                 .Captures;
@@ -609,13 +652,13 @@ public sealed class CellTests
         List<IListener> listeners = [];
 
         // The listeners attach to the looped cell before the loop closes.
-        CellStreamSink<int> cellStreamSink =
+        StreamSink<int> cellStreamSink =
             Cell.Loop<int>()
                 .WithCaptures(loop =>
                 {
                     listeners.Add(Operational.Updates(loop).Listen(v => fromBehavior.Add(v.ToString())));
                     listeners.Add(loop.Updates().Listen(v => fromCell.Add(v.ToString())));
-                    CellStreamSink<int> sinkLocalCellStreamSink = Cell.CreateStreamSink<int>();
+                    StreamSink<int> sinkLocalCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
                     return (Cell: sinkLocalCellStreamSink.Hold(0), Captures: sinkLocalCellStreamSink);
                 })
                 .Captures;

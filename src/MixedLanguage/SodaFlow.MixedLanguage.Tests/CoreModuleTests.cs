@@ -55,7 +55,9 @@ public sealed class CoreModuleTests
             typeof(StreamSink<int>),
             typeof(CellSink<int>),
             typeof(BehaviorSink<int>),
+#pragma warning disable CS0618 // The name still exists until the removal of the obsolete sink.
             typeof(CellStreamSink<int>),
+#pragma warning restore CS0618 // The name still exists until the removal of the obsolete sink.
             typeof(ForwardReference<int>)
         ];
 

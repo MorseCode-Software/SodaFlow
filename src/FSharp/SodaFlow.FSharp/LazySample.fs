@@ -44,6 +44,8 @@ let map (f: 'T -> 'TResult) (sample: LazySample<'T>) = sample.MapImpl(Func<'T, '
 /// <returns>A lazy sample of the result.</returns>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let lift2 (f: 'T1 -> 'T2 -> 'TResult) (sample: LazySample<'T1>, sample2: LazySample<'T2>) =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
     LazySampleInternal.LiftImpl(sample, sample2, Func<_, _, _> f)
 
 /// <summary>
@@ -59,6 +61,9 @@ let lift3
     (f: 'T1 -> 'T2 -> 'T3 -> 'TResult)
     (sample: LazySample<'T1>, sample2: LazySample<'T2>, sample3: LazySample<'T3>)
     =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
     LazySampleInternal.LiftImpl(sample, sample2, sample3, Func<_, _, _, _> f)
 
 /// <summary>
@@ -75,6 +80,10 @@ let lift4
     (f: 'T1 -> 'T2 -> 'T3 -> 'T4 -> 'TResult)
     (sample: LazySample<'T1>, sample2: LazySample<'T2>, sample3: LazySample<'T3>, sample4: LazySample<'T4>)
     =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
+    ThrowHelper.ThrowIfNull(sample4, nameof sample4)
     LazySampleInternal.LiftImpl(sample, sample2, sample3, sample4, Func<_, _, _, _, _> f)
 
 /// <summary>
@@ -97,6 +106,11 @@ let lift5
         sample4: LazySample<'T4>,
         sample5: LazySample<'T5>
     ) =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
+    ThrowHelper.ThrowIfNull(sample4, nameof sample4)
+    ThrowHelper.ThrowIfNull(sample5, nameof sample5)
     LazySampleInternal.LiftImpl(sample, sample2, sample3, sample4, sample5, Func<_, _, _, _, _, _> f)
 
 /// <summary>
@@ -121,6 +135,12 @@ let lift6
         sample5: LazySample<'T5>,
         sample6: LazySample<'T6>
     ) =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
+    ThrowHelper.ThrowIfNull(sample4, nameof sample4)
+    ThrowHelper.ThrowIfNull(sample5, nameof sample5)
+    ThrowHelper.ThrowIfNull(sample6, nameof sample6)
     LazySampleInternal.LiftImpl(sample, sample2, sample3, sample4, sample5, sample6, Func<_, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -147,6 +167,14 @@ let lift7
         sample6: LazySample<'T6>,
         sample7: LazySample<'T7>
     ) =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
+    ThrowHelper.ThrowIfNull(sample4, nameof sample4)
+    ThrowHelper.ThrowIfNull(sample5, nameof sample5)
+    ThrowHelper.ThrowIfNull(sample6, nameof sample6)
+    ThrowHelper.ThrowIfNull(sample7, nameof sample7)
+
     LazySampleInternal.LiftImpl(
         sample,
         sample2,
@@ -184,6 +212,15 @@ let lift8
         sample7: LazySample<'T7>,
         sample8: LazySample<'T8>
     ) =
+    ThrowHelper.ThrowIfNull(sample, nameof sample)
+    ThrowHelper.ThrowIfNull(sample2, nameof sample2)
+    ThrowHelper.ThrowIfNull(sample3, nameof sample3)
+    ThrowHelper.ThrowIfNull(sample4, nameof sample4)
+    ThrowHelper.ThrowIfNull(sample5, nameof sample5)
+    ThrowHelper.ThrowIfNull(sample6, nameof sample6)
+    ThrowHelper.ThrowIfNull(sample7, nameof sample7)
+    ThrowHelper.ThrowIfNull(sample8, nameof sample8)
+
     LazySampleInternal.LiftImpl(
         sample,
         sample2,

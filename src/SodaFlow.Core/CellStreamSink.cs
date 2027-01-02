@@ -9,6 +9,7 @@ namespace SodaFlow;
 ///     value.
 /// </summary>
 /// <typeparam name="T">The type of values in the cell sink.</typeparam>
+[Obsolete(CellStreamSinkMessage.Type)]
 [PublicAPI]
 // ReSharper disable once InheritdocConsiderUsage
 public class CellStreamSink<T> : StreamSink<T>
@@ -22,4 +23,22 @@ public class CellStreamSink<T> : StreamSink<T>
         : base(coalesce)
     {
     }
+}
+
+// The messages of the Obsolete attribute on CellStreamSink<T> and on the C# members that make it.
+internal static class CellStreamSinkMessage
+{
+    internal const string Type =
+        "Use StreamSink<T>. A stream sink whose function keeps the last value does the same: "
+        + "StreamSink.Create(StreamSink<T>.KeepLatest) in C#, or sinkWithCoalesceS StreamSink.keepLatest in F#. "
+        + "The next major version removes CellStreamSink<T>.";
+
+    internal const string Create =
+        "Use StreamSink.Create(StreamSink<T>.KeepLatest). The next major version removes this method.";
+
+    internal const string CreateWithCoalesce =
+        "Use StreamSink.Create<T>(coalesce). The next major version removes this method.";
+
+    internal const string AsStreamSink =
+        "The sink is a StreamSink<T> with no call. The next major version removes this method.";
 }

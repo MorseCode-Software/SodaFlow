@@ -45,8 +45,8 @@ work is done. For performance, a test that makes one per test should dispose it.
 
 A timer system moves `Time` only when the reading differs from the last one. A clock that has not
 moved leaves `Time` as it is, so `Operational.Updates(timers.Time)` fires once per change of the
-clock, not once per transaction. With a clock that a test moves by hand, `Time` updates when the
-test advances the clock and at no other transaction.
+clock, not once per transaction. With a clock that a test moves by hand, `Time` updates in the
+first transaction after the clock moves, and in no other.
 
 A real clock moves between any two transactions. Each timer system has a constructor that takes a
 `TimeSpan` resolution, and the clock then rounds every reading down to a multiple of it:
@@ -117,7 +117,7 @@ SecondsTimerSystem timers = new SecondsTimerSystem(ex => Log.Error(ex));
 
 // Fire five seconds from now.
 double target = timers.Time.Sample() + 5.0;
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(target));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(target));
 
 using IListener l = timers.At(alarm).Listen(t => Console.WriteLine($"fired at {t}"));
 
@@ -131,7 +131,7 @@ alarm.Send(Maybe.None);
 open SodaFlow.FSharp
 open SodaFlow.FSharp.Time
 
-let timers = new SecondsTimerSystem(fun ex -> Log.Error ex) :> ITimerSystem<float>
+let timers = new SecondsTimerSystem(fun ex -> Log.Error ex)
 
 // Fire five seconds from now.
 let target = (timers.Time |> sampleB) + 5.0
@@ -156,31 +156,41 @@ next target, and the cell holding that target is what the alarm reads:
 # [C#](#tab/csharp)
 
 ```csharp
-Stream<double> ticks =
+Stream<double> ticksStream =
     Transaction.Run(() =>
-        Cell.Loop<Maybe<double>>()
-            .WithCaptures(deadline =>
+    {
+        // The first tick is one period from now.
+        double first = timers.Time.Sample() + 5.0;
+
+        return Cell.Loop<Maybe<double>>()
+            .WithCaptures(deadlineCellLoop =>
             {
-                Stream<double> alarm = timers.At(deadline.AsCell());
+                Stream<double> alarmStream = timers.At(deadlineCellLoop.AsCell());
 
                 return (
-                    Cell: alarm.Map(static t => Maybe.Some(t + 5.0)).Hold(Maybe.Some(5.0)),
-                    Captures: alarm);
+                    Cell: alarmStream.Map(static t => Maybe.Some(t + 5.0)).Hold(Maybe.Some(first)),
+                    Captures: alarmStream);
             })
-            .Captures);
+            .Captures;
+    });
 ```
 
 # [F#](#tab/fsharp)
 
 ```fsharp
-let ticks =
+let ticksStream =
     Transaction.run (fun () ->
-        let struct (_, alarm) =
-            Cell.loop (fun deadline ->
-                let alarm = timers.At deadline
-                struct (alarm |> Stream.map (fun t -> Some(t + 5.0)) |> Stream.hold (Some 5.0), alarm))
+        // The first tick is one period from now.
+        let first = (timers.Time |> sampleB) + 5.0
 
-        alarm)
+        let struct (_, alarmStream) =
+            Cell.loop (fun deadlineCellLoop ->
+                let alarmStream = timers.At deadlineCellLoop
+
+                struct (alarmStream |> Stream.map (fun t -> Some(t + 5.0)) |> Stream.hold (Some first),
+                        alarmStream))
+
+        alarmStream)
 ```
 
 ---
@@ -188,19 +198,21 @@ let ticks =
 The deadline cell is defined in terms of the alarm that reads it, which is what the loop is for.
 See [Loops](loops.md).
 
+Start from the current time, as above, and not from a fixed one. A first target that has already
+passed counts as a missed tick, and so does each one after it up to now.
+
 **Missed ticks are made up, one per transaction.** The next target is the alarm's own time plus the
 period, so the period stays exact; if the process is suspended across a minute of them, the stream
 fires once per missed interval, each in its own transaction, one after another.
 
-Reading the clock rather than the alarm's value almost never changes anything. Inside an alarm's
-transaction `timers.Time` is normally that alarm's time — that is what a behavior means, the value at
-that instant — so snapshotting it gives the same sequence. The exception is an alarm that arrives
-late: its timer fired on one thread just as a transaction on another had already moved `Time` past
-it. That alarm still fires, with its own time, but `Time` never goes back to meet it, so inside that
-transaction `Time` reads the later value. Where the exact time matters, use the value the alarm
-fires with. A repeating timer built on `At` is fixed-rate with
-catch-up, and dropping stale ticks is a decision outside the graph: compare a firing's time against
-a clock read in a later transaction.
+Use the value the alarm fires with where the exact time matters, rather than reading the clock.
+Inside the transaction of an alarm that is on time, `timers.Time` is that alarm's time. An alarm that
+comes late still fires with its own time, but `Time` may already have moved past it, and it does not
+go back. Missed ticks are such a case: the first one can read its own time from `Time`, while each
+one after it reads the current time.
+
+A repeating timer built on `At` is fixed-rate with catch-up, and dropping stale ticks is a decision
+outside the graph: compare a firing's time against a clock read in a later transaction.
 
 The library has no `Periodic`; use the loop above.
 
@@ -241,7 +253,7 @@ Three things are worth knowing:
 - **The result is in the alarm's transaction**, never in the transaction of a firing. A graph that
   reads both sees two instants, which is correct — they happen at two times.
 - **It does not cancel work already started.** Debouncing and `SwitchLatest` solve different halves
-  of the same problem: debouncing stops requests that should never have been made, and a cancelling
+  of the same problem: debouncing stops requests that should never have been made, and a canceling
   `MapAsync` strategy stops the ones already in flight whose results nobody wants. A search box
   usually wants both. See [Asynchronous work](async.md).
 - **A firing that lands in the alarm's own transaction re-arms it** rather than being swallowed,
@@ -283,21 +295,32 @@ internal sealed class ManualClock : ITimerSystemImplementation<double>
 
     public void RunTimersTo(double now)
     {
-        // A copy, because a callback that runs here can set a timer of its own.
-        ManualTimer[] due = [.. this.timers.Where(t => !t.Canceled && t.Time <= now)];
-
-        foreach (ManualTimer timer in due)
+        // One at a time, and removed before it fires: a callback opens a transaction, which calls
+        // this method again, and each timer must fire once.
+        while (this.FirstDue(now) is { } timer)
         {
             this.timers.Remove(timer);
             timer.Fire();
         }
     }
 
-    public void AdvanceTo(double now)
+    public void AdvanceTo(double time)
     {
-        this.Now = now;
-        this.RunTimersTo(now);
+        // Stop at each alarm on the way, so that it fires at its own time and can set the next one.
+        while (this.FirstDue(time) is { } timer)
+        {
+            this.Now = Math.Max(this.Now, timer.Time);
+            this.RunTimersTo(this.Now);
+        }
+
+        this.Now = time;
+
+        // The timer system reads the clock when a transaction starts.
+        Transaction.RunVoid(static () => { });
     }
+
+    private ManualTimer? FirstDue(double time) =>
+        this.timers.Where(t => !t.Canceled && t.Time <= time).OrderBy(static t => t.Time).FirstOrDefault();
 
     // ITimerHandle is an IDisposable, and disposing one cancels it.
     private sealed class ManualTimer(double time, Action callback) : ITimerHandle
@@ -321,7 +344,7 @@ The test then reads as a sequence of instants rather than a sequence of sleeps:
 ManualClock clock = new ManualClock();
 ITimerSystem<double> timers = new TimerSystem<double>(clock, static ex => throw ex);
 
-CellSink<Maybe<double>> alarm = Cell.CreateSink(Maybe.Some(5.0));
+CellSink<Maybe<double>> alarm = CellSink.Create(Maybe.Some(5.0));
 List<double> fired = [];
 
 using (timers.At(alarm).Listen(fired.Add))
@@ -335,6 +358,10 @@ using (timers.At(alarm).Listen(fired.Add))
 ```
 
 Nothing in that test depends on wall-clock timing, so it cannot be flaky.
+
+A clock of your own must fire each timer once. The callback of a timer opens a transaction, and the
+timer system calls `RunTimersTo` at the start of every transaction, so that call comes again from
+inside the callback.
 
 The F# package has all of this in `SodaFlow.FSharp.Time` — `TimerSystem<'T>`,
 `SecondsTimerSystem`, `SystemClockTimerSystem`, `UtcClockTimerSystem`, and the same interfaces.

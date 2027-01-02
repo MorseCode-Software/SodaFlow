@@ -18,8 +18,10 @@ internal static class CellInternal
     internal static CellSink<T> CreateSinkImpl<T>(T initialValue, Func<T, T, T> coalesce) =>
         new(initialValue: initialValue, coalesce: coalesce);
 
+    [Obsolete(CellStreamSinkMessage.Create)]
     internal static CellStreamSink<T> CreateStreamSinkImpl<T>() => new();
 
+    [Obsolete(CellStreamSinkMessage.CreateWithCoalesce)]
     internal static CellStreamSink<T> CreateStreamSinkImpl<T>(Func<T, T, T> coalesce) => new(coalesce);
 }
 

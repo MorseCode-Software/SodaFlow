@@ -30,6 +30,22 @@ open SodaFlow
 let never<'a> () = StreamInternal.NeverImpl<'a>()
 
 /// <summary>
+///     Creates a stream which fires one time, in the transaction of this call, and never again.
+/// </summary>
+/// <param name="value">The value to fire.</param>
+/// <returns>A stream that fires <paramref name="value" /> in the transaction of this call.</returns>
+/// <exception cref="T:System.InvalidOperationException">
+///     No transaction is open. The firing then has no transaction to occur in.
+/// </exception>
+/// <remarks>
+///     Use it for a first event, such as the command that loads the data of a view model. Call it in
+///     <c>Transaction.run</c>, and connect the result to the graph or listen to it in that
+///     transaction.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let now value = StreamInternal.NowImpl value
+
+/// <summary>
 ///     Builds a stream which refers to itself, closing the loop in one transaction.
 /// </summary>
 /// <param name="f">
@@ -267,7 +283,9 @@ let hold initialValue (stream: Stream<_>) = stream.HoldImpl initialValue
 ///     <c>Cell.sample</c> of that cell starts from.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let holdLazy initialValue (stream: Stream<_>) = stream.HoldLazyImpl initialValue
+let holdLazy (initialValue: LazySample<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(initialValue, nameof initialValue)
+    stream.HoldLazyImpl initialValue
 
 /// <summary>
 ///     Samples a behavior when the stream fires, and fires the combination.
@@ -287,6 +305,7 @@ let holdLazy initialValue (stream: Stream<_>) = stream.HoldLazyImpl initialValue
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotB (behavior: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior, nameof behavior)
     stream.SnapshotImpl(behavior, (Func<_, _, _> f))
 
 /// <summary>
@@ -307,6 +326,7 @@ let snapshotB (behavior: Behavior<_>) f (stream: Stream<_>) =
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot (cell: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell, nameof cell)
     stream.SnapshotImpl(cell, (Func<_, _, _> f))
 
 /// <summary>
@@ -323,7 +343,9 @@ let snapshot (cell: Cell<_>) f (stream: Stream<_>) =
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) = stream.SnapshotImpl behavior
+let snapshotAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior, nameof behavior)
+    stream.SnapshotImpl behavior
 
 /// <summary>
 ///     Samples a cell when the stream fires, and fires the cell's value, discarding the stream's own.
@@ -338,7 +360,9 @@ let snapshotAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) = stream.Snapsh
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotAndTake (cell: Cell<_>) (stream: Stream<_>) = stream.SnapshotImpl cell
+let snapshotAndTake (cell: Cell<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell, nameof cell)
+    stream.SnapshotImpl cell
 
 /// <summary>
 ///     Samples the latest value of a behavior when the stream fires, and fires the combination.
@@ -360,6 +384,7 @@ let snapshotAndTake (cell: Cell<_>) (stream: Stream<_>) = stream.SnapshotImpl ce
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatestB (behavior: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior, nameof behavior)
     stream.SnapshotLatestImpl(behavior, (Func<_, _, _> f))
 
 /// <summary>
@@ -380,7 +405,9 @@ let snapshotLatestB (behavior: Behavior<_>) f (stream: Stream<_>) =
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshot2B (behavior1: Behavior<_>) behavior2 f (stream: Stream<_>) =
+let snapshot2B (behavior1: Behavior<_>) (behavior2: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
     stream.SnapshotImpl(behavior1, behavior2, (Func<_, _, _, _> f))
 
 /// <summary>
@@ -402,6 +429,8 @@ let snapshot2B (behavior1: Behavior<_>) behavior2 f (stream: Stream<_>) =
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot2 (cell1: Cell<_>) (cell2: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
     stream.SnapshotImpl(cell1, cell2, (Func<_, _, _, _> f))
 
 /// <summary>
@@ -423,7 +452,10 @@ let snapshot2 (cell1: Cell<_>) (cell2: Cell<_>) f (stream: Stream<_>) =
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshot3B (behavior1: Behavior<_>) behavior2 behavior3 f (stream: Stream<_>) =
+let snapshot3B (behavior1: Behavior<_>) (behavior2: Behavior<_>) (behavior3: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
     stream.SnapshotImpl(behavior1, behavior2, behavior3, (Func<_, _, _, _, _> f))
 
 /// <summary>
@@ -446,6 +478,9 @@ let snapshot3B (behavior1: Behavior<_>) behavior2 behavior3 f (stream: Stream<_>
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot3 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
     stream.SnapshotImpl(cell1, cell2, cell3, (Func<_, _, _, _, _> f))
 
 /// <summary>
@@ -468,7 +503,18 @@ let snapshot3 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) f (stream: Stre
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshot4B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 f (stream: Stream<_>) =
+let snapshot4B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
     stream.SnapshotImpl(behavior1, behavior2, behavior3, behavior4, (Func<_, _, _, _, _, _> f))
 
 /// <summary>
@@ -492,6 +538,10 @@ let snapshot4B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 f (stream:
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot4 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) (cell4: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
     stream.SnapshotImpl(cell1, cell2, cell3, cell4, (Func<_, _, _, _, _, _> f))
 
 /// <summary>
@@ -515,7 +565,20 @@ let snapshot4 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) (cell4: Cell<_>
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshot5B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 behavior5 f (stream: Stream<_>) =
+let snapshot5B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
     stream.SnapshotImpl(behavior1, behavior2, behavior3, behavior4, behavior5, (Func<_, _, _, _, _, _, _> f))
 
 /// <summary>
@@ -548,6 +611,11 @@ let snapshot5
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
     stream.SnapshotImpl(cell1, cell2, cell3, cell4, cell5, (Func<_, _, _, _, _, _, _> f))
 
 /// <summary>
@@ -572,7 +640,23 @@ let snapshot5
 ///     operates in a different sequence.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshot6B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 behavior5 behavior6 f (stream: Stream<_>) =
+let snapshot6B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+
     stream.SnapshotImpl(
         behavior1,
         behavior2,
@@ -615,6 +699,12 @@ let snapshot6
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
     stream.SnapshotImpl(cell1, cell2, cell3, cell4, cell5, cell6, (Func<_, _, _, _, _, _, _, _> f))
 
 /// <summary>
@@ -642,15 +732,23 @@ let snapshot6
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot7B
     (behavior1: Behavior<_>)
-    behavior2
-    behavior3
-    behavior4
-    behavior5
-    behavior6
-    behavior7
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    (behavior7: Behavior<_>)
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+    ThrowHelper.ThrowIfNull(behavior7, nameof behavior7)
+
     stream.SnapshotImpl(
         behavior1,
         behavior2,
@@ -696,6 +794,13 @@ let snapshot7
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
     stream.SnapshotImpl(cell1, cell2, cell3, cell4, cell5, cell6, cell7, (Func<_, _, _, _, _, _, _, _, _> f))
 
 /// <summary>
@@ -724,16 +829,25 @@ let snapshot7
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshot8B
     (behavior1: Behavior<_>)
-    behavior2
-    behavior3
-    behavior4
-    behavior5
-    behavior6
-    behavior7
-    behavior8
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    (behavior7: Behavior<_>)
+    (behavior8: Behavior<_>)
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+    ThrowHelper.ThrowIfNull(behavior7, nameof behavior7)
+    ThrowHelper.ThrowIfNull(behavior8, nameof behavior8)
+
     stream.SnapshotImpl(
         behavior1,
         behavior2,
@@ -782,6 +896,14 @@ let snapshot8
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
+    ThrowHelper.ThrowIfNull(cell8, nameof cell8)
     stream.SnapshotImpl(cell1, cell2, cell3, cell4, cell5, cell6, cell7, cell8, Func<_, _, _, _, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -806,6 +928,7 @@ let snapshot8
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest (cell: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell, nameof cell)
     stream.SnapshotLatestImpl(cell, (Func<_, _, _> f))
 
 /// <summary>
@@ -824,7 +947,9 @@ let snapshotLatest (cell: Cell<_>) f (stream: Stream<_>) =
 ///     updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatestAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) = stream.SnapshotLatestImpl behavior
+let snapshotLatestAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior, nameof behavior)
+    stream.SnapshotLatestImpl behavior
 
 /// <summary>
 ///     Samples the latest value of a cell when the stream fires, and fires the cell's value,
@@ -843,7 +968,9 @@ let snapshotLatestAndTakeB (behavior: Behavior<_>) (stream: Stream<_>) = stream.
 ///     give a cell from <c>Cell.lift2</c> or one of the other <c>lift</c> functions.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatestAndTake (cell: Cell<_>) (stream: Stream<_>) = stream.SnapshotLatestImpl cell
+let snapshotLatestAndTake (cell: Cell<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell, nameof cell)
+    stream.SnapshotLatestImpl cell
 
 /// <summary>
 ///     Samples the latest values of two behaviors when the stream fires, and fires the combination.
@@ -863,7 +990,9 @@ let snapshotLatestAndTake (cell: Cell<_>) (stream: Stream<_>) = stream.SnapshotL
 ///     loop. Do not give a behavior that the result updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatest2B (behavior1: Behavior<_>) behavior2 f (stream: Stream<_>) =
+let snapshotLatest2B (behavior1: Behavior<_>) (behavior2: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
     stream.SnapshotLatestImpl(behavior1, behavior2, (Func<_, _, _, _> f))
 
 /// <summary>
@@ -885,6 +1014,8 @@ let snapshotLatest2B (behavior1: Behavior<_>) behavior2 f (stream: Stream<_>) =
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest2 (cell1: Cell<_>) (cell2: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
     stream.SnapshotLatestImpl(cell1, cell2, (Func<_, _, _, _> f))
 
 /// <summary>
@@ -908,7 +1039,10 @@ let snapshotLatest2 (cell1: Cell<_>) (cell2: Cell<_>) f (stream: Stream<_>) =
 ///     loop. Do not give a behavior that the result updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatest3B (behavior1: Behavior<_>) behavior2 behavior3 f (stream: Stream<_>) =
+let snapshotLatest3B (behavior1: Behavior<_>) (behavior2: Behavior<_>) (behavior3: Behavior<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
     stream.SnapshotLatestImpl(behavior1, behavior2, behavior3, (Func<_, _, _, _, _> f))
 
 /// <summary>
@@ -932,6 +1066,9 @@ let snapshotLatest3B (behavior1: Behavior<_>) behavior2 behavior3 f (stream: Str
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest3 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
     stream.SnapshotLatestImpl(cell1, cell2, cell3, (Func<_, _, _, _, _> f))
 
 /// <summary>
@@ -956,7 +1093,18 @@ let snapshotLatest3 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) f (stream
 ///     loop. Do not give a behavior that the result updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatest4B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 f (stream: Stream<_>) =
+let snapshotLatest4B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
     stream.SnapshotLatestImpl(behavior1, behavior2, behavior3, behavior4, (Func<_, _, _, _, _, _> f))
 
 /// <summary>
@@ -981,6 +1129,10 @@ let snapshotLatest4B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 f (s
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest4 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) (cell4: Cell<_>) f (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
     stream.SnapshotLatestImpl(cell1, cell2, cell3, cell4, (Func<_, _, _, _, _, _> f))
 
 /// <summary>
@@ -1006,7 +1158,20 @@ let snapshotLatest4 (cell1: Cell<_>) (cell2: Cell<_>) (cell3: Cell<_>) (cell4: C
 ///     loop. Do not give a behavior that the result updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatest5B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 behavior5 f (stream: Stream<_>) =
+let snapshotLatest5B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
     stream.SnapshotLatestImpl(behavior1, behavior2, behavior3, behavior4, behavior5, Func<_, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -1040,6 +1205,11 @@ let snapshotLatest5
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
     stream.SnapshotLatestImpl(cell1, cell2, cell3, cell4, cell5, (Func<_, _, _, _, _, _, _> f))
 
 /// <summary>
@@ -1066,7 +1236,23 @@ let snapshotLatest5
 ///     loop. Do not give a behavior that the result updates in the same transaction.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let snapshotLatest6B (behavior1: Behavior<_>) behavior2 behavior3 behavior4 behavior5 behavior6 f (stream: Stream<_>) =
+let snapshotLatest6B
+    (behavior1: Behavior<_>)
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    f
+    (stream: Stream<_>)
+    =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+
     stream.SnapshotLatestImpl(
         behavior1,
         behavior2,
@@ -1110,6 +1296,12 @@ let snapshotLatest6
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
     stream.SnapshotLatestImpl(cell1, cell2, cell3, cell4, cell5, cell6, Func<_, _, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -1139,15 +1331,23 @@ let snapshotLatest6
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest7B
     (behavior1: Behavior<_>)
-    behavior2
-    behavior3
-    behavior4
-    behavior5
-    behavior6
-    behavior7
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    (behavior7: Behavior<_>)
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+    ThrowHelper.ThrowIfNull(behavior7, nameof behavior7)
+
     stream.SnapshotLatestImpl(
         behavior1,
         behavior2,
@@ -1194,6 +1394,13 @@ let snapshotLatest7
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
     stream.SnapshotLatestImpl(cell1, cell2, cell3, cell4, cell5, cell6, cell7, Func<_, _, _, _, _, _, _, _, _> f)
 
 /// <summary>
@@ -1224,16 +1431,25 @@ let snapshotLatest7
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let snapshotLatest8B
     (behavior1: Behavior<_>)
-    behavior2
-    behavior3
-    behavior4
-    behavior5
-    behavior6
-    behavior7
-    behavior8
+    (behavior2: Behavior<_>)
+    (behavior3: Behavior<_>)
+    (behavior4: Behavior<_>)
+    (behavior5: Behavior<_>)
+    (behavior6: Behavior<_>)
+    (behavior7: Behavior<_>)
+    (behavior8: Behavior<_>)
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(behavior1, nameof behavior1)
+    ThrowHelper.ThrowIfNull(behavior2, nameof behavior2)
+    ThrowHelper.ThrowIfNull(behavior3, nameof behavior3)
+    ThrowHelper.ThrowIfNull(behavior4, nameof behavior4)
+    ThrowHelper.ThrowIfNull(behavior5, nameof behavior5)
+    ThrowHelper.ThrowIfNull(behavior6, nameof behavior6)
+    ThrowHelper.ThrowIfNull(behavior7, nameof behavior7)
+    ThrowHelper.ThrowIfNull(behavior8, nameof behavior8)
+
     stream.SnapshotLatestImpl(
         behavior1,
         behavior2,
@@ -1283,6 +1499,15 @@ let snapshotLatest8
     f
     (stream: Stream<_>)
     =
+    ThrowHelper.ThrowIfNull(cell1, nameof cell1)
+    ThrowHelper.ThrowIfNull(cell2, nameof cell2)
+    ThrowHelper.ThrowIfNull(cell3, nameof cell3)
+    ThrowHelper.ThrowIfNull(cell4, nameof cell4)
+    ThrowHelper.ThrowIfNull(cell5, nameof cell5)
+    ThrowHelper.ThrowIfNull(cell6, nameof cell6)
+    ThrowHelper.ThrowIfNull(cell7, nameof cell7)
+    ThrowHelper.ThrowIfNull(cell8, nameof cell8)
+
     stream.SnapshotLatestImpl(
         cell1,
         cell2,
@@ -1596,7 +1821,9 @@ let choose f (stream: Stream<_>) =
 ///     at the start of the transaction the firing belongs to.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let gateB (behavior: Behavior<_>) (stream: Stream<_>) = stream.GateImpl behavior
+let gateB (behavior: Behavior<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(behavior, nameof behavior)
+    stream.GateImpl behavior
 
 /// <summary>
 ///     Lets firings through only while a cell holds true.
@@ -1609,7 +1836,9 @@ let gateB (behavior: Behavior<_>) (stream: Stream<_>) = stream.GateImpl behavior
 ///     the start of the transaction the firing belongs to.
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
-let gate (cell: Cell<_>) (stream: Stream<_>) = stream.GateImpl cell
+let gate (cell: Cell<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(cell, nameof cell)
+    stream.GateImpl cell
 
 /// <summary>
 ///     Folds state across firings, firing a value derived from each step, with an initial state
@@ -1679,6 +1908,7 @@ let calmWithCompare compare (stream: Stream<_>) = stream.CalmImpl(Func<_, _, _> 
 /// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let calmWithEqualityComparer (equalityComparer: IEqualityComparer<_>) (stream: Stream<_>) =
+    ThrowHelper.ThrowIfNull(equalityComparer, nameof equalityComparer)
     stream.CalmImpl(Func<_, _, _>(fun x y -> equalityComparer.Equals(x, y)))
 
 // This is inline, thus each caller compares with the = of its own type. A copy that is not inline
@@ -1752,6 +1982,27 @@ let once (stream: Stream<_>) = stream.OnceImpl()
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let mergeAll f (streams: seq<_>) =
     StreamExtensionMethodsInternal.MergeImpl(streams, (Func<_, _, _> f), nameof streams)
+
+/// <summary>
+///     Merges any number of streams, and keeps the value of each stream that fires.
+/// </summary>
+/// <param name="streams">The streams to merge.</param>
+/// <returns>
+///     A stream that fires one time in each transaction in which one or more of the streams fire. The
+///     value is the list of their values, in the order of <paramref name="streams" />.
+/// </returns>
+/// <exception cref="T:System.ArgumentException">
+///     <paramref name="streams" /> contains null.
+/// </exception>
+/// <remarks>
+///     To give each value a transaction of its own, give the result to <c>Operational.split</c>. For the
+///     streams of a collection that a cell holds, use <c>Cell.mergeStreams</c>. If you must know which
+///     stream fired, or the types differ, use <c>Stream.mergeOptions2</c> to <c>Stream.mergeOptions8</c>,
+///     which give a tuple.
+/// </remarks>
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mergeToList (streams: seq<'stream>) : Stream<'a list> when 'stream :> Stream<'a> =
+    StreamExtensionMethodsInternal.MergeToListImpl<'a, 'stream>(streams, nameof streams).MapImpl(Func<_, _> List.ofSeq)
 
 /// <summary>
 ///     Merges any number of streams, preferring the earliest where some fire in one transaction.

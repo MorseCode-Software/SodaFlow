@@ -16,6 +16,14 @@ public class StreamSink<T> : Stream<T>
 {
     private readonly CoalesceAction<T> coalescer;
 
+    /// <summary>
+    ///     A function that keeps the latest of two values. Give it to the factory of
+    ///     a stream sink as its coalesce function. The sink then fires the value that
+    ///     code sent last in the transaction, and a second send does not throw an
+    ///     exception.
+    /// </summary>
+    public static Func<T, T, T> KeepLatest => static (_, latest) => latest;
+
     internal StreamSink()
         : this(static (_, _) =>
             throw new InvalidOperationException(
@@ -38,11 +46,6 @@ public class StreamSink<T> : Stream<T>
         TransactionInternal.Apply(
             code: static (transaction, _, state) =>
             {
-                if (transaction.InCallback > 0)
-                {
-                    throw new InvalidOperationException("Send may not be called inside a callback, such as a listener or the function of Map. To send from there, call Transaction.Post (Transaction.post in F#), which sends after this transaction, or compute the value in the graph.");
-                }
-
                 transaction.Send(new SendEntry(streamSink: state.Sink, value: state.Value));
 
                 return UnitInternal.Value;

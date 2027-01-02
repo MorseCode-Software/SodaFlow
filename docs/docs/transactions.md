@@ -16,7 +16,7 @@ The failure mode this eliminates is called a *glitch*. Consider a value derived 
 that always move together:
 
 ```csharp
-CellSink<int> x = Cell.CreateSink(1);
+CellSink<int> x = CellSink.Create(1);
 Cell<int> doubled = x.Map(v => v * 2);
 Cell<string> label = x.Lift(doubled, (a, b) => $"{a} -> {b}");
 ```
@@ -72,7 +72,9 @@ whenever a pair of values must never be observed half-changed — coordinates, r
 credentials, a selection and its context.
 
 The atomicity holds on the way out too. If the block throws, nothing it sent reaches the graph, and
-the exception continues to the caller.
+the exception continues to the caller. That is the rule of the outermost block. A block inside another
+one is part of the same transaction, so if the outer block catches the exception of the inner one and
+goes on, what the inner block sent before the throw is sent too.
 
 ### Building a graph that must be observed from its first moment
 
@@ -108,17 +110,13 @@ the start:
 ```csharp
 Cell<IReadOnlyList<Item>> items = Transaction.Run(() =>
 {
-    // build the graph, close any loops, attach listeners
+    // build the graph, attach listeners
     ...
 });
 ```
 
 Transactions are globally serialized, so doing it this way also closes the window between
 construction and subscription in which another thread could send something you would never see.
-
-Loops are the other case that requires an explicit transaction: one must be created and closed
-inside a single transaction, which is exactly what the functional form (`Stream.Loop`,
-`Cell.Loop`, `Behavior.Loop`) handles for you.
 
 If all you need is "the current value, then every change", `Listen` on a cell already delivers
 the current value first and needs none of this.
@@ -155,7 +153,7 @@ them has committed.
 An action that a failed transaction drops never runs, which matters when something waits for it:
 a `TaskCompletionSource`, or a callback into another library. For that case, `Post` takes a
 second action, a release: `Transaction.Post(action, onFailure)` in C#, and
-`Transaction.postWithFailureHandler onFailure action` in F#. The release runs once, only if the
+`postWithFailureHandlerT onFailure action` in F#. The release runs once, only if the
 action does not run or throws, with the exception behind the failure. It runs after the
 transaction lock is free, with no transaction open, so a send or a post from it arrives. Nothing
 else about it is fixed: a transaction on another thread can run first, and its place among the other
@@ -175,9 +173,10 @@ stops, or a filter for the case that is finished.
 A release that posts again every time its action fails makes such a chain too. Give a retry a bound,
 and where you can, retry after a delay, which starts again from a timer.
 
-Sending into a sink from inside a listener is the classic mistake. The XML docs on `Listen` say
-it directly: neither `StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may
-be called from inside a handler. If you need that, `Post` it.
+Sending into a sink from inside a listener, or from the function of an operator such as `Map` or
+`Lift`, is the classic mistake. The XML docs on `Send` say it directly: neither
+`StreamSinkExtensionMethods.Send` nor `CellSinkExtensionMethods.Send` may be called from either
+place. If you need that, `Post` it.
 
 ```csharp
 IListener l = s.Listen(v => Transaction.Post(() => other.Send(v)));
@@ -189,6 +188,8 @@ implementing a time or alarm system: the hook is where a clock advances itself i
 transactions. An action registered here may start transactions of its own without the hooks
 recursing. The hook runs at the start of every transaction in the process until something disposes
 the registration, so for performance, treat it as an integration point rather than a debugging aid.
+The action must not throw: an action that throws fails the transaction that starts, and so every
+transaction in the process, a `Sample` included, until something disposes the registration.
 
 `Transaction.IsActive()` reports whether a transaction is currently running, which is
 occasionally useful in library code that must behave differently depending on its caller.
@@ -269,11 +270,17 @@ Stream<int> either = a.OrElse(b);
 
 There is no version that fires twice: a stream fires at most once in a transaction.
 
-For the same reason, `Stream.CreateSink` has an overload that takes a `coalesce` argument. If your
+For the same reason, `StreamSink.Create` has an overload that takes a `coalesce` argument. If your
 imperative code might send twice within one transaction, that overload says how to combine them:
 
 ```csharp
-StreamSink<int> s = Stream.CreateSink<int>((older, newer) => newer);
+StreamSink<int> s = StreamSink.Create<int>((first, second) => first + second);
+```
+
+To keep only the last value, pass `KeepLatest`:
+
+```csharp
+StreamSink<int> s = StreamSink.Create(StreamSink<int>.KeepLatest);
 ```
 
 Without it, sending twice in one transaction is an error.

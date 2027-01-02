@@ -6,7 +6,7 @@ layout: landing
 <div class="sf-hero">
 <img class="sf-hero-logo" src="images/sodaflow-wordmark.svg" alt="SodaFlow">
 <p class="sf-hero-tagline">Functional Reactive Programming for .NET.</p>
-<p class="sf-hero-lede">Two composable primitives: a <strong>stream</strong> of discrete events, and a <strong>cell</strong> holding a value over time. A transaction system updates everything you build from them <em>atomically</em>, so no observer ever sees a half-updated graph or a value that never logically existed. In C# and F#.</p>
+<p class="sf-hero-lede">Composable primitives: a <strong>stream</strong> of discrete events, a <strong>cell</strong> that holds a value over time, and a <strong>behavior</strong> for a value that changes continuously. A transaction system updates everything you build from them <em>atomically</em>, so no observer ever sees a half-updated graph or a value that never logically existed. In C# and F#.</p>
 <p class="sf-actions">
 <a class="sf-button sf-button-primary" href="docs/getting-started.md">Get started</a>
 <a class="sf-button" href="docs/concepts.md">Core concepts</a>
@@ -16,11 +16,10 @@ layout: landing
 
 ```csharp
 using SodaFlow;
-using Stream = SodaFlow.Stream;
 
-StreamSink<int> s = Stream.CreateSink<int>();
+StreamSink<int> s = StreamSink.Create<int>();
 Cell<int> c = s.Hold(0);
-IListener l = c.Listen(Console.WriteLine);
+IListener l = c.Listen(Console.WriteLine);   // prints 0
 
 s.Send(2);   // prints 2
 s.Send(9);   // prints 9
@@ -140,5 +139,4 @@ TypeScript, and Rust live under the
   [`book/`](https://github.com/SodiumFRP/sodium/tree/master/book) in C#, F#, and Java.
 - **Issues** — <https://github.com/MorseCode-Software/SodaFlow/issues>
 - **Sodium** — the upstream project SodaFlow is based on:
-  <https://github.com/SodiumFRP/sodium>. Its user forum, which covers the shared model rather
-  than SodaFlow specifically, is at <https://sodiumfrp.discourse.group/>.
+  <https://github.com/SodiumFRP/sodium>.

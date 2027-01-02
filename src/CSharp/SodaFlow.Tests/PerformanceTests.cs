@@ -20,8 +20,8 @@ public sealed class PerformanceTests
             Stream.Loop<bool>()
                 .WithCaptures(loop =>
                 {
-                    CellStreamSink<int> firstCellStreamSink = Cell.CreateStreamSink<int>();
-                    CellStreamSink<int> secondCellStreamSink = Cell.CreateStreamSink<int>();
+                    StreamSink<int> firstCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
+                    StreamSink<int> secondCellStreamSink = Stream.CreateSink<int>(static (_, last) => last);
 
                     TestObject[] l =
                     [
@@ -121,7 +121,7 @@ public sealed class PerformanceTests
 
                     Cell<bool?> allSelectedCell =
                         objectsAndIsSelectedLocalCell.Map(oo =>
-                            !oo.Any()
+                            oo.Count == 0
                                 ? defaultValue
                                 : oo.All(static o => o.IsSelected)
                                     ? true

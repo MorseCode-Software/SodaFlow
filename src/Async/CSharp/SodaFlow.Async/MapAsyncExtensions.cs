@@ -249,7 +249,7 @@ public static partial class AsyncStreamExtensions
     /// <typeparam name="TInput">
     ///     The type in the source stream. It is the input for each call of
     ///     <paramref name="operation" />, the type in
-    ///     <see cref="AsyncMapStatus{TInput}.Items" />, and the type that
+    ///     <see cref="AsyncMapStatus{TInput}.ItemsCell" />, and the type that
     ///     <paramref name="cancelMatching" /> compares.
     /// </typeparam>
     /// <typeparam name="TResult">
@@ -352,14 +352,14 @@ public static partial class AsyncStreamExtensions
     ///     case. It runs in the transaction of the send.
     /// </param>
     /// <returns>
-    ///     An <see cref="AsyncMapStatus{TInput,TResult}" />. IsRunning is a Cell&lt;
-    ///     bool&gt; that is true while one call or more has the Running status, and a
-    ///     Queued item does not make it true. It updates with no glitch, in the
-    ///     transaction of the event that changes it. Items gives each tracked value
-    ///     with its status. Execute puts one value in, for an operation that drives a
-    ///     second pipeline. A disposal of the status stops the pipeline. Keep the
-    ///     status. When no code holds it, the next garbage collection stops the
-    ///     pipeline.
+    ///     An <see cref="AsyncMapStatus{TInput,TResult}" />. IsRunningCell is a
+    ///     Cell&lt;bool&gt; that is true while one call or more has the Running
+    ///     status, and a Queued item does not make it true. It updates with no glitch,
+    ///     in the transaction of the event that changes it. ItemsCell gives each
+    ///     tracked value with its status. Execute puts one value in, for an operation
+    ///     that drives a second pipeline. A disposal of the status stops the pipeline.
+    ///     Keep the status. When no code holds it, the next garbage collection stops
+    ///     the pipeline.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" />, <paramref name="results" />,

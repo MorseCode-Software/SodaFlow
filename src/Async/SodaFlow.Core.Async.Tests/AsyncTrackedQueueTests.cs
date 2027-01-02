@@ -539,6 +539,8 @@ public sealed class AsyncTrackedQueueTests
                 && onePass.Count == expected.Count
                 && each.HasRunning == expected.Any(static e => e.Status == AsyncItemStatus.Running)
                 && onePass.HasRunning == each.HasRunning
+                && each.RunningCount == expected.Count(static e => e.Status == AsyncItemStatus.Running)
+                && onePass.RunningCount == each.RunningCount
                 && each.FirstQueued?.Item
                 == expected.FirstOrDefault(static e => e.Status == AsyncItemStatus.Queued)?.Tracked.Item
                 && onePass.FirstQueued?.Item == each.FirstQueued?.Item
@@ -685,6 +687,8 @@ public sealed class AsyncTrackedQueueTests
 
         public bool HasRunning => this.items.Exists(static t => t.Status == AsyncItemStatus.Running);
 
+        public int RunningCount => this.items.Count(static t => t.Status == AsyncItemStatus.Running);
+
         public TrackedItem? FirstQueued => this.items.Find(static t => t.Status == AsyncItemStatus.Queued);
 
         public TrackedItem this[int index] => this.items[index];
@@ -784,9 +788,9 @@ public sealed class AsyncTrackedQueueTests
 
         public ControlledOperation<int, int> Operation { get; } = new();
 
-        public string Items => this.status.Items.Sample().ToString();
+        public string Items => this.status.ItemsCell.Sample().ToString();
 
-        public int Count => this.status.Items.Sample().Count;
+        public int Count => this.status.ItemsCell.Sample().Count;
 
         public void Dispose() => this.status.Dispose();
     }

@@ -6,6 +6,7 @@ namespace SodaFlow;
 /// <summary>
 ///     The operations available on a <see cref="CellStreamSink{T}" />.
 /// </summary>
+[Obsolete(CellStreamSinkMessage.AsStreamSink)]
 [PublicAPI]
 public static class CellStreamSinkExtensionMethods
 {

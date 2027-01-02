@@ -181,6 +181,7 @@ internal sealed partial class LoopStateEvaluator
                 locals: new Dictionary<ISymbol, LoopState>(
                     dictionary: this.locals,
                     comparer: SymbolEqualityComparer.Default),
+                // ReSharper disable once UseCollectionExpression - The constructor copies a set with this comparer as a whole, and a spread adds each symbol on its own.
                 assigned: new HashSet<ISymbol>(collection: this.assigned, comparer: SymbolEqualityComparer.Default),
                 thisMembers: this.ACopyOfTheRecordOfThis(),
                 setOnThis: new Dictionary<ISymbol, MadeObject?>(
@@ -2833,13 +2834,15 @@ internal sealed partial class LoopStateEvaluator
                         argumentTypes: argumentTypes),
                     contentPending: false,
                     contentLinked: false).WithContent(
-                    inputs.Content.Join(
-                        this.MergedContent(
-                            invocation: invocation,
-                            method: method,
-                            receiverType: receiverType,
-                            receiverState: receiverState,
-                            argumentStates: argumentStates))),
+                    ListedByTheMerge(
+                        method: method,
+                        content: inputs.Content.Join(
+                            this.MergedContent(
+                                invocation: invocation,
+                                method: method,
+                                receiverType: receiverType,
+                                receiverState: receiverState,
+                                argumentStates: argumentStates)))),
                 OperatorRule.MergeItemStreams => this.MergedItemStreams(
                     invocation: invocation,
                     method: method,
@@ -5197,11 +5200,18 @@ internal sealed partial class LoopStateEvaluator
 
     /// <summary>
     ///     The name of the operator, without the Impl or Internal suffix of the
-    ///     library's own internal entry points.
+    ///     library's own internal entry points. <c>Create</c> of
+    ///     <c>StreamSink</c>, <c>CellSink</c>, and <c>BehaviorSink</c> is
+    ///     <c>CreateSink</c>, because the two make the same sink.
     /// </summary>
     public static string OperatorName(IMethodSymbol method)
     {
         string name = method.Name;
+
+        if (name == "Create" && method.ContainingType.Name is "StreamSink" or "CellSink" or "BehaviorSink")
+        {
+            return "CreateSink";
+        }
 
         string? suffix =
             Suffixes.FirstOrDefault(candidate =>
