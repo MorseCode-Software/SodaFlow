@@ -53,7 +53,7 @@ public sealed class SliceScrollTests
 
         internal CellSink<KeyOrder<int, ItemIdentity, ItemState>> OrderCellSink { get; }
 
-        internal ReactiveCollection<int, ItemIdentity, ItemState> Window { get; }
+        private ReactiveCollection<int, ItemIdentity, ItemState> Window { get; }
 
         internal List<CollectionViewChange<int, ItemIdentity, ItemState>> Changes { get; } = [];
 
@@ -62,9 +62,14 @@ public sealed class SliceScrollTests
 
         internal List<int> Keys => TestUtil.Keys(this.Window.KeysCell.Sample());
 
+        /// <summary>The last change.</summary>
+        internal CollectionViewChange<int, ItemIdentity, ItemState> LastChange =>
+            // ReSharper disable once UseIndexFromEndExpression - .NET Framework has no System.Index.
+            this.Changes[this.Changes.Count - 1];
+
         /// <summary>The operations of the last change, or "reset".</summary>
         internal List<string> Last =>
-            this.Changes[this.Changes.Count - 1].IsReset ? ["reset"] : [.. this.Changes[this.Changes.Count - 1].Operations.Select(Describe)];
+            this.LastChange.IsReset ? ["reset"] : [.. this.LastChange.Operations.Select(Describe)];
 
         internal void Stop() => this.Listener.Dispose();
     }
@@ -221,7 +226,7 @@ public sealed class SliceScrollTests
         scroll.OffsetCellSink.Send(1);
         scroll.Stop();
 
-        CollectionViewChange<int, ItemIdentity, ItemState> change = scroll.Changes[scroll.Changes.Count - 1];
+        CollectionViewChange<int, ItemIdentity, ItemState> change = scroll.LastChange;
 
         using (Assert.Multiple())
         {
@@ -300,7 +305,7 @@ public sealed class SliceScrollTests
         scroll.OffsetCellSink.Send(5);
         scroll.Stop();
 
-        CollectionViewChange<int, ItemIdentity, ItemState> change = scroll.Changes[scroll.Changes.Count - 1];
+        CollectionViewChange<int, ItemIdentity, ItemState> change = scroll.LastChange;
         int count = change.Operations.Count;
 
         using Barrier barrier = new(participantCount: 2);
@@ -322,8 +327,11 @@ public sealed class SliceScrollTests
             await Assert.That(read[1]).IsEquivalentTo(expected: expected, ordering: CollectionOrdering.Matching);
         }
 
+        return;
+
         List<string> Read()
         {
+            // ReSharper disable once AccessToDisposedClosure - The two tasks end before the barrier goes.
             barrier.SignalAndWait();
 
             return [.. change.Operations.Select(Describe)];

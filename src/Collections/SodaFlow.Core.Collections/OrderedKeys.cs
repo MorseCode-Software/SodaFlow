@@ -2185,7 +2185,6 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
     where TIdentity : notnull
 {
     private readonly int limit;
-    private readonly int offset;
     private readonly OrderedKeys<TKey, TIdentity, TState> source;
 
     internal RangeKeys(OrderedKeys<TKey, TIdentity, TState> source, int offset, int limit)
@@ -2195,17 +2194,17 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
         // A negative value counts as zero. The constant overloads of Take and Slice throw before
         // this point. A cell can move to a negative value in a transaction, and a throw here
         // fails that transaction.
-        this.offset = Math.Max(val1: offset, val2: 0);
+        this.Offset = Math.Max(val1: offset, val2: 0);
         this.limit = Math.Max(val1: limit, val2: 0);
     }
 
     internal override KeyOrder<TKey, TIdentity, TState> Order => this.source.Order;
 
     public override int Count =>
-        Math.Min(val1: Math.Max(val1: this.source.Count - this.offset, val2: 0), val2: this.limit);
+        Math.Min(val1: Math.Max(val1: this.source.Count - this.Offset, val2: 0), val2: this.limit);
 
     /// <summary>The position of the first key of this range in its source, zero or more.</summary>
-    internal int Offset => this.offset;
+    internal int Offset { get; }
 
     /// <summary>Whether this range reads the keys of <paramref name="keys" />.</summary>
     internal bool IsRangeOf(OrderedKeys<TKey, TIdentity, TState> keys) =>
@@ -2213,7 +2212,7 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
 
     public override TKey this[int index] =>
         index >= 0 && index < this.Count
-            ? this.source[index + this.offset]
+            ? this.source[index + this.Offset]
             : throw new ArgumentOutOfRangeException(nameof(index));
 
     public override bool Contains(TKey key) => this.IndexOfInternal(key) >= 0;
@@ -2258,12 +2257,12 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
     /// <summary>The position in this range for a position in the source, or -1.</summary>
     private int Shift(int index)
     {
-        if (index < this.offset)
+        if (index < this.Offset)
         {
             return -1;
         }
 
-        int shifted = index - this.offset;
+        int shifted = index - this.Offset;
 
         return shifted < this.Count ? shifted : -1;
     }
@@ -2276,11 +2275,11 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
 
         return ReferenceEquals(objA: source, objB: this.source)
             ? this
-            : new RangeKeys<TKey, TIdentity, TState>(source: source, offset: this.offset, limit: this.limit);
+            : new RangeKeys<TKey, TIdentity, TState>(source: source, offset: this.Offset, limit: this.limit);
     }
 
     internal override OrderedKeys<TKey, TIdentity, TState> Remove(TKey key) =>
-        new RangeKeys<TKey, TIdentity, TState>(source: this.source.Remove(key), offset: this.offset, limit: this.limit);
+        new RangeKeys<TKey, TIdentity, TState>(source: this.source.Remove(key), offset: this.Offset, limit: this.limit);
 
     public override IEnumerator<TKey> GetEnumerator()
     {
@@ -2288,7 +2287,7 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
 
         for (int index = 0; index < count; index++)
         {
-            yield return this.source[index + this.offset];
+            yield return this.source[index + this.Offset];
         }
     }
 }

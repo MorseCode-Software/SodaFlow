@@ -1853,6 +1853,7 @@ internal static class CollectionViewUtility
     private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>> ScrollSlice<TKey, TIdentity, TState>(
         (int Offset, int Limit) bounds,
         OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
+        // ReSharper disable once ParameterTypeCanBeEnumerable.Local - The state of each stage is its keys.
         OrderedKeys<TKey, TIdentity, TState> state)
         where TKey : notnull
         where TIdentity : notnull
@@ -1869,6 +1870,7 @@ internal static class CollectionViewUtility
         int beforeStart = before.Offset;
         int beforeCount = before.Count;
         int afterStart = Math.Max(val1: bounds.Offset, val2: 0);
+
         int afterCount =
             Math.Min(
                 val1: Math.Max(val1: upstreamKeys.Count - afterStart, val2: 0),
@@ -1878,7 +1880,7 @@ internal static class CollectionViewUtility
         int sharedStart = Math.Max(val1: beforeStart, val2: afterStart);
         int sharedEnd = Math.Min(val1: beforeStart + beforeCount, val2: afterStart + afterCount);
         int shared = Math.Max(val1: sharedEnd - sharedStart, val2: 0);
-        int moved = beforeCount + afterCount - (2 * shared);
+        int moved = beforeCount + afterCount - 2 * shared;
 
         if (moved > 0
             && (shared == 0 || moved > GetMaxNumberOfMovedKeys(beforeCount: beforeCount, afterCount: afterCount)))
@@ -1951,17 +1953,19 @@ internal static class CollectionViewUtility
         // after the limit.
         int beforeCount = before.Count;
         int afterStart = Math.Max(val1: bounds.Offset, val2: 0);
+
         int afterCount =
             Math.Min(
                 val1: Math.Max(val1: change.Keys.Count - afterStart, val2: 0),
                 val2: Math.Max(val1: bounds.Limit, val2: 0));
+
         int sharedStart = Math.Max(val1: before.Offset, val2: afterStart);
         int sharedEnd = Math.Min(val1: before.Offset + beforeCount, val2: afterStart + afterCount);
         int shared = Math.Max(val1: sharedEnd - sharedStart, val2: 0);
         int maxNumberOfMovedKeys = GetMaxNumberOfMovedKeys(beforeCount: beforeCount, afterCount: afterCount);
 
         if ((shared == 0 && beforeCount + afterCount > 0)
-            || beforeCount + afterCount - (2 * shared) > maxNumberOfMovedKeys)
+            || beforeCount + afterCount - 2 * shared > maxNumberOfMovedKeys)
         {
             return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
         }
@@ -2673,7 +2677,8 @@ internal readonly struct StageOutcome<TKey, TIdentity, TState>
 ///         as their scopes. Thus, the list keeps nothing alive for longer.
 ///     </para>
 /// </remarks>
-internal sealed class ScrollOperations<TKey, TIdentity, TState> : IReadOnlyList<ViewOperation<TKey>>
+// ReSharper disable once InheritdocConsiderUsage - The summary says what this list is for.
+file sealed class ScrollOperations<TKey, TIdentity, TState> : IReadOnlyList<ViewOperation<TKey>>
     where TKey : notnull
     where TIdentity : notnull
 {
@@ -2709,8 +2714,8 @@ internal sealed class ScrollOperations<TKey, TIdentity, TState> : IReadOnlyList<
 
     // The count comes from the two windows, and not from a field. Thus, the list is 8 bytes smaller.
     public int Count =>
-        (this.before.Count - this.staysBefore) + this.leavesAtTheFront + this.entersAtTheFront
-        + (this.after.Count - this.staysAfter);
+        this.before.Count - this.staysBefore + this.leavesAtTheFront + this.entersAtTheFront
+        + this.after.Count - this.staysAfter;
 
     private ViewOperation<TKey>[] Operations => Volatile.Read(ref this.operations) ?? this.Make();
 
