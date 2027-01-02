@@ -342,6 +342,11 @@ let indexOf (key: 'TKey) (keys: OrderedKeys<'TKey, 'TIdentity, 'TState>) =
 /// <returns>
 ///     A cell that holds the snapshot. On a view, the snapshot holds the items of this view only.
 /// </returns>
+/// <remarks>
+///     The cell of a view sends when the view changes. An edit that the view does not hold does not
+///     reach it. To hear each edit of the whole collection, listen to the <c>snapshotCell</c> of the
+///     collection that gets the edits.
+/// </remarks>
 let snapshotCell (collection: ReactiveCollection<'TKey, 'TIdentity, 'TState>) = collection.SnapshotCell
 
 /// <summary>This collection's keys, in order.</summary>
