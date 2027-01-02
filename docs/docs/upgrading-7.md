@@ -150,9 +150,6 @@ The compiler does not find these. Read each, and look for the code that it descr
   compares as `compare` does, so it gives the order of `List.sortBy`. A tuple with a string in it
   was sorted by the culture of the thread, and is now sorted by ordinal. To keep the order of a
   culture, give the sort a comparer that uses it. C# does not change.
-- **The `SnapshotCell` of a view** (F# `snapshotCell`) sends only when the view changes. An edit of
-  an item that the view does not hold does not reach it, nor any stage that reads it. To hear each
-  edit, listen to the `SnapshotCell` of the collection that you edit.
 - **On .NET, `CanExecute(null)` of a command** answers `false`, unless the command is of `Unit` or
   `Maybe<T>` (F# `unit` or an option). A button whose parameter binds to an empty selection is then
   disabled, where a click threw before. To read whether a command is enabled, read its
