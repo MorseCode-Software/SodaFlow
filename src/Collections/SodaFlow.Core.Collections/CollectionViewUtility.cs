@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace SodaFlow.Collections;
 
@@ -423,7 +424,10 @@ internal static class CollectionViewUtility
                 f: static (offset, limit) => (Offset: offset, Limit: limit)),
             rebuild: static (bounds, upstreamKeys, _) =>
                 RebuildSlice(upstreamKeys: upstreamKeys, offset: bounds.Offset, limit: bounds.Limit),
-            processNewCriteria: static (_, createResultFromRebuild, _, _, _, _, _) => createResultFromRebuild(),
+            processNewCriteria:
+                static (createResultFromStageOutcome, createResultFromRebuild, _, bounds, upstreamKeys, _, state) =>
+                    ScrollSlice(bounds: bounds, upstreamKeys: upstreamKeys, state: state)
+                        .Match(onSome: createResultFromStageOutcome, onNone: createResultFromRebuild),
             process: static (bounds, keys, change) => ProcessSlice(bounds: bounds, state: keys, change: change),
             // A change of the order above a window changes the keys in the window.
             reorder: null,
@@ -432,7 +436,9 @@ internal static class CollectionViewUtility
             // clamps at each change of the count. A negative bound counts as zero.
             isSameCriteria: static (bounds, boundsBefore) =>
                 Math.Max(val1: bounds.Offset, val2: 0) == Math.Max(val1: boundsBefore.Offset, val2: 0)
-                && Math.Max(val1: bounds.Limit, val2: 0) == Math.Max(val1: boundsBefore.Limit, val2: 0));
+                && Math.Max(val1: bounds.Limit, val2: 0) == Math.Max(val1: boundsBefore.Limit, val2: 0),
+            processNewCriteriaAndChange: static (bounds, keys, change) =>
+                ProcessSliceAtNewBounds(bounds: bounds, state: keys, change: change));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -442,7 +448,8 @@ internal static class CollectionViewUtility
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
         Rebase<TKey, TIdentity, TState>? rebase,
-        Func<TCriteria, TCriteria, bool>? isSameCriteria = null)
+        Func<TCriteria, TCriteria, bool>? isSameCriteria = null,
+        Process<TCriteria, TKey, TIdentity, TState>? processNewCriteriaAndChange = null)
         where TKey : notnull
         where TIdentity : notnull =>
         TransactionInternal.Apply(
@@ -456,7 +463,8 @@ internal static class CollectionViewUtility
                     process: state.Process,
                     reorder: state.Reorder,
                     rebase: state.Rebase,
-                    isSameCriteria: state.IsSameCriteria),
+                    isSameCriteria: state.IsSameCriteria,
+                    processNewCriteriaAndChange: state.ProcessNewCriteriaAndChange),
             state: (
                 Upstream: upstream,
                 CriteriaCell: criteriaCell,
@@ -465,7 +473,8 @@ internal static class CollectionViewUtility
                 Process: process,
                 Reorder: reorder,
                 Rebase: rebase,
-                IsSameCriteria: isSameCriteria));
+                IsSameCriteria: isSameCriteria,
+                ProcessNewCriteriaAndChange: processNewCriteriaAndChange));
 
     private static ReactiveCollection<TKey, TIdentity, TState> BuildStage<TKey, TIdentity, TState, TCriteria>(
         TransactionInternal transaction,
@@ -476,7 +485,8 @@ internal static class CollectionViewUtility
         Process<TCriteria, TKey, TIdentity, TState> process,
         Reorder<TKey, TIdentity, TState>? reorder,
         Rebase<TKey, TIdentity, TState>? rebase,
-        Func<TCriteria, TCriteria, bool>? isSameCriteria)
+        Func<TCriteria, TCriteria, bool>? isSameCriteria,
+        Process<TCriteria, TKey, TIdentity, TState>? processNewCriteriaAndChange)
         where TKey : notnull
         where TIdentity : notnull
     {
@@ -492,7 +502,8 @@ internal static class CollectionViewUtility
                     Process: process,
                     Reorder: reorder,
                     Rebase: rebase,
-                    IsSameCriteria: isSameCriteria),
+                    IsSameCriteria: isSameCriteria,
+                    ProcessNewCriteriaAndChange: processNewCriteriaAndChange),
                 f: static (stateLoopCell, state) =>
                 {
                     (ReactiveCollection<TKey, TIdentity, TState> upstream,
@@ -502,7 +513,8 @@ internal static class CollectionViewUtility
                         Process<TCriteria, TKey, TIdentity, TState> process,
                         Reorder<TKey, TIdentity, TState>? reorder,
                         Rebase<TKey, TIdentity, TState>? rebase,
-                        Func<TCriteria, TCriteria, bool>? isSameCriteria) = state;
+                        Func<TCriteria, TCriteria, bool>? isSameCriteria,
+                        Process<TCriteria, TKey, TIdentity, TState>? processNewCriteriaAndChange) = state;
 
                     // This is the store, and not the view of the store in the stage above. A read of
                     // upstream.SnapshotCell here makes the lazy scoped cell of each stage in the chain,
@@ -561,12 +573,22 @@ internal static class CollectionViewUtility
                                 if (mustRebuild)
                                 {
                                     // A change of order above, with no criteria of this stage to apply,
-                                    // does not change the members of this stage or their values.
+                                    // does not change the members of this stage or their values. A stage
+                                    // that can apply a new criteria and a change from above in one step
+                                    // does that, except at a reset from above.
                                     return input.Change.Match(
                                         onSome: change =>
                                             !hasCriteriaChange && change.ReordersOnly && reorder is not null
                                                 ? CreateReorder(reorder(state: state, change: change))
-                                                : RebaseOrRebuild(change),
+                                                : hasCriteriaChange
+                                                  && !change.IsReset
+                                                  && processNewCriteriaAndChange is not null
+                                                    ? ConvertOutcomeMaybe(
+                                                        processNewCriteriaAndChange(
+                                                            criteria: criteria,
+                                                            state: state,
+                                                            change: change))
+                                                    : RebaseOrRebuild(change),
                                         onNone: Rebuild);
                                 }
 
@@ -696,7 +718,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         // A result with no operation and no reset changes nothing in the view, thus no consumer
         // gets it.
-        resultsStream.FilterImpl(static result => result.IsReset || result.Operations.Count > 0);
+        resultsStream.FilterImpl(static result => result.IsReset || result.HasOperations);
 
     /// <summary>
     ///     The keys that a stage gives to other code. They move only at a change of
@@ -1758,7 +1780,11 @@ internal static class CollectionViewUtility
 
         if (change.MovesKeys || change.ChangesMembership)
         {
-            return CompareWindows(before: state, after: keys, change: change);
+            return CompareWindows(
+                before: state,
+                after: keys,
+                change: change,
+                maxNumberOfOperations: GetMaxNumberOfOperations(state.Count));
         }
 
         // No key moved above this stage, thus each key keeps its position in the window. A key that
@@ -1796,6 +1822,213 @@ internal static class CollectionViewUtility
     }
 
     /// <summary>
+    ///     The operations of a window whose bounds changed in a transaction with no
+    ///     change from above, such as a scroll by a few keys.
+    /// </summary>
+    /// <param name="bounds">The new bounds.</param>
+    /// <param name="upstreamKeys">The keys of the stage above, which did not change.</param>
+    /// <param name="state">The window before the change.</param>
+    /// <returns>
+    ///     The operations, or nothing when the two windows share too few keys. The
+    ///     stage then builds again and reports a reset.
+    /// </returns>
+    /// <remarks>
+    ///     <para>
+    ///         The keys above did not change. Thus, the two windows are two ranges
+    ///         of one sequence, and the bounds alone give the keys that enter and
+    ///         leave. This code finds the limit from the bounds before it reads a
+    ///         key, thus a page turn costs no more than before. The change makes the
+    ///         operations only when code reads them, from its two windows. It reads
+    ///         only the keys that enter or leave, and it does not search for a key.
+    ///     </para>
+    ///     <para>
+    ///         A key that stays keeps its order against each other key that stays,
+    ///         and gets no operation. The sequence of the operations is that of
+    ///         <c>CompareWindows</c>: the removals from the last position, and then
+    ///         the inserts from the first position.
+    ///     </para>
+    /// </remarks>
+    private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>> ScrollSlice<TKey, TIdentity, TState>(
+        (int Offset, int Limit) bounds,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys,
+        // ReSharper disable once ParameterTypeCanBeEnumerable.Local - The state of each stage is its keys.
+        OrderedKeys<TKey, TIdentity, TState> state)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        // Each window of this stage is a range.
+        if (state is not RangeKeys<TKey, TIdentity, TState> before)
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        // The window can read a version of the keys above that is older than upstreamKeys. The stage
+        // above gives no change for a result with no operation, and its current keys still take the new
+        // version. Such a result moves no key, thus the two versions hold the same keys in the same
+        // positions, and the positions of the window are correct against each one.
+        CheckSameKeys(before: before, upstreamKeys: upstreamKeys);
+
+        // The new window is a range of the same keys. This code finds its count from the bounds, and it
+        // makes the range only for a list of operations. Thus, a page turn allocates what it did before.
+        int beforeStart = before.Offset;
+        int beforeCount = before.Count;
+        int afterStart = Math.Max(val1: bounds.Offset, val2: 0);
+
+        int afterCount =
+            Math.Min(
+                val1: Math.Max(val1: upstreamKeys.Count - afterStart, val2: 0),
+                val2: Math.Max(val1: bounds.Limit, val2: 0));
+
+        // The positions in the keys above that the two windows share.
+        int sharedStart = Math.Max(val1: beforeStart, val2: afterStart);
+        int sharedEnd = Math.Min(val1: beforeStart + beforeCount, val2: afterStart + afterCount);
+        int shared = Math.Max(val1: sharedEnd - sharedStart, val2: 0);
+        int moved = beforeCount + afterCount - 2 * shared;
+
+        if (moved > 0
+            && (shared == 0 || moved > GetMaxNumberOfMovedKeys(beforeCount: beforeCount, afterCount: afterCount)))
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        RangeKeys<TKey, TIdentity, TState> after =
+            new(source: upstreamKeys, offset: bounds.Offset, limit: bounds.Limit);
+
+        if (moved == 0)
+        {
+            // The two windows hold the same keys. An example is a limit that grows past the end of the
+            // keys above.
+            return MaybeInternal.Some(
+                new StageOutcome<TKey, TIdentity, TState>(
+                    keys: after,
+                    operations: [],
+                    movesKeys: false,
+                    changesMembership: false));
+        }
+
+        // No operations: the change makes them at the first read, from its two windows.
+        return MaybeInternal.Some(
+            new StageOutcome<TKey, TIdentity, TState>(
+                keys: after,
+                operations: null,
+                movesKeys: true,
+                changesMembership: true));
+    }
+
+    /// <summary>
+    ///     Makes sure that a window and the keys above hold the same keys at the
+    ///     positions of the window, when the window reads an older version of them.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private static void CheckSameKeys<TKey, TIdentity, TState>(
+        RangeKeys<TKey, TIdentity, TState> before,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        if (before.IsRangeOf(upstreamKeys))
+        {
+            return;
+        }
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A loop says what this check reads.
+        for (int index = 0; index < before.Count; index++)
+        {
+            if (before.Offset + index >= upstreamKeys.Count
+                || !EqualityComparer<TKey>.Default.Equals(x: before[index], y: upstreamKeys[before.Offset + index]))
+            {
+                throw new InvalidOperationException(
+                    "A window reads a version of the keys above that holds other keys at its positions.");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The operations of a window whose bounds changed in a transaction that also
+    ///     has a change from above.
+    /// </summary>
+    /// <param name="bounds">The new bounds.</param>
+    /// <param name="state">The window before the change.</param>
+    /// <param name="change">The change of the stage above. It is not a reset.</param>
+    /// <returns>
+    ///     The operations, or nothing when the change is too large for a list of
+    ///     operations. The stage then builds again and reports a reset.
+    /// </returns>
+    /// <remarks>
+    ///     The walks of <c>CompareWindows</c> find the keys that enter and leave at
+    ///     the edges, as at a change from above with the same bounds. The bounds
+    ///     give a limit before the walks, from the positions of the two windows. The
+    ///     walks then have the limit of a change with the same bounds, plus the keys
+    ///     that the bounds can move. The change from above can move the positions,
+    ///     and the walks then stop at that limit.
+    /// </remarks>
+    private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>>
+        ProcessSliceAtNewBounds<TKey, TIdentity, TState>(
+        (int Offset, int Limit) bounds,
+        OrderedKeys<TKey, TIdentity, TState> state,
+        CollectionViewChange<TKey, TIdentity, TState> change)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        if (state is not RangeKeys<TKey, TIdentity, TState> before)
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        // As in ScrollSlice, the count of the new window comes from the bounds, and the range comes
+        // after the limit.
+        int beforeCount = before.Count;
+        int afterStart = Math.Max(val1: bounds.Offset, val2: 0);
+
+        int afterCount =
+            Math.Min(
+                val1: Math.Max(val1: change.Keys.Count - afterStart, val2: 0),
+                val2: Math.Max(val1: bounds.Limit, val2: 0));
+
+        int sharedStart = Math.Max(val1: before.Offset, val2: afterStart);
+        int sharedEnd = Math.Min(val1: before.Offset + beforeCount, val2: afterStart + afterCount);
+        int shared = Math.Max(val1: sharedEnd - sharedStart, val2: 0);
+        int maxNumberOfMovedKeys = GetMaxNumberOfMovedKeys(beforeCount: beforeCount, afterCount: afterCount);
+
+        if ((shared == 0 && beforeCount + afterCount > 0)
+            || beforeCount + afterCount - 2 * shared > maxNumberOfMovedKeys)
+        {
+            return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
+        }
+
+        RangeKeys<TKey, TIdentity, TState> keys =
+            new(source: change.Keys, offset: bounds.Offset, limit: bounds.Limit);
+
+        // The operations of the change from above have the limit of a change with the same bounds.
+        // The keys that the new bounds move into and out of the window come in addition.
+        return CompareWindows(
+            before: state,
+            after: keys,
+            change: change,
+            maxNumberOfOperations: GetMaxNumberOfOperations(beforeCount) + maxNumberOfMovedKeys);
+    }
+
+    /// <summary>
+    ///     The most keys that can enter and leave a window at a change of its bounds,
+    ///     as a list of operations. A larger change is a reset.
+    /// </summary>
+    /// <param name="beforeCount">The count of the window before the change.</param>
+    /// <param name="afterCount">The count of the window after the change.</param>
+    /// <remarks>
+    ///     The limit is a quarter of the larger window, and not more than the limit of
+    ///     operations of a stage. Past a quarter, a list that applies the operations
+    ///     costs more than a list that reads the keys of a reset. A stage below that
+    ///     gets more operations than its own limit builds again, thus a reset from
+    ///     this stage then costs less. A small window can always scroll by one key.
+    /// </remarks>
+    private static int GetMaxNumberOfMovedKeys(int beforeCount, int afterCount)
+    {
+        int count = Math.Max(val1: beforeCount, val2: afterCount);
+
+        return Math.Max(val1: Math.Min(val1: count / 4, val2: GetMaxNumberOfOperations(count)), val2: 2);
+    }
+
+    /// <summary>
     ///     The operations of a window at a change above it that moves keys or
     ///     changes the members. They name only the keys that enter the window,
     ///     leave it, move in it, or have an update.
@@ -1803,6 +2036,10 @@ internal static class CollectionViewUtility
     /// <param name="before">The window before the change.</param>
     /// <param name="after">The window after the change.</param>
     /// <param name="change">The change of the stage above.</param>
+    /// <param name="maxNumberOfOperations">
+    ///     The most inserts, removals, and moves that the change can give. An update
+    ///     does not count.
+    /// </param>
     /// <returns>
     ///     The operations, or nothing when the change is too large for a list of
     ///     operations. The stage then builds again.
@@ -1843,7 +2080,8 @@ internal static class CollectionViewUtility
     private static MaybeInternal<StageOutcome<TKey, TIdentity, TState>> CompareWindows<TKey, TIdentity, TState>(
         OrderedKeys<TKey, TIdentity, TState> before,
         OrderedKeys<TKey, TIdentity, TState> after,
-        CollectionViewChange<TKey, TIdentity, TState> change)
+        CollectionViewChange<TKey, TIdentity, TState> change,
+        int maxNumberOfOperations)
         where TKey : notnull
         where TIdentity : notnull
     {
@@ -1851,7 +2089,6 @@ internal static class CollectionViewUtility
         const int tooLarge = int.MinValue;
 
         IEqualityComparer<TKey> keyEqualityComparer = change.KeyEqualityComparer;
-        int maxNumberOfOperations = GetMaxNumberOfOperations(before.Count);
         int numberOfOperations = 0;
 
         // Each key that one of the two windows holds, and that an operation above names or that
@@ -2415,15 +2652,17 @@ internal static class CollectionViewUtility
 ///     the value tuple of the initial code. This assembly also compiles at C# 10
 ///     for netstandard2.0 and net472, where a tuple in the return position of a
 ///     generic delegate costs a System.ValueTuple reference and gives no better
-///     readability here.
+///     readability here. It is a struct, because each step of each stage makes one
+///     and the change of the stage copies its parts. Thus, a step allocates no
+///     object for it.
 /// </summary>
-internal sealed class StageOutcome<TKey, TIdentity, TState>
+internal readonly struct StageOutcome<TKey, TIdentity, TState>
     where TKey : notnull
     where TIdentity : notnull
 {
     internal StageOutcome(
         OrderedKeys<TKey, TIdentity, TState> keys,
-        IReadOnlyList<ViewOperation<TKey>> operations,
+        IReadOnlyList<ViewOperation<TKey>>? operations,
         bool movesKeys,
         bool changesMembership)
     {
@@ -2435,7 +2674,8 @@ internal sealed class StageOutcome<TKey, TIdentity, TState>
 
     internal OrderedKeys<TKey, TIdentity, TState> Keys { get; }
 
-    internal IReadOnlyList<ViewOperation<TKey>> Operations { get; }
+    /// <summary>The operations, or null for a scroll. See CollectionViewChange.Operations.</summary>
+    internal IReadOnlyList<ViewOperation<TKey>>? Operations { get; }
 
     internal bool MovesKeys { get; }
 

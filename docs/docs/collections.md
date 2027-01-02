@@ -404,7 +404,9 @@ on both.
 
 There is no `Skip`; use `Slice` to page.
 
-A page turn reports `IsReset`.
+A page turn reports `IsReset`. A scroll by a few keys reports the keys that leave the page as
+removals and the keys that enter it as inserts. A key that stays gets no operation, and its cells
+do not fire. A new count of a `Take` or a `Slice` works the same way at the end of the page.
 
 ## Totals and other aggregates
 
@@ -499,7 +501,7 @@ chain you put it.
 Cell<long> visibleTotal = accounts.Filter(static (_, state) => state.IsOpen).Fold(/* ... */);
 ```
 
-A stage that resets — a sort given a new order, a slice whose offset moved, a filter whose new
+A stage that resets — a sort given a new order, a slice whose page turned, a filter whose new
 predicate moved many keys, or any stage under one that reset — makes an item change that names
 every key in the view. `Fold` stays correct across it. A reset that only reorders the view, such as
 a sort given a new order with no edit in the same transaction, changes no item, and `Fold` and

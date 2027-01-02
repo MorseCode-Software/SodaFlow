@@ -214,11 +214,16 @@ public sealed class CollectionFoldTests
                 ]);
 
         CellSink<int> limitCellSink = Cell.CreateSink(1);
+        ResetFromAbove resetFromAbove = new();
 
-        // A change of a limit builds the stage again and reports a reset, which carries no
-        // operations. A fold that reads the operations of a change sees nothing here.
+        // A new order above the window in the transaction of each new limit builds the window
+        // again, and it reports a reset, which carries no operations. A fold that reads the
+        // operations of a change sees nothing here.
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => collection.SortByKey().Take(limitCellSink.AsCell()));
+            Transaction.Run(() => collection.SortBy(resetFromAbove.OrderCell).Take(limitCellSink.AsCell()));
+
+        List<bool> resets = [];
+        using IListener resetListener = window.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
         Cell<int> totalCell = Transaction.Run(() => Total(window));
 
@@ -226,20 +231,22 @@ public sealed class CollectionFoldTests
             .IsEqualTo(10)
             .Because("the window holds the first item");
 
-        limitCellSink.Send(2);
+        resetFromAbove.SendWith(() => limitCellSink.Send(2));
 
         await Assert.That(Transaction.Run(totalCell.Sample))
             .IsEqualTo(30)
             .Because("a reset adds the item that entered");
 
-        limitCellSink.Send(3);
+        resetFromAbove.SendWith(() => limitCellSink.Send(3));
         await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(60);
 
-        limitCellSink.Send(1);
+        resetFromAbove.SendWith(() => limitCellSink.Send(1));
 
         await Assert.That(Transaction.Run(totalCell.Sample))
             .IsEqualTo(10)
             .Because("a reset removes the items that left");
+
+        await Assert.That(resets).IsEquivalentTo(expected: [true, true, true], ordering: CollectionOrdering.Matching);
 
         // An edit after a reset moves the fold by its own keys.
         editsStreamSink.Send(TestUtil.Score(key: 1, score: 11));
@@ -456,18 +463,22 @@ public sealed class CollectionFoldTests
                 ]);
 
         CellSink<int> limitCellSink = Cell.CreateSink(5);
+        ResetFromAbove resetFromAbove = new();
 
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => collection.SortByKey().Take(limitCellSink.AsCell()));
+            Transaction.Run(() => collection.SortBy(resetFromAbove.OrderCell).Take(limitCellSink.AsCell()));
+
+        List<bool> resets = [];
+        using IListener resetListener = window.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
         Cell<int> totalCell = Transaction.Run(() => WeightedByIdentity(window));
 
         await Assert.That(Transaction.Run(totalCell.Sample)).IsEqualTo(600);
 
-        // The change of the limit builds the window again, and the window keeps the same keys.
-        // The reset puts no key in Added or Removed, thus it does not name the replacement of
-        // key 2 there.
-        Transaction.RunVoid(() =>
+        // The new order above the window builds the window again, and the window keeps the same
+        // keys. The reset puts no key in Added or Removed, thus it does not name the replacement
+        // of key 2 there.
+        resetFromAbove.SendWith(() =>
         {
             editsStreamSink.Send(
                 TestUtil.Remove(2)
@@ -482,6 +493,8 @@ public sealed class CollectionFoldTests
 
         await Assert.That(KeysOfWindow(window))
             .IsEquivalentTo(expected: [1, 2, 3], ordering: CollectionOrdering.Matching);
+
+        await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Transaction.Run(totalCell.Sample))
             .IsEqualTo(1600)
@@ -516,11 +529,16 @@ public sealed class CollectionFoldTests
                 ]);
 
         CellSink<int> limitCellSink = Cell.CreateSink(5);
+        ResetFromAbove resetFromAbove = new();
 
         ReactiveCollection<int, ItemIdentity, ItemState> sorted = Transaction.Run(collection.SortByKey);
 
+        // The second sort is for the reset. The sorted view above it does not reset.
         ReactiveCollection<int, ItemIdentity, ItemState> window =
-            Transaction.Run(() => sorted.Take(limitCellSink.AsCell()));
+            Transaction.Run(() => sorted.SortBy(resetFromAbove.OrderCell).Take(limitCellSink.AsCell()));
+
+        List<bool> resets = [];
+        using IListener resetListener = window.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
 
         Cell<int> addedAndRemovedOnlyCell =
             Transaction.Run(() => HandWrittenWeightByIdentity(view: window, readEachKeyOfAReset: false));
@@ -541,10 +559,10 @@ public sealed class CollectionFoldTests
         await Assert.That(Transaction.Run(sortedByHandCell.Sample)).IsEqualTo(600);
         await Assert.That(Transaction.Run(sortedByLibraryCell.Sample)).IsEqualTo(600);
 
-        // The change of the limit builds the window again, and the window keeps the same keys. Key 2
-        // gets a new identity in the same transaction. The sorted view names key 2 in Added and in
-        // Removed.
-        Transaction.RunVoid(() =>
+        // The new order above the window builds the window again, and the window keeps the same
+        // keys. Key 2 gets a new identity in the same transaction. The sorted view names key 2 in
+        // Added and in Removed.
+        resetFromAbove.SendWith(() =>
         {
             editsStreamSink.Send(
                 TestUtil.Remove(2)
@@ -556,6 +574,8 @@ public sealed class CollectionFoldTests
 
             limitCellSink.Send(4);
         });
+
+        await Assert.That(resets).IsEquivalentTo(expected: [true], ordering: CollectionOrdering.Matching);
 
         await Assert.That(Transaction.Run(addedAndRemovedOnlyCell.Sample))
             .IsEqualTo(600)
@@ -1099,6 +1119,37 @@ public sealed class CollectionFoldTests
     [
         .. Transaction.Run(() => collection.KeysCell.Sample())
     ];
+
+    /// <summary>
+    ///     An order above a window that changes to a different order with the same
+    ///     sequence of the items of these tests, where the score of key n is 10 n.
+    ///     In the transaction of a new limit, it makes the window build again and
+    ///     report a reset. A new limit alone that keeps most keys of the window
+    ///     gives operations, and not a reset.
+    /// </summary>
+    private sealed class ResetFromAbove
+    {
+        private readonly CellSink<KeyOrder<int, ItemIdentity, ItemState>> orderCellSink =
+            Cell.CreateSink(KeyOrder<int, ItemIdentity, ItemState>.ByKey());
+
+        private bool byScore;
+
+        internal Cell<KeyOrder<int, ItemIdentity, ItemState>> OrderCell => this.orderCellSink;
+
+        /// <summary>Sends the other order and runs the code in one transaction.</summary>
+        internal void SendWith(Action code) =>
+            Transaction.RunVoid(() =>
+            {
+                this.byScore = !this.byScore;
+
+                this.orderCellSink.Send(
+                    this.byScore
+                        ? KeyOrder<int, ItemIdentity, ItemState>.By(static (_, state) => state.Score)
+                        : KeyOrder<int, ItemIdentity, ItemState>.ByKey());
+
+                code();
+            });
+    }
 
     private static ReactiveCollection<int, ItemIdentity, ItemState> Create(
         Stream<CollectionEdit<int, ItemIdentity, ItemState>> editsStream,

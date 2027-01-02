@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 #if NET
 using System.Runtime.InteropServices;
 #endif
@@ -56,11 +57,14 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     private Dictionary<TKey, Naming>? index;
     private int lookups;
 
+    // Null for a scroll of a window with no change from above, until the first read. See Operations.
+    private IReadOnlyList<ViewOperation<TKey>>? operations;
+
     internal CollectionViewChange(
         CollectionSnapshot<TKey, TIdentity, TState> before,
         CollectionSnapshot<TKey, TIdentity, TState> after,
         OrderedKeys<TKey, TIdentity, TState> keys,
-        IReadOnlyList<ViewOperation<TKey>> operations,
+        IReadOnlyList<ViewOperation<TKey>>? operations,
         bool isReset,
         bool movesKeys,
         bool changesMembership,
@@ -70,7 +74,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         this.Before = before;
         this.After = after;
         this.Keys = keys;
-        this.Operations = operations;
+        this.operations = operations;
         this.IsReset = isReset;
         this.MovesKeys = movesKeys;
         this.ChangesMembership = changesMembership;
@@ -106,7 +110,19 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     public OrderedKeys<TKey, TIdentity, TState> Keys { get; }
 
     /// <summary>The operations to apply, in order, to the previous key list.</summary>
-    public IReadOnlyList<ViewOperation<TKey>> Operations { get; }
+    // A scroll of a window with no change from above makes its operations at the first read, from
+    // the window before, which is the scope of Before, and the window after, which is Keys. Thus,
+    // code that reads only the keys or the count of the change does not pay for them. Two threads
+    // that read at one time each make a complete list, and one write of a reference publishes it.
+    // The two lists are equal, and no code compares operations by reference.
+    public IReadOnlyList<ViewOperation<TKey>> Operations =>
+        Volatile.Read(ref this.operations) ?? this.MakeScrollOperations();
+
+    /// <summary>
+    ///     Whether the change has an operation, with no read of the operations of a
+    ///     scroll. A scroll always has one.
+    /// </summary>
+    internal bool HasOperations => this.operations is null || this.operations.Count > 0;
 
     /// <summary>
     ///     The stage built its keys again and did not change them incrementally.
@@ -115,8 +131,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// <remarks>
     ///     A stage resets at a change of its order, and it always resets then and
     ///     never reports moves. It also resets at a change of the limits of its
-    ///     window, at a change that is too large for a list of operations, and at a
-    ///     reset in the stage above it. A change of the predicate alone comes as the
+    ///     window that keeps too few of its keys, such as a page turn, at a change
+    ///     that is too large for a list of operations, and at a reset in the stage
+    ///     above it. A change of the predicate alone comes as the
     ///     adds and the removals from it, and it is a reset only when it is that
     ///     large.
     /// </remarks>
@@ -357,6 +374,61 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     The operations of a scroll: the removals from the last position, and then
+    ///     the inserts from the first. Each window is a range of the same keys above.
+    /// </summary>
+    private ViewOperation<TKey>[] MakeScrollOperations()
+    {
+        if (this.Before.Visible is not RangeKeys<TKey, TIdentity, TState> before
+            || this.Keys is not RangeKeys<TKey, TIdentity, TState> after)
+        {
+            throw new InvalidOperationException("Only a scroll of a window has no list of operations.");
+        }
+
+        int beforeCount = before.Count;
+        int afterCount = after.Count;
+        int sharedStart = Math.Max(val1: before.Offset, val2: after.Offset);
+        int sharedEnd = Math.Min(val1: before.Offset + beforeCount, val2: after.Offset + afterCount);
+        int leavesAtTheFront = sharedStart - before.Offset;
+        int staysBefore = sharedEnd - before.Offset;
+        int entersAtTheFront = sharedStart - after.Offset;
+        int staysAfter = sharedEnd - after.Offset;
+
+        ViewOperation<TKey>[] made =
+            new ViewOperation<TKey>[
+                beforeCount - staysBefore + leavesAtTheFront + entersAtTheFront + afterCount - staysAfter];
+
+        int next = 0;
+
+        // Each index of a removal is the index in the window before. The window before has the key
+        // that leaves in its spelling there.
+        for (int position = beforeCount - 1; position >= staysBefore; position--)
+        {
+            made[next++] = new ViewRemove<TKey>(key: before[position], index: position);
+        }
+
+        for (int position = leavesAtTheFront - 1; position >= 0; position--)
+        {
+            made[next++] = new ViewRemove<TKey>(key: before[position], index: position);
+        }
+
+        // Each index of an insert is the index in the window after.
+        for (int position = 0; position < entersAtTheFront; position++)
+        {
+            made[next++] = new ViewInsert<TKey>(key: after[position], index: position);
+        }
+
+        for (int position = staysAfter; position < afterCount; position++)
+        {
+            made[next++] = new ViewInsert<TKey>(key: after[position], index: position);
+        }
+
+        Volatile.Write(location: ref this.operations, value: made);
+
+        return made;
     }
 
     /// <summary>

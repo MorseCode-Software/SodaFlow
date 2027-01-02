@@ -1128,6 +1128,10 @@ let take (limit: int) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>)
 /// <param name="limitCell">The number of keys to keep.</param>
 /// <param name="upstream">The collection or view to window.</param>
 /// <returns>A view of that window.</returns>
+/// <remarks>
+///     A new count that keeps most keys of the window reports the keys that enter or leave at its
+///     end. A larger change reports a reset.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let takeC (limitCell: Cell<int>) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     CollectionViewUtility.TakeImpl(upstream, limitCell)
@@ -1161,6 +1165,11 @@ let slice (offset: int) (limit: int) (upstream: ReactiveCollection<'TKey, 'TIden
 /// <param name="limitCell">The number of keys to keep.</param>
 /// <param name="upstream">The collection or view to window.</param>
 /// <returns>A view of that window.</returns>
+/// <remarks>
+///     A scroll by a few keys reports the keys that leave the window and the keys that enter it, and
+///     a key that stays gets no operation. A page turn, and each other change that keeps too few
+///     keys of the window, reports a reset.
+/// </remarks>
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let sliceC (offsetCell: Cell<int>) (limitCell: Cell<int>) (upstream: ReactiveCollection<'TKey, 'TIdentity, 'TState>) =
     CollectionViewUtility.SliceImpl(upstream, offsetCell, limitCell)

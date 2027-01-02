@@ -191,7 +191,8 @@ This differs completely from a change of the predicate of a filter, though both 
 test every upstream key against the new predicate and file the ones that moved; a slice has nothing to test and
 nothing to file. The cost of a criteria change is a property of the stage, not of criteria changes. A page turn also
 costs less than an edit through the same chain. A slice rebuilds and reports a reset, and a reset carries no
-operations, so the stages below have nothing to process.
+operations, so the stages below have nothing to process. A scroll by a few keys is not a reset: see
+[SodaFlow.Collections.Core 3.2.0](#sodaflowcollectionscore-320).
 
 The same chain, editing one item rather than moving the window. The edit changes a field that is not the sort key, so
 nothing can move, and what is measured is the cost of the window for each edit:
@@ -952,3 +953,78 @@ neighbors followed by main's binary searches was 2.7 to 6.5 percent slower than 
 page with scores from a range of ten. A search outward from the neighbors at distances that double, with a binary search
 in the last step, read more entries than main's searches in a run of thousands: in three rounds it was 29 to 50 percent
 slower than main on those cases.
+
+### SodaFlow.Collections.Core 3.2.0
+
+A new offset or limit of a `Slice` or a `Take` that keeps most keys of the window reports the keys that enter and
+leave, and a larger change reports a reset. The figures are from a scratch harness on .NET 10 on Linux: 20,000 items,
+`SortByKey().Slice(offsetCell, Cell.Constant(W))`, and a scroll by k keys and back at each step. Each figure is the
+median of interleaved runs of separate processes, with a control copy of the branch before the change and a placebo
+build of that copy with one unused method, and each interval is a 95% bootstrap interval over the runs.
+
+The time of a scroll as operations divided by its time as a reset, from a build with no limit (8 runs). The time of
+the reset is in brackets:
+
+| Window | Below the slice | k = 1 | k = W/50 | k = W/10 | k = W/4 | k = W/2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50 | a list that applies the operations | 0.81 (3.6 µs) | — | 0.93 (2.9 µs) | 1.20 (2.9 µs) | 1.70 (2.9 µs) |
+| 50 | a filter | 0.23 (30.4 µs) | — | 0.31 (30.6 µs) | 0.54 (30.4 µs) | 1.06 (29.8 µs) |
+| 50 | a fold | 0.08 (67.4 µs) | — | 0.12 (70.3 µs) | 0.23 (74.0 µs) | 0.48 (76.7 µs) |
+| 50 | a state cell on each key | 0.24 (20.2 µs) | — | 0.37 (25.4 µs) | 0.52 (36.7 µs) | 0.74 (55.3 µs) |
+| 500 | a list that applies the operations | 0.17 (19.9 µs) | 0.17 (20.4 µs) | 0.47 (20.8 µs) | 1.20 (20.8 µs) | 2.25 (21.3 µs) |
+| 500 | a filter | 0.02 (336 µs) | 0.05 (342 µs) | 0.25 (345 µs) | 0.61 (349 µs) | 1.21 (341 µs) |
+| 500 | a fold | 0.01 (692 µs) | 0.02 (680 µs) | 0.10 (697 µs) | 0.24 (737 µs) | 0.46 (792 µs) |
+| 500 | a state cell on each key | 0.02 (216 µs) | 0.07 (227 µs) | 0.29 (293 µs) | 0.50 (443 µs) | 0.77 (619 µs) |
+| 5,000 | a list that applies the operations | 0.01 (261 µs) | 0.14 (259 µs) | 0.67 (262 µs) | 1.54 (267 µs) | 2.67 (270 µs) |
+| 5,000 | a filter | 0.00 (3.7 ms) | 0.05 (3.9 ms) | 0.26 (3.9 ms) | 1.57 (3.8 ms) | 1.47 (3.8 ms) |
+| 5,000 | a fold | 0.00 (7.7 ms) | 0.02 (7.9 ms) | 0.09 (8.0 ms) | 0.23 (8.2 ms) | 0.46 (8.7 ms) |
+| 5,000 | a state cell on each key | 0.00 (4.1 ms) | 0.03 (5.3 ms) | 0.18 (5.6 ms) | 0.43 (6.8 ms) | 0.67 (11.9 ms) |
+
+At a window of 50, k = W/50 is k = 1, and the k = W/10 column is k = 5. A list that applies the operations stops
+gaining at about a fifth of the window, because it moves its rows for each operation. A filter stops gaining at a
+quarter of the window, and at 5,000 keys it stops at 1,000 moved keys, because a change over the limit of operations
+of the filter builds it again. Thus, `GetMaxNumberOfMovedKeys` allows a quarter of the larger window, at most
+`GetMaxNumberOfOperations` of it, and two keys for any window: a scroll of up to W/8, or 500 keys at a window of 5,000.
+
+The operations of a scroll with no change from above come at the first read of `Operations`. Thus, a reader of
+`KeysCell`, or a listener that does not read `Operations`, does not pay for them. With the limit, the final build
+against the control copy, at a scroll of one key and at the limit (8 runs):
+
+| Window | Below the slice | k = 1 | k at the limit |
+| --- | --- | --- | --- |
+| 50 | a list that applies the operations | 0.805 [0.705–0.881] | 0.947 [0.928–1.013] |
+| 500 | a list that applies the operations | 0.165 [0.143–0.169] | 0.450 [0.441–0.462] |
+| 500 | a filter | 0.025 [0.024–0.026] | 0.308 [0.299–0.321] |
+| 500 | a fold | 0.008 [0.008–0.008] | 0.129 [0.123–0.134] |
+| 500 | a state cell on each key | 0.022 [0.020–0.025] | 0.342 [0.325–0.361] |
+| 5,000 | a list that applies the operations | 0.014 [0.012–0.015] | 0.655 [0.632–0.666] |
+| 5,000 | a listener of `KeysCell` that reads each key | 0.979 [0.949–1.028] | 0.984 [0.955–1.021] |
+
+Each reader that does not read the operations, a page turn, and an edit in the window with a filter or a fold below
+it, in 48 runs. A third build, the final one with a limit of zero, does what the control does at each new bound, and
+the bounds arithmetic before it:
+
+| Window | Step | Final ÷ control | Limit of zero ÷ control | Placebo ÷ control |
+| --- | --- | --- | --- | --- |
+| 50 | a scroll by 6, nothing below | 1.017 [0.994–1.080] | 1.004 [0.979–1.036] | 0.986 [0.963–1.011] |
+| 50 | a scroll by 6, a reader of the count | 1.012 [0.982–1.047] | 1.004 [0.979–1.031] | 0.993 [0.968–1.013] |
+| 50 | a page turn, nothing below | 1.035 [0.882–1.151] | 1.017 [0.891–1.155] | 1.048 [0.862–1.151] |
+| 50 | a page turn, a list | 1.037 [0.988–1.146] | 1.004 [0.971–1.065] | 1.011 [0.959–1.097] |
+| 50 | an edit, a filter below | 1.061 [0.992–1.185] | 1.028 [0.981–1.062] | 0.972 [0.938–1.018] |
+| 50 | an edit, a fold below | 1.004 [0.955–1.048] | 0.982 [0.941–1.012] | 0.973 [0.933–1.002] |
+| 500 | a scroll by 62, nothing below | 1.028 [1.008–1.055] | 1.020 [1.003–1.036] | 1.019 [0.996–1.029] |
+| 500 | a scroll by 62, a reader of the count | 1.003 [0.979–1.022] | 0.999 [0.979–1.022] | 0.988 [0.967–1.012] |
+| 500 | a page turn, nothing below | 1.011 [0.900–1.113] | 1.017 [0.954–1.117] | 1.005 [0.869–1.107] |
+| 500 | a page turn, a list | 1.002 [0.982–1.020] | 0.994 [0.972–1.020] | 0.994 [0.972–1.013] |
+| 500 | an edit, a filter below | 0.971 [0.819–1.110] | 0.933 [0.805–1.030] | 0.956 [0.802–1.080] |
+| 500 | an edit, a fold below | 0.967 [0.936–1.009] | 1.012 [0.957–1.108] | 0.978 [0.935–1.012] |
+
+Each interval includes 1.0 but one: a scroll by 62 of 500 with nothing below, at 1.028. The build with a limit of zero
+does the same work there as the control, and gives 1.020 on that row, thus the operations of the scroll cost less
+than one percent of that step.
+
+The change makes those operations from its two windows, and holds no list until the first read. Thus, a scroll that
+nothing reads as operations allocates what the reset did: an exact count over 200,000 steps with nothing below gives
+2,112 bytes for each scroll and each page turn, at 50, 500, and 5,000 keys, in the two builds. The same count below a
+filter at 500 and 5,000 keys gives 39,704 and 363,704 bytes for each page turn in the two builds. `StageOutcome` is now
+a struct, thus each step of each stage allocates 40 bytes less.
