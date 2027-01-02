@@ -76,6 +76,9 @@ are the same item. (#645)
 Added: StreamSink<T>.KeepLatest, a function for StreamSink.Create that keeps the last value where one transaction has
 more than one send: StreamSink.Create(StreamSink<int>.KeepLatest). (#560)
 
+Added: Listener.CreateComposite takes a sequence of listeners, as well as a list. The composite reads the sequence one
+time, when it is made. (#653)
+
 Changed: the analyzers know UnorderedFold and UnorderedFoldByIdentity as they know Fold and FoldByIdentity. (#519)
 
 Changed: the analyzers know OrderedFold and OrderedFoldByIdentity. (#549)
