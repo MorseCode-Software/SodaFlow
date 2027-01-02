@@ -2863,7 +2863,8 @@ internal sealed partial class LoopStateEvaluator
                     method: method,
                     inputs: inputs),
                 // A fold of a collection holds what select returns for the items, as a map holds what
-                // its function returns. Each item has the content of the collection.
+                // its function returns. Each item has the content of the collection. A collection with
+                // the states of a function holds what that function returns.
                 OperatorRule.FoldCollection => DefaultLibraryResult(
                         symbols: this.region.Symbols,
                         method: method,
@@ -2872,7 +2873,12 @@ internal sealed partial class LoopStateEvaluator
                         inputs.Content.Join(
                             this.HoldsContent(method)
                                 ? this.MappedContent(invocation: invocation, parameterState: receiverState.Content)
-                                : LoopState.None)),
+                                : this.HoldsStates(method)
+                                    ? this.StatesOfTheFunction(
+                                        invocation: invocation,
+                                        method: method,
+                                        given: receiverState.Content)
+                                    : LoopState.None)),
                 OperatorRule.BindableAction => DefaultLibraryResult(
                         symbols: this.region.Symbols,
                         method: method,

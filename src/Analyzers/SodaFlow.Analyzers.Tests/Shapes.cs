@@ -65593,6 +65593,31 @@ public static class Shapes
     public static Cell<int> B134MergeStreamsThatFiresACellOfTheLoop() =>
         Cell.Loop<int>().WithoutCaptures(l => { StreamSink<int> a = Stream.CreateSink<int>(); Cell<Cell<int>> h = Cell.Constant<IReadOnlyList<int>>([1]).MergeStreams(_ => a.Map(_ => l.Map(v => v))).Map(all => all.First()).Hold(Plain); a.Send(1); return h.SwitchC(); });
 
+    // S15900. G105. MapStates runs its function over the items for the first value of the collection. A read of that collection in the block then reads the placeholder.
+    public static Cell<int> G105MapStatesFunctionReads() =>
+        Cell.Loop<int>().WithoutCaptures(l => { int count = TwoItems().MapStates((_, state) => state + l.Sample()).KeysCell.Sample().Count; return S.Hold(count); });
+
+    // S15901. G105. A control. MapStates of a view with a pending limit samples the view lazily, at the close of the transaction, thus the loop closes first.
+    public static Cell<int> G105MapStatesOfAViewWithAPendingLimit() =>
+        Cell.Loop<int>().WithoutCaptures(l => { Cell<int> count = Items().Take(limitCell: l).MapStates((_, state) => state).KeysCell.Map(keys => keys.Count); return S.Snapshot(count, (a, b) => a + b).Hold(0); });
+
+    // S15902. G105. The function of MapStates gives a linked cell for each item. The switch of a state cell of the result as the close selects it.
+    public static Cell<int> G105MapStatesFunctionReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().MapStates((_, state) => l.Map(v => v + state)).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC());
+
+    // S15903. G105. A control. The function gives a cell with no link. Thus, the same switch as the close is not a cycle.
+    public static Cell<int> G105MapStatesFunctionReturnsAPlainCell() =>
+        Cell.Loop<int>().WithoutCaptures(l => Items().MapStates((_, state) => Cell.Constant(state)).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC());
+
+    // S15904. G105. The same with a local function in place of the lambda.
+    public static Cell<int> G105MapStatesNamedFunctionReturnsALinkedCell() =>
+        Cell.Loop<int>().WithoutCaptures(l =>
+        {
+            return Items().MapStates(Shift).StateCell(1).Map(m => m.Match(onSome: c => c, onNone: () => Plain)).SwitchC();
+
+            Cell<int> Shift(ItemId _, int state) => l.Map(v => v + state);
+        });
+
     public sealed class B134Row(Stream<int> edits)
     {
         public Stream<int> Edits { get; } = edits;

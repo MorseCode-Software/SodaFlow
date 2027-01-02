@@ -184,11 +184,11 @@ internal enum OperatorRule
     DeferLazy,
 
     /// <summary>
-    ///     A fold of a collection. It samples the snapshot of the receiver lazily,
-    ///     at the close of the transaction, and runs its functions there and at
-    ///     each change after it. Thus, it reads nothing and runs nothing in the
-    ///     call. The result keeps the state of the inputs, as with
-    ///     <see cref="Default" />.
+    ///     A fold of a collection, or a collection with the states that a function
+    ///     gives. It samples the snapshot of the receiver lazily, at the close of
+    ///     the transaction, and runs its functions there and at each change after
+    ///     it. Thus, it reads nothing and runs nothing in the call. The result
+    ///     keeps the state of the inputs, as with <see cref="Default" />.
     /// </summary>
     FoldCollection,
 
@@ -277,6 +277,7 @@ internal static class OperatorTable
             "Loop",
             "Fold",
             "FoldByIdentity",
+            "MapStates",
             "CreateBindableAction",
             "Create",
             "Update",
@@ -590,6 +591,7 @@ internal static class OperatorTable
             "ListenOnce",
             "Map",
             "MapAsync",
+            "MapStates",
             "Merge",
             "MergeStreams",
             "OnStart",
@@ -630,6 +632,7 @@ internal static class OperatorTable
     public static readonly ImmutableDictionary<string, ImmutableHashSet<string>> ValueFromFunction =
         ImmutableDictionary<string, ImmutableHashSet<string>>.Empty
             .Add(key: "Map", value: ImmutableHashSet.Create("f", "project"))
+            .Add(key: "MapStates", value: ImmutableHashSet.Create("f"))
             .Add(key: "Lift", value: ImmutableHashSet.Create("f"))
             .Add(key: "Apply", value: ImmutableHashSet.Create("functionBehavior", "functionCell"))
             .Add(key: "Defer", value: ImmutableHashSet.Create("f"))
@@ -832,7 +835,7 @@ internal static class OperatorTable
             "MergeStreams" or "OrElseStreams" => OperatorRule.MergeItemStreams,
             "Defer" when method.ContainingType.Name == "LazySample" => OperatorRule.DeferLazy,
             "Defer" or "Split" or "Debounce" when ofStreams => OperatorRule.Later,
-            "Fold" or "FoldByIdentity" => OperatorRule.FoldCollection,
+            "Fold" or "FoldByIdentity" or "MapStates" => OperatorRule.FoldCollection,
             "CreateBindableAction" => OperatorRule.BindableAction,
             "Create" when method.ContainingType.Name == "ReactiveCollection" => OperatorRule.CollectionCreate,
             "Update" or "FromUpdates" when method.ContainingType.Name == "CollectionEdit" =>

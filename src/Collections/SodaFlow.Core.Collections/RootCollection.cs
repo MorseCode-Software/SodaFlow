@@ -45,7 +45,8 @@ internal sealed class RootCollection<TKey, TIdentity, TState>
     // The router of the per-key cells. The transaction of the first per-key cell makes it. See KeyedRouter.
     private ItemChangeRouter<TKey, TIdentity, TState>? router;
 
-    private RootCollection(
+    // DerivedCollection makes a root also, from changes that no edit gives.
+    internal RootCollection(
         IEqualityComparer<TKey> keyEqualityComparer,
         Stream<ItemChange<TKey, TIdentity, TState>> itemChangesStream,
         Cell<CollectionSnapshot<TKey, TIdentity, TState>> snapshotCell,

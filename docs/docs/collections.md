@@ -406,6 +406,28 @@ There is no `Skip`; use `Slice` to page.
 
 A page turn reports `IsReset`.
 
+## A collection with a different state
+
+`MapStates` gives a collection with the same keys and identities, and a state that a function makes from each item. The
+type of the state can be different:
+
+```csharp
+ReactiveCollection<Guid, AccountId, string> labels =
+    accounts.MapStates(static (identity, state) => $"{identity.Holder}: {state.Balance}");
+```
+
+The result is a collection like any other. It has its own cells and streams, and `Filter`, `SortBy`, `Take`, `Map`, and
+`Fold` work on it. Each change of the source reaches it in the same transaction.
+
+It lists its items in the order in which they arrived in the source, also when the source is a sorted view. Put the sort
+after it, where it can read the new state:
+
+```csharp
+ReactiveCollection<Guid, AccountId, string> firstTen = labels.SortBy(static (_, label) => label).Take(10);
+```
+
+`MapStates` on a view has the items of that view only. In F#, it is `mapStates`.
+
 ## Totals and other aggregates
 
 `Fold` keeps a total of a collection current:
