@@ -794,7 +794,9 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="upstream" /> or <paramref name="limitCell" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A negative count in the cell counts as zero.
+    ///     A negative count in the cell counts as zero. A new count that keeps most
+    ///     keys of the window reports the keys that enter or leave at its end. A
+    ///     larger change reports a reset.
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>
@@ -861,7 +863,10 @@ public static class CollectionViewExtensionMethods
     ///     <paramref name="limitCell" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A negative offset or count in a cell counts as zero.
+    ///     A negative offset or count in a cell counts as zero. A scroll by a few keys
+    ///     reports the keys that leave the window and the keys that enter it, and a
+    ///     key that stays gets no operation. A page turn, and each other change that
+    ///     keeps too few keys of the window, reports a reset.
     /// </remarks>
     /// <typeparam name="TKey">The type of the keys.</typeparam>
     /// <typeparam name="TIdentity">The type of the immutable part of an item.</typeparam>

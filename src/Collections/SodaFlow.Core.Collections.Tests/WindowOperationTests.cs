@@ -325,8 +325,22 @@ public sealed class WindowOperationTests
 
                             if (changesBounds && action != 8)
                             {
-                                offsetCellSink.Send(random.Next(maxValue: 7) - 1);
-                                limitCellSink.Send(random.Next(maxValue: 12) - 1);
+                                if (random.Next(maxValue: 2) == 0)
+                                {
+                                    // A scroll moves the offset by at most two keys, and it can move the
+                                    // limit by as much. It keeps most keys of the window.
+                                    offsetCellSink.Send(offsetCellSink.Sample() + random.Next(maxValue: 5) - 2);
+
+                                    if (random.Next(maxValue: 2) == 0)
+                                    {
+                                        limitCellSink.Send(limitCellSink.Sample() + random.Next(maxValue: 5) - 2);
+                                    }
+                                }
+                                else
+                                {
+                                    offsetCellSink.Send(random.Next(maxValue: 7) - 1);
+                                    limitCellSink.Send(random.Next(maxValue: 12) - 1);
+                                }
                             }
 
                             if (changesOrder && action != 7)

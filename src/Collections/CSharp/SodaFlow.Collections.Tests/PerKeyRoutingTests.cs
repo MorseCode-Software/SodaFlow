@@ -348,10 +348,75 @@ public sealed class PerKeyRoutingTests
     }
 
     /// <summary>
+    ///     A scroll by one key is not a reset. The cells of the key that leaves and of
+    ///     the key that enters fire, as at a reset. The cells of a key that stays do
+    ///     not fire.
+    /// </summary>
+    [Test]
+    public async Task AScrollFiresOnlyTheCellsOfTheKeysThatEnterOrLeave()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                initial:
+                [
+                    .. Enumerable.Range(start: 1, count: 8)
+                        .Select(static n => TestUtil.Item(number: n, name: "n", score: n))
+                ]);
+
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> page =
+            collection.SortByKey().Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(3));
+
+        List<string> fired = [];
+        List<bool> resets = [];
+
+        using IListener resetListener = page.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
+
+        List<IListener> listeners =
+        [
+            .. Enumerable.Range(start: 1, count: 4)
+                .SelectMany(key =>
+                    new[]
+                    {
+                        page.IdentityCell(key).Updates().Listen(value => fired.Add($"identity {key} {value.HasValue()}")),
+                        page.StateCell(key).Updates().Listen(value => fired.Add($"state {key} {value.HasValue()}")),
+                        page.ItemCell(key).Updates().Listen(value => fired.Add($"item {key} {value.HasValue()}"))
+                    })
+        ];
+
+        offsetCellSink.Send(1);
+
+        foreach (IListener listener in listeners)
+        {
+            listener.Dispose();
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(resets).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
+
+            await Assert.That(fired)
+                .IsEquivalentTo(
+                    expected:
+                    [
+                        "identity 1 False", "state 1 False", "item 1 False",
+                        "identity 4 True", "state 4 True", "item 4 True"
+                    ],
+                    ordering: CollectionOrdering.Any);
+        }
+    }
+
+    /// <summary>
     ///     A reset names no key, thus it goes to the cell of each key on its two sides.
     ///     A key that stays in the view with an equal identity and an equal state has
-    ///     no change, and its cells do not fire. A new order, a new page, and an edit
-    ///     that moves many other keys each give a reset here.
+    ///     no change, and its cells do not fire. A new order, a new page with a new
+    ///     order, and an edit that moves many other keys each give a reset here. A
+    ///     new page alone that keeps most keys of the page is not a reset.
     /// </summary>
     [Test]
     public async Task AResetDoesNotFireTheCellsOfAKeyThatItLeavesAsItWas()
@@ -380,7 +445,9 @@ public sealed class PerKeyRoutingTests
             collection.SortBy(orderCellSink).Slice(offsetCell: offsetCellSink, limitCell: Cell.Constant(count));
 
         List<string> fired = [];
+        List<bool> resets = [];
 
+        using IListener resetListener = page.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
         using IListener identityListener = page.IdentityCell(watched).Updates().Listen(_ => fired.Add("identity"));
         using IListener stateListener = page.StateCell(watched).Updates().Listen(_ => fired.Add("state"));
         using IListener itemListener = page.ItemCell(watched).Updates().Listen(_ => fired.Add("item"));
@@ -389,7 +456,12 @@ public sealed class PerKeyRoutingTests
 
         await Assert.That(fired).IsEmpty().Because("a new order leaves the key in the page");
 
-        offsetCellSink.Send(1);
+        // The new order gives the same sequence as the order before it, and it reads the state too.
+        Transaction.RunVoid(() =>
+        {
+            orderCellSink.Send(KeyOrder<int, ItemIdentity, ItemState>.By(static (_, s) => -s.Score));
+            offsetCellSink.Send(1);
+        });
 
         await Assert.That(fired).IsEmpty().Because("a new page that keeps the key leaves it as it was");
 
@@ -400,6 +472,7 @@ public sealed class PerKeyRoutingTests
 
         await Assert.That(fired).IsEmpty().Because("an edit of other keys leaves the key as it was");
         await Assert.That(page.KeysCell.Sample().Contains(watched)).IsTrue();
+        await Assert.That(resets).IsEquivalentTo(expected: [true, true, true], ordering: CollectionOrdering.Matching);
 
         // A key that the reset changes fires its cells.
         offsetCellSink.Send(count - watched + 1);

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using SodaFlow.Functional;
 using TUnit.Assertions;
+using TUnit.Assertions.Enums;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
@@ -67,11 +68,15 @@ public sealed class ValueTypePartTests
 
     /// <summary>
     ///     The state holds a string, and it is equal by its id. An update of key 2
-    ///     comes in the transaction of a new page, and key 3 gets no edit. The cell of
-    ///     key 2 shows the new name, and the cell of key 3 does not fire.
+    ///     comes in the transaction of a new limit, and key 3 gets no edit. The cell of
+    ///     key 2 shows the new name, and the cell of key 3 does not fire. With a new
+    ///     order above the window in the same transaction, the window reports a
+    ///     reset. With the new limit alone, it reports an insert and an update.
     /// </summary>
     [Test]
-    public async Task ACellOfAWindowShowsAnEqualStateThatHoldsAReferenceAtAReset()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ACellOfAWindowShowsAnEqualStateThatHoldsAReferenceAtAReset(bool withReset)
     {
         StreamSink<CollectionEdit<int, Tag, Named>> editsStreamSink = Stream.CreateSink<CollectionEdit<int, Tag, Named>>();
         CellSink<int> limitCellSink = Cell.CreateSink(3);
@@ -82,9 +87,13 @@ public sealed class ValueTypePartTests
                 initialItems: Enumerable.Range(start: 1, count: 4).Select(static number => ItemOf(number: number, state: new Named(Id: number, Name: "old"))),
                 editsStreamSink);
 
-        ReactiveCollection<int, Tag, Named> window = root.SortByKey().Take(limitCellSink);
+        // The two orders give the same sequence. A change of the order builds the window again.
+        CellSink<KeyOrder<int, Tag, Named>> orderCellSink = Cell.CreateSink(KeyOrder<int, Tag, Named>.ByKey());
+        ReactiveCollection<int, Tag, Named> window = root.SortBy(orderCellSink).Take(limitCellSink);
         Cell<Maybe<Named>> stateCell = window.StateCell(2);
         int otherFirings = 0;
+        List<bool> resets = [];
+        using IListener resetListener = window.KeyChangesStream.Listen(change => resets.Add(change.IsReset));
         using IListener stateListener = stateCell.Updates().Listen(static _ => { });
         using IListener otherListener = window.StateCell(3).Updates().Listen(_ => otherFirings++);
 
@@ -92,10 +101,16 @@ public sealed class ValueTypePartTests
         {
             editsStreamSink.Send(CollectionEdit<int, Tag, Named>.Update(key: 2, transform: static named => named with { Name = "new" }));
             limitCellSink.Send(4);
+
+            if (withReset)
+            {
+                orderCellSink.Send(KeyOrder<int, Tag, Named>.By(static (tag, _) => tag.Number));
+            }
         });
 
         using (Assert.Multiple())
         {
+            await Assert.That(resets).IsEquivalentTo(expected: [withReset], ordering: CollectionOrdering.Matching);
             await Assert.That(window.KeysCell.Sample().Count).IsEqualTo(4);
             await Assert.That(stateCell.Sample().Match(onSome: static named => named.Name, onNone: static () => "none")).IsEqualTo("new");
             await Assert.That(otherFirings).IsEqualTo(0);

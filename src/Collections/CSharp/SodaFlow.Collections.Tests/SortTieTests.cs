@@ -172,9 +172,10 @@ public sealed class SortTieTests
     }
 
     /// <summary>
-    ///     A new limit of a window above the sort resets the window, which brings in a
-    ///     few keys. The sort adds them to the set that it holds, and each one ties
-    ///     with a key of the set.
+    ///     A new limit of a window above the sort brings in a few keys, as inserts or,
+    ///     for a larger change, as a reset of the window. The sort adds them to the set
+    ///     that it holds, and each one ties with a key of the set. The limits 5 and 7
+    ///     give inserts, and the limits 3 and 9 give resets.
     /// </summary>
     [Test]
     public async Task ANewLimitAboveTheSortKeepsEachKeyOfATie()

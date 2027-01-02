@@ -115,8 +115,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     /// <remarks>
     ///     A stage resets at a change of its order, and it always resets then and
     ///     never reports moves. It also resets at a change of the limits of its
-    ///     window, at a change that is too large for a list of operations, and at a
-    ///     reset in the stage above it. A change of the predicate alone comes as the
+    ///     window that keeps too few of its keys, such as a page turn, at a change
+    ///     that is too large for a list of operations, and at a reset in the stage
+    ///     above it. A change of the predicate alone comes as the
     ///     adds and the removals from it, and it is a reset only when it is that
     ///     large.
     /// </remarks>

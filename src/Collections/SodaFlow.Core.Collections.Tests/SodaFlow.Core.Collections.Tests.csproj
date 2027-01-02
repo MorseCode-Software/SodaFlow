@@ -69,6 +69,7 @@
         <Compile Include="ReactiveCollectionTests.cs"/>
         <Compile Include="ReversedSortBelowTests.cs"/>
         <Compile Include="SharedItemChangeTests.cs"/>
+        <Compile Include="SliceScrollTests.cs"/>
         <Compile Include="SortedRunsTests.cs"/>
         <Compile Include="SortLevelsTests.cs"/>
         <Compile Include="StateMapAndOrderedKeysTests.cs"/>

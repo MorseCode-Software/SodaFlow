@@ -855,6 +855,19 @@ plus the moved keys ahead of it, and the slice tracks only the moved keys to kno
 where it was at that point in the sequence is an update. A change that names more keys than
 `GetMaxNumberOfOperations` allows makes the slice rebuild and report a reset, like any other stage.
 
+A new offset or limit is also a list of operations when the old window and the new one share sufficient keys, and a
+reset when they do not. With no change from above in the transaction, the two windows are two ranges of one sequence, so
+the bounds alone give the keys that enter and leave: `ScrollSlice` reads those keys by position, searches for none, and
+reports the removals from the last position and then the inserts from the first, as above. A key that stays gets no
+operation. The limit comes from the bounds before the slice reads a key or allocates, so a page turn costs what it cost
+before. `GetMaxNumberOfMovedKeys` allows a quarter of the larger window, at most `GetMaxNumberOfOperations` of it, and
+two keys for any window. Past a quarter, a list that applies the operations costs more than a list that reads the keys
+of a reset. Past `GetMaxNumberOfOperations`, a stage below builds again anyway, so a reset from the slice costs less
+there too. Two windows that share no key are always a reset. With a change from above in the same transaction,
+`ProcessSliceAtNewBounds` gives the two windows to `CompareWindows`, whose walks find the keys that cross an edge. The
+walks then have the limit of a change with the same bounds plus the keys that the bounds can move. A reset from above
+stays a reset. The figures are in the [benchmarks README](src/CSharp/SodaFlow.Benchmarks/README.md).
+
 A `Filter` in front still does less: it stops an edit of a key that it excludes before any stage below it runs, where a
 slice does a few lookups to find that the edit did not reach it. That is the reason for the advice to put a `Filter`
 before a `Take` or a `Slice`.

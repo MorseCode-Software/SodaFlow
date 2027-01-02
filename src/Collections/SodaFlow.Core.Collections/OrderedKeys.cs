@@ -2204,6 +2204,13 @@ internal sealed class RangeKeys<TKey, TIdentity, TState> : OrderedKeys<TKey, TId
     public override int Count =>
         Math.Min(val1: Math.Max(val1: this.source.Count - this.offset, val2: 0), val2: this.limit);
 
+    /// <summary>The position of the first key of this range in its source, zero or more.</summary>
+    internal int Offset => this.offset;
+
+    /// <summary>Whether this range reads the keys of <paramref name="keys" />.</summary>
+    internal bool IsRangeOf(OrderedKeys<TKey, TIdentity, TState> keys) =>
+        ReferenceEquals(objA: this.source, objB: keys);
+
     public override TKey this[int index] =>
         index >= 0 && index < this.Count
             ? this.source[index + this.offset]

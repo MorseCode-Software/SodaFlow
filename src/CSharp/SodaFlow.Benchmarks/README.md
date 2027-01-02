@@ -191,7 +191,8 @@ This differs completely from a change of the predicate of a filter, though both 
 test every upstream key against the new predicate and file the ones that moved; a slice has nothing to test and
 nothing to file. The cost of a criteria change is a property of the stage, not of criteria changes. A page turn also
 costs less than an edit through the same chain. A slice rebuilds and reports a reset, and a reset carries no
-operations, so the stages below have nothing to process.
+operations, so the stages below have nothing to process. A scroll by a few keys is not a reset: see
+[SodaFlow.Collections.Core 3.2.0](#sodaflowcollectionscore-320).
 
 The same chain, editing one item rather than moving the window. The edit changes a field that is not the sort key, so
 nothing can move, and what is measured is the cost of the window for each edit:
@@ -952,3 +953,62 @@ neighbors followed by main's binary searches was 2.7 to 6.5 percent slower than 
 page with scores from a range of ten. A search outward from the neighbors at distances that double, with a binary search
 in the last step, read more entries than main's searches in a run of thousands: in three rounds it was 29 to 50 percent
 slower than main on those cases.
+
+### SodaFlow.Collections.Core 3.2.0
+
+A new offset or limit of a `Slice` or a `Take` that keeps most keys of the window reports the keys that enter and
+leave, and a larger change reports a reset. The figures are from a scratch harness on .NET 10 on Linux: 20,000 items,
+`SortByKey().Slice(offsetCell, Cell.Constant(W))`, and a scroll by k keys and back at each step. Each figure is the
+median of interleaved runs of separate processes, with a control copy of the branch before the change and a placebo
+build of that copy with one unused method, and each interval is a 95% bootstrap interval over the runs.
+
+The time of a scroll as operations divided by its time as a reset, from a build with no limit (8 runs). The time of
+the reset is in brackets:
+
+| Window | Below the slice | k = 1 | k = W/50 | k = W/10 | k = W/4 | k = W/2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50 | a list that applies the operations | 0.81 (3.6 µs) | — | 0.93 (2.9 µs) | 1.20 (2.9 µs) | 1.70 (2.9 µs) |
+| 50 | a filter | 0.23 (30.4 µs) | — | 0.31 (30.6 µs) | 0.54 (30.4 µs) | 1.06 (29.8 µs) |
+| 50 | a fold | 0.08 (67.4 µs) | — | 0.12 (70.3 µs) | 0.23 (74.0 µs) | 0.48 (76.7 µs) |
+| 50 | a state cell on each key | 0.24 (20.2 µs) | — | 0.37 (25.4 µs) | 0.52 (36.7 µs) | 0.74 (55.3 µs) |
+| 500 | a list that applies the operations | 0.17 (19.9 µs) | 0.17 (20.4 µs) | 0.47 (20.8 µs) | 1.20 (20.8 µs) | 2.25 (21.3 µs) |
+| 500 | a filter | 0.02 (336 µs) | 0.05 (342 µs) | 0.25 (345 µs) | 0.61 (349 µs) | 1.21 (341 µs) |
+| 500 | a fold | 0.01 (692 µs) | 0.02 (680 µs) | 0.10 (697 µs) | 0.24 (737 µs) | 0.46 (792 µs) |
+| 500 | a state cell on each key | 0.02 (216 µs) | 0.07 (227 µs) | 0.29 (293 µs) | 0.50 (443 µs) | 0.77 (619 µs) |
+| 5,000 | a list that applies the operations | 0.01 (261 µs) | 0.14 (259 µs) | 0.67 (262 µs) | 1.54 (267 µs) | 2.67 (270 µs) |
+| 5,000 | a filter | 0.00 (3.7 ms) | 0.05 (3.9 ms) | 0.26 (3.9 ms) | 1.57 (3.8 ms) | 1.47 (3.8 ms) |
+| 5,000 | a fold | 0.00 (7.7 ms) | 0.02 (7.9 ms) | 0.09 (8.0 ms) | 0.23 (8.2 ms) | 0.46 (8.7 ms) |
+| 5,000 | a state cell on each key | 0.00 (4.1 ms) | 0.03 (5.3 ms) | 0.18 (5.6 ms) | 0.43 (6.8 ms) | 0.67 (11.9 ms) |
+
+At a window of 50, k = W/50 is k = 1, and the k = W/10 column is k = 5. A list that applies the operations stops
+gaining at about a fifth of the window, because it moves its rows for each operation. A filter stops gaining at a
+quarter of the window, and at 5,000 keys it stops at 1,000 moved keys, because a change over the limit of operations
+of the filter builds it again. Thus, `GetMaxNumberOfMovedKeys` allows a quarter of the larger window, at most
+`GetMaxNumberOfOperations` of it, and two keys for any window: a scroll of up to W/8, or 500 keys at a window of 5,000.
+
+The operations of a scroll with no change from above come at the first read of an element. Thus, a reader of
+`KeysCell`, or a listener that does not read `Operations`, does not pay for them. With the limit and that list, the
+final build against the control copy (8 runs; each interval of the placebo against the control is in the same range):
+
+| Window | Below the slice | k = 1 | k at the limit | A page turn (24 runs) |
+| --- | --- | --- | --- | --- |
+| 50 | a list that applies the operations | 0.805 [0.705–0.881] | 0.947 [0.928–1.013] | 1.037 [1.014–1.064] |
+| 50 | a listener of `KeysCell` that reads each key | 0.996 [0.941–1.078] | 1.014 [0.982–1.057] | — |
+| 50 | a listener of `KeysCell` that reads the count | 1.002 [0.935–1.182] | 1.044 [1.008–1.122] | — |
+| 50 | nothing | 1.064 [0.875–1.121] | 1.024 [1.011–1.064] | 1.034 [1.010–1.084] |
+| 500 | a list that applies the operations | 0.165 [0.143–0.169] | 0.450 [0.441–0.462] | 1.021 [1.002–1.031] |
+| 500 | a filter | 0.025 [0.024–0.026] | 0.308 [0.299–0.321] | 0.978 [0.960–1.005] |
+| 500 | a fold | 0.008 [0.008–0.008] | 0.129 [0.123–0.134] | 0.993 [0.951–1.021] |
+| 500 | a state cell on each key | 0.022 [0.020–0.025] | 0.342 [0.325–0.361] | 1.070 [0.948–1.124] |
+| 500 | a listener of `KeysCell` that reads each key | 1.005 [0.987–1.022] | 1.032 [1.011–1.072] | — |
+| 500 | a listener of `KeysCell` that reads the count | 1.039 [1.019–1.100] | 1.039 [1.003–1.067] | — |
+| 500 | nothing | 1.060 [0.910–1.252] | 1.040 [1.016–1.053] | 1.039 [0.962–1.112] |
+| 5,000 | a list that applies the operations | 0.014 [0.012–0.015] | 0.655 [0.632–0.666] | 1.004 [0.996–1.013] |
+| 5,000 | a listener of `KeysCell` that reads each key | 0.979 [0.949–1.028] | 0.984 [0.955–1.021] | — |
+| 5,000 | nothing | 1.118 [0.899–1.462] | 1.030 [0.986–1.083] | 1.135 [0.818–1.285] |
+
+A scroll that nothing reads as operations costs one object of 56 bytes more than the reset, the lazy list, and about
+50 to 100 ns at these sizes. A page turn allocates the same as before: an exact count over 200,000 page turns with
+nothing below gives 2,112 bytes for each page turn in the two builds, and the same count below a filter at 500 and
+5,000 keys gives 39,704 and 363,704 bytes in the two builds. `StageOutcome` is now a struct, thus each step of each
+stage allocates 40 bytes less.
