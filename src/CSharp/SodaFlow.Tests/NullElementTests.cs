@@ -81,6 +81,32 @@ public sealed class NullElementTests
             index: 2);
     }
 
+    // The sequence gets the same check as the list.
+    [Test]
+    public async Task CreateCompositeOfASequenceWithANullListenerThrowsAtTheCall() =>
+        await ThrowsFor(
+            paramName: "listeners",
+            call: static () => Listener.CreateComposite(Sequence(first: Listener.Empty, second: null)));
+
+    // The copy of the sequence is its one read.
+    [Test]
+    public async Task CreateCompositeReadsASequenceOneTime()
+    {
+        int reads = 0;
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<int> values = [];
+
+        IListener compositeListener =
+            Listener.CreateComposite(Counted(items: [streamSink.Listen(values.Add)], onRead: () => reads++));
+
+        streamSink.Send(1);
+        compositeListener.Dispose();
+        streamSink.Send(2);
+
+        await Assert.That(reads).IsEqualTo(1);
+        await Assert.That(values).IsEquivalentTo([1]);
+    }
+
     // Before, OrElse and Merge of a list with only one element gave that element, thus they gave null.
     [Test]
     public async Task OrElseAndMergeOfAListWithOnlyANullThrowAtTheCall()

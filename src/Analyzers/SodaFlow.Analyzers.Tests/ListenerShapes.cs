@@ -197,6 +197,24 @@ public static class ListenerShapes
         listener.Dispose();
     }
 
+    // K21. A composite of a list, in a local read after the send. The composite holds the listener.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenIntoACompositeOfAList(StreamSink<int> s, List<int> seen)
+    {
+        IListener composite = Listener.CreateComposite([s.Listen(seen.Add)]);
+        Probe.Fire(s);
+        composite.Dispose();
+    }
+
+    // K22. The same for a composite of a sequence.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenIntoACompositeOfASequence(StreamSink<int> s, List<int> seen)
+    {
+        IListener composite = Listener.CreateComposite(Sequences.Once(() => s.Listen(seen.Add)));
+        Probe.Fire(s);
+        composite.Dispose();
+    }
+
     // K02. A local that GC.KeepAlive reads.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void ListenIntoALocalKeptAlive(StreamSink<int> s, List<int> seen)
@@ -414,6 +432,20 @@ public static class ListenerShapes
     public static void ListenIntoADroppedList(StreamSink<int> s, List<int> seen)
     {
         List<IListener> keep = [s.Listen(seen.Add)];
+    }
+
+    // M04. A composite of a list that nothing holds. The rule does not know what CreateComposite makes, as for Append.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenIntoADroppedCompositeOfAList(StreamSink<int> s, List<int> seen)
+    {
+        Listener.CreateComposite([s.Listen(seen.Add)]);
+    }
+
+    // M05. The same for a composite of a sequence.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ListenIntoADroppedCompositeOfASequence(StreamSink<int> s, List<int> seen)
+    {
+        Listener.CreateComposite(Sequences.Once(() => s.Listen(seen.Add)));
     }
 
     // M03. A local that a lambda reads, and nothing holds the lambda.
@@ -820,6 +852,15 @@ public sealed class Owner
     public Owner(StreamSink<int> s, List<int> seen) => this.listener = s.Listen(seen.Add);
 
     public void Stop() => this.listener.Dispose();
+}
+
+// A lazy sequence: the composite reads it, and that read makes the listener.
+public static class Sequences
+{
+    public static IEnumerable<IListener> Once(Func<IListener> make)
+    {
+        yield return make();
+    }
 }
 
 public static class Probe
