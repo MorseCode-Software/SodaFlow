@@ -115,6 +115,11 @@ public abstract class ReactiveCollection<TKey, TIdentity, TState>
     public abstract Stream<CollectionViewChange<TKey, TIdentity, TState>> KeyChangesStream { get; }
 
     /// <summary>What this collection holds, at one logical version.</summary>
+    /// <remarks>
+    ///     The cell of a view sends when the view changes. An edit that the view does
+    ///     not hold does not reach it. To hear each edit of the whole collection,
+    ///     listen to the <c>SnapshotCell</c> of the collection that gets the edits.
+    /// </remarks>
     public abstract Cell<CollectionSnapshot<TKey, TIdentity, TState>> SnapshotCell { get; }
 
     // A read of this stream never makes this collection sort itself.

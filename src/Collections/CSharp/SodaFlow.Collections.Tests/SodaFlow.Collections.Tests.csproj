@@ -75,6 +75,7 @@
         <Compile Include="TestUtil.cs"/>
         <Compile Include="ValueTypePartTests.cs"/>
         <Compile Include="ViewChangeDeltaTests.cs"/>
+        <Compile Include="ViewSnapshotTests.cs"/>
         <Compile Include="WrapperInliningTests.cs"/>
     </ItemGroup>
 

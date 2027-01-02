@@ -156,7 +156,7 @@ cannot change the identity or the key. To re-key an item, remove it and add it a
 | One item's state | `StateCell(key)` | When that key changes, in the collection you asked |
 | One item's identity | `IdentityCell(key)` | Only when that key enters or leaves the collection you asked |
 | One item, both parts | `ItemCell(key)` | Same as `StateCell` — an item carries the state |
-| What this collection holds | `SnapshotCell` | On every change |
+| What this collection holds | `SnapshotCell` | When this collection changes. On a view, an edit that the view does not hold does not reach it |
 | Count or key changes | `ShapeCell` | Only on structural change |
 | A view's keys, in order | `KeysCell` | When that view's membership or order changes |
 | How those keys changed | `KeyChangesStream` | When that view's membership or order changes, or an item in it does, as positional operations |
@@ -167,6 +167,10 @@ holds that view's items and nothing else — `Count` counts the view, `ContainsK
 view, and a key the filter excluded is simply not there. A view is not a window onto a collection
 you can see past; it *is* a collection, the way a `Where` is an `IEnumerable` and not a handle on
 the sequence behind it. There is no `Root` to reach through.
+
+The `SnapshotCell` of a view sends when the view changes. An edit that the view does not hold does
+not reach it. To hear each edit of the whole collection, listen to the `SnapshotCell` of the
+collection that gets the edits.
 
 The last two rows are a pair, and picking the wrong one is the easy mistake:
 
