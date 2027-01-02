@@ -338,6 +338,74 @@ public sealed class SliceScrollTests
         }
     }
 
+    /// <summary>
+    ///     A slice below a slice. An edit of a key out of the upper window gives no
+    ///     change from the upper slice, and its keys take a new version. A scroll of
+    ///     the lower slice after it is still a list of operations.
+    /// </summary>
+    [Test]
+    [Arguments("update")]
+    [Arguments("a new score in the same place")]
+    [Arguments("a move far out of the window")]
+    public async Task AScrollOfASliceBelowASliceAfterAnEditOutOfTheUpperWindowGivesOperations(string edit)
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            ReactiveCollection<int, ItemIdentity, ItemState>.Create(
+                keySelector: TestUtil.KeyOf,
+                initialItems: Enumerable.Range(start: 0, count: 101)
+                    .Select(static n => TestUtil.Item(number: n, name: $"n{n}", score: n)),
+                editsStreamSink);
+
+        // The upper window holds the scores 100 to 41, and the lower window the first 20 of them.
+        ReactiveCollection<int, ItemIdentity, ItemState> lower =
+            CollectionViewUtility.SliceImpl(
+                upstream: CollectionViewUtility.SliceImpl(
+                    upstream: CollectionViewUtility.SortByImpl(
+                        upstream: collection,
+                        selector: static (_, state) => state.Score,
+                        sortComparer: Comparer<int>.Default,
+                        keyComparer: Comparer<int>.Default,
+                        isDescending: true),
+                    offset: 0,
+                    limit: 60),
+                offsetCell: offsetCellSink,
+                limitCell: Cell.Constant(20));
+
+        List<CollectionViewChange<int, ItemIdentity, ItemState>> changes = [];
+
+        using (lower.KeyChangesStream.Listen(changes.Add))
+        {
+            editsStreamSink.Send(
+                edit switch
+                {
+                    "update" => CollectionEdit<int, ItemIdentity, ItemState>.Update(
+                        key: 0,
+                        transform: static state => state with { Name = "new" }),
+                    "a new score in the same place" => TestUtil.Score(key: 0, score: -1),
+                    _ => TestUtil.Score(key: 5, score: 20)
+                });
+
+            offsetCellSink.Send(1);
+        }
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(changes.Count).IsEqualTo(1);
+            await Assert.That(changes[0].IsReset).IsFalse();
+
+            await Assert.That(changes[0].Operations.Select(Describe))
+                .IsEquivalentTo(expected: ["ViewRemove:100@0", "ViewInsert:80@19"], ordering: CollectionOrdering.Matching);
+
+            await Assert.That(TestUtil.Keys(lower.KeysCell.Sample()))
+                .IsEquivalentTo(expected: Enumerable.Range(start: 80, count: 20).Reverse(), ordering: CollectionOrdering.Matching);
+        }
+    }
+
     /// <summary>A new order above the slice in the transaction of a scroll is a reset, as before.</summary>
     [Test]
     public async Task AScrollWithAResetFromAboveIsAReset()

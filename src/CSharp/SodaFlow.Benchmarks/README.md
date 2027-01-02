@@ -986,29 +986,45 @@ quarter of the window, and at 5,000 keys it stops at 1,000 moved keys, because a
 of the filter builds it again. Thus, `GetMaxNumberOfMovedKeys` allows a quarter of the larger window, at most
 `GetMaxNumberOfOperations` of it, and two keys for any window: a scroll of up to W/8, or 500 keys at a window of 5,000.
 
-The operations of a scroll with no change from above come at the first read of an element. Thus, a reader of
-`KeysCell`, or a listener that does not read `Operations`, does not pay for them. With the limit and that list, the
-final build against the control copy (8 runs; each interval of the placebo against the control is in the same range):
+The operations of a scroll with no change from above come at the first read of `Operations`. Thus, a reader of
+`KeysCell`, or a listener that does not read `Operations`, does not pay for them. With the limit, the final build
+against the control copy, at a scroll of one key and at the limit (8 runs):
 
-| Window | Below the slice | k = 1 | k at the limit | A page turn (24 runs) |
+| Window | Below the slice | k = 1 | k at the limit |
+| --- | --- | --- | --- |
+| 50 | a list that applies the operations | 0.805 [0.705–0.881] | 0.947 [0.928–1.013] |
+| 500 | a list that applies the operations | 0.165 [0.143–0.169] | 0.450 [0.441–0.462] |
+| 500 | a filter | 0.025 [0.024–0.026] | 0.308 [0.299–0.321] |
+| 500 | a fold | 0.008 [0.008–0.008] | 0.129 [0.123–0.134] |
+| 500 | a state cell on each key | 0.022 [0.020–0.025] | 0.342 [0.325–0.361] |
+| 5,000 | a list that applies the operations | 0.014 [0.012–0.015] | 0.655 [0.632–0.666] |
+| 5,000 | a listener of `KeysCell` that reads each key | 0.979 [0.949–1.028] | 0.984 [0.955–1.021] |
+
+Each reader that does not read the operations, a page turn, and an edit in the window with a filter or a fold below
+it, in 48 runs. A third build, the final one with a limit of zero, does what the control does at each new bound, and
+the bounds arithmetic before it:
+
+| Window | Step | Final ÷ control | Limit of zero ÷ control | Placebo ÷ control |
 | --- | --- | --- | --- | --- |
-| 50 | a list that applies the operations | 0.805 [0.705–0.881] | 0.947 [0.928–1.013] | 1.037 [1.014–1.064] |
-| 50 | a listener of `KeysCell` that reads each key | 0.996 [0.941–1.078] | 1.014 [0.982–1.057] | — |
-| 50 | a listener of `KeysCell` that reads the count | 1.002 [0.935–1.182] | 1.044 [1.008–1.122] | — |
-| 50 | nothing | 1.064 [0.875–1.121] | 1.024 [1.011–1.064] | 1.034 [1.010–1.084] |
-| 500 | a list that applies the operations | 0.165 [0.143–0.169] | 0.450 [0.441–0.462] | 1.021 [1.002–1.031] |
-| 500 | a filter | 0.025 [0.024–0.026] | 0.308 [0.299–0.321] | 0.978 [0.960–1.005] |
-| 500 | a fold | 0.008 [0.008–0.008] | 0.129 [0.123–0.134] | 0.993 [0.951–1.021] |
-| 500 | a state cell on each key | 0.022 [0.020–0.025] | 0.342 [0.325–0.361] | 1.070 [0.948–1.124] |
-| 500 | a listener of `KeysCell` that reads each key | 1.005 [0.987–1.022] | 1.032 [1.011–1.072] | — |
-| 500 | a listener of `KeysCell` that reads the count | 1.039 [1.019–1.100] | 1.039 [1.003–1.067] | — |
-| 500 | nothing | 1.060 [0.910–1.252] | 1.040 [1.016–1.053] | 1.039 [0.962–1.112] |
-| 5,000 | a list that applies the operations | 0.014 [0.012–0.015] | 0.655 [0.632–0.666] | 1.004 [0.996–1.013] |
-| 5,000 | a listener of `KeysCell` that reads each key | 0.979 [0.949–1.028] | 0.984 [0.955–1.021] | — |
-| 5,000 | nothing | 1.118 [0.899–1.462] | 1.030 [0.986–1.083] | 1.135 [0.818–1.285] |
+| 50 | a scroll by 6, nothing below | 1.017 [0.994–1.080] | 1.004 [0.979–1.036] | 0.986 [0.963–1.011] |
+| 50 | a scroll by 6, a reader of the count | 1.012 [0.982–1.047] | 1.004 [0.979–1.031] | 0.993 [0.968–1.013] |
+| 50 | a page turn, nothing below | 1.035 [0.882–1.151] | 1.017 [0.891–1.155] | 1.048 [0.862–1.151] |
+| 50 | a page turn, a list | 1.037 [0.988–1.146] | 1.004 [0.971–1.065] | 1.011 [0.959–1.097] |
+| 50 | an edit, a filter below | 1.061 [0.992–1.185] | 1.028 [0.981–1.062] | 0.972 [0.938–1.018] |
+| 50 | an edit, a fold below | 1.004 [0.955–1.048] | 0.982 [0.941–1.012] | 0.973 [0.933–1.002] |
+| 500 | a scroll by 62, nothing below | 1.028 [1.008–1.055] | 1.020 [1.003–1.036] | 1.019 [0.996–1.029] |
+| 500 | a scroll by 62, a reader of the count | 1.003 [0.979–1.022] | 0.999 [0.979–1.022] | 0.988 [0.967–1.012] |
+| 500 | a page turn, nothing below | 1.011 [0.900–1.113] | 1.017 [0.954–1.117] | 1.005 [0.869–1.107] |
+| 500 | a page turn, a list | 1.002 [0.982–1.020] | 0.994 [0.972–1.020] | 0.994 [0.972–1.013] |
+| 500 | an edit, a filter below | 0.971 [0.819–1.110] | 0.933 [0.805–1.030] | 0.956 [0.802–1.080] |
+| 500 | an edit, a fold below | 0.967 [0.936–1.009] | 1.012 [0.957–1.108] | 0.978 [0.935–1.012] |
 
-A scroll that nothing reads as operations costs one object of 56 bytes more than the reset, the lazy list, and about
-50 to 100 ns at these sizes. A page turn allocates the same as before: an exact count over 200,000 page turns with
-nothing below gives 2,112 bytes for each page turn in the two builds, and the same count below a filter at 500 and
-5,000 keys gives 39,704 and 363,704 bytes in the two builds. `StageOutcome` is now a struct, thus each step of each
-stage allocates 40 bytes less.
+Each interval includes 1.0 but one: a scroll by 62 of 500 with nothing below, at 1.028. The build with a limit of zero
+does the same work there as the control, and gives 1.020 on that row, thus the operations of the scroll cost less
+than one percent of that step.
+
+The change makes those operations from its two windows, and holds no list until the first read. Thus, a scroll that
+nothing reads as operations allocates what the reset did: an exact count over 200,000 steps with nothing below gives
+2,112 bytes for each scroll and each page turn, at 50, 500, and 5,000 keys, in the two builds. The same count below a
+filter at 500 and 5,000 keys gives 39,704 and 363,704 bytes for each page turn in the two builds. `StageOutcome` is now
+a struct, thus each step of each stage allocates 40 bytes less.

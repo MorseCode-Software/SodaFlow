@@ -1,7 +1,6 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Threading;
+using System.Diagnostics;
 
 namespace SodaFlow.Collections;
 
@@ -719,7 +718,7 @@ internal static class CollectionViewUtility
         where TIdentity : notnull =>
         // A result with no operation and no reset changes nothing in the view, thus no consumer
         // gets it.
-        resultsStream.FilterImpl(static result => result.IsReset || result.Operations.Count > 0);
+        resultsStream.FilterImpl(static result => result.IsReset || result.HasOperations);
 
     /// <summary>
     ///     The keys that a stage gives to other code. They move only at a change of
@@ -1838,10 +1837,9 @@ internal static class CollectionViewUtility
     ///         The keys above did not change. Thus, the two windows are two ranges
     ///         of one sequence, and the bounds alone give the keys that enter and
     ///         leave. This code finds the limit from the bounds before it reads a
-    ///         key, thus a page turn costs no more than before. The operations come
-    ///         from <see cref="ScrollOperations{TKey,TIdentity,TState}" />, which
-    ///         makes them only when code reads them. It reads only the keys that
-    ///         enter or leave, and it does not search for a key.
+    ///         key, thus a page turn costs no more than before. The change makes the
+    ///         operations only when code reads them, from its two windows. It reads
+    ///         only the keys that enter or leave, and it does not search for a key.
     ///     </para>
     ///     <para>
     ///         A key that stays keeps its order against each other key that stays,
@@ -1858,12 +1856,17 @@ internal static class CollectionViewUtility
         where TKey : notnull
         where TIdentity : notnull
     {
-        // Each window of this stage is a range. A window of other keys above can only come from a
-        // defect, and a new build is then correct.
-        if (state is not RangeKeys<TKey, TIdentity, TState> before || !before.IsRangeOf(upstreamKeys))
+        // Each window of this stage is a range.
+        if (state is not RangeKeys<TKey, TIdentity, TState> before)
         {
             return MaybeInternal<StageOutcome<TKey, TIdentity, TState>>.None;
         }
+
+        // The window can read a version of the keys above that is older than upstreamKeys. The stage
+        // above gives no change for a result with no operation, and its current keys still take the new
+        // version. Such a result moves no key, thus the two versions hold the same keys in the same
+        // positions, and the positions of the window are correct against each one.
+        CheckSameKeys(before: before, upstreamKeys: upstreamKeys);
 
         // The new window is a range of the same keys. This code finds its count from the bounds, and it
         // makes the range only for a list of operations. Thus, a page turn allocates what it did before.
@@ -1903,18 +1906,41 @@ internal static class CollectionViewUtility
                     changesMembership: false));
         }
 
+        // No operations: the change makes them at the first read, from its two windows.
         return MaybeInternal.Some(
             new StageOutcome<TKey, TIdentity, TState>(
                 keys: after,
-                operations: new ScrollOperations<TKey, TIdentity, TState>(
-                    before: before,
-                    after: after,
-                    leavesAtTheFront: sharedStart - beforeStart,
-                    staysBefore: sharedEnd - beforeStart,
-                    entersAtTheFront: sharedStart - afterStart,
-                    staysAfter: sharedEnd - afterStart),
+                operations: null,
                 movesKeys: true,
                 changesMembership: true));
+    }
+
+    /// <summary>
+    ///     Makes sure that a window and the keys above hold the same keys at the
+    ///     positions of the window, when the window reads an older version of them.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private static void CheckSameKeys<TKey, TIdentity, TState>(
+        RangeKeys<TKey, TIdentity, TState> before,
+        OrderedKeys<TKey, TIdentity, TState> upstreamKeys)
+        where TKey : notnull
+        where TIdentity : notnull
+    {
+        if (before.IsRangeOf(upstreamKeys))
+        {
+            return;
+        }
+
+        // ReSharper disable once LoopCanBeConvertedToQuery - A loop says what this check reads.
+        for (int index = 0; index < before.Count; index++)
+        {
+            if (before.Offset + index >= upstreamKeys.Count
+                || !EqualityComparer<TKey>.Default.Equals(x: before[index], y: upstreamKeys[before.Offset + index]))
+            {
+                throw new InvalidOperationException(
+                    "A window reads a version of the keys above that holds other keys at its positions.");
+            }
+        }
     }
 
     /// <summary>
@@ -2636,7 +2662,7 @@ internal readonly struct StageOutcome<TKey, TIdentity, TState>
 {
     internal StageOutcome(
         OrderedKeys<TKey, TIdentity, TState> keys,
-        IReadOnlyList<ViewOperation<TKey>> operations,
+        IReadOnlyList<ViewOperation<TKey>>? operations,
         bool movesKeys,
         bool changesMembership)
     {
@@ -2648,114 +2674,10 @@ internal readonly struct StageOutcome<TKey, TIdentity, TState>
 
     internal OrderedKeys<TKey, TIdentity, TState> Keys { get; }
 
-    internal IReadOnlyList<ViewOperation<TKey>> Operations { get; }
+    /// <summary>The operations, or null for a scroll. See CollectionViewChange.Operations.</summary>
+    internal IReadOnlyList<ViewOperation<TKey>>? Operations { get; }
 
     internal bool MovesKeys { get; }
 
     internal bool ChangesMembership { get; }
-}
-
-/// <summary>
-///     The operations of a scroll of a window with no change from above: the
-///     removals from the last position, and then the inserts from the first.
-/// </summary>
-/// <remarks>
-///     <para>
-///         The list knows its count from the bounds, and it makes its operations at
-///         the first read of an element. A change goes to each stage below and to each
-///         listener. Code that reads only the keys or the count of the change, such as
-///         a listener of <c>KeysCell</c>, thus does not pay for the operations.
-///     </para>
-///     <para>
-///         Two threads can read one change at one time. Each thread that finds no
-///         operations makes a complete list of them, and one write of a reference
-///         publishes it. The two lists are equal, and no code compares operations by
-///         reference.
-///     </para>
-///     <para>
-///         The list holds the two windows. The two sides of the change hold them too,
-///         as their scopes. Thus, the list keeps nothing alive for longer.
-///     </para>
-/// </remarks>
-// ReSharper disable once InheritdocConsiderUsage - The summary says what this list is for.
-file sealed class ScrollOperations<TKey, TIdentity, TState> : IReadOnlyList<ViewOperation<TKey>>
-    where TKey : notnull
-    where TIdentity : notnull
-{
-    private readonly OrderedKeys<TKey, TIdentity, TState> after;
-    private readonly OrderedKeys<TKey, TIdentity, TState> before;
-    private readonly int entersAtTheFront;
-    private readonly int leavesAtTheFront;
-    private readonly int staysAfter;
-    private readonly int staysBefore;
-    private ViewOperation<TKey>[]? operations;
-
-    /// <param name="before">The window before the scroll.</param>
-    /// <param name="after">The window after the scroll.</param>
-    /// <param name="leavesAtTheFront">The count of the keys that leave at the front of the window.</param>
-    /// <param name="staysBefore">The position in the window before after the last key that stays.</param>
-    /// <param name="entersAtTheFront">The count of the keys that enter at the front of the window.</param>
-    /// <param name="staysAfter">The position in the window after after the last key that stays.</param>
-    internal ScrollOperations(
-        OrderedKeys<TKey, TIdentity, TState> before,
-        OrderedKeys<TKey, TIdentity, TState> after,
-        int leavesAtTheFront,
-        int staysBefore,
-        int entersAtTheFront,
-        int staysAfter)
-    {
-        this.before = before;
-        this.after = after;
-        this.leavesAtTheFront = leavesAtTheFront;
-        this.staysBefore = staysBefore;
-        this.entersAtTheFront = entersAtTheFront;
-        this.staysAfter = staysAfter;
-    }
-
-    // The count comes from the two windows, and not from a field. Thus, the list is 8 bytes smaller.
-    public int Count =>
-        this.before.Count - this.staysBefore + this.leavesAtTheFront + this.entersAtTheFront
-        + this.after.Count - this.staysAfter;
-
-    private ViewOperation<TKey>[] Operations => Volatile.Read(ref this.operations) ?? this.Make();
-
-    public ViewOperation<TKey> this[int index] => this.Operations[index];
-
-    public IEnumerator<ViewOperation<TKey>> GetEnumerator() =>
-        ((IEnumerable<ViewOperation<TKey>>)this.Operations).GetEnumerator();
-
-    IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
-
-    private ViewOperation<TKey>[] Make()
-    {
-        ViewOperation<TKey>[] made = new ViewOperation<TKey>[this.Count];
-        int next = 0;
-
-        // The removals from the last position. Thus, each index is the index in the window before. The
-        // window before has the key that leaves in its spelling there.
-        for (int index = this.before.Count - 1; index >= this.staysBefore; index--)
-        {
-            made[next++] = new ViewRemove<TKey>(key: this.before[index], index: index);
-        }
-
-        for (int index = this.leavesAtTheFront - 1; index >= 0; index--)
-        {
-            made[next++] = new ViewRemove<TKey>(key: this.before[index], index: index);
-        }
-
-        // The inserts from the first position. Thus, each index is the index in the window after.
-        for (int index = 0; index < this.entersAtTheFront; index++)
-        {
-            made[next++] = new ViewInsert<TKey>(key: this.after[index], index: index);
-        }
-
-        for (int index = this.staysAfter; index < this.after.Count; index++)
-        {
-            made[next++] = new ViewInsert<TKey>(key: this.after[index], index: index);
-        }
-
-        Volatile.Write(location: ref this.operations, value: made);
-
-        return made;
-    }
 }
