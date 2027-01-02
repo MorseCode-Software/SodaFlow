@@ -2,8 +2,14 @@
   href: getting-started.md
 - name: Which package do I install?
   href: packages.md
-- name: Upgrading to 6.0
-  href: upgrading.md
+- name: Upgrading
+  items:
+    - name: Which guide to follow
+      href: upgrading.md
+    - name: Upgrading from 5.x to 6.0
+      href: upgrading-6.md
+    - name: Upgrading from 6.x to 7.0
+      href: upgrading-7.md
 
 - name: Concepts
   items:

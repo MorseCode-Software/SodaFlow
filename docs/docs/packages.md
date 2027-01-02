@@ -109,8 +109,8 @@ declares `[6.1.0, 7.0.0-0.0)`. The `-0.0` keeps out the prereleases of 7.0.0 too
 before 7.0.0. That bound is a SemVer 2.0.0 version, so these packages need NuGet 4.3.0 or later.
 NuGet never resolves past that bound on its own. A project that references a newer major directly,
 or a prerelease of it, still gets it, with warning NU1608, which a build that treats warnings as
-errors fails on. To move a project from the 5.x packages, see
-[Upgrading to 6.0](upgrading.md).
+errors fails on. To move a project from an earlier major version, see
+[Upgrading](upgrading.md).
 
 ## Supported frameworks
 

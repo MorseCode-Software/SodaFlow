@@ -71,7 +71,7 @@ A user wants the public API and how to use it in practice, and trusts that the l
 every change to those files, as its author and as its reviewer, to these rules:
 
 1. **The current state only.** Say what the library does now. No history ("used to", "no longer", "as the package
-   already did"), except in the [upgrade guide](docs/docs/upgrading.md), whose purpose it is. The release notes record
+   already did"), except in the [upgrade guides](docs/docs/upgrading.md), whose purpose it is. The release notes record
    what changed.
 2. **No performance characteristics of any kind.** No figures (bytes, microseconds, percentages, "N times", tables),
    and no qualitative claims either: "allocates nothing", "cheap", "per row", "O(log n)", "the most expensive
