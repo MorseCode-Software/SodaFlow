@@ -33,6 +33,10 @@ Changed: the SnapshotCell of a view sends only when the view changes. An edit of
 longer reaches it, nor any stage that reads it. To hear each edit, listen to the SnapshotCell of the collection that you
 edit. While the view does not change, its snapshot keeps the version of the store of its last change alive. (#555)
 
+Changed: a new offset or limit of a Slice or a Take that keeps most keys of the window reports the keys that enter and
+leave as removals and inserts, and not a reset. A key that stays gets no operation, and its cells do not fire. A page
+turn is still a reset. (#654)
+
 Fixed: with a key comparer that finds two spellings of a key equal, an edit that replaced an item in another spelling
 and kept its state object left the previous spelling in States. Each other part of the snapshot had the new spelling.
 States now has the new spelling too. (#514)

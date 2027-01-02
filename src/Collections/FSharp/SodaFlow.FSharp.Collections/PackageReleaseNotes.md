@@ -28,6 +28,9 @@ SodaFlow.Collections.Core. (#571)
 Changed: the snapshotCell of a view sends only when the view changes. To hear each edit, listen to the snapshotCell of
 the collection that you edit. See SodaFlow.Collections.Core. (#555)
 
+Changed: a scroll of a sliceC or a takeC by a few keys reports removals and inserts, and not a reset. See
+SodaFlow.Collections.Core. (#654)
+
 Obsolete: fold and foldByIdentity. Use unorderedFold and unorderedFoldByIdentity, which give the same cells. The next
 major version removes the old names. (#599)
 
