@@ -1763,7 +1763,8 @@ internal static class CollectionViewUtility
 
         // No key moved above this stage, thus each key keeps its position in the window. A key that
         // stays in the window also needs its update, or a stage below this one does not learn about
-        // the change to its state.
+        // the change to its state. Each stage sets the two flags for each insert, removal, and move
+        // that it reports. Thus, only updates come to this loop.
         List<ViewOperation<TKey>> operations = [];
 
         // This code uses an index and not an enumeration, because a foreach on the interface boxes an
@@ -1773,9 +1774,9 @@ internal static class CollectionViewUtility
         {
             ViewOperation<TKey> operation = change.Operations[position];
 
-            if (operation is not (ViewUpdate<TKey> or ViewMove<TKey>))
+            if (operation is not ViewUpdate<TKey>)
             {
-                continue;
+                throw new InvalidOperationException("Only updates should be handled here.");
             }
 
             int index = keys.IndexOfInternal(operation.Key);
