@@ -803,7 +803,7 @@ Each stage keeps its own ordered key set and applies the operations from above.
 | --- | --- | --- | --- |
 | `Filter` | Test, add or drop | May enter, leave, or move | May enter, leave, or move |
 | `SortBy` | Add or drop | Re-file, O(log n) | Re-file, O(log n) |
-| `Take` | Re-window | Forwarded if inside the window | Re-window |
+| `Take` | Keys enter or leave at the edges | Forwarded if inside the window | May enter, leave, or move |
 
 A re-file is one add of the key at its new sort value, with no removal first. When the comparer finds the new value
 equal to the one filed, the add returns the key set it was given, so the usual update, one that leaves the sort value
@@ -901,16 +901,31 @@ shape. That is why the page tells a user to debounce a predicate that a keystrok
 
 `Take(limit)` is a slice whose offset is zero.
 
-A slice keeps its window current by diffing the old window against the new one rather than by translating the
-operations it is handed: O(limit) per transaction. That is why a reorder inside the window reports as removes and
-inserts from the first differing position rather than as moves. For a top-n, that is the cheap direction to be wrong
-in. It is also why a slice always pays for its window on an edit, even an edit of a key that the window does not hold:
-the diff is how it finds that the edit did not concern it. A `Filter` in front avoids work, and a `Slice` does not,
-which is the reason for the advice to put a `Filter` before a `Take` or a `Slice`.
+A slice keeps its window current by translating the operations it is handed, and it never lists the window. A key
+that no operation names keeps its order against every other such key, so those keys can enter or leave the window only
+at its two edges. The slice reads the keys that the operations name, and walks in from each edge of the old window and
+of the new one until it meets a key that both hold and no operation moves. The cost is the keys named plus the keys
+that crossed an edge, whatever the limit: an edit that does not reach the window reads one key at each edge of the two
+windows and reports nothing. An update alone moves no key, so a change of only updates skips the walks and maps each
+key to its index.
 
-The per-key cells of a window do not pay for those removes and inserts. A key that a removal and then an insert of one
-change both name gets the test that a key of a reset gets, so a key that only shifts in the window, with the same item,
-fires no cell.
+Each key gets one operation or none: a key that enters is an insert, a key that leaves is a removal, a key that the
+stage above moved and that stays is a move in window positions, and a stable key with a new state is an update. A key
+that only shifts gets nothing, because the insert or removal before it already changes its index. A replaced key is
+the one exception, a removal and then an insert, as the root reports it. The operations come in a fixed sequence, so
+that each index is the index at the time its operation applies: removals from the last position, moves in the order of
+their new positions, inserts from the first position, and then updates at their final positions. A moved key goes
+directly after the keys that precede it in the new window. Its index is its gap, the count of stable keys before it,
+plus the moved keys ahead of it, and the slice tracks only the moved keys to know that. A move that leaves its key
+where it was at that point in the sequence is an update. A change that names more keys than
+`GetMaxNumberOfOperations` allows makes the slice rebuild and report a reset, like any other stage.
+
+A `Filter` in front still does less: it stops an edit of a key that it excludes before any stage below it runs, where a
+slice does a few lookups to find that the edit did not reach it. That is the reason for the advice to put a `Filter`
+before a `Take` or a `Slice`.
+
+The per-key cells of a window do not pay for a replacement that gives the same item. A key that a removal and then an
+insert of one change both name gets the test that a key of a reset gets, so such a key fires no cell.
 
 That test asks the edit, and not the `Equals` of the state or the identity. Each change of a view carries the
 `ItemChange` of the root, which every stage hands to the stage below it. When the two sides of a change do not share
@@ -920,11 +935,10 @@ the same instance, or, on .NET 6 and later, a value type with no references and 
 because a type whose `Equals` compares only an id tells that an updated state is equal, and the cell then keeps the old
 one.
 
-There is no `Skip`. Under the strategy above, a skip has no limit, so it would materialize the whole remainder of the
-collection twice on every edit. Translating operations instead would bound that: an insert above the window pushes
-exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the argument
-for one is that it composes. What it cannot do is stop being a view whose size follows the collection, which is the one
-property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
+There is no `Skip`. The translation above would serve one, since a skip is a window with one edge: an insert above it
+pushes exactly one key into it, and a remove above it pops exactly one out. Thus, a `Skip` can be implemented, and the
+argument for one is that it composes. What it cannot do is stop being a view whose size follows the collection, which
+is the one property this design exists to avoid. Paging wants both ends of the window anyway, and that is `Slice`.
 
 A negative offset or count on the constant overloads of `Slice` is almost always an arithmetic slip in the caller, and
 clamping it silently would hide that, so those overloads throw. The overloads of `Take` and `Slice` that take a cell

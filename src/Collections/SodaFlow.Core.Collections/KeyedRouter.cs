@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace SodaFlow.Collections;
 
@@ -384,25 +385,56 @@ internal sealed class ItemChangeRouter<TKey, TIdentity, TState>(
     where TKey : notnull
     where TIdentity : notnull
 {
-    // The projections of ItemChange give a value only for a key in one of these three sets.
+    // The projections of ItemChange give a value only for a key in NewStates, Removed, or Added. This
+    // router is only for the root, and the root puts each key that it adds in NewStates with its state
+    // (RootCollection.Resolve). Thus, the keys of Added are in NewStates, and a count or a visit of
+    // Added counts or visits each add two times.
     private protected override int NamedKeyCost(ItemChange<TKey, TIdentity, TState> change) =>
-        change.NewStates.Count + change.Removed.Count + change.Added.Count;
+        change.NewStates.Count + change.Removed.Count;
 
     private protected override void RouteNamedKeys(TransactionInternal transaction, ItemChange<TKey, TIdentity, TState> change)
     {
-        foreach (KeyValuePair<TKey, TState> pair in change.NewStates)
+        CheckAddsHaveStates(change);
+
+        // A foreach on an interface boxes its enumerator. The root gives a Dictionary and a HashSet, thus
+        // these loops box nothing. A walk of the buckets also boxes nothing, and this route must not cost
+        // more bytes than that walk.
+        if (change.NewStates is Dictionary<TKey, TState> newStates)
         {
-            this.RouteKey(transaction: transaction, change: change, key: pair.Key);
+            foreach (KeyValuePair<TKey, TState> pair in newStates)
+            {
+                this.RouteKey(transaction: transaction, change: change, key: pair.Key);
+            }
+        }
+        else
+        {
+            foreach (KeyValuePair<TKey, TState> pair in change.NewStates)
+            {
+                this.RouteKey(transaction: transaction, change: change, key: pair.Key);
+            }
         }
 
-        foreach (TKey key in change.Removed)
+        foreach (TKey key in change.RemovedSet)
         {
             this.RouteKey(transaction: transaction, change: change, key: key);
         }
+    }
 
+    /// <summary>
+    ///     Makes sure that each key of <see cref="ItemChange{TKey,TIdentity,TState}.Added" />
+    ///     is in <see cref="ItemChange{TKey,TIdentity,TState}.NewStates" />. A change
+    ///     that breaks this rule fails the tests, because the routes above omit Added.
+    /// </summary>
+    [Conditional("DEBUG")]
+    private static void CheckAddsHaveStates(ItemChange<TKey, TIdentity, TState> change)
+    {
+        // ReSharper disable once LoopCanBePartlyConvertedToQuery - The loop names the key that has no state.
         foreach (TKey key in change.Added)
         {
-            this.RouteKey(transaction: transaction, change: change, key: key);
+            if (!change.NewStates.ContainsKey(key))
+            {
+                throw new InvalidOperationException($"The root added the key {key} and gave it no state.");
+            }
         }
     }
 }

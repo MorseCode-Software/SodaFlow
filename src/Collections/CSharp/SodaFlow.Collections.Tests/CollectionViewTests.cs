@@ -1279,6 +1279,73 @@ public sealed class CollectionViewTests
         await Assert.That(KeysOf(page)).IsEmpty();
     }
 
+    /// <summary>
+    ///     A cell can send the offset or the limit that a slice has, such as a page
+    ///     number that a lift clamps at each change of the count. A negative bound
+    ///     counts as zero. Such a send changes nothing below the slice, and an edit in
+    ///     its transaction stays a list of operations.
+    /// </summary>
+    /// <remarks>
+    ///     Before, each such send was a reset of the slice and of each stage below it,
+    ///     and the keys of the slice fired an equal list.
+    /// </remarks>
+    [Test]
+    public async Task ASliceDoesNothingAtTheBoundsThatItHas()
+    {
+        StreamSink<CollectionEdit<int, ItemIdentity, ItemState>> editsStreamSink =
+            Stream.CreateSink<CollectionEdit<int, ItemIdentity, ItemState>>();
+
+        CellSink<int> offsetCellSink = Cell.CreateSink(0);
+        CellSink<int> limitCellSink = Cell.CreateSink(2);
+
+        ReactiveCollection<int, ItemIdentity, ItemState> collection =
+            Create(
+                editsStream: editsStreamSink,
+                TestUtil.Item(number: 1, name: "one", score: 10),
+                TestUtil.Item(number: 2, name: "two", score: 20),
+                TestUtil.Item(number: 3, name: "three", score: 30));
+
+        ReactiveCollection<int, ItemIdentity, ItemState> page = collection.Slice(offsetCell: offsetCellSink, limitCell: limitCellSink);
+        ReactiveCollection<int, ItemIdentity, ItemState> below = page.Filter(static (_, state) => state.Score > 0);
+
+        List<CollectionViewChange<int, ItemIdentity, ItemState>> pageChanges = [];
+        List<CollectionViewChange<int, ItemIdentity, ItemState>> belowChanges = [];
+        int keysFirings = 0;
+        using IListener pageListener = page.KeyChangesStream.Listen(pageChanges.Add);
+        using IListener belowListener = below.KeyChangesStream.Listen(belowChanges.Add);
+        using IListener keysListener = page.KeysCell.Updates().Listen(_ => keysFirings++);
+
+        offsetCellSink.Send(0);
+        limitCellSink.Send(2);
+        offsetCellSink.Send(-1);
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(pageChanges).IsEmpty();
+            await Assert.That(belowChanges).IsEmpty();
+            await Assert.That(keysFirings).IsEqualTo(0);
+        }
+
+        Transaction.RunVoid(() =>
+        {
+            offsetCellSink.Send(0);
+            editsStreamSink.Send(TestUtil.Score(key: 1, score: 15));
+        });
+
+        using (Assert.Multiple())
+        {
+            await Assert.That(pageChanges.Select(static change => change.IsReset)).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
+            await Assert.That(belowChanges.Select(static change => change.IsReset)).IsEquivalentTo(expected: [false], ordering: CollectionOrdering.Matching);
+            await Assert.That(keysFirings).IsEqualTo(0);
+        }
+
+        // A new bound still moves the page.
+        offsetCellSink.Send(1);
+
+        await Assert.That(KeysOf(page)).IsEquivalentTo(expected: [2, 3], ordering: CollectionOrdering.Matching);
+        await Assert.That(keysFirings).IsEqualTo(1);
+    }
+
     [Test]
     public async Task SliceComposesWithASortAbove()
     {

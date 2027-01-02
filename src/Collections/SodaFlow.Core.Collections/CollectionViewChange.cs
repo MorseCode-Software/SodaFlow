@@ -199,10 +199,11 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///         for a key that one of the two sides holds.
     ///     </para>
     ///     <para>
-    ///         A window reports a removal and an insert for each key from the first
-    ///         position that differs. Most of those keys stay in the window with
-    ///         equal parts. Thus, this code compares the two sides of a key that a
-    ///         removal and then an insert name, and an equal key gives nothing.
+    ///         A replacement names a key in a removal and then an insert. The root
+    ///         reports one for a removal and an add of one key in one edit, and each
+    ///         stage below gives it on. The new item can have equal parts. Thus, this
+    ///         code compares the two sides of a key that a removal and then an insert
+    ///         name, and an equal key gives nothing.
     ///     </para>
     ///     <para>
     ///         A change answers its first lookups with a scan of its operations. A
@@ -348,7 +349,7 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
         {
             ViewOperation<TKey> operation = this.Operations[index];
 
-            // The type test is first, thus the other removals of a window that moves cost no comparison.
+            // The type test is first, thus the other removals cost no comparison.
             if (operation is ViewInsert<TKey> && this.KeyEqualityComparer.Equals(x: operation.Key, y: key))
             {
                 return true;
@@ -389,6 +390,9 @@ public sealed class CollectionViewChange<TKey, TIdentity, TState>
     ///     Makes sure that <see cref="Edit" /> is the difference between the stores of
     ///     the two sides. A stage that gives a different edit fails the tests.
     /// </summary>
+    /// <remarks>
+    ///     The scopes are not compared, because a scope does not change the store.
+    /// </remarks>
     [Conditional("DEBUG")]
     private void CheckEdit()
     {

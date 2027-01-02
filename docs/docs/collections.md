@@ -365,9 +365,13 @@ be able to move a key.
   performance, debounce a predicate that a keystroke drives, and do not drive a filter from
   something that changes every frame. When a predicate changes about as often as the data does,
   derive the view with a `Lift` over the snapshot rather than with a `Filter`, for performance.
-- A reorder inside the window of a `Take` reports as removes and inserts from the first position
-  that differs, not as moves. The `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays
-  in the window with the same item do not fire.
+- A `Take` or a `Slice` reports only the keys that enter its window, as inserts, the keys that
+  leave it, as removes, and the keys that an edit moved inside it, as moves. A key that only shifts
+  because another key entered or left gets no operation: the insert or remove before it already
+  changes its index. A list that applies the operations in order has the window, and it keeps the
+  row of each key that stays. An edit that does not reach the window reports nothing. The
+  `IdentityCell`, `StateCell`, and `ItemCell` of a key that stays in the window with the same item
+  do not fire.
 - `Filter` after `Take` filters the window, so it yields at most `limit` items. That is what
   the chain says; write `Filter` before `Take` if you meant the other thing. Where the meaning
   allows, put a `Filter` before a `Take` or a `Slice`, for performance.
@@ -528,11 +532,10 @@ an item. A balance edit sends nothing, where `UnorderedFold` with the same `sele
 unchanged count again. It is to `UnorderedFold` what `FilterByIdentity` and `SortByIdentity` are to
 `Filter` and `SortBy`.
 
-Two kinds of change still reach it without changing its value. A `Take` or `Slice` whose window a
-state edit reordered reports the keys that moved as removed and inserted again, and a view that
-resets for a new predicate or a page turn makes it read every key in the view. In both, the cell
-sends a value equal to the one it had. A reset that only reorders the view, such as a sort given a
-new order with no edit in the same transaction, does not reach it.
+One kind of change still reaches it without changing its value. A view that resets for a new
+predicate or a page turn makes it read every key in the view, and the cell then sends a value equal
+to the one it had. A reset that only reorders the view, such as a sort given a new order with no
+edit in the same transaction, does not reach it.
 
 For performance, use `UnorderedFold` rather than a `Map` of `SnapshotCell` that reads every item.
 
@@ -638,8 +641,8 @@ operations: recompute from `change.Keys`.
 
 A fold by hand over `ItemChangesStream` reads `ItemChange.IsReset` the same way: on a reset, it reads
 each key of `NewStates`, and not only `Added` and `Removed`. A view can also name one key in `Added`
-and in `Removed`, for a replacement or for a key that moves through a window. `NewStates` then has
-that key, and the fold must not count its removal.
+and in `Removed`, for a replacement. `NewStates` then has that key, and the fold must not count its
+removal.
 
 Prefer the `Pairs` of a `StateMap` to its `Keys` with a lookup for each, for performance.
 

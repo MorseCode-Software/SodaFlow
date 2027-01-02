@@ -1310,11 +1310,6 @@ let unorderedFold
 ///         <c>unorderedFold</c>. This fold also does not follow the order of a view. The remarks of
 ///         <c>unorderedFold</c> say what to use for a value that depends on the order.
 ///     </para>
-///     <para>
-///         A slice can name a key that stays in its window as a removal and an add. A state edit
-///         that moves the keys of the window does this. The cell then sends a value that is equal
-///         to its previous value.
-///     </para>
 /// </remarks>
 /// <param name="select">The part of an identity that this fold adds.</param>
 /// <param name="zero">The value for no items, which must be the identity of <c>add</c>.</param>
