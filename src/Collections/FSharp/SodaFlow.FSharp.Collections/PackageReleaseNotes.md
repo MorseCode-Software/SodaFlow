@@ -25,6 +25,9 @@ Added: createSingleSelection and createSingleSelectionWith do the same as Create
 Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
 SodaFlow.Collections.Core. (#571)
 
+Changed: the snapshotCell of a view sends only when the view changes. To hear each edit, listen to the snapshotCell of
+the collection that you edit. See SodaFlow.Collections.Core. (#555)
+
 Obsolete: fold and foldByIdentity. Use unorderedFold and unorderedFoldByIdentity, which give the same cells. The next
 major version removes the old names. (#599)
 

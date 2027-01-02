@@ -29,6 +29,10 @@ Changed: a Take or a Slice reports only the keys that enter its window, leave it
 gets no operation, and an edit that does not reach the window reports nothing. At Take(5000) over 20,000 items, an edit
 drops from about 250 KB to about 9 KB and from about 700 µs to about 13 µs. (#571)
 
+Changed: the SnapshotCell of a view sends only when the view changes. An edit of an item that the view does not hold no
+longer reaches it, nor any stage that reads it. To hear each edit, listen to the SnapshotCell of the collection that you
+edit. While the view does not change, its snapshot keeps the version of the store of its last change alive. (#555)
+
 Fixed: with a key comparer that finds two spellings of a key equal, an edit that replaced an item in another spelling
 and kept its state object left the previous spelling in States. Each other part of the snapshot had the new spelling.
 States now has the new spelling too. (#514)

@@ -23,6 +23,9 @@ leaves, the selection becomes empty, or a callback gives the key to select, for 
 Changed: a Take or a Slice reports only the keys that enter, leave, or move in its window. See
 SodaFlow.Collections.Core. (#571)
 
+Changed: the SnapshotCell of a view sends only when the view changes. To hear each edit, listen to the SnapshotCell of
+the collection that you edit. See SodaFlow.Collections.Core. (#555)
+
 Obsolete: Fold and FoldByIdentity. Use UnorderedFold and UnorderedFoldByIdentity, which give the same cells. The next
 major version removes the old names. (#599)
 
