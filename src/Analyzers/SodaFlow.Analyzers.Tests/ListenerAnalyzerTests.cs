@@ -44,6 +44,10 @@ internal sealed class ListenerAnalyzerTests
         {
             ["ListenIntoTheFieldOfADroppedOwner"] = "The listener is in a field of an object that nothing holds.",
             ["ListenIntoADroppedList"] = "The listener is in a list that nothing holds.",
+            ["ListenIntoADroppedCompositeOfAList"] =
+                "The listener is in a composite that nothing holds. The rule does not know what CreateComposite makes.",
+            ["ListenIntoADroppedCompositeOfASequence"] =
+                "The same for the overload that takes a sequence.",
             ["ListenIntoALocalThatADroppedLambdaReads"] =
                 "A lambda reads the local, and nothing holds the lambda. The rule reads each capture as a read."
         };

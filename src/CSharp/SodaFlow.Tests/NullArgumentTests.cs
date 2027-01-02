@@ -58,6 +58,23 @@ public sealed class NullArgumentTests
         await Assert.That(e?.ParamName).IsEqualTo("listener2");
     }
 
+    // A null literal takes the list, and a null sequence takes the sequence. Each throws at the call.
+    [Test]
+    public async Task CreateCompositeWithANullListOrSequenceThrowsAtTheCall()
+    {
+        ArgumentNullException? fromTheLiteral =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(static () => Listener.CreateComposite(null!)).ThrowsExactly<ArgumentNullException>();
+
+        ArgumentNullException? fromTheSequence =
+            // ReSharper disable once NullableWarningSuppressionIsUsed - Testing for exception on null.
+            await Assert.That(static () => Listener.CreateComposite((IEnumerable<IListener>)null!))
+                .ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(fromTheLiteral?.ParamName).IsEqualTo("listeners");
+        await Assert.That(fromTheSequence?.ParamName).IsEqualTo("listeners");
+    }
+
     // The constructor gives the clock to the base constructor. Thus, the check is in the
     // initializer, before the base starts the implementation.
     [Test]

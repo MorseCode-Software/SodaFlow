@@ -43,12 +43,33 @@ public static class Listener
     ///     This code reads the list at the construction of the composite. A subsequent
     ///     change to the list has no effect.
     /// </remarks>
-    public static IListener CreateComposite(IReadOnlyList<IListener> listeners)
+    public static IListener CreateComposite(IReadOnlyList<IListener> listeners) =>
+        CreateComposite((IEnumerable<IListener>)listeners);
+
+    /// <summary>
+    ///     Combines some listeners into one which stops all of them.
+    /// </summary>
+    /// <param name="listeners">The listeners to put together.</param>
+    /// <returns>
+    ///     A listener whose <see cref="System.IDisposable.Dispose" /> stops each listener
+    ///     in <paramref name="listeners" />.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="listeners" /> is null.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="listeners" /> contains null.
+    /// </exception>
+    /// <remarks>
+    ///     This code reads the sequence one time, at the construction of the composite.
+    ///     A subsequent change to the sequence has no effect.
+    /// </remarks>
+    public static IListener CreateComposite(IEnumerable<IListener> listeners)
     {
         ThrowHelper.ThrowIfNull(argument: listeners, paramName: nameof(listeners));
 
-        // The composite gets a copy. Thus, a change to the list after the call does not change the
-        // composite, and a null cannot enter after the check.
+        // The composite gets a copy. Thus, a change to the sequence after the call does not change the
+        // composite, and a null cannot enter after the check. The copy is the one read of the sequence.
         IListener[] copy = [.. listeners];
         Elements.ThrowIfAnyNull(items: copy, paramName: nameof(listeners));
 
@@ -65,7 +86,7 @@ public static class Listener
     ///     <paramref name="listener1" /> or <paramref name="listener2" /> is null.
     /// </exception>
     /// <remarks>
-    ///     A convenience over <see cref="CreateComposite" /> for two listeners.
+    ///     A convenience over <see cref="CreateComposite(IReadOnlyList{IListener})" /> for two listeners.
     /// </remarks>
     public static IListener Append(IListener listener1, IListener listener2)
     {

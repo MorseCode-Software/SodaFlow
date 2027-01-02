@@ -187,7 +187,7 @@ See [Transactions](transactions.md) for what this buys you and when you need to 
 | C# | F# | Meaning |
 | --- | --- | --- |
 | `l.Dispose()` | `unlistenL l` | Stop a listener. See [Listener lifetimes](lifetimes.md). |
-| `Listener.CreateComposite(listeners)` | `Listener.fromList listeners`, `Listener.fromSeq listeners` | One listener that stops all of those in a list. |
+| `Listener.CreateComposite(listeners)` | `Listener.fromList listeners`, `Listener.fromSeq listeners` | One listener that stops all of those in a list or a sequence. |
 | `Listener.Append(l1, l2)` | `Listener.append l1 l2` | One listener that stops both. |
 | `Listener.Empty` | `Listener.empty` | A listener with nothing to stop. |
 

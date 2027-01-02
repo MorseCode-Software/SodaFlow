@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TUnit.Assertions;
@@ -33,6 +34,41 @@ public sealed class ListenerStopTests
         streamSink.Send(2);
 
         await Assert.That(calls).IsEquivalentTo(expected: ["a1", "b1"], ordering: CollectionOrdering.Any);
+    }
+
+    // CreateComposite takes a list and a sequence. Each form of the argument compiles with no
+    // ambiguity: a list, an array, and a collection expression take the list, and a lazy sequence
+    // takes the sequence. Each composite stops each of its listeners.
+    [Test]
+    public async Task EachFormOfTheListenersGivesACompositeThatStopsThem()
+    {
+        StreamSink<int> streamSink = Stream.CreateSink<int>();
+        List<string> calls = [];
+        List<IListener> list = [streamSink.Listen(v => calls.Add("list" + v))];
+        IListener[] array = [streamSink.Listen(v => calls.Add("array" + v))];
+        string[] names = ["lazy1", "lazy2"];
+
+        IListener[] compositeListeners =
+        [
+            Listener.CreateComposite(list),
+            Listener.CreateComposite(array),
+            Listener.CreateComposite([streamSink.Listen(v => calls.Add("expression" + v))]),
+            Listener.CreateComposite(names.Select(name => streamSink.Listen(v => calls.Add(name + v))))
+        ];
+
+        streamSink.Send(1);
+
+        foreach (IListener compositeListener in compositeListeners)
+        {
+            compositeListener.Dispose();
+        }
+
+        streamSink.Send(2);
+
+        await Assert.That(calls)
+            .IsEquivalentTo(
+                expected: ["list1", "array1", "expression1", "lazy11", "lazy21"],
+                ordering: CollectionOrdering.Any);
     }
 
     // The two listeners are at one rank, and their sequence is not a contract. Thus, the test
